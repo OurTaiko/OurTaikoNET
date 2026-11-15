@@ -27,6 +27,7 @@ import (
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
+	"ourtaiko.dev/net/internal/story"
 )
 
 // SchemaVersion is the version of ourtaiko_net this program works with: the baseline and
@@ -91,6 +92,8 @@ type App struct {
 	rooms     *multiplay.Server
 	roomsAddr string
 	roomsSite site.Multiplay
+	// story is the game's story mode.
+	story *story.Server
 }
 
 // sourceAwards records a source's awards with the players' part, under the source's name, in
@@ -147,6 +150,16 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	a.pools = append(a.pools, shared)
+	stories, err := story.Load(story.Packs())
+	if err != nil {
+		a.Close()
+		return nil, err
+	}
+	// A game session is the same in both sources (see gamePlayer); Fanmade is asked.
+	a.story = &story.Server{DB: shared, Catalog: stories, Identity: func(ctx context.Context, token string) (string, error) {
+		u, err := a.Fanmade.GameIdentity(ctx, token)
+		return u.ID, err
+	}}
 	// Names and avatars are shown from the site's own copy (internal/account, profiles.go).
 	if cfg.SSO != nil {
 		cfg.SSO.KeepProfiles(shared)
@@ -241,7 +254,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 
 // Handler serves the new address, and the old ones for the hosts configured.
 func (a *App) Handler() http.Handler {
-	var options []site.Option
+	options := []site.Option{site.WithStory(a.story.Handler())}
 	if a.rooms != nil {
 		options = append(options, site.WithMultiplay(a.roomsSite))
 	}

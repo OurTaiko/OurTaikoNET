@@ -29,6 +29,13 @@ type Option func(*options)
 
 type options struct {
 	multiplay *Multiplay
+	story     http.Handler
+}
+
+// WithStory gives the site the game's story mode (internal/story): story serves
+// /api/v1/game/story and what is under it.
+func WithStory(story http.Handler) Option {
+	return func(o *options) { o.story = story }
 }
 
 // WithMultiplay says the server runs Multi-Enso, and where.

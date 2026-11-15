@@ -6,6 +6,7 @@
 // is about players, whichever source they play: titles, nameplates, all their scores.
 // /api/v1/game/sources is what the game loads from every source, in one answer (game.go).
 // /api/v1/game/multiplay is where the game finds the online rooms (multiplay.go).
+// /api/v1/game/story is the game's story mode (internal/story).
 package site
 
 import (
@@ -46,6 +47,10 @@ func Handler(sources []Source, players http.Handler, opts ...Option) http.Handle
 	})
 	mux.HandleFunc("GET /api/v1/game/sources", gameSources(sources))
 	mux.HandleFunc("GET /api/v1/game/multiplay", gameMultiplay(o.multiplay))
+	if o.story != nil {
+		mux.Handle("/api/v1/game/story", o.story)
+		mux.Handle("/api/v1/game/story/", o.story)
+	}
 	mux.HandleFunc("/api/v1/sources/{source}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		api, ok := byID[r.PathValue("source")]
 		if !ok {

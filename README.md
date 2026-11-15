@@ -12,6 +12,7 @@ Status: the database layer and a first backend exist and pass their tests locall
 | `internal/legacy` | The old host names: their APIs answered as the old sites answered, their pages sent to the same pages of the new site. The only place that knows about them |
 | `internal/groups` | User groups, one bit each on a player's row: who may do the work each part reserves for its managers. The account center only says who the site's administrator is; the administrator assigns groups under `/api/v1/admin/` |
 | `internal/multiplay`, `proto/` | Multi-Enso, the game's online rooms: a gRPC service in the same program on a port of its own, off unless `MULTIPLAY_LISTEN_ADDR` is set. See "Multi-Enso" below |
+| `internal/story` | The game's story mode: which stories there are, which a player has yet to watch (`net.story_seen`), and the AssetBundles they are played from (`internal/story/packs`, shipped inside the program). See "Story mode" below |
 | `internal/inproc` | The one call the parts still make over HTTP inside the program: the sources reading the title catalog. A stage: it is to become a direct call |
 | `web/` | The website (React): both song sources and the players' pages in one app; see `web/README.md` |
 | `contracts/` | Cases both sides run: `validation.json`, the upload rules of the Go package `tja` and of the website's `src/kit/tja.ts` |
@@ -44,6 +45,16 @@ OurTaikoPlay's online multiplayer (マルチ演奏). The protocol is [`proto/our
 - **Codes.** A request the room refuses is answered with `notice` and the stream stays open; `closed` ends it. Both carry a `code` for the game to show in the player's language and a `message` in English for logs: `ROOM_NOT_FOUND`, `BAD_ROOM_CODE`, `ROOM_FULL`, `ROOM_BUSY`, `ROOM_CLOSED`, `SERVER_FULL`, `NOT_HOST`, `BAD_PHASE`, `BAD_REQUEST`, `NOT_ENOUGH_PLAYERS`, `CHART_NOT_FOUND`, `NO_CHARTS`, `LOAD_FAILED`, `SERVER_ERROR`, `LEFT`, `KICKED`, `REPLACED`, `NOT_IN_ROOM`, `UPDATE_REQUIRED` (the client's protocol is newer than the server's). A stream that cannot be served at all ends with a gRPC status instead: `UNAUTHENTICATED` `AUTH_REQUIRED` (no session, or one the account center refuses), `UNAVAILABLE` `AUTH_UNAVAILABLE` (the account center could not be asked), `FAILED_PRECONDITION` (the first message was not `join`), `DEADLINE_EXCEEDED` (no `join` in time), `RESOURCE_EXHAUSTED` (`TOO_MANY_MESSAGES`, `SLOW_CONSUMER`, or a message over the size limit).
 
 The state machine (`room.go`, `manager.go`) does no I/O and is tested on a clock the tests move; `server.go` is the gRPC service around it, tested over a loopback connection.
+
+## Story mode (stories played in the game)
+
+- **What it is.** A port of the story part of [YataiDON](https://github.com/Yonokid/YataiDON)'s Enso Battle (GPL-3.0): the server names the stories that are due, the game plays each from files and reports the ones watched. The game's side is `Runtime/Story` and the scene `Story.Room` in OurTaikoPlay.
+- **Stories.** A story is made in the game's project as one folder (a script and its pictures) and built there into one Unity AssetBundle per platform (`windows`, `osx`, `android`, `ios`). The server carries them: `internal/story/packs/catalog.json` lists the stories in the order they are told (`id`, `title` by language), and `internal/story/packs/<id>/<platform>.bundle` are the files, embedded in the program. A story without a bundle for a platform is listed there without one and is never due. Adding a story is a new folder and a line in the catalog; the server never looks inside a bundle.
+- **Routes**, for the game (`Authorization: Bearer <game token>`; the session is the one the sources' `/game/` routes take):
+  - `GET /api/v1/game/story?platform=osx` → `{"stories":[{"id","title":{…},"seen":false,"bundle":{"url","hash","size"}|null}],"due":["…"]}`. `due` are the unwatched stories the platform has a bundle for, in order, excluding the manually opened event guide. 401 `UNAUTHORIZED` without a session, 400 `PLATFORM_INVALID`.
+  - `POST /api/v1/game/story/seen` with `{"ids":["…"]}` → `{"seen":["…"]}` (all the player has watched). 422 `STORY_INVALID` for an id the catalog lacks; nothing is recorded then. Refused with an `Origin` header (403).
+  - `GET /api/v1/game/story/bundles/{id}/{platform}/{hash}` → the bundle, without a session, `Cache-Control: immutable`: the address changes with the content.
+- **Data.** `net.story_seen (user_id, story_id, seen_at)`, migration `0003_story_seen`. The server queues unwatched stories with a bundle, except the manually opened event guide. OurTaikoPlay applies the local RPG progress gates to this queue. The imported catalog currently ships macOS bundles.
 
 ## Local development
 
