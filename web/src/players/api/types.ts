@@ -187,7 +187,7 @@ export type RewardRule = {
   // The item it gives: a title (titleId), or a part of the Don and its number.
   item: 'title' | 'don_item'
   titleId: string | null
-  donPart: 'cos' | 'head' | 'body' | 'puchi' | 'paint' | null
+  donPart: 'cos' | 'head' | 'body' | 'puchi' | 'paint' | 'background' | null
   donItem: number | null
   kind:
     'chart_clear' | 'category_clear' | 'dan_clear' | 'site_login' | 'game_login' | 'charts_uploaded'

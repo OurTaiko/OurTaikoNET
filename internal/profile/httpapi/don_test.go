@@ -19,7 +19,9 @@ const testDonCatalog = `{"version":1,
   "body":[{"id":0,"name":{},"file":{"path":"body/0.glb","size":5,"sha256":"b0b0b0b0b0b0b0b0"}},
           {"id":4,"name":{},"file":{"path":"body/4.glb","size":6,"sha256":"b4b4b4b4b4b4b4b4"}}],
   "puchi":[{"id":1,"name":{},"file":{"path":"puchi/1.png","size":7,"sha256":"p1p1p1p1p1p1p1p1"}}],
-  "paint":[{"id":2,"name":{},"file":{"path":"paint/2.png","size":8,"sha256":"m2m2m2m2m2m2m2m2"}}]}}`
+  "paint":[{"id":2,"name":{},"file":{"path":"paint/2.png","size":8,"sha256":"m2m2m2m2m2m2m2m2"}}],
+  "background":[{"id":1,"name":{"zh":"猫鼓旗舰店"},"file":{"path":"background/1.glb","size":9,"sha256":"g1g1g1g1g1g1g1g1"},
+                 "icon":{"path":"icons/background/1.png","size":2,"sha256":"i1i1i1i1i1i1i1i1"}}]}}`
 
 func TestPlayersDressTheirDon(t *testing.T) {
 	var reads atomic.Int32
@@ -104,6 +106,23 @@ func TestPlayersDressTheirDon(t *testing.T) {
 	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4}`, 200, &answer)
 	if answer.Look.Paint != 0 || len(answer.Files) != 1 {
 		t.Fatalf("makeup off %+v", answer)
+	}
+
+	// A background: a number in the catalog, its model one more file, with any outfit; left out
+	// (a page from before backgrounds saving) it is none.
+	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4,"background":2}`, 422, nil)
+	c.json("PUT", "/api/me/don", `{"costume":false,"cos":30,"head":3,"body":4,"paint":2,"background":1}`, 200, &answer)
+	if answer.Look.Background != 1 || len(answer.Files) != 4 || answer.Files[3].Kind != "background" ||
+		answer.Files[3].ThreeDCharaPath != base+"background/1.glb" {
+		t.Fatalf("background %+v", answer)
+	}
+	c.json("GET", "/api/users/"+player+"/don", "", 200, &answer)
+	if answer.Look.Background != 1 || len(answer.Files) != 4 {
+		t.Fatalf("background read back %+v", answer)
+	}
+	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4}`, 200, &answer)
+	if answer.Look.Background != 0 || len(answer.Files) != 1 {
+		t.Fatalf("background off %+v", answer)
 	}
 
 	// The catalog is read once and kept; when the bucket fails later the last good one stays.

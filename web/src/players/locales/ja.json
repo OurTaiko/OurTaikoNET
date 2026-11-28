@@ -437,10 +437,12 @@
       "head": "あたま",
       "body": "からだ",
       "puchi": "プチキャラ",
-      "paint": "メイク"
+      "paint": "メイク",
+      "background": "背景"
     },
     "noPuchi": "なし",
     "noPaint": "なし",
+    "noBackground": "なし",
     "colors": "色",
     "defaultColors": "もとの色",
     "color": {
@@ -455,6 +457,7 @@
     "headAndBody": "{{head}}＋{{body}}",
     "withPuchi": "{{wears}}、{{puchi}}といっしょ",
     "withPaint": "{{wears}}、メイク {{paint}}",
+    "withBackground": "{{wears}}、背景 {{background}}",
     "motions": {
       "Normal": "ふだん",
       "Combo": "コンボ",

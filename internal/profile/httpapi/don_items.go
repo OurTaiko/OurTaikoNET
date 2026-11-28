@@ -16,10 +16,10 @@ import (
 // (package donitems). The catalog says what the parts are; this file only asks it whether a part
 // exists.
 
-// worn is what a look puts on: the costume, or the head and the body, and the puchichara and the
-// makeup.
+// worn is what a look puts on: the costume, or the head and the body, and the puchichara, the
+// makeup and the background.
 func (l DonLook) worn() []donitems.Item {
-	items := []donitems.Item{{Part: "puchi", ID: l.Puchi}, {Part: "paint", ID: l.Paint}}
+	items := []donitems.Item{{Part: "puchi", ID: l.Puchi}, {Part: "paint", ID: l.Paint}, {Part: "background", ID: l.Background}}
 	if l.Costume {
 		return append(items, donitems.Item{Part: "cos", ID: l.Cos})
 	}

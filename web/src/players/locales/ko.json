@@ -437,10 +437,12 @@
       "head": "머리",
       "body": "몸",
       "puchi": "푸치캐릭터",
-      "paint": "메이크업"
+      "paint": "메이크업",
+      "background": "배경"
     },
     "noPuchi": "없음",
     "noPaint": "없음",
+    "noBackground": "없음",
     "colors": "색",
     "defaultColors": "기본 색",
     "color": {
@@ -455,6 +457,7 @@
     "headAndBody": "{{head}}＋{{body}}",
     "withPuchi": "{{wears}}, {{puchi}}와 함께",
     "withPaint": "{{wears}}, 메이크업 {{paint}}",
+    "withBackground": "{{wears}}, 배경 {{background}}",
     "motions": {
       "Normal": "평소",
       "Combo": "콤보",

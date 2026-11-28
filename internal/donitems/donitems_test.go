@@ -111,3 +111,39 @@ func TestPartsAreLockedOwnedGivenAndTakenBack(t *testing.T) {
 		t.Fatal(barred, err)
 	}
 }
+
+// A background is a part like the others: locking it gives it to whoever stands in it, and taking
+// it back takes it away from behind them, leaving the rest of the look.
+func TestABackgroundIsLockedAndTakenLikeAnyPart(t *testing.T) {
+	pool := netdbtest.NewShared(t)
+	ctx := context.Background()
+	const wearer, other = "background-wearer", "background-other"
+	if _, err := pool.Exec(ctx, `INSERT INTO net.users(id) VALUES ($1),($2)`, wearer, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO net.don_looks(user_id,costume,cos_id,background_id) VALUES ($1,true,7,1),($2,true,7,2)`, wearer, other); err != nil {
+		t.Fatal(err)
+	}
+	shop := Item{"background", 1}
+	if !shop.Valid() || (Item{"background", 0}).Valid() {
+		t.Fatal("Valid")
+	}
+	if n, err := Lock(ctx, pool, shop); err != nil || n != 1 {
+		t.Fatal("locking gives it to the one wearing it", n, err)
+	}
+	for user, barred := range map[string]int{wearer: 0, other: 1} {
+		if got, err := Barred(ctx, pool, user, []Item{shop}); err != nil || len(got) != barred {
+			t.Fatal(user, got, err)
+		}
+	}
+	if had, err := Take(ctx, pool, wearer, shop); err != nil || !had {
+		t.Fatal(had, err)
+	}
+	var cos, background int
+	if err := pool.QueryRow(ctx, `SELECT cos_id, background_id FROM net.don_looks WHERE user_id=$1`, wearer).Scan(&cos, &background); err != nil || cos != 7 || background != 0 {
+		t.Fatal("taken from behind them only", cos, background, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT background_id FROM net.don_looks WHERE user_id=$1`, other).Scan(&background); err != nil || background != 2 {
+		t.Fatal("another background is left", background, err)
+	}
+}

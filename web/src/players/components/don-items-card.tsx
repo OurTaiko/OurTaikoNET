@@ -9,7 +9,7 @@ import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
 import { catalogItem, donImage, donItemName, donSource, type DonPartKind } from '@sitekit/don3d'
 
-const parts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint']
+const parts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint', 'background']
 
 // The parts of the Don that must be earned, for the administrators of titles and items: lock or
 // unlock a part (locking gives it to whoever wears it), and give it to or take it back from a

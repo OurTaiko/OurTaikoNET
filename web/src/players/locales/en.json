@@ -437,10 +437,12 @@
       "head": "Head",
       "body": "Body",
       "puchi": "Puchichara",
-      "paint": "Makeup"
+      "paint": "Makeup",
+      "background": "Background"
     },
     "noPuchi": "None",
     "noPaint": "None",
+    "noBackground": "None",
     "colors": "Colours",
     "defaultColors": "Default colours",
     "color": {
@@ -455,6 +457,7 @@
     "headAndBody": "{{head}} + {{body}}",
     "withPuchi": "{{wears}}, with {{puchi}}",
     "withPaint": "{{wears}}, makeup {{paint}}",
+    "withBackground": "{{wears}}, in {{background}}",
     "motions": {
       "Normal": "Idle",
       "Combo": "Combo",

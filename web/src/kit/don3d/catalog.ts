@@ -13,18 +13,22 @@ export type DonCatalogItem = {
   icon?: DonCatalogFile
 }
 
-export type DonPartKind = 'cos' | 'head' | 'body' | 'puchi' | 'paint'
+export type DonPartKind = 'cos' | 'head' | 'body' | 'puchi' | 'paint' | 'background'
 
 export type DonCatalog = {
   version: number
   base: { animations: DonCatalogFile; face: DonCatalogFile; faceAnimations: DonCatalogFile }
   defaultColors: { p1: [string, string, string]; p2: [string, string, string] }
-  // paint: absent from catalogs written before makeup was added
-  items: Record<Exclude<DonPartKind, 'paint'>, DonCatalogItem[]> & { paint?: DonCatalogItem[] }
+  // paint, background: absent from catalogs written before makeup and backgrounds were added
+  items: Record<Exclude<DonPartKind, 'paint' | 'background'>, DonCatalogItem[]> & {
+    paint?: DonCatalogItem[]
+    background?: DonCatalogItem[]
+  }
 }
 
 // How a Don looks, as the API gives it: a whole costume, or a head and a body; the puchichara
-// beside it (0: none); the makeup (0 or absent: none); the body, face and rim colours (null: 1P's).
+// beside it (0: none); the makeup and the background it stands in (0 or absent: none); the body,
+// face and rim colours (null: 1P's).
 export type DonLook = {
   costume: boolean
   cos: number
@@ -32,6 +36,7 @@ export type DonLook = {
   body: number
   puchi: number
   paint?: number
+  background?: number
   colors: [string, string, string] | null
 }
 
@@ -91,7 +96,7 @@ export function catalogItem(
 
 // One model file a look wears, and whether its face plate is brought to the standard size.
 export type DonLookPart = {
-  kind: 'cos' | 'head' | 'body'
+  kind: 'cos' | 'head' | 'body' | 'background'
   item: DonCatalogItem
   normalizeFace: boolean
 }
@@ -104,9 +109,11 @@ export type ResolvedDonLook = {
   colors: [string, string, string]
 }
 
-// What a look draws: the costume, or the body then the head (head with the face plate always
-// normalised); an id the catalog does not have falls back to 0, puchichara and makeup 0 (or a
-// missing one) are none, and no colours are 1P's.
+// What a look draws: its background first (a still model in the Don's space with no skin, so
+// the motions leave it where it is and it hides what of the Don stands behind it), then the
+// costume, or the body then the head (head with the face plate always normalised). An outfit id
+// the catalog does not have falls back to 0; puchichara, makeup and background 0 (or a missing
+// one) are none, and no colours are 1P's.
 export function resolveDonLook(catalog: DonCatalog, look: DonLook): ResolvedDonLook {
   const pick = (kind: 'cos' | 'head' | 'body', id: number) =>
     catalogItem(catalog, kind, id) ?? catalogItem(catalog, kind, 0)
@@ -115,6 +122,9 @@ export function resolveDonLook(catalog: DonCatalog, look: DonLook): ResolvedDonL
     const item = pick(kind, id)
     if (item) parts.push({ kind, item, normalizeFace })
   }
+  const backgroundId = look.background ?? 0
+  const background = backgroundId > 0 ? catalogItem(catalog, 'background', backgroundId) : undefined
+  if (background) parts.push({ kind: 'background', item: background, normalizeFace: false })
   if (look.costume) add('cos', look.cos, false)
   else {
     add('body', look.body, false)

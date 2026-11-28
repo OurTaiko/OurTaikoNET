@@ -21,7 +21,7 @@ import (
 )
 
 // The parts, as the catalog names them.
-var Parts = []string{"cos", "head", "body", "puchi", "paint"}
+var Parts = []string{"cos", "head", "body", "puchi", "paint", "background"}
 
 // Item is one part of the Don by its number.
 type Item struct {
@@ -102,7 +102,8 @@ func Barred(ctx context.Context, db DB, user string, items []Item) ([]Item, erro
 // costume is on, a head and a body when it is off.
 const worn = `SELECT l.user_id FROM net.don_looks l WHERE CASE $1::text
  WHEN 'cos' THEN l.costume AND l.cos_id=$2 WHEN 'head' THEN NOT l.costume AND l.head_id=$2
- WHEN 'body' THEN NOT l.costume AND l.body_id=$2 WHEN 'puchi' THEN l.puchi_id=$2 ELSE l.paint_id=$2 END`
+ WHEN 'body' THEN NOT l.costume AND l.body_id=$2 WHEN 'puchi' THEN l.puchi_id=$2
+ WHEN 'paint' THEN l.paint_id=$2 WHEN 'background' THEN l.background_id=$2 ELSE false END`
 
 // Lock makes an item one that must be owned, giving it to everyone wearing it now, and returns how
 // many were given it. Locking a locked item does nothing.
@@ -158,6 +159,7 @@ func Take(ctx context.Context, db DB, user string, it Item) (bool, error) {
  body_id=CASE WHEN $2='body' AND l.body_id=$3 THEN 0 ELSE l.body_id END,
  puchi_id=CASE WHEN $2='puchi' AND l.puchi_id=$3 THEN 0 ELSE l.puchi_id END,
  paint_id=CASE WHEN $2='paint' AND l.paint_id=$3 THEN 0 ELSE l.paint_id END,
+ background_id=CASE WHEN $2='background' AND l.background_id=$3 THEN 0 ELSE l.background_id END,
  updated_at=now()
  WHERE l.user_id=$1 AND EXISTS(SELECT 1 FROM net.don_item_locks k WHERE k.part=$2 AND k.item_id=$3)`, user, it.Part, it.ID)
 	return true, err

@@ -437,10 +437,12 @@
       "head": "头",
       "body": "身体",
       "puchi": "小伙伴",
-      "paint": "妆容"
+      "paint": "妆容",
+      "background": "背景"
     },
     "noPuchi": "不要",
     "noPaint": "不化妆",
+    "noBackground": "不要背景",
     "colors": "颜色",
     "defaultColors": "默认颜色",
     "color": {
@@ -455,6 +457,7 @@
     "headAndBody": "{{head}}＋{{body}}",
     "withPuchi": "{{wears}}，带着{{puchi}}",
     "withPaint": "{{wears}}，妆容 {{paint}}",
+    "withBackground": "{{wears}}，站在{{background}}里",
     "motions": {
       "Normal": "平常",
       "Combo": "连击",

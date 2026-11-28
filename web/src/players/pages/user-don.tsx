@@ -47,15 +47,16 @@ const motions = [
 
 const colorKeys = ['body', 'face', 'rim'] as const
 
-// The dressing room's tabs: what the Don wears, its puchichara, its makeup.
-type DressTab = 'outfit' | 'puchi' | 'paint'
+// The dressing room's tabs: what the Don wears, its puchichara, its makeup, what it stands in.
+type DressTab = 'outfit' | 'puchi' | 'paint' | 'background'
 
 /** The same look, for comparing a draft with what is saved. */
 export function sameLook(a: DonLook, b: DonLook): boolean {
   return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b))
 }
 
-function normalize(l: DonLook): DonLook {
+// Required: a field added to DonLook must be compared here too.
+function normalize(l: DonLook): Required<DonLook> {
   return {
     costume: l.costume,
     cos: l.cos,
@@ -63,6 +64,7 @@ function normalize(l: DonLook): DonLook {
     body: l.body,
     puchi: l.puchi,
     paint: l.paint ?? 0,
+    background: l.background ?? 0,
     colors: l.colors ? (l.colors.map((c) => c.toUpperCase()) as DonLook['colors']) : null,
   }
 }
@@ -145,6 +147,7 @@ function DonRoom({
   const colors = draft.colors ?? catalog.defaultColors.p1
   // a catalog from before makeup has none to offer
   const hasPaint = (catalog.items.paint?.length ?? 0) > 0
+  const hasBackground = (catalog.items.background?.length ?? 0) > 0
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
@@ -184,7 +187,11 @@ function DonRoom({
           </CardHeader>
           <CardContent className="space-y-6">
             <Tabs
-              value={hasPaint ? dressTab : dressTab === 'paint' ? 'outfit' : dressTab}
+              value={
+                (dressTab === 'paint' && !hasPaint) || (dressTab === 'background' && !hasBackground)
+                  ? 'outfit'
+                  : dressTab
+              }
               onValueChange={(value) => setDressTab(value as DressTab)}
               className="gap-4"
             >
@@ -192,6 +199,9 @@ function DonRoom({
                 <TabsTrigger value="outfit">{t('don.tabs.outfit')}</TabsTrigger>
                 <TabsTrigger value="puchi">{t('don.kinds.puchi')}</TabsTrigger>
                 {hasPaint && <TabsTrigger value="paint">{t('don.kinds.paint')}</TabsTrigger>}
+                {hasBackground && (
+                  <TabsTrigger value="background">{t('don.kinds.background')}</TabsTrigger>
+                )}
               </TabsList>
 
               <TabsContent value="outfit" className="space-y-6">
@@ -287,6 +297,23 @@ function DonRoom({
                   />
                 </TabsContent>
               )}
+
+              {hasBackground && (
+                <TabsContent value="background">
+                  <IconGrid
+                    title={t('don.kinds.background')}
+                    hideTitle
+                    kind="background"
+                    barred={barred('background')}
+                    howTo={howTo('background')}
+                    catalog={catalog}
+                    value={draft.background ?? 0}
+                    language={language}
+                    onPick={(background) => change({ background })}
+                    none={t('don.noBackground')}
+                  />
+                </TabsContent>
+              )}
             </Tabs>
 
             <section className="space-y-3">
@@ -351,7 +378,11 @@ function describe(
     : t('don.headAndBody', { head: name('head', l.head), body: name('body', l.body) })
   if (l.puchi > 0) wears = t('don.withPuchi', { wears, puchi: name('puchi', l.puchi) })
   const paint = l.paint ?? 0
-  return paint > 0 ? t('don.withPaint', { wears, paint: name('paint', paint) }) : wears
+  if (paint > 0) wears = t('don.withPaint', { wears, paint: name('paint', paint) })
+  const background = l.background ?? 0
+  return background > 0
+    ? t('don.withBackground', { wears, background: name('background', background) })
+    : wears
 }
 
 function IconGrid({

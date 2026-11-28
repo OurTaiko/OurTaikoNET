@@ -114,7 +114,7 @@ type target struct {
 	key     string
 }
 
-var donParts = map[string]bool{"cos": true, "head": true, "body": true, "puchi": true, "paint": true}
+var donParts = map[string]bool{"cos": true, "head": true, "body": true, "puchi": true, "paint": true, "background": true}
 
 func (r Rule) target() (target, bool) {
 	switch {
