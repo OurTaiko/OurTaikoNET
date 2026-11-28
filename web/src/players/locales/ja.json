@@ -571,7 +571,11 @@
     "lockedDone": "ロックしました。着ていた {{n}} 人に付与しました。",
     "unlockedDone": "ロックを解除しました。だれでも着られます。",
     "lockedList": "ロック中の着せ替え",
-    "noneLocked": "ロック中の着せ替えはありません。"
+    "noneLocked": "ロック中の着せ替えはありません。",
+    "addHeading": "きせかえを追加",
+    "addHint": "先に tools/3dchara/items.py add でファイルをハッシュ名にしてアップロードし、出力されたリクエストをここに貼り付けます。",
+    "addButton": "追加",
+    "addedDone": "追加しました：{{part}} {{id}}。"
   },
   "reviews": {
     "waiting": "審査待ち",

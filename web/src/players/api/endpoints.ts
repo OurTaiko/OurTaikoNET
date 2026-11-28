@@ -14,6 +14,7 @@ export const endpoints = {
   myDonItems: `${API_ROOT}/me/don/items`,
   adminDonLock: (part: string, id: number) => `${API_ROOT}/admin/don/locks/${part}/${id}`,
   adminDonGrants: `${API_ROOT}/admin/don/grants`,
+  adminDonItems: `${API_ROOT}/admin/don/items`,
   adminDonRules: (part: string, id: number) => `${API_ROOT}/admin/don/items/${part}/${id}/rules`,
   myDon: `${API_ROOT}/me/don`,
   userDon: (id: string) => `${API_ROOT}/users/${id}/don`,

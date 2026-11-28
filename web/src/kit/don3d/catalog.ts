@@ -1,7 +1,8 @@
-// The 3dchara folder's catalog.json (written by tools/3dchara/catalog.py): every file with its
-// path, size and SHA-256. A published file is never replaced (a changed file gets a new path), so
-// a file is asked for by its path alone. The API answers it with every path from the
-// distribution root; the raw file in the folder has them from the folder (dev-page.tsx).
+// The 3D Don's catalog: every part and shared file with its path, size and SHA-256. The API
+// answers it from the database (net.don_items), every path from the distribution root and named
+// by the file's hash (3dchara/items/<sha256>.glb), so a file is asked for by its path alone and
+// is never replaced. A local folder's catalog.json (tools/3dchara/catalog.py) has the same shape
+// with paths from the folder, which the dev page draws from (dev-page.tsx).
 import { canonicalFileUrl, fileUrl, type FileRoot } from '../distribution'
 
 export type DonCatalogFile = { path: string; size: number; sha256: string }

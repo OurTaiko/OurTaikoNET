@@ -121,6 +121,11 @@ func TestABackgroundIsLockedAndTakenLikeAnyPart(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO net.users(id) VALUES ($1),($2)`, wearer, other); err != nil {
 		t.Fatal(err)
 	}
+	// No background is published yet: two of them, as an administrator would add them.
+	if _, err := pool.Exec(ctx, `INSERT INTO net.don_items(part,item_id,hash,extension,size,icon_hash,icon_size)
+ SELECT 'background',n,repeat('a',64),'glb',1,repeat('b',64),1 FROM generate_series(1,2) n`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO net.don_looks(user_id,costume,cos_id,background_id) VALUES ($1,true,7,1),($2,true,7,2)`, wearer, other); err != nil {
 		t.Fatal(err)
 	}

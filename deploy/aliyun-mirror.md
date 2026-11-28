@@ -121,7 +121,7 @@ Node SDK in the operator tooling or NODE_PATH). Both commands default to read-on
 back up existing configuration, and preserve unrelated settings. Existing CORS rules cover
 the whole prefix, including cached HEAD and Range responses.
 
-For regional routing, keep `DON_CATALOG_URL` canonical and set:
+For regional routing set:
 
 ```dotenv
 DON_MIRROR_CATALOG_URL=https://static.sakura-bot.cn/ourtaiko/3dchara/catalog.json

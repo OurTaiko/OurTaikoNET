@@ -1,61 +1,76 @@
 package httpapi
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"strings"
-	"sync/atomic"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const testDonCatalog = `{"version":1,
- "base":{"animations":{"path":"base/animations.glb","size":10,"sha256":"aaaaaaaaaaaaaaaaaaaa"}},
- "defaultColors":{"p1":["#68BFC0","#F94728","#F9F0E1"]},
- "items":{
-  "cos":[{"id":0,"name":{},"file":{"path":"cos/0.glb","size":1,"sha256":"c0c0c0c0c0c0c0c0"}},
-         {"id":30,"name":{"ja":"鏡もち"},"file":{"path":"cos/30.glb","size":3,"sha256":"3030303030303030"}}],
-  "head":[{"id":0,"name":{},"file":{"path":"head/0.glb","size":2,"sha256":"h0h0h0h0h0h0h0h0"}},
-          {"id":3,"name":{},"file":{"path":"head/3.glb","size":4,"sha256":"h3h3h3h3h3h3h3h3"}}],
-  "body":[{"id":0,"name":{},"file":{"path":"body/0.glb","size":5,"sha256":"b0b0b0b0b0b0b0b0"}},
-          {"id":4,"name":{},"file":{"path":"body/4.glb","size":6,"sha256":"b4b4b4b4b4b4b4b4"}}],
-  "puchi":[{"id":1,"name":{},"file":{"path":"puchi/1.png","size":7,"sha256":"p1p1p1p1p1p1p1p1"}}],
-  "paint":[{"id":2,"name":{},"file":{"path":"paint/2.png","size":8,"sha256":"m2m2m2m2m2m2m2m2"}}],
-  "background":[{"id":1,"name":{"zh":"猫鼓旗舰店"},"file":{"path":"background/1.glb","size":9,"sha256":"g1g1g1g1g1g1g1g1"},
-                 "icon":{"path":"icons/background/1.png","size":2,"sha256":"i1i1i1i1i1i1i1i1"}}]}}`
+// hashOf is a stand-in for a file's SHA-256 in these tests: the two characters 32 times.
+func hashOf(two string) string { return strings.Repeat(two, 32) }
+
+// pathOf is where the file of that stand-in hash is under the distribution root.
+func pathOf(two, extension string) string { return "3dchara/items/" + hashOf(two) + "." + extension }
+
+// testDonItems leaves a test database with a handful of parts of the Don in place of the
+// published ones the migration wrote, so that a test can name a number there is not: costumes
+// 0 and 30, heads 0 and 3, bodies 0 and 4, puchichara 1, makeup 2 and background 1.
+func testDonItems(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `DELETE FROM net.don_items`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := pool.Exec(ctx, `INSERT INTO net.don_items(part,item_id,name_translations,hash,extension,size,icon_hash,icon_size) VALUES
+ ('cos',0,'{}',$1,'glb',1,NULL,NULL), ('cos',30,'{"ja":"鏡もち"}',$2,'glb',3,NULL,NULL),
+ ('head',0,'{}',$3,'glb',2,NULL,NULL), ('head',3,'{}',$4,'glb',4,NULL,NULL),
+ ('body',0,'{}',$5,'glb',5,NULL,NULL), ('body',4,'{}',$6,'glb',6,NULL,NULL),
+ ('puchi',1,'{}',$7,'png',7,NULL,NULL), ('paint',2,'{}',$8,'png',8,NULL,NULL),
+ ('background',1,'{"zh":"猫鼓旗舰店"}',$9,'glb',9,$10,2)`,
+		hashOf("c0"), hashOf("c3"), hashOf("a0"), hashOf("a3"), hashOf("b0"), hashOf("b4"), hashOf("f1"), hashOf("e2"), hashOf("d1"), hashOf("1c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestPlayersDressTheirDon(t *testing.T) {
-	var reads atomic.Int32
-	var down atomic.Bool
-	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reads.Add(1)
-		if down.Load() || r.URL.Path != "/3dchara/catalog.json" {
-			http.Error(w, "no", 500)
-			return
-		}
-		w.Write([]byte(testDonCatalog))
-	}))
-	defer bucket.Close()
-	app := New(testDB(t), Config{Origin: origin, DevUserID: player, DonCatalogURL: bucket.URL + "/3dchara/catalog.json", DonClient: bucket.Client()})
+	pool := testDB(t)
+	testDonItems(t, pool)
+	app := New(pool, Config{Origin: origin, DevUserID: player})
 	c := &client{t: t, handler: app.Handler()}
-	base := "3dchara/" // the files' folder under the distribution root (package files)
 
 	// Nobody has chosen: the plain Don, whose one file is costume 0.
 	var answer DonAnswer
 	c.json("GET", "/api/users/"+other+"/don", "", 200, &answer)
 	if !answer.Look.Costume || answer.Look.Cos != 0 || answer.Look.Colors != nil || len(answer.Files) != 1 ||
-		answer.Files[0].ThreeDCharaPath != base+"cos/0.glb" || answer.Files[0].Size != 1 {
+		answer.Files[0].ThreeDCharaPath != pathOf("c0", "glb") || answer.Files[0].Size != 1 || answer.Files[0].SHA256 != hashOf("c0") {
 		t.Fatalf("plain Don %+v", answer)
 	}
 	c.json("GET", "/api/users/not-an-id/don", "", 404, nil)
 
-	// The catalog, as the bucket has it, its paths under the distribution root.
+	// The catalog: every part and shared file there is, each file under the distribution root
+	// by its hash, in the shape the bucket's catalog.json had (the website's renderer reads it).
 	var catalog struct {
-		BaseURL *string `json:"baseUrl"`
-		Items   map[string][]donItem
+		BaseURL       *string `json:"baseUrl"`
+		Version       int
+		Base          map[string]donFileRef
+		DefaultColors map[string][]string
+		Items         map[string][]donItem
 	}
 	c.json("GET", "/api/don/catalog", "", 200, &catalog)
-	if catalog.BaseURL != nil || len(catalog.Items["cos"]) != 2 || catalog.Items["cos"][1].Name["ja"] != "鏡もち" || catalog.Items["cos"][1].File.Path != base+"cos/30.glb" {
+	if catalog.BaseURL != nil || catalog.Version != 1 || len(catalog.Items["cos"]) != 2 || catalog.Items["cos"][1].Name["ja"] != "鏡もち" ||
+		catalog.Items["cos"][1].File != (donFileRef{Path: pathOf("c3", "glb"), Size: 3, SHA256: hashOf("c3")}) || catalog.Items["cos"][1].Icon != nil {
 		t.Fatalf("catalog %+v", catalog)
+	}
+	if shop := catalog.Items["background"]; len(shop) != 1 || shop[0].Icon == nil || shop[0].Icon.Path != pathOf("1c", "png") {
+		t.Fatalf("a background and its icon %+v", shop)
+	}
+	// The files every Don shares are the migration's (the published ones), and the seats' colours.
+	if len(catalog.Base) != 3 || !strings.HasSuffix(catalog.Base["animations"].Path, ".glb") || !strings.HasPrefix(catalog.Base["face"].Path, "3dchara/items/") ||
+		len(catalog.DefaultColors["p1"]) != 3 || catalog.DefaultColors["p2"][0] != catalog.DefaultColors["p1"][1] {
+		t.Fatalf("base files and colours %+v %+v", catalog.Base, catalog.DefaultColors)
 	}
 
 	// Choosing needs a session; every number must be in the catalog; colours are #RRGGBB.
@@ -96,7 +111,7 @@ func TestPlayersDressTheirDon(t *testing.T) {
 	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4,"paint":3}`, 422, nil)
 	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4,"paint":2}`, 200, &answer)
 	if answer.Look.Paint != 2 || len(answer.Files) != 2 || answer.Files[1].Kind != "paint" ||
-		answer.Files[1].ThreeDCharaPath != base+"paint/2.png" {
+		answer.Files[1].ThreeDCharaPath != pathOf("e2", "png") {
 		t.Fatalf("makeup %+v", answer)
 	}
 	c.json("GET", "/api/users/"+player+"/don", "", 200, &answer)
@@ -113,7 +128,7 @@ func TestPlayersDressTheirDon(t *testing.T) {
 	c.json("PUT", "/api/me/don", `{"costume":true,"cos":30,"head":3,"body":4,"background":2}`, 422, nil)
 	c.json("PUT", "/api/me/don", `{"costume":false,"cos":30,"head":3,"body":4,"paint":2,"background":1}`, 200, &answer)
 	if answer.Look.Background != 1 || len(answer.Files) != 4 || answer.Files[3].Kind != "background" ||
-		answer.Files[3].ThreeDCharaPath != base+"background/1.glb" {
+		answer.Files[3].ThreeDCharaPath != pathOf("d1", "glb") {
 		t.Fatalf("background %+v", answer)
 	}
 	c.json("GET", "/api/users/"+player+"/don", "", 200, &answer)
@@ -125,25 +140,75 @@ func TestPlayersDressTheirDon(t *testing.T) {
 		t.Fatalf("background off %+v", answer)
 	}
 
-	// The catalog is read once and kept; when the bucket fails later the last good one stays.
-	before := reads.Load()
-	down.Store(true)
-	app.donMu.Lock()
-	app.donAt = app.donAt.Add(-donCatalogTTL * 2)
-	app.donMu.Unlock()
-	c.json("GET", "/api/users/"+player+"/don", "", 200, &answer)
-	if len(answer.Files) != 1 || reads.Load() != before+1 {
-		t.Fatalf("stale catalog %+v (reads %d → %d)", answer, before, reads.Load())
+	// The table itself holds a look to the parts there are, whoever writes it.
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE net.don_looks SET cos_id=31 WHERE user_id=$1`, player); err == nil || !strings.Contains(err.Error(), "cos 31") {
+		t.Fatalf("a look of a costume there is not: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `UPDATE net.don_looks SET background_id=1 WHERE user_id=$1`, player); err != nil {
+		t.Fatal(err)
+	}
+	// And a part stays as it is named, and while a Don wears it.
+	if _, err := pool.Exec(ctx, `UPDATE net.don_items SET item_id=2 WHERE part='background' AND item_id=1`); err == nil {
+		t.Fatal("a part was renumbered")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM net.don_items WHERE part='background' AND item_id=1`); err == nil {
+		t.Fatal("a part a Don stands in was deleted")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE net.don_items SET hash=$1 WHERE part='background' AND item_id=1`, hashOf("d2")); err != nil {
+		t.Fatal("a part's file is changed by a new hash on its row", err)
+	}
+}
 
-	// A server that has never read it: looks are still told, without files; choosing waits.
-	fresh := New(testDB(t), Config{Origin: origin, DevUserID: player, DonCatalogURL: bucket.URL + "/3dchara/catalog.json", DonClient: bucket.Client()})
-	f := &client{t: t, handler: fresh.Handler()}
-	f.json("GET", "/api/users/"+other+"/don", "", 200, &answer)
-	if len(answer.Files) != 0 || !answer.Look.Costume {
-		t.Fatalf("no catalog %+v", answer)
+// An administrator adds a part whose files are in the bucket already: it takes the next number
+// of its kind unless one is asked for, and is there to choose at once.
+func TestAnAdministratorAddsAPartOfTheDon(t *testing.T) {
+	pool := testDB(t)
+	testDonItems(t, pool)
+	app := New(pool, Config{Origin: origin, DevUserID: player})
+	c := &client{t: t, handler: app.Handler()}
+	file := `"file":{"sha256":"` + hashOf("aa") + `","size":12,"extension":"glb"}`
+	icon := `"icon":{"sha256":"` + hashOf("bb") + `","size":3}`
+	c.json("POST", "/api/admin/don/items", `{"part":"cos",`+file+`}`, 401, nil)
+	c.signIn()
+	// The catalog is read before the part is added, to see that it is read again after.
+	c.json("GET", "/api/don/catalog", "", 200, nil)
+
+	var made struct {
+		Part string
+		Item donItem
 	}
-	f.json("GET", "/api/don/catalog", "", 503, nil)
-	f.signIn()
-	f.json("PUT", "/api/me/don", `{"costume":true,"cos":0,"head":0,"body":0,"puchi":0}`, 503, nil)
+	c.json("POST", "/api/admin/don/items", `{"part":"cos","name":{"zh":"新衣服"},`+file+`,`+icon+`}`, 201, &made)
+	if made.Part != "cos" || made.Item.ID != 31 || made.Item.Name["zh"] != "新衣服" || made.Item.File.Path != pathOf("aa", "glb") ||
+		made.Item.File.Size != 12 || made.Item.Icon == nil || made.Item.Icon.Path != pathOf("bb", "png") {
+		t.Fatalf("added %+v", made)
+	}
+	var answer DonAnswer
+	c.json("PUT", "/api/me/don", `{"costume":true,"cos":31,"head":0,"body":0}`, 200, &answer)
+	if len(answer.Files) != 1 || answer.Files[0].SHA256 != hashOf("aa") {
+		t.Fatalf("worn at once %+v", answer)
+	}
+	// A number asked for; the same number again is taken.
+	c.json("POST", "/api/admin/don/items", `{"part":"puchi","id":7,"file":{"sha256":"`+hashOf("cc")+`","size":5,"extension":"otanim"},`+icon+`}`, 201, &made)
+	if made.Item.ID != 7 || !strings.HasSuffix(made.Item.File.Path, ".otanim") {
+		t.Fatalf("a number asked for %+v", made)
+	}
+	c.json("POST", "/api/admin/don/items", `{"part":"puchi","id":7,"file":{"sha256":"`+hashOf("cc")+`","size":5,"extension":"png"}}`, 409, nil)
+
+	// What a part cannot be: a kind there is not, a hash that is none, a model that is a
+	// picture, number 0 of a kind whose 0 is none, a background without an icon.
+	for _, body := range []string{
+		`{"part":"hat",` + file + `}`,
+		`{"part":"cos","file":{"sha256":"abc","size":12,"extension":"glb"}}`,
+		`{"part":"cos","file":{"sha256":"` + hashOf("aa") + `","size":0,"extension":"glb"}}`,
+		`{"part":"cos","file":{"sha256":"` + hashOf("aa") + `","size":12,"extension":"png"}}`,
+		`{"part":"paint","id":0,"file":{"sha256":"` + hashOf("aa") + `","size":12,"extension":"png"}}`,
+		`{"part":"background",` + file + `}`,
+	} {
+		c.json("POST", "/api/admin/don/items", body, 422, nil)
+	}
+	c.json("POST", "/api/admin/don/items", `{"part":"background",`+file+`,`+icon+`}`, 201, &made)
+	if made.Item.ID != 2 {
+		t.Fatalf("the second background %+v", made)
+	}
 }

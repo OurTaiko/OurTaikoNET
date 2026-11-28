@@ -43,10 +43,9 @@ type Config struct {
 	SessionCookie string
 	// The built website; nil serves only the API.
 	Site fs.FS
-	// Where the 3D Don's catalog is read (don.go); empty is DefaultDonCatalogURL. DonClient
-	// reads it (nil: http.DefaultClient; tests give their own).
-	DonCatalogURL string
-	DonClient     *http.Client
+	// DonClient reads the nameplate art's catalog from the bucket (nameplate_art.go; nil:
+	// http.DefaultClient; tests give their own). The 3D Don's parts are read from the database.
+	DonClient *http.Client
 	// Override the canonical nameplate catalog in tests or a separate distribution.
 	NameplateCatalogURL string
 	// Now is the clock of the visit count (visits.go); nil: time.Now. Tests move it.
@@ -61,7 +60,7 @@ type Server struct {
 	feedMu sync.Mutex
 	feed   []Activity
 	feedAt time.Time
-	// The 3D Don's catalog as last read (don.go).
+	// The 3D Don's parts as last read from the database (don.go).
 	donMu sync.Mutex
 	don   *donCatalog
 	donAt time.Time
@@ -181,6 +180,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/title-reviews/{id}", s.decideReview)
 	mux.HandleFunc("PUT /api/admin/titles/{id}", s.saveTitle)
 	mux.HandleFunc("DELETE /api/admin/titles/{id}", s.deleteTitle)
+	mux.HandleFunc("POST /api/admin/don/items", s.addDonItem)
 	mux.HandleFunc("PUT /api/admin/don/locks/{part}/{id}", s.lockDonItem)
 	mux.HandleFunc("POST /api/admin/don/grants", s.grantDonItem)
 	mux.HandleFunc("DELETE /api/admin/don/grants", s.revokeDonItem)

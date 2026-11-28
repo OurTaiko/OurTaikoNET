@@ -85,7 +85,6 @@ type Config struct {
 	LegacyFanmadeHost, LegacyOfficialHost, LegacyProfileHost string
 
 	// Where the 3D Don's catalog is read (profile/httpapi don.go); empty: the public bucket's.
-	DonCatalogURL       string
 	DonMirrorCatalogURL string
 	// IPCountry is the country an address is in (two capital letters, "" when unknown), from
 	// the country database. It tells a mainland visitor for the mirror and is kept with each
@@ -217,7 +216,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.v1 = apiv1.Config{Router: distribution.FromDonCatalog(cfg.DonMirrorCatalogURL, cfg.IPCountry, cfg.TrustedProxies), FilesOnDisk: !bucket, Origin: cfg.Origin}
 	a.Players = profile.New(shared, profile.Config{
 		Origin: cfg.Origin, CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies, Country: cfg.IPCountry,
-		SessionCookie: SessionCookie, Groups: true, DonCatalogURL: cfg.DonCatalogURL,
+		SessionCookie: SessionCookie, Groups: true,
 		Sources: []profile.Source{
 			{ID: "fanmade", Name: "OurTaiko Fanmade", Site: fanmadeSite, Categories: songs.Fanmade.CategoryBits()},
 			{ID: "official", Name: "OurTaiko Database", Site: officialSite, Categories: songs.Official.CategoryBits()},

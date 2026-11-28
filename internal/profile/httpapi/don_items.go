@@ -3,9 +3,13 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/donitems"
 	"ourtaiko.dev/net/internal/rewards/rules"
@@ -13,8 +17,7 @@ import (
 )
 
 // Which parts of the 3D Don must be owned to be worn, who owns them, and how they are given
-// (package donitems). The catalog says what the parts are; this file only asks it whether a part
-// exists.
+// (package donitems); and adding a part to the ones there are (net.don_items).
 
 // worn is what a look puts on: the costume, or the head and the body, and the puchichara, the
 // makeup and the background.
@@ -31,7 +34,7 @@ func (l DonLook) worn() []donitems.Item {
 func (s *Server) donItemExists(ctx context.Context, part string, id int) (int, string, string, error) {
 	c, err := s.donCatalog(ctx)
 	if err != nil {
-		return 503, "DON_CATALOG_UNAVAILABLE", "服装目录暂时读不到，请稍后再试", nil
+		return 0, "", "", err
 	}
 	if _, ok := c.item(part, id); !ok {
 		return 404, "DON_ITEM_NOT_FOUND", "没有这件咚酱装扮", nil
@@ -79,7 +82,7 @@ func (s *Server) donItemOf(w http.ResponseWriter, r *http.Request) (donitems.Ite
 	}
 	c, err := s.donCatalog(r.Context())
 	if err != nil {
-		problem(w, 503, "DON_CATALOG_UNAVAILABLE", "服装目录暂时读不到，请稍后再试")
+		internal(w, err)
 		return it, false
 	}
 	if _, ok := c.item(it.Part, it.ID); !ok {
@@ -87,6 +90,81 @@ func (s *Server) donItemOf(w http.ResponseWriter, r *http.Request) (donitems.Ite
 		return it, false
 	}
 	return it, true
+}
+
+var donHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// A part's file by its content, as a request to add the part gives it.
+type donFileBody struct {
+	SHA256    string `json:"sha256"`
+	Size      int64  `json:"size"`
+	Extension string `json:"extension"`
+}
+
+// addDonItem is POST /api/admin/don/items {part, id?, name, file: {sha256, size, extension},
+// icon?: {sha256, size}}: one more part of the Don. Its files are already in the bucket under
+// their hashes (tools/3dchara: items.py names them and writes this request, publish.sh uploads them); nothing is
+// uploaded here. Without id the part takes the next number of its kind. 409 DON_ITEM_EXISTS for
+// a number taken; what the table's own rules refuse (a kind's extension, a background without
+// an icon) is 422 DON_ITEM_INVALID.
+func (s *Server) addDonItem(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.admin(w, r); !ok {
+		return
+	}
+	var body struct {
+		Part string            `json:"part"`
+		ID   *int              `json:"id"`
+		Name map[string]string `json:"name"`
+		File donFileBody       `json:"file"`
+		Icon *donFileBody      `json:"icon"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	valid := slices.Contains(donitems.Parts, body.Part) && donHash.MatchString(body.File.SHA256) && body.File.Size > 0 &&
+		(body.ID == nil || *body.ID >= 0) &&
+		(body.Icon == nil || donHash.MatchString(body.Icon.SHA256) && body.Icon.Size > 0 && (body.Icon.Extension == "" || body.Icon.Extension == "png"))
+	if !valid {
+		problem(w, 422, "DON_ITEM_INVALID", "装扮的种类、文件哈希或大小不对")
+		return
+	}
+	if body.Name == nil {
+		body.Name = map[string]string{}
+	}
+	var iconHash *string
+	var iconSize *int64
+	if body.Icon != nil {
+		iconHash, iconSize = &body.Icon.SHA256, &body.Icon.Size
+	}
+	// The next number is read and taken in one statement; two requests at once for the same kind
+	// would collide on the key, which answers the second as taken.
+	var id int
+	err := s.DB.QueryRow(r.Context(), `INSERT INTO net.don_items(part,item_id,name_translations,hash,extension,size,icon_hash,icon_size)
+ VALUES($1, COALESCE($2::int, (SELECT COALESCE(max(item_id),0)+1 FROM net.don_items WHERE part=$1)), $3,$4,$5,$6,$7,$8)
+ RETURNING item_id`, body.Part, body.ID, body.Name, body.File.SHA256, body.File.Extension, body.File.Size, iconHash, iconSize).Scan(&id)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		switch pg.Code {
+		case "23505":
+			problem(w, 409, "DON_ITEM_EXISTS", "这个编号已经有装扮了")
+			return
+		case "23514":
+			problem(w, 422, "DON_ITEM_INVALID", "这种装扮不能是这样的文件（"+pg.ConstraintName+"）")
+			return
+		}
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	s.forgetDonCatalog()
+	c, err := s.donCatalog(r.Context())
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	item, _ := c.item(body.Part, id)
+	web.Respond(w, 201, map[string]any{"part": body.Part, "item": item})
 }
 
 // lockDonItem is PUT /api/admin/don/locks/{part}/{id} {locked}: a part must be owned to be
@@ -227,7 +305,7 @@ func (s *Server) DescribeReward(r *http.Request, kind string, data json.RawMessa
 	}
 	if picture != nil {
 		// The part's icon, a file of the 3D Don's (package files).
-		fields["3dCharaPath"] = c.path(*picture)
+		fields["3dCharaPath"] = picture.Path
 	}
 	described, err := json.Marshal(fields)
 	if err != nil {

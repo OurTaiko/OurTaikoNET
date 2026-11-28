@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Writes catalog.json for a 3dchara folder (the bucket's 3dchara/ prefix, mirrored locally).
+"""Writes catalog.json for a local 3dchara folder in the old layout.
+
+Since migration 0034 the parts of the Don are rows of the database and their files are in the
+bucket under their hashes (items.py, publish.sh); the catalog the bucket still has at
+3dchara/catalog.json is from before and is no longer written or read. This remains for a folder
+on one's own machine: the website's dev page (web/dev/don3d.html) and the game's DonPreview draw
+from such a folder, and items.py folder reads its catalog to name the files by hash.
 
 The folder:
 
@@ -19,10 +25,7 @@ The folder:
     icons/cos/<id>.png, icons/head/<id>.png, icons/body/<id>.png, icons/puchi/<id>.png   (optional)
     names.json                 {"cos": {"12": {"ja": "...", "en": "...", "zh": "..."}}, ...} (optional)
 
-Every file is listed with its path (relative to the catalog), size and SHA-256, so the game can
-cache by content. A published file is never replaced: clients and the mirror keep it by its path
-alone, so a changed model or picture gets a new path. A new costume is a new file (and a name);
-run this again and upload the folder with publish.sh.
+Every file is listed with its path (relative to the catalog), size and SHA-256.
 
 Usage: catalog.py <folder>   (writes <folder>/catalog.json)
 """

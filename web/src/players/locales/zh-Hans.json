@@ -571,7 +571,11 @@
     "lockedDone": "已锁定，正在穿它的 {{n}} 位玩家自动获得了它。",
     "unlockedDone": "已解除锁定，所有人都能穿了。",
     "lockedList": "已锁定的装扮",
-    "noneLocked": "还没有锁定的装扮，所有装扮都能穿。"
+    "noneLocked": "还没有锁定的装扮，所有装扮都能穿。",
+    "addHeading": "添加装扮",
+    "addHint": "先用 tools/3dchara/items.py add 把文件按哈希命名并上传，再把它输出的请求粘贴到这里。",
+    "addButton": "添加",
+    "addedDone": "已添加：{{part}} {{id}} 号。"
   },
   "reviews": {
     "waiting": "待审核",

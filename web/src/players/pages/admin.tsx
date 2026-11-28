@@ -15,7 +15,12 @@ import { RewardRulesCard } from '@players/components/reward-rules-card'
 import { titleName } from '@players/dan'
 import { useDonItems } from '@players/don-items'
 import { Notice } from '@players/notice'
-import { donCatalogQuery, invalidatePlayers, playerQueries } from '@players/queries'
+import {
+  donCatalogQuery,
+  invalidatePlayers,
+  playerQueries,
+  refreshDonCatalog,
+} from '@players/queries'
 import { useSession } from '@players/session'
 import { draftBody, draftOf, emptyDraft, type TitleDraft } from '@players/title-draft'
 import type { PublicUser } from '@sitekit/api/types'
@@ -30,7 +35,7 @@ import { Label } from '@sitekit/components/ui/label'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sitekit/components/ui/tabs'
 import { UserAvatar } from '@sitekit/components/user-avatar'
-import { catalogItem, donItemName } from '@sitekit/don3d'
+import { catalogItem, donItemName, type DonPartKind } from '@sitekit/don3d'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
@@ -532,6 +537,20 @@ function DonItems() {
               jsonRequest(give ? 'POST' : 'DELETE', { userId, part, id }, session.csrfToken),
             ),
           give ? t('admin.granted') : t('admin.revoked'),
+        )
+      }
+      onAdd={(request) =>
+        run(
+          async () => {
+            const added = await api<{ part: DonPartKind; item: { id: number } }>(
+              endpoints.adminDonItems,
+              jsonRequest('POST', request, session.csrfToken),
+            )
+            await refreshDonCatalog()
+            return added
+          },
+          (added) =>
+            t('donItems.addedDone', { part: t(`don.kinds.${added.part}`), id: added.item.id }),
         )
       }
     />

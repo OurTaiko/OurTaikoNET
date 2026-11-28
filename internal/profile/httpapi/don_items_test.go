@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -13,11 +12,10 @@ import (
 // The parts of the Don that must be earned: an administrator locks one (whoever wears it keeps
 // it), gives and takes it back; a rule gives one; wearing a locked part needs owning it.
 func TestLockedPartsOfTheDonAreEarned(t *testing.T) {
-	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(testDonCatalog)) }))
-	defer bucket.Close()
 	pool := testDB(t)
+	testDonItems(t, pool)
 	ctx := context.Background()
-	app := New(pool, Config{Origin: origin, DevUserID: player, DonCatalogURL: bucket.URL + "/3dchara/catalog.json", DonClient: bucket.Client()})
+	app := New(pool, Config{Origin: origin, DevUserID: player})
 	c := &client{t: t, handler: app.Handler()}
 	c.signIn()
 
@@ -87,7 +85,7 @@ func TestLockedPartsOfTheDonAreEarned(t *testing.T) {
 	}
 	// A puchichara is its own picture.
 	raw = string(app.DescribeReward(ask, "don_item", []byte(`{"part":"puchi","itemId":1}`)))
-	if !strings.Contains(raw, `"3dCharaPath":"3dchara/puchi/1.png"`) {
+	if !strings.Contains(raw, `"3dCharaPath":"`+pathOf("f1", "png")+`"`) {
 		t.Fatal(raw)
 	}
 	// A part the catalog does not have is answered as it is.

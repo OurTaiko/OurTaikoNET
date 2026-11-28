@@ -202,7 +202,16 @@ To take it away, point DNS elsewhere or stop the mainland server, then remove th
 
 ## Regional resource mirror rollout
 
-Keep `DON_CATALOG_URL` on the canonical CloudFront catalog. Prepare and verify the mirror
+The 3D Don's parts are rows of the database (`net.don_items`); the server no longer reads a
+catalog from the bucket, and `DON_CATALOG_URL` is not read (a value left in `api.env` does
+nothing). Their files are in the bucket under `3dchara/items/<SHA-256>.<extension>`.
+**Releasing migration `0034_don_items` needs those files there first**: it makes every look
+name its files by hash, and until they are up no Don loads. With a local copy of the bucket's
+`3dchara/` folder: `python3 -I tools/3dchara/items.py folder <folder> <out>`, then
+`sh tools/3dchara/publish.sh <out>` (`aws login`; about 1100 files, 210 MB, nothing existing is
+touched), check one (`curl -I https://distrib.ourtaiko.org/3dchara/items/<hash>.glb`), and only
+then release the backend. The mirror needs nothing done: it fetches what it does not have from
+the canonical root. Prepare and verify the mirror
 using [aliyun-mirror.md](aliyun-mirror.md), which documents the staging tool, permanent
 OSS/ESA paths, cache rules and publication order. Publish the mirror catalog only after its
 objects are verified. The canonical catalog remains authoritative for every region.
