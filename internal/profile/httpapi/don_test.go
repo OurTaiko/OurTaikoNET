@@ -16,11 +16,12 @@ func pathOf(two, extension string) string { return "3dchara/items/" + hashOf(two
 
 // testDonItems leaves a test database with a handful of parts of the Don in place of the
 // published ones the migration wrote, so that a test can name a number there is not: costumes
-// 0 and 30, heads 0 and 3, bodies 0 and 4, puchichara 1, makeup 2 and background 1.
+// 0 and 30, heads 0 and 3, bodies 0 and 4, puchichara 1, makeup 2 and background 1, none of them
+// locked (the published background 1 and puchichara 10000 are: migrations 0035 and 0036).
 func testDonItems(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `DELETE FROM net.don_items`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM net.don_item_locks; DELETE FROM net.don_items`); err != nil {
 		t.Fatal(err)
 	}
 	_, err := pool.Exec(ctx, `INSERT INTO net.don_items(part,item_id,name_translations,hash,extension,size,icon_hash,icon_size) VALUES
