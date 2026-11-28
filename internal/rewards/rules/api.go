@@ -168,15 +168,21 @@ func (a *API) List(ctx context.Context, item string) ([]Listed, error) {
 //	DELETE /api/admin/rules/{id}
 //
 // The first three take {kind, source, chartId, danId, category, course, clear, count} and answer
-// {rule, granted}: the rule and how many players got its item at once.
+// {rule, granted}: the rule and how many players got its item at once. Each of the two that make
+// a rule has a …/rules/preview beside it, which takes the same and answers {meeting, giving}: how
+// many players meet those conditions now and how many of them making the rule would give the
+// item (Preview), without making it.
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/titles/{id}/rules", a.createTitleRule)
 	mux.HandleFunc("POST /api/admin/don/items/{part}/{id}/rules", a.createDonItemRule)
+	mux.HandleFunc("POST /api/admin/titles/{id}/rules/preview", a.previewTitleRule)
+	mux.HandleFunc("POST /api/admin/don/items/{part}/{id}/rules/preview", a.previewDonItemRule)
 	mux.HandleFunc("PUT /api/admin/rules/{id}", a.updateRule)
 	mux.HandleFunc("DELETE /api/admin/rules/{id}", a.deleteRule)
 }
 
-type body struct {
+// Condition is a rule's conditions as a request gives them: the category by its ID in the source.
+type Condition struct {
 	Kind     string  `json:"kind"`
 	Source   *string `json:"source"`
 	ChartID  *string `json:"chartId"`
@@ -196,10 +202,11 @@ type problem struct {
 // itemCheck checks, in a new rule's transaction, that the item it gives may be given by rule.
 type itemCheck func(ctx context.Context, tx pgx.Tx) (*problem, error)
 
-// createTitleRule: only a public title takes rules, a private one is its maker's alone.
-func (a *API) createTitleRule(w http.ResponseWriter, r *http.Request) {
+// titleRule is a rule's item when it is the title a request names, and the check that the
+// title takes rules: only a public title does, a private one is its maker's alone.
+func (a *API) titleRule(r *http.Request) (Rule, itemCheck) {
 	id := r.PathValue("id")
-	a.create(w, r, Rule{Item: ItemTitle, TitleID: &id}, func(ctx context.Context, tx pgx.Tx) (*problem, error) {
+	return Rule{Item: ItemTitle, TitleID: &id}, func(ctx context.Context, tx pgx.Tx) (*problem, error) {
 		var visibility string
 		err := tx.QueryRow(ctx, `SELECT visibility FROM net.titles WHERE id=$1 FOR SHARE`, id).Scan(&visibility)
 		switch {
@@ -211,50 +218,106 @@ func (a *API) createTitleRule(w http.ResponseWriter, r *http.Request) {
 			return &problem{422, "RULE_TITLE_PRIVATE", "私有称号不能设置发放条件"}, nil
 		}
 		return nil, nil
-	})
+	}
 }
 
-// createDonItemRule: a part of the 3D Don of the catalog (not 0, none).
-func (a *API) createDonItemRule(w http.ResponseWriter, r *http.Request) {
+// donItemRule is a rule's item when it is the part of the 3D Don a request names (of the
+// catalog; not 0, none) with its check, or false once it has answered that there is none.
+func (a *API) donItemRule(w http.ResponseWriter, r *http.Request) (Rule, itemCheck, bool) {
 	part := r.PathValue("part")
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || !(donitems.Item{Part: part, ID: id}).Valid() {
 		answers.Problem(w, 404, "DON_ITEM_NOT_FOUND", "没有这件咚酱装扮")
-		return
+		return Rule{}, nil, false
 	}
-	a.create(w, r, Rule{Item: ItemDonItem, DonPart: &part, DonItem: &id}, func(ctx context.Context, tx pgx.Tx) (*problem, error) {
+	return Rule{Item: ItemDonItem, DonPart: &part, DonItem: &id}, func(ctx context.Context, tx pgx.Tx) (*problem, error) {
 		status, code, message, err := a.DonItem(ctx, part, id)
 		if err != nil || code == "" {
 			return nil, err
 		}
 		return &problem{status, code, message}, nil
-	})
+	}, true
+}
+
+func (a *API) createTitleRule(w http.ResponseWriter, r *http.Request) {
+	item, check := a.titleRule(r)
+	a.create(w, r, item, check)
+}
+
+func (a *API) createDonItemRule(w http.ResponseWriter, r *http.Request) {
+	if item, check, ok := a.donItemRule(w, r); ok {
+		a.create(w, r, item, check)
+	}
+}
+
+func (a *API) previewTitleRule(w http.ResponseWriter, r *http.Request) {
+	item, check := a.titleRule(r)
+	a.preview(w, r, item, check)
+}
+
+func (a *API) previewDonItemRule(w http.ResponseWriter, r *http.Request) {
+	if item, check, ok := a.donItemRule(w, r); ok {
+		a.preview(w, r, item, check)
+	}
+}
+
+// preview answers what making a rule that gives item would do at once, and makes nothing.
+func (a *API) preview(w http.ResponseWriter, r *http.Request, item Rule, check itemCheck) {
+	if _, ok := a.Manager(w, r); !ok {
+		return
+	}
+	rule, ok := a.conditions(w, r, item)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	tx, err := a.DB.Begin(ctx)
+	if err != nil {
+		answers.Internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if !a.allowed(w, ctx, tx, check, rule) {
+		return
+	}
+	meeting, giving, err := Preview(ctx, tx, rule)
+	if err != nil {
+		answers.Internal(w, err)
+		return
+	}
+	web.Respond(w, 200, map[string]int{"meeting": meeting, "giving": giving})
+}
+
+// With is the rule of item (a Rule with only what it gives set, or nothing) with the conditions
+// c, or false when they are not ones a rule may have: a category its source does not have,
+// fields its kind does not take. item may give nothing when only the conditions are asked
+// (Meeting).
+func (a *API) With(item Rule, c Condition) (Rule, bool) {
+	rule := Rule{ID: item.ID, Item: item.Item, TitleID: item.TitleID, DonPart: item.DonPart, DonItem: item.DonItem,
+		Kind: c.Kind, Source: c.Source, ChartID: c.ChartID, DanID: c.DanID, Course: c.Course, Clear: c.Clear, Count: c.Count}
+	if c.Category != nil {
+		if c.Source == nil {
+			return rule, false
+		}
+		s, _ := a.source(*c.Source)
+		flag, known := s.Categories[*c.Category]
+		if !known {
+			return rule, false
+		}
+		rule.CategoryFlag = &flag
+	}
+	return rule, rule.conditionsValid()
 }
 
 // conditions is the rule of item with the conditions of the request's body, or false once it
 // has answered that they are not valid.
 func (a *API) conditions(w http.ResponseWriter, r *http.Request, item Rule) (Rule, bool) {
-	var b body
-	if !answers.Decode(w, r, &b) {
+	var c Condition
+	if !answers.Decode(w, r, &c) {
 		return item, false
 	}
-	rule := Rule{ID: item.ID, Item: item.Item, TitleID: item.TitleID, DonPart: item.DonPart, DonItem: item.DonItem,
-		Kind: b.Kind, Source: b.Source, ChartID: b.ChartID, DanID: b.DanID, Course: b.Course, Clear: b.Clear, Count: b.Count}
-	if b.Category != nil {
-		var flag int
-		known := false
-		if b.Source != nil {
-			if s, ok := a.source(*b.Source); ok {
-				flag, known = s.Categories[*b.Category]
-			}
-		}
-		if !known {
-			answers.Problem(w, 422, "RULE_INVALID", "该曲源没有这个分类")
-			return rule, false
-		}
-		rule.CategoryFlag = &flag
-	}
-	if !rule.Valid() {
+	rule, ok := a.With(item, c)
+	if !ok || !rule.Valid() {
 		answers.Problem(w, 422, "RULE_INVALID", "发放条件无效")
 		return rule, false
 	}
@@ -327,45 +390,8 @@ func (a *API) save(w http.ResponseWriter, r *http.Request, status int, check ite
 		return
 	}
 	defer tx.Rollback(ctx)
-	if check != nil {
-		p, err := check(ctx, tx)
-		if err != nil {
-			answers.Internal(w, err)
-			return
-		}
-		if p != nil {
-			answers.Problem(w, p.status, p.code, p.message)
-			return
-		}
-	}
-	if rule.ChartID != nil {
-		var published bool
-		// The source is one of the two (Valid).
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+*rule.Source+`.charts c WHERE c.id=$1 AND c.status='published' AND c.tja_file IS NOT NULL)`, *rule.ChartID).Scan(&published); err != nil {
-			answers.Internal(w, err)
-			return
-		}
-		if !published {
-			answers.Problem(w, 422, "RULE_CHART_NOT_FOUND", "该曲源没有这首歌曲")
-			return
-		}
-	}
-	if rule.DanID != nil {
-		var fixed *bool
-		// The source is one of the two (Valid). The course is kept fixed while the rule is saved.
-		err = tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL FROM `+*rule.Source+`.dan_courses WHERE id=$1 AND status='published' FOR SHARE`, *rule.DanID).Scan(&fixed)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			answers.Internal(w, err)
-			return
-		}
-		if fixed == nil {
-			answers.Problem(w, 422, "RULE_DAN_NOT_FOUND", "该曲源没有这个段位")
-			return
-		}
-		if !*fixed {
-			answers.Problem(w, 422, "RULE_DAN_NOT_FIXED", "只有固定了曲目的段位才能发放奖励")
-			return
-		}
+	if !a.allowed(w, ctx, tx, check, rule) {
+		return
 	}
 	rule.ID, err = write(ctx, tx)
 	var pgErr *pgconn.PgError
@@ -395,6 +421,53 @@ func (a *API) save(w http.ResponseWriter, r *http.Request, status int, check ite
 		return
 	}
 	web.Respond(w, status, map[string]any{"rule": saved, "granted": granted})
+}
+
+// allowed says, in a rule's transaction, whether the rule may be: check, when there is one, has
+// allowed its item, its chart is published and its 段位 course is published and fixed. It answers
+// the request itself when not.
+func (a *API) allowed(w http.ResponseWriter, ctx context.Context, tx pgx.Tx, check itemCheck, rule Rule) bool {
+	if check != nil {
+		p, err := check(ctx, tx)
+		if err != nil {
+			answers.Internal(w, err)
+			return false
+		}
+		if p != nil {
+			answers.Problem(w, p.status, p.code, p.message)
+			return false
+		}
+	}
+	if rule.ChartID != nil {
+		var published bool
+		// The source is one of the two (Valid).
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+*rule.Source+`.charts c WHERE c.id=$1 AND c.status='published' AND c.tja_file IS NOT NULL)`, *rule.ChartID).Scan(&published); err != nil {
+			answers.Internal(w, err)
+			return false
+		}
+		if !published {
+			answers.Problem(w, 422, "RULE_CHART_NOT_FOUND", "该曲源没有这首歌曲")
+			return false
+		}
+	}
+	if rule.DanID != nil {
+		var fixed *bool
+		// The source is one of the two (Valid). The course is kept fixed while the rule is saved.
+		err := tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL FROM `+*rule.Source+`.dan_courses WHERE id=$1 AND status='published' FOR SHARE`, *rule.DanID).Scan(&fixed)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			answers.Internal(w, err)
+			return false
+		}
+		if fixed == nil {
+			answers.Problem(w, 422, "RULE_DAN_NOT_FOUND", "该曲源没有这个段位")
+			return false
+		}
+		if !*fixed {
+			answers.Problem(w, 422, "RULE_DAN_NOT_FIXED", "只有固定了曲目的段位才能发放奖励")
+			return false
+		}
+	}
+	return true
 }
 
 // deleteRule: the rule gives nothing from now on. Players keep what it gave.

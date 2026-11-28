@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -878,41 +879,11 @@ func (s *Server) grantTitle(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if !account.ValidSubject(body.UserID) {
-		problem(w, 422, "USER_INVALID", "用户 ID 无效")
-		return
-	}
-	tx, err := s.DB.Begin(r.Context())
+	// A grant of its own (package grants).
+	_, _, _, err := s.grants.Give(r.Context(), v.User.ID, []grants.Item{{Kind: grants.KindTitle, TitleID: body.TitleID}},
+		grants.Audience{Kind: grants.Players, Players: []string{body.UserID}}, true, "")
 	if err != nil {
-		internal(w, err)
-		return
-	}
-	defer tx.Rollback(r.Context())
-	var visibility string
-	err = tx.QueryRow(r.Context(), `SELECT visibility FROM titles WHERE id=$1 FOR SHARE`, body.TitleID).Scan(&visibility)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		problem(w, 404, "TITLE_NOT_FOUND", "称号不存在")
-		return
-	case err != nil:
-		internal(w, err)
-		return
-	case visibility != public:
-		problem(w, 422, "TITLE_PRIVATE", "私有称号不能发放给其他玩家")
-		return
-	}
-	granted, _ := json.Marshal(map[string]any{"titles": []string{body.TitleID}, "by": v.User.ID})
-	var award int64
-	if err = tx.QueryRow(r.Context(), `INSERT INTO awards(service,request_key,user_id,granted) VALUES('admin',$1,$2,$3) RETURNING id`, web.NewID(), body.UserID, granted).Scan(&award); err != nil {
-		internal(w, err)
-		return
-	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO user_titles(user_id,title_id,award_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, body.UserID, body.TitleID, award); err != nil {
-		internal(w, err)
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		internal(w, err)
+		s.grantFailed(w, err)
 		return
 	}
 	web.Respond(w, 200, map[string]bool{"ok": true})

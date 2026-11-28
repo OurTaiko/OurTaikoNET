@@ -158,9 +158,13 @@ func (r Rule) Key() string {
 // Valid says whether r is a rule the table takes (reward_rules_shape, reward_rules_item) and
 // this package can judge. It does not look at whether the item or the chart exist.
 func (r Rule) Valid() bool {
-	if _, ok := r.target(); !ok {
-		return false
-	}
+	_, ok := r.target()
+	return ok && r.conditionsValid()
+}
+
+// conditionsValid says whether r's conditions are ones the table takes and met can judge,
+// whatever r gives: a condition is also asked on its own (Meeting).
+func (r Rule) conditionsValid() bool {
 	source := r.Source != nil
 	if source {
 		if _, ok := schema(*r.Source); !ok {
@@ -216,7 +220,7 @@ func (r Rule) lowestCourse() int {
 // managers approved since leaves the time of fixing, and the attempts before it, as they are. The sign-in rules go by
 // where a player was seen (net.users, signin.RecordActivity).
 func (r Rule) met() (string, []any, error) {
-	if !r.Valid() {
+	if !r.conditionsValid() {
 		return "", nil, errors.New("rules: invalid rule " + strconv.FormatInt(r.ID, 10))
 	}
 	args := []any{}
@@ -295,6 +299,46 @@ func Backfill(ctx context.Context, db DB, r Rule) (int, error) {
 	}
 	users, err := r.give(ctx, db, set, "", args)
 	return len(users), err
+}
+
+// Meeting lists the players who meet r's conditions now, whatever r gives and whether or not
+// they hold it: whom a rule of these conditions would be for.
+func Meeting(ctx context.Context, db DB, r Rule) ([]string, error) {
+	set, args, err := r.met()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT m.user_id FROM (`+set+`) m JOIN net.users u ON u.id=m.user_id ORDER BY m.user_id`, append([]any{""}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// Preview says what saving r would do at once: how many players meet it now, and how many of
+// them would be given its item (those who neither hold it nor, for a rule that is there
+// already, have had it from the rule). It gives nothing.
+func Preview(ctx context.Context, db DB, r Rule) (meeting, giving int, err error) {
+	t, ok := r.target()
+	if !ok {
+		return 0, 0, errors.New("rules: rule gives nothing")
+	}
+	set, args, err := r.met()
+	if err != nil {
+		return 0, 0, err
+	}
+	item := len(args) + 2
+	rule := item + len(t.args)
+	all := append(append(append([]any{""}, args...), t.args...), r.ID)
+	rows, err := db.Query(ctx, fmt.Sprintf(`SELECT count(*)::int, (count(*) FILTER (WHERE NOT %s
+  AND NOT EXISTS(SELECT 1 FROM net.awards a WHERE a.service='`+Service+`' AND a.request_key=$%d::bigint||':'||m.user_id)))::int
+ FROM (%s) m JOIN net.users u ON u.id=m.user_id`, t.holds(item), rule, set), all...)
+	if err != nil {
+		return 0, 0, err
+	}
+	type counts struct{ Meeting, Giving int }
+	c, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[counts])
+	return c.Meeting, c.Giving, err
 }
 
 // read reads the rules selected by where (of a table r, arguments from $1).

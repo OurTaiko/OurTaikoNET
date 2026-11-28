@@ -19,6 +19,7 @@ import {
   FolderIcon,
   GameControllerIcon,
   GearSixIcon,
+  GiftIcon,
   HouseIcon,
   ChatsCircleIcon,
   SealCheckIcon,
@@ -253,6 +254,12 @@ export function Frame({ children }: { children: ReactNode }) {
                 href: '/manage/titles',
                 label: t('shell.titleAdmin'),
                 icon: ShieldStarIcon,
+              },
+              {
+                key: 'rewardCentre',
+                href: '/manage/rewards',
+                label: t('shell.rewardCentre'),
+                icon: GiftIcon,
               },
             ]
           : []),

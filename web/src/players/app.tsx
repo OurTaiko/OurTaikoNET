@@ -18,6 +18,9 @@ import { HomePage } from './pages/home'
 import { UserPage } from './pages/user'
 import { TitlesPage } from './pages/titles'
 import { AdminPage } from './pages/admin'
+import { RewardCentrePage } from './pages/rewards'
+import { RewardGrantPage } from './pages/reward-grant'
+import { RewardRulePage } from './pages/reward-rule'
 import { AnnouncementsPage } from './pages/announcements'
 import { AnnouncementsAdminPage } from './pages/announcements-admin'
 import { FeaturedPage } from './pages/featured'
@@ -140,6 +143,30 @@ function App() {
                   element={
                     <Private title={t('shell.titleAdmin')}>
                       <AdminPage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="rewards"
+                  element={
+                    <Private title={t('shell.rewardCentre')}>
+                      <RewardCentrePage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="rewards/grant"
+                  element={
+                    <Private title={t('rewardCentre.grant')}>
+                      <RewardGrantPage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="rewards/rule"
+                  element={
+                    <Private title={t('rewardCentre.auto')}>
+                      <RewardRulePage />
                     </Private>
                   }
                 />
