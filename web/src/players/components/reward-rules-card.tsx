@@ -38,7 +38,7 @@ export type RuleDraft = {
 /** What a rule gives: a title, or a part of the 3D Don and its number. */
 export type RuleTarget = { title: string } | { donPart: DonPartKind; donItem: number }
 
-const donParts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint']
+const donParts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint', 'background']
 
 const blank = {
   target: 'title' as 'title' | 'don',

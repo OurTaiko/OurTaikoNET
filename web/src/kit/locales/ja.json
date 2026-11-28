@@ -1106,7 +1106,8 @@
       "head": "あたま",
       "body": "からだ",
       "puchi": "ぷちキャラ",
-      "paint": "メイク"
+      "paint": "メイク",
+      "background": "背景"
     }
   },
   "titleCenter": {

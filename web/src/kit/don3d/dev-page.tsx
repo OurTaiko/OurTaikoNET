@@ -170,6 +170,7 @@ function Page() {
     body: num('body', 0),
     puchi: num('puchi', 0),
     paint: num('paint', 0),
+    background: num('background', 0),
     colors: params.get('colors') === 'p2' ? catalog.defaultColors.p2 : null,
   }
   return (

@@ -437,10 +437,12 @@
       "head": "Head",
       "body": "Body",
       "puchi": "Puchichara",
-      "paint": "Makeup"
+      "paint": "Makeup",
+      "background": "Background"
     },
     "noPuchi": "None",
     "noPaint": "None",
+    "noBackground": "None",
     "colors": "Colours",
     "defaultColors": "Default colours",
     "color": {
@@ -455,6 +457,7 @@
     "headAndBody": "{{head}} + {{body}}",
     "withPuchi": "{{wears}}, with {{puchi}}",
     "withPaint": "{{wears}}, makeup {{paint}}",
+    "withBackground": "{{wears}}, in {{background}}",
     "motions": {
       "Normal": "Idle",
       "Combo": "Combo",
@@ -568,7 +571,11 @@
     "lockedDone": "Locked; the {{n}} players wearing it were given it.",
     "unlockedDone": "Unlocked; anyone can wear it.",
     "lockedList": "Locked parts",
-    "noneLocked": "Nothing is locked; every part can be worn."
+    "noneLocked": "Nothing is locked; every part can be worn.",
+    "addHeading": "Add a part",
+    "addHint": "Name and upload the files with tools/3dchara/items.py add first, then paste the request it prints here.",
+    "addButton": "Add",
+    "addedDone": "Added: {{part}} {{id}}."
   },
   "reviews": {
     "waiting": "Waiting for review",

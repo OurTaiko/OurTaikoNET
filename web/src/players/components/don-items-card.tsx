@@ -7,29 +7,53 @@ import { Button } from '@sitekit/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@sitekit/components/ui/card'
 import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
+import { Textarea } from '@sitekit/components/ui/textarea'
 import { catalogItem, donImage, donItemName, donSource, type DonPartKind } from '@sitekit/don3d'
 
-const parts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint']
+const parts: DonPartKind[] = ['cos', 'head', 'body', 'puchi', 'paint', 'background']
 
-// The parts of the Don that must be earned, for the administrators of titles and items: lock or
-// unlock a part (locking gives it to whoever wears it), and give it to or take it back from a
-// player. What gives a part by itself is in the rules' card.
+// The parts of the Don, for the administrators of titles and items: lock or unlock a part
+// (locking gives it to whoever wears it), give it to or take it back from a player, and add a
+// part whose files are in the bucket already (the request tools/3dchara/items.py writes, pasted).
+// What gives a part by itself is in the rules' card.
 export function DonItemsCard({
   catalog,
   items,
   onLock,
   onGrant,
+  onAdd,
 }: {
   catalog: Catalog | null
   items: DonItems | null
   onLock: (part: DonPartKind, id: number, locked: boolean) => void
   onGrant: (part: DonPartKind, id: number, userId: string, give: boolean) => void
+  // The request as pasted; answers what went wrong ('' when the part was added).
+  onAdd: (request: unknown) => Promise<string>
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'zh-Hans'
   const [part, setPart] = useState<DonPartKind>('cos')
   const [id, setId] = useState('')
   const [userId, setUserId] = useState('')
+  const [adding, setAdding] = useState('')
+  const add = async () => {
+    let request: unknown
+    try {
+      request = JSON.parse(adding)
+    } catch {
+      request = null
+    }
+    if (request === null || typeof request !== 'object') return
+    if ((await onAdd(request)) === '') setAdding('')
+  }
+  const addable = (() => {
+    try {
+      const request: unknown = JSON.parse(adding)
+      return request !== null && typeof request === 'object'
+    } catch {
+      return false
+    }
+  })()
   const number = Number(id)
   const item = catalog && number > 0 ? catalogItem(catalog, part, number) : undefined
   const locked = items?.locked.has(donItemKey(part, number)) ?? false
@@ -148,6 +172,20 @@ export function DonItemsCard({
               })}
             </ul>
           )}
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('donItems.addHeading')}</h3>
+          <p className="text-sm text-muted-foreground">{t('donItems.addHint')}</p>
+          <Textarea
+            aria-label={t('donItems.addHeading')}
+            className="min-h-32 font-mono text-xs"
+            spellCheck={false}
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+          />
+          <Button disabled={!addable} onClick={() => void add()}>
+            {t('donItems.addButton')}
+          </Button>
         </section>
       </CardContent>
     </Card>

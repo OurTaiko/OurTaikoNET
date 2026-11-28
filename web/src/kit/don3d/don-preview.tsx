@@ -97,27 +97,22 @@ export function DonPreview({
     }
   }, [catalog, root, frameKey, repeatMotion])
 
-  const lookKey = JSON.stringify([
-    look.costume,
-    look.cos,
-    look.head,
-    look.body,
-    look.puchi,
-    look.paint ?? 0,
-    look.colors,
-  ])
+  // The look by its values, so that an equal look in a new object does not dress the Don again.
+  // Required: a field added to DonLook must be named here, or the preview would silently drop it.
+  const shown: Required<DonLook> = {
+    costume: look.costume,
+    cos: look.cos,
+    head: look.head,
+    body: look.body,
+    puchi: look.puchi,
+    paint: look.paint ?? 0,
+    background: look.background ?? 0,
+    colors: look.colors,
+  }
+  const lookKey = JSON.stringify(shown)
   useEffect(() => {
     if (!renderer) return
-    const [costume, cos, head, body, puchi, paint, colors] = JSON.parse(lookKey) as [
-      boolean,
-      number,
-      number,
-      number,
-      number,
-      number,
-      DonLook['colors'],
-    ]
-    void renderer.setLook({ costume, cos, head, body, puchi, paint, colors })
+    void renderer.setLook(JSON.parse(lookKey) as DonLook)
   }, [renderer, lookKey])
 
   useEffect(() => renderer?.setMotion(motion), [renderer, motion])

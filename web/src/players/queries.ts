@@ -31,7 +31,7 @@ import type {
   VisitReport,
 } from '@players/api/types'
 import { sourceApi } from '@players/components/song-tile'
-import { readDonCatalog } from '@players/don-catalog'
+import { forgetDonCatalog, readDonCatalog } from '@players/don-catalog'
 import { withTotals, type ProfileAnswer } from '@players/profile-totals'
 import type { DonLook } from '@sitekit/don3d'
 
@@ -288,6 +288,12 @@ export const donCatalogQuery = queryOptions({
   queryFn: () => readDonCatalog(),
   staleTime: Infinity,
 })
+
+/** After an administrator added a part of the Don: the catalog is read again, with it. */
+export const refreshDonCatalog = () => {
+  forgetDonCatalog()
+  return queryClient.invalidateQueries({ queryKey: donCatalogQuery.queryKey })
+}
 
 /**
  * After a title or a part of the Don was changed, given or taken back: the catalog, the nameplates

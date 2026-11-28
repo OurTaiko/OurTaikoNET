@@ -1106,7 +1106,8 @@
       "head": "머리",
       "body": "몸",
       "puchi": "푸치캐릭터",
-      "paint": "메이크업"
+      "paint": "메이크업",
+      "background": "배경"
     }
   },
   "titleCenter": {

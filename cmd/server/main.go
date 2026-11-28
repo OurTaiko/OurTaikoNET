@@ -117,7 +117,6 @@ func main() {
 	// What X-Real-IP is believed from; when the proxy's address is not here, every visitor is the
 	// proxy (no mirror for mainland visitors, one rate limit for all).
 	log.Printf("trusted proxies: %v", cfg.TrustedProxies)
-	cfg.DonCatalogURL = os.Getenv("DON_CATALOG_URL")
 	cfg.DonMirrorCatalogURL = os.Getenv("DON_MIRROR_CATALOG_URL")
 	// The regional Don mirror needs a good catalog address and the IP country database.
 	if cfg.DonMirrorCatalogURL != "" {

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Writes catalog.json for a 3dchara folder (the bucket's 3dchara/ prefix, mirrored locally).
+"""Writes catalog.json for a local 3dchara folder in the old layout.
+
+Since migration 0034 the parts of the Don are rows of the database and their files are in the
+bucket under their hashes (items.py, publish.sh); the catalog the bucket still has at
+3dchara/catalog.json is from before and is no longer written or read. This remains for a folder
+on one's own machine: the website's dev page (web/dev/don3d.html) and the game's DonPreview draw
+from such a folder, and items.py folder reads its catalog to name the files by hash.
 
 The folder:
 
@@ -14,13 +20,12 @@ The folder:
                                (spine2otanim -icon) at icons/puchi/<id>.png
     paint/<id>.png             makeup: a face sheet like base/face.png, drawn instead of it on a
                                face plate a third larger (YataiDON's Models/paint/paint_<id>000.png)
+    background/<id>.glb        what the Don stands in: a still model in the Don's space, no skin;
+                               it needs an icon (icons/background/<id>.png), being no picture itself
     icons/cos/<id>.png, icons/head/<id>.png, icons/body/<id>.png, icons/puchi/<id>.png   (optional)
     names.json                 {"cos": {"12": {"ja": "...", "en": "...", "zh": "..."}}, ...} (optional)
 
-Every file is listed with its path (relative to the catalog), size and SHA-256, so the game can
-cache by content. A published file is never replaced: clients and the mirror keep it by its path
-alone, so a changed model or picture gets a new path. A new costume is a new file (and a name);
-run this again and upload the folder with publish.sh.
+Every file is listed with its path (relative to the catalog), size and SHA-256.
 
 Usage: catalog.py <folder>   (writes <folder>/catalog.json)
 """
@@ -30,7 +35,7 @@ import os
 import re
 import sys
 
-KINDS = {"cos": (".glb",), "head": (".glb",), "body": (".glb",), "puchi": (".png", ".otanim"), "paint": (".png",)}
+KINDS = {"cos": (".glb",), "head": (".glb",), "body": (".glb",), "puchi": (".png", ".otanim"), "paint": (".png",), "background": (".glb",)}
 BASE = {"animations": "base/animations.glb", "face": "base/face.png", "faceAnimations": "base/face_animations.json"}
 # YataiDON chara_default_color_1/2 and the rim: 1P's Don, and 2P's with the two swapped.
 DEFAULT_COLORS = {"p1": ["#68BFC0", "#F94728", "#F9F0E1"], "p2": ["#F94728", "#68BFC0", "#F9F0E1"]}
@@ -68,8 +73,8 @@ def main(root):
             found[i] = f
         listed = []
         for i in sorted(found):
-            if kind in ("puchi", "paint") and i == 0:
-                continue  # 0 is "no puchichara", "no makeup"
+            if kind in ("puchi", "paint", "background") and i == 0:
+                continue  # 0 is "no puchichara", "no makeup", "no background"
             entry = {"id": i, "name": names.get(kind, {}).get(str(i), {}), "file": describe(root, f"{kind}/{found[i]}")}
             icon = f"icons/{kind}/{i}.png"
             if os.path.exists(os.path.join(root, icon)):
