@@ -11,7 +11,8 @@ import { isOtanim, parseOtanim, type Otanim } from './otanim'
 import { loadDonPart, type DonImage, type DonPartData } from './part'
 
 // What every Don on the page shares, fetched once and kept: the motions, the face sheet and its
-// timelines, parsed parts (the last few), decoded pictures. GPU objects are the renderer's.
+// timelines; parsed parts, puchichara and makeup (the last few of each: a dressing room goes
+// through hundreds); decoded pictures. GPU objects are the renderer's.
 
 export type DonBase = {
   motions: DonMotions
@@ -64,8 +65,29 @@ function remember<K, V>(map: Map<K, Promise<V>>, key: K, make: () => Promise<V>)
   if (!promise) {
     promise = make()
     map.set(key, promise)
-    promise.catch(() => map.delete(key))
+    // only itself: evicted and asked for again, the key may hold a newer try
+    const made = promise
+    made.catch(() => map.get(key) === made && map.delete(key))
   }
+  return promise
+}
+
+// remember, keeping only the `kept` most recently asked for: one asked for again becomes the
+// newest, and the oldest go (an evicted promise stays with whoever already holds it).
+export function rememberRecent<K, V>(
+  map: Map<K, Promise<V>>,
+  key: K,
+  kept: number,
+  make: () => Promise<V>,
+): Promise<V> {
+  const cached = map.get(key)
+  if (cached) {
+    map.delete(key)
+    map.set(key, cached)
+    return cached
+  }
+  const promise = remember(map, key, make)
+  while (map.size > kept) map.delete(map.keys().next().value as K)
   return promise
 }
 
@@ -98,21 +120,12 @@ export function loadBase(catalog: DonCatalog, root: DonRoot): Promise<DonBase> {
 // Parsed parts by canonical URL: the ones in use and the last few (going back and forth between costumes
 // does not fetch them again).
 const parts = new Map<string, Promise<DonPartData>>()
-export const keptParts = 24
+const keptParts = 24
 
 export function loadPart(source: DonSource, normalizeFace: boolean): Promise<DonPartData> {
-  const key = source.url + (normalizeFace ? '#face' : '')
-  const cached = parts.get(key)
-  if (cached) {
-    parts.delete(key)
-    parts.set(key, cached)
-    return cached
-  }
-  const promise = remember(parts, key, async () =>
+  return rememberRecent(parts, source.url + (normalizeFace ? '#face' : ''), keptParts, async () =>
     loadDonPart(await (await fetchDonFile(source)).arrayBuffer(), normalizeFace),
   )
-  while (parts.size > keptParts) parts.delete(parts.keys().next().value as string)
-  return promise
 }
 
 const bitmaps = new WeakMap<DonImage, Promise<ImageBitmap>>()
@@ -147,19 +160,22 @@ export function partPixels(image: DonImage): Promise<ImageData> {
 // A puchichara: a two-frame picture, or an animated one (.otanim; bitmap is then its texture).
 export type DonPuchi = { bitmap: ImageBitmap; anim: Otanim | null }
 
+// Decoded, a puchichara is about half a megabyte and a makeup's sheet three quarters: the last
+// few of each, as the parts.
 const puchis = new Map<string, Promise<DonPuchi>>()
 const paints = new Map<string, Promise<ImageBitmap>>()
+const keptPictures = 8
 
 // A makeup's face sheet (square faces stacked top to bottom, like the base one).
 export function loadPaint(source: DonSource): Promise<ImageBitmap> {
-  return remember(paints, source.url, async () =>
+  return rememberRecent(paints, source.url, keptPictures, async () =>
     decodeImage(await (await fetchDonFile(source)).blob()),
   )
 }
 
 // The file says which it is: an .otanim starts with "OTAN".
 export function loadPuchi(source: DonSource): Promise<DonPuchi> {
-  return remember(puchis, source.url, async () => {
+  return rememberRecent(puchis, source.url, keptPictures, async () => {
     const bytes = new Uint8Array(await (await fetchDonFile(source)).arrayBuffer())
     if (!isOtanim(bytes)) return { bitmap: await decodeImage(bytes), anim: null }
     const anim = await parseOtanim(bytes)

@@ -13,7 +13,7 @@ import {
 import { FacePlayer, parseFaceTimelines } from './face'
 import { catalogUrl, donSource, resolveDonLook, type DonCatalog } from './catalog'
 import type { DonPartData } from './part'
-import { paintPlaneScale, scaleFacePlates } from './renderer'
+import { paintPlaneScale, scaleFacePlates, trimOldest } from './renderer'
 
 // animations.glb's names: the 26 motions, then their _mirror versions with miss6 before miss.
 function motionNames(): string[] {
@@ -358,5 +358,21 @@ describe('scaleFacePlates', () => {
     expect(plate[0]).toBeCloseTo(0.9) // the shared part data is untouched
     scaleFacePlates(p, 1)
     expect(p.sources[0]).toBe(plate)
+  })
+})
+
+describe('trimOldest', () => {
+  it('frees the oldest beyond the kept number, in order', () => {
+    const map = new Map([
+      ['a', 1],
+      ['b', 2],
+      ['c', 3],
+    ])
+    const freed: number[] = []
+    trimOldest(map, 1, (v) => freed.push(v))
+    expect(freed).toEqual([1, 2])
+    expect([...map.keys()]).toEqual(['c'])
+    trimOldest(map, 1, (v) => freed.push(v))
+    expect(freed).toEqual([1, 2])
   })
 })

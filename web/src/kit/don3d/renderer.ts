@@ -137,6 +137,9 @@ const msaa = 4
 // waits (three quarters of the interval, so that a 60 Hz screen's uneven refreshes all draw).
 const minFrameMs = (0.75 * 1000) / motionFrameRate
 const puchiFrameMs = 850
+// Puchichara and makeup textures kept by a renderer: the one worn and the last few tried on (a
+// dressing room goes through hundreds).
+const keptPictures = 4
 // YataiDON PAINT_PLANE_SCALE: makeup is drawn on a face plate a third larger than the plain face's.
 export const paintPlaneScale = 4 / 3
 
@@ -421,7 +424,7 @@ export function createDonRenderer(
       if (resolved.puchi && puchiFile) {
         // textures are kept by the canonical address, as the files are (assets.ts)
         const url = catalogUrl(root, resolved.puchi.file)
-        puchi = puchiTextures.get(url) ?? null
+        puchi = takeNewest(puchiTextures, url) ?? null
         if (!puchi) {
           // drawn straight onto the canvas: no colour space
           puchi = imageTexture(puchiFile.bitmap, 1)
@@ -434,7 +437,7 @@ export function createDonRenderer(
       let face = { texture: faceTexture, count: loadedBase.faceCount }
       if (resolved.paint && paintBitmap) {
         const url = catalogUrl(root, resolved.paint.file)
-        let sheet = paintTextures.get(url)
+        let sheet = takeNewest(paintTextures, url)
         if (!sheet) {
           sheet = {
             texture: faceSheetTexture(paintBitmap),
@@ -452,6 +455,9 @@ export function createDonRenderer(
         (resolved.paint?.id ?? 0)
       dress(gpus, textures, puchi, puchiFile?.anim ?? null, face, key)
       trimParts()
+      // the ones worn are the newest: what goes is what was tried on before
+      trimOldest(puchiTextures, keptPictures, (t) => t.dispose())
+      trimOldest(paintTextures, keptPictures, (s) => s.texture.dispose())
     } catch (error) {
       if (token === lookToken) failure = error instanceof Error ? error : new Error(String(error))
     } finally {
@@ -875,6 +881,25 @@ export function createDonRenderer(
       // frees the context now rather than at garbage collection (browsers keep only a few)
       renderer.forceContextLoss()
     },
+  }
+}
+
+// The value at key, made the newest of the map (its order is the order of use).
+function takeNewest<K, V>(map: Map<K, V>, key: K): V | undefined {
+  const value = map.get(key)
+  if (value !== undefined) {
+    map.delete(key)
+    map.set(key, value)
+  }
+  return value
+}
+
+// Frees and forgets the oldest of the map beyond `kept`.
+export function trimOldest<K, V>(map: Map<K, V>, kept: number, free: (value: V) => void) {
+  for (const [key, value] of map) {
+    if (map.size <= kept) return
+    free(value)
+    map.delete(key)
   }
 }
 

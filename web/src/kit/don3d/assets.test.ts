@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchDonFile } from './assets'
+import { fetchDonFile, rememberRecent } from './assets'
 import { donImage, donSource } from './catalog'
 
 const bytes = new TextEncoder().encode('glb bytes')
@@ -78,5 +78,29 @@ describe('donImage', () => {
     props.onError?.({ currentTarget: img })
     expect(img.src).toBe(s.url)
     expect(donImage(await source(false))).toEqual({ src: s.url })
+  })
+})
+
+describe('rememberRecent', () => {
+  it('keeps the most recently asked for, and makes each once', async () => {
+    const map = new Map<string, Promise<string>>()
+    const make = vi.fn(async () => 'value')
+    for (const key of ['a', 'b', 'c']) await rememberRecent(map, key, 2, make)
+    expect([...map.keys()]).toEqual(['b', 'c'])
+    // asked for again: the newest, not made again
+    await rememberRecent(map, 'b', 2, make)
+    expect([...map.keys()]).toEqual(['c', 'b'])
+    expect(make).toHaveBeenCalledTimes(3)
+  })
+
+  it('forgets a failure, but not a newer try under the same key', async () => {
+    const map = new Map<string, Promise<string>>()
+    let fail!: (error: Error) => void
+    const first = rememberRecent(map, 'a', 1, () => new Promise((_, reject) => (fail = reject)))
+    await rememberRecent(map, 'b', 1, async () => 'b') // evicts the pending 'a'
+    const second = rememberRecent(map, 'a', 1, async () => 'again')
+    fail(new Error('gone'))
+    await expect(first).rejects.toThrow('gone')
+    expect(map.get('a')).toBe(second)
   })
 })
