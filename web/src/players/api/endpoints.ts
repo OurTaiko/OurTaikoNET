@@ -60,6 +60,19 @@ export const endpoints = {
   // The rules that give a title by themselves.
   adminTitleRules: (id: string) => `${API_ROOT}/admin/titles/${encodeURIComponent(id)}/rules`,
   adminRule: (id: number) => `${API_ROOT}/admin/rules/${id}`,
+  // What making a rule would do at once ({meeting, giving}), without making it.
+  adminTitleRulePreview: (id: string) =>
+    `${API_ROOT}/admin/titles/${encodeURIComponent(id)}/rules/preview`,
+  adminDonRulePreview: (part: string, id: number) =>
+    `${API_ROOT}/admin/don/items/${part}/${id}/rules/preview`,
+  // The reward centre: how the items stand, who holds one, and the managers' grants.
+  adminRewards: `${API_ROOT}/admin/rewards`,
+  adminRewardHolders: (query: string) => `${API_ROOT}/admin/rewards/holders?${query}`,
+  adminRewardGrants: `${API_ROOT}/admin/reward-grants`,
+  adminRewardGrantsPage: (page: number) => `${API_ROOT}/admin/reward-grants?page=${page}`,
+  adminRewardGrantPreview: `${API_ROOT}/admin/reward-grants/preview`,
+  adminRewardGrant: (id: number) => `${API_ROOT}/admin/reward-grants/${id}`,
+  adminRewardGrantPlayers: (id: number) => `${API_ROOT}/admin/reward-grants/${id}/players`,
   // The manage panel: user groups.
   groups: `${API_ROOT}/admin/groups`,
   groupMembers: `${API_ROOT}/admin/users`,

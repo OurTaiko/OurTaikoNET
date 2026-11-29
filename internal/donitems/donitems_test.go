@@ -64,18 +64,10 @@ func TestPartsAreLockedOwnedGivenAndTakenBack(t *testing.T) {
 		t.Fatal("a reward for wearing it already", rewards, err)
 	}
 
-	// Given by an administrator: an award, and a reward that names the part.
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	given, err := Give(ctx, tx, other, cos7, "admin", "grant-1", map[string]any{"by": wearer})
-	if err != nil || !given {
-		t.Fatal(given, err)
-	}
-	if err = tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
+	// Given by an administrator (package grants): an award, and a reward that names the part.
+	exec(`WITH a AS (INSERT INTO net.awards(service,request_key,user_id,granted) VALUES('admin','grant-1',$1,'{}') RETURNING id)
+ INSERT INTO net.user_don_items(user_id,part,item_id,award_id) SELECT $1,'cos',7,id FROM a`, other)
+	var err error
 	var kind, part, service string
 	var item int
 	if err = pool.QueryRow(ctx, `SELECT kind,data->>'part',(data->>'itemId')::int,data->>'service' FROM net.rewards WHERE user_id=$1`, other).Scan(&kind, &part, &item, &service); err != nil {

@@ -278,3 +278,93 @@ export type Announcement = {
 }
 /** What the administrator writes of one. */
 export type AnnouncementDraft = Pick<Announcement, 'title' | 'body' | 'pinned'>
+
+// The reward centre (the backend's package grants).
+
+/** Something the managers give: a title, or a part of the 3D Don by its kind and number. */
+export type RewardRef =
+  | { kind: 'title'; titleId: string }
+  | { kind: 'don_item'; part: NonNullable<RewardRule['donPart']>; id: number }
+
+/** How an item stands: how many hold it, how many rules give it, whether a part is locked. */
+export type RewardStanding = RewardRef & { holders: number; rules: number; locked: boolean }
+
+/** A rule's conditions, as a request gives them. */
+export type RuleCondition = {
+  kind: RewardRule['kind']
+  source?: 'fanmade' | 'official'
+  chartId?: string
+  danId?: string
+  category?: string
+  course?: string
+  clear?: number
+  count?: number
+}
+
+/** Whom a grant is for. */
+export type GrantAudience =
+  | { kind: 'players'; players: string[] }
+  | { kind: 'everyone' }
+  | { kind: 'holders'; item: RewardRef }
+  | { kind: 'condition'; condition: RuleCondition }
+
+export type GrantPreview = { players: number; items: { give: number; skip: number }[] }
+
+type Person = { id: string; nickname: string; avatarPath: string }
+
+/** One act of a manager giving, as it is looked back at. */
+export type RewardGrant = {
+  id: number
+  /** `id` is the manager's, or the name of the migration that gave. */
+  createdBy: Person
+  createdAt: string
+  note: string
+  audience: GrantAudience['kind']
+  audienceDetail: { item?: RewardRef; condition?: RuleCondition }
+  items: RewardRef[]
+  /** How many players got each of `items`. */
+  given: number[]
+  players: number
+  notify: boolean
+  revokedAt: string | null
+}
+
+/** What one rule has given so far; `gone` once the rule was deleted. */
+export type RuleGiven = {
+  ruleId: number
+  kind: RewardRule['kind'] | ''
+  item: RewardRef
+  count: number
+  first: string
+  last: string
+  gone: boolean
+}
+
+export type RewardGrantPage = {
+  grants: RewardGrant[]
+  total: number
+  page: number
+  pageSize: number
+  rules: RuleGiven[]
+}
+
+/** A player a grant gave something: which of its items, and which they still have by it. */
+export type GrantReceiver = Person & { items: number[]; kept: number[] }
+
+/** A player who holds an item, and how they came to. */
+export type RewardHolder = Person & {
+  since: string
+  how: 'grant' | 'rule' | 'dan' | 'lock' | 'other'
+  grantId: number | null
+  audience: GrantAudience['kind'] | null
+  note: string | null
+  ruleId: number | null
+  wearing: boolean
+}
+
+export type RewardHolderPage = {
+  holders: RewardHolder[]
+  total: number
+  pageSize: number
+  wearing: number
+}

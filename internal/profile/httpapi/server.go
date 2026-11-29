@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/chat"
+	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -76,6 +77,8 @@ type Server struct {
 	chats *chat.Hub
 	// The rules that give titles and parts of the Don by themselves (package rules).
 	rules *rules.API
+	// What the managers give by hand (package grants).
+	grants *grants.API
 }
 type window struct {
 	since time.Time
@@ -85,6 +88,7 @@ type window struct {
 func New(pool *pgxpool.Pool, cfg Config) *Server {
 	s := &Server{DB: pool, Config: cfg, limits: map[string]window{}, visitLimits: map[string]window{}, visits: map[string]keptVisits{}, chats: &chat.Hub{}}
 	s.rules = &rules.API{DB: pool, Manager: s.ruleManager, DonItem: s.donItemExists}
+	s.grants = &grants.API{DB: pool, Rules: s.rules, Manager: s.ruleManager}
 	for _, source := range cfg.Sources {
 		s.rules.Sources = append(s.rules.Sources, rules.Source{ID: source.ID, Categories: source.Categories})
 	}
@@ -185,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/don/grants", s.grantDonItem)
 	mux.HandleFunc("DELETE /api/admin/don/grants", s.revokeDonItem)
 	s.rules.Routes(mux)
+	s.grants.Routes(mux)
 	mux.HandleFunc("POST /api/admin/grants", s.grantTitle)
 	mux.HandleFunc("DELETE /api/admin/grants", s.revokeTitle)
 	mux.HandleFunc("GET /api/admin/groups", s.groupCatalog)

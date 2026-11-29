@@ -7,24 +7,15 @@ import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type { ListedTitle } from '@players/api/types'
 import { ChoiceSelect } from '@players/components/choice-select'
-import { DonItemsCard } from '@players/components/don-items-card'
 import { TitleBand } from '@players/components/nameplate'
 import { NoteField, TitleFields, VisibilityMark } from '@players/components/title-form'
 import { TitleReviews } from '@players/components/title-reviews'
-import { RewardRulesCard } from '@players/components/reward-rules-card'
 import { titleName } from '@players/dan'
-import { useDonItems } from '@players/don-items'
 import { Notice } from '@players/notice'
-import {
-  donCatalogQuery,
-  invalidatePlayers,
-  playerQueries,
-  refreshDonCatalog,
-} from '@players/queries'
+import { playerQueries } from '@players/queries'
+import { useRun } from '@players/use-run'
 import { useSession } from '@players/session'
 import { draftBody, draftOf, emptyDraft, type TitleDraft } from '@players/title-draft'
-import type { PublicUser } from '@sitekit/api/types'
-import { UserSearch } from '@sitekit/collaborations'
 import { PlayerLink } from '@sitekit/components/player-link'
 import { SearchInput } from '@sitekit/components/search-input'
 import { Button } from '@sitekit/components/ui/button'
@@ -34,50 +25,16 @@ import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sitekit/components/ui/tabs'
-import { UserAvatar } from '@sitekit/components/user-avatar'
-import { catalogItem, donItemName, type DonPartKind } from '@sitekit/don3d'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
-import { useTitles } from './titles'
 
-const tabs = ['reviews', 'titles', 'grants', 'don'] as const
+const tabs = ['reviews', 'titles'] as const
 const titleId = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /**
- * Does something on the server and reads everything again, which shows most of what was done;
- * `done` says what the page does not show by itself. A failure is told over the page, or, with
- * `quiet`, only answered, for a dialog to show in itself.
- */
-function useRun() {
-  const { notify } = useNotification()
-  const [busy, setBusy] = useState(false)
-  const run = async <T,>(
-    work: () => Promise<T>,
-    done?: string | ((result: T) => string),
-    quiet = false,
-  ) => {
-    setBusy(true)
-    try {
-      const result = await work()
-      await invalidatePlayers()
-      if (done) notify(typeof done === 'string' ? done : done(result), 'success')
-      return ''
-    } catch (e) {
-      const failure = (e as Error).message
-      if (!quiet) notify(failure, 'error')
-      return failure
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, run }
-}
-
-/**
- * /manage/titles, for the title managers: the requests for review that players sent, every
- * title there is, what gives titles to players (rules, and by hand), and the parts of the Don
- * that have to be earned.
+ * /manage/titles, for the title managers: the requests for review that players sent, and every
+ * title there is. Giving titles (by hand and by rule) is the reward centre's (/manage/rewards).
  */
 export function AdminPage() {
   const { t } = useTranslation()
@@ -117,8 +74,6 @@ export function AdminPage() {
               )}
             </TabsTrigger>
             <TabsTrigger value="titles">{t('admin.tabs.titles')}</TabsTrigger>
-            <TabsTrigger value="grants">{t('admin.tabs.grants')}</TabsTrigger>
-            <TabsTrigger value="don">{t('admin.tabs.don')}</TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="reviews">
@@ -126,12 +81,6 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="titles">
           <AllTitles />
-        </TabsContent>
-        <TabsContent value="grants">
-          <Grants />
-        </TabsContent>
-        <TabsContent value="don">
-          <DonItems />
         </TabsContent>
       </Tabs>
     </div>
@@ -383,176 +332,5 @@ function TitleDialog({
         />
       </div>
     </Modal>
-  )
-}
-
-/** What gives titles to players: the rules that give by themselves, and a manager's own hand. */
-function Grants() {
-  const { t, i18n } = useTranslation()
-  const session = useSession()
-  const { busy, run } = useRun()
-  const { titles, rules, categories, error } = useTitles()
-  const catalog = useQuery(donCatalogQuery).data ?? null
-  const language = i18n.resolvedLanguage ?? 'zh-Hans'
-  const [player, setPlayer] = useState<PublicUser | null>(null)
-  const [title, setTitle] = useState('')
-  const send = (method: 'POST' | 'DELETE') =>
-    void run(
-      () =>
-        api(
-          endpoints.adminGrants,
-          jsonRequest(method, { userId: player?.id, titleId: title }, session.csrfToken),
-        ),
-      method === 'POST' ? t('admin.granted') : t('admin.revoked'),
-    )
-  return (
-    <div className="space-y-6">
-      {error && <Notice>{error}</Notice>}
-      <RewardRulesCard
-        titles={titles ?? []}
-        rules={rules}
-        categories={categories}
-        donName={(part, id) =>
-          donItemName(catalog ? catalogItem(catalog, part, id) : undefined, language, id)
-        }
-        onAdd={(target, rule) =>
-          run(
-            () =>
-              api<{ granted: number }>(
-                'title' in target
-                  ? endpoints.adminTitleRules(target.title)
-                  : endpoints.adminDonRules(target.donPart, target.donItem),
-                jsonRequest('POST', rule, session.csrfToken),
-              ),
-            (result) => t('rules.added', { n: result.granted }),
-          )
-        }
-        onUpdate={(rule, draft) =>
-          run(
-            () =>
-              api<{ granted: number }>(
-                endpoints.adminRule(rule.id),
-                jsonRequest('PUT', draft, session.csrfToken),
-              ),
-            (result) => t('rules.updated', { n: result.granted }),
-          )
-        }
-        onDelete={(rule) =>
-          void run(() =>
-            api(endpoints.adminRule(rule.id), jsonRequest('DELETE', {}, session.csrfToken)),
-          )
-        }
-      />
-      <Card className="rounded-3xl">
-        <CardHeader>
-          <CardTitle>{t('admin.grant')}</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-3">
-            <p className="text-sm font-medium">{t('admin.grantPlayer')}</p>
-            <UserSearch
-              pressed={(id) => player?.id === id}
-              note={() => null}
-              disabled={busy}
-              onChoose={setPlayer}
-            />
-          </div>
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">{t('admin.grantHint')}</p>
-            <div className="flex min-h-12 items-center gap-3 rounded-xl border px-3 py-2">
-              {player ? (
-                <>
-                  <UserAvatar
-                    nickname={player.nickname || '?'}
-                    avatarPath={player.avatarPath}
-                    className="size-8"
-                  />
-                  <PlayerLink
-                    id={player.id}
-                    className="min-w-0 truncate font-medium hover:underline"
-                  >
-                    {player.nickname || t('profile.unknownPlayer')}
-                  </PlayerLink>
-                </>
-              ) : (
-                <span className="text-sm text-muted-foreground">{t('admin.noPlayer')}</span>
-              )}
-            </div>
-            <ChoiceSelect
-              label={t('admin.title')}
-              value={title}
-              onValueChange={setTitle}
-              items={(titles ?? []).map((item) => ({
-                value: item.id,
-                label: titleName(item, language),
-              }))}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || !player || !title} onClick={() => send('POST')}>
-                {t('admin.grantButton')}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy || !player || !title}
-                onClick={() => send('DELETE')}
-              >
-                {t('admin.revokeButton')}
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
-/** The parts of the Don that have to be earned: which are locked, and who was given one. */
-function DonItems() {
-  const { t } = useTranslation()
-  const session = useSession()
-  const { run } = useRun()
-  // The Don's parts: the catalog names them, the backend says which are locked.
-  const catalog = useQuery(donCatalogQuery).data ?? null
-  const donItems = useDonItems(false)
-  return (
-    <DonItemsCard
-      catalog={catalog}
-      items={donItems}
-      onLock={(part, id, locked) =>
-        void run(
-          () =>
-            api<{ given: number }>(
-              endpoints.adminDonLock(part, id),
-              jsonRequest('PUT', { locked }, session.csrfToken),
-            ),
-          (result) =>
-            locked ? t('donItems.lockedDone', { n: result.given }) : t('donItems.unlockedDone'),
-        )
-      }
-      onGrant={(part, id, userId, give) =>
-        void run(
-          () =>
-            api(
-              endpoints.adminDonGrants,
-              jsonRequest(give ? 'POST' : 'DELETE', { userId, part, id }, session.csrfToken),
-            ),
-          give ? t('admin.granted') : t('admin.revoked'),
-        )
-      }
-      onAdd={(request) =>
-        run(
-          async () => {
-            const added = await api<{ part: DonPartKind; item: { id: number } }>(
-              endpoints.adminDonItems,
-              jsonRequest('POST', request, session.csrfToken),
-            )
-            await refreshDonCatalog()
-            return added
-          },
-          (added) =>
-            t('donItems.addedDone', { part: t(`don.kinds.${added.part}`), id: added.item.id }),
-        )
-      }
-    />
   )
 }

@@ -12,7 +12,6 @@ package donitems
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -98,9 +97,9 @@ func Barred(ctx context.Context, db DB, user string, items []Item) ([]Item, erro
 	return barred, nil
 }
 
-// worn is SQL for the players wearing part $1 number $2 of net.don_looks: a costume is worn when
-// costume is on, a head and a body when it is off.
-const worn = `SELECT l.user_id FROM net.don_looks l WHERE CASE $1::text
+// Worn is SQL for the players wearing part $1 number $2 of net.don_looks (one column, user_id): a
+// costume is worn when costume is on, a head and a body when it is off.
+const Worn = `SELECT l.user_id FROM net.don_looks l WHERE CASE $1::text
  WHEN 'cos' THEN l.costume AND l.cos_id=$2 WHEN 'head' THEN NOT l.costume AND l.head_id=$2
  WHEN 'body' THEN NOT l.costume AND l.body_id=$2 WHEN 'puchi' THEN l.puchi_id=$2
  WHEN 'paint' THEN l.paint_id=$2 WHEN 'background' THEN l.background_id=$2 ELSE false END`
@@ -113,7 +112,7 @@ func Lock(ctx context.Context, db DB, it Item) (int, error) {
 	}
 	var given int
 	err := db.QueryRow(ctx, `WITH l AS (INSERT INTO net.don_item_locks(part,item_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING 1),
- g AS (INSERT INTO net.user_don_items(user_id,part,item_id) SELECT w.user_id,$1,$2 FROM (`+worn+`) w WHERE EXISTS(SELECT 1 FROM l)
+ g AS (INSERT INTO net.user_don_items(user_id,part,item_id) SELECT w.user_id,$1,$2 FROM (`+Worn+`) w WHERE EXISTS(SELECT 1 FROM l)
   ON CONFLICT DO NOTHING RETURNING 1)
  SELECT count(*) FROM g`, it.Part, it.ID).Scan(&given)
 	return given, err
@@ -125,42 +124,34 @@ func Unlock(ctx context.Context, db DB, it Item) error {
 	return err
 }
 
-// Give gives a player an item, recorded as an award of the service (such as "admin") with what
-// the award should say it granted; the reward follows from it (migration 0011). It returns whether
-// the player did not have it already. Call it in a transaction.
-func Give(ctx context.Context, db DB, user string, it Item, service, key string, granted map[string]any) (bool, error) {
-	if !it.Valid() {
-		return false, errors.New("donitems: not an item")
-	}
-	if granted == nil {
-		granted = map[string]any{}
-	}
-	granted["donItems"] = []Item{it}
-	data, _ := json.Marshal(granted)
-	var award int64
-	if err := db.QueryRow(ctx, `INSERT INTO net.awards(service,request_key,user_id,granted) VALUES($1,$2,$3,$4) RETURNING id`, service, key, user, data).Scan(&award); err != nil {
-		return false, err
-	}
-	tag, err := db.Exec(ctx, `INSERT INTO net.user_don_items(user_id,part,item_id,award_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, user, it.Part, it.ID, award)
-	return err == nil && tag.RowsAffected() == 1, err
-}
-
 // Take takes an item back from a player, and off them if they wear it and it is locked. It
 // returns whether they had it.
 func Take(ctx context.Context, db DB, user string, it Item) (bool, error) {
-	tag, err := db.Exec(ctx, `DELETE FROM net.user_don_items WHERE user_id=$1 AND part=$2 AND item_id=$3`, user, it.Part, it.ID)
-	if err != nil || tag.RowsAffected() == 0 {
-		return false, err
+	n, err := take(ctx, db, `d.user_id=$1 AND d.part=$2 AND d.item_id=$3`, user, it.Part, it.ID)
+	return n > 0, err
+}
+
+// TakeAwarded takes back every item the awards gave (user_don_items.award_id), each off its
+// player as Take does, and returns how many were taken. An item a player got some other way
+// since (the award's was taken back and it was given again) is not one of them.
+func TakeAwarded(ctx context.Context, db DB, awards []int64) (int, error) {
+	return take(ctx, db, `d.award_id=ANY($1::bigint[])`, awards)
+}
+
+// take removes the owned items where says (of a row d of net.user_don_items) and returns how
+// many there were. Each is taken off its player if they wear it and it is locked: the piece back
+// to number 0 (none, or taken off).
+func take(ctx context.Context, db DB, where string, args ...any) (int, error) {
+	off := func(column, part string) string {
+		return column + `=CASE WHEN EXISTS(SELECT 1 FROM gone g JOIN net.don_item_locks k ON k.part=g.part AND k.item_id=g.item_id
+  WHERE g.user_id=l.user_id AND g.part='` + part + `' AND g.item_id=l.` + column + `) THEN 0 ELSE l.` + column + ` END`
 	}
-	// Off them: the piece back to number 0 (none, or taken off).
-	_, err = db.Exec(ctx, `UPDATE net.don_looks l SET
- cos_id=CASE WHEN $2='cos' AND l.cos_id=$3 THEN 0 ELSE l.cos_id END,
- head_id=CASE WHEN $2='head' AND l.head_id=$3 THEN 0 ELSE l.head_id END,
- body_id=CASE WHEN $2='body' AND l.body_id=$3 THEN 0 ELSE l.body_id END,
- puchi_id=CASE WHEN $2='puchi' AND l.puchi_id=$3 THEN 0 ELSE l.puchi_id END,
- paint_id=CASE WHEN $2='paint' AND l.paint_id=$3 THEN 0 ELSE l.paint_id END,
- background_id=CASE WHEN $2='background' AND l.background_id=$3 THEN 0 ELSE l.background_id END,
- updated_at=now()
- WHERE l.user_id=$1 AND EXISTS(SELECT 1 FROM net.don_item_locks k WHERE k.part=$2 AND k.item_id=$3)`, user, it.Part, it.ID)
-	return true, err
+	var n int
+	err := db.QueryRow(ctx, `WITH gone AS (DELETE FROM net.user_don_items d WHERE `+where+` RETURNING d.user_id,d.part,d.item_id),
+ off AS (UPDATE net.don_looks l SET `+off("cos_id", "cos")+`, `+off("head_id", "head")+`, `+off("body_id", "body")+`,
+  `+off("puchi_id", "puchi")+`, `+off("paint_id", "paint")+`, `+off("background_id", "background")+`, updated_at=now()
+  WHERE EXISTS(SELECT 1 FROM gone g JOIN net.don_item_locks k ON k.part=g.part AND k.item_id=g.item_id WHERE g.user_id=l.user_id)
+  RETURNING 1)
+ SELECT count(*)::int FROM gone`, args...).Scan(&n)
+	return n, err
 }

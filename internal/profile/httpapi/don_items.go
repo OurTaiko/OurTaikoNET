@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/donitems"
+	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -209,8 +210,8 @@ type donGrantBody struct {
 	ID     int    `json:"id"`
 }
 
-// grantDonItem is POST /api/admin/don/grants {userId, part, id}: an administrator gives a
-// part, recorded as an award of the service "admin". {given} is false when they had it.
+// grantDonItem is POST /api/admin/don/grants {userId, part, id}: an administrator gives one
+// player a part: a grant of its own (package grants). {given} is false when they had it.
 func (s *Server) grantDonItem(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.admin(w, r)
 	if !ok {
@@ -220,31 +221,27 @@ func (s *Server) grantDonItem(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if !account.ValidSubject(body.UserID) {
-		problem(w, 422, "USER_INVALID", "用户 ID 无效")
-		return
-	}
-	r.SetPathValue("part", body.Part)
-	r.SetPathValue("id", strconv.Itoa(body.ID))
-	it, ok := s.donItemOf(w, r)
-	if !ok {
-		return
-	}
-	tx, err := s.DB.Begin(r.Context())
+	_, _, given, err := s.grants.Give(r.Context(), v.User.ID, []grants.Item{{Kind: grants.KindDonItem, Part: body.Part, ID: body.ID}},
+		grants.Audience{Kind: grants.Players, Players: []string{body.UserID}}, true, "")
 	if err != nil {
+		s.grantFailed(w, err)
+		return
+	}
+	web.Respond(w, 200, map[string]bool{"given": given[0] == 1})
+}
+
+// grantFailed answers a grant of one item to one player that could not be made.
+func (s *Server) grantFailed(w http.ResponseWriter, err error) {
+	var bad *grants.ErrInvalid
+	if !errors.As(err, &bad) {
 		internal(w, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
-	given, err := donitems.Give(r.Context(), tx, body.UserID, it, "admin", web.NewID(), map[string]any{"by": v.User.ID})
-	if err == nil {
-		err = tx.Commit(r.Context())
+	status := 422
+	if bad.Code == "TITLE_NOT_FOUND" || bad.Code == "DON_ITEM_NOT_FOUND" {
+		status = 404
 	}
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, map[string]bool{"given": given})
+	problem(w, status, bad.Code, bad.Message)
 }
 
 // revokeDonItem is DELETE /api/admin/don/grants {userId, part, id}: the part is taken back,
