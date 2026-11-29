@@ -185,6 +185,10 @@ func (c *Client) Call(ctx context.Context, path string, in, out any) error {
 	req.Header.Set("X-Service-Key", c.Config.ServiceKey)
 	res, e := c.HTTP.Do(req)
 	if e != nil {
+		// A question its asker gave up (a visitor who left the page) ends as given up.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return errUnreachable
 	}
 	defer res.Body.Close()

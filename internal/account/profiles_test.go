@@ -22,6 +22,7 @@ type center struct {
 	avatar map[string]string
 	asked  int
 	cut    int // connections to cut before answering again
+	cutFar int // connections cut behind its proxy, which answers 502, before answering again
 	signed string
 }
 
@@ -34,6 +35,11 @@ func newCenter(t *testing.T) *center {
 		if c.cut > 0 {
 			c.cut--
 			panic(http.ErrAbortHandler)
+		}
+		if c.cutFar > 0 {
+			c.cutFar--
+			w.WriteHeader(http.StatusBadGateway)
+			return
 		}
 		user := func(id string) map[string]any {
 			return map[string]any{"id": id, "nickname": c.names[id], "avatarUrl": c.avatar[id]}
