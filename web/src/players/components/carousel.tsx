@@ -130,10 +130,27 @@ export function CarouselBar({
   )
 }
 
+// How fast a drifting list moves, in CSS pixels a second.
+const driftSpeed = 28
+
+/**
+ * One frame of a drift: where the list is now, `passed` milliseconds after it was at `at`,
+ * wrapping at `length` (the second copy's top, unknown while 0). `shown` is that place on the
+ * screen's pixel grid (`pixel` CSS pixels a device pixel): scrolling to it again would move
+ * nothing, so a frame that keeps it writes nothing.
+ */
+export function driftStep(at: number, passed: number, length: number, pixel: number) {
+  let next = at + (driftSpeed * passed) / 1000
+  if (length && next >= length) next -= length
+  return { at: next, shown: Math.round(next / pixel) * pixel }
+}
+
 /**
  * Scrolls box down by itself while `moving`, a line every second or so. The list is in it
  * twice (`loop` is the second copy), so that reaching the copy and jumping back by its
  * distance shows no seam. The visitor's own scrolling always wins, and holds it a moment.
+ * It runs only while the box is on the screen, and scrolls only when the list would move by
+ * a device pixel.
  */
 export function useDrift(
   box: RefObject<HTMLElement | null>,
@@ -155,27 +172,49 @@ export function useDrift(
     element.addEventListener('touchmove', touch, { passive: true })
     element.addEventListener('scroll', wrap, { passive: true })
     let frame = 0
-    if (moving) {
-      let last = performance.now()
-      let at = element.scrollTop
-      const step = (now: number) => {
-        // A tab that was in the background comes back with one long frame.
-        const passed = Math.min(now - last, 100)
-        last = now
-        if (now - touched > 2000) {
-          // Browsers round scrollTop; ours is kept apart unless the visitor moved it.
-          if (Math.abs(element.scrollTop - at) > 2) at = element.scrollTop
-          at += (28 * passed) / 1000
-          const length = loop.current?.offsetTop
-          if (length && at >= length) at -= length
-          element.scrollTop = at
-        }
-        frame = requestAnimationFrame(step)
+    let last = 0
+    let at = element.scrollTop
+    let written = at
+    const step = (now: number) => {
+      // A tab that was in the background comes back with one long frame.
+      const passed = Math.min(now - last, 100)
+      last = now
+      if (now - touched > 2000) {
+        // Browsers round scrollTop; ours is kept apart unless the visitor moved it.
+        if (Math.abs(element.scrollTop - at) > 2) at = written = element.scrollTop
+        const next = driftStep(
+          at,
+          passed,
+          loop.current?.offsetTop ?? 0,
+          1 / (window.devicePixelRatio || 1),
+        )
+        at = next.at
+        if (next.shown !== written) element.scrollTop = written = next.shown
       }
       frame = requestAnimationFrame(step)
     }
-    return () => {
+    const start = () => {
+      if (frame) return
+      last = performance.now()
+      frame = requestAnimationFrame(step)
+    }
+    const stop = () => {
       cancelAnimationFrame(frame)
+      frame = 0
+    }
+    // Off the screen (the page scrolled past it) it waits; it tells at once whether it is on.
+    let observer: IntersectionObserver | undefined
+    if (moving) {
+      if (typeof IntersectionObserver === 'function') {
+        observer = new IntersectionObserver((entries) =>
+          entries[entries.length - 1].isIntersecting ? start() : stop(),
+        )
+        observer.observe(element)
+      } else start()
+    }
+    return () => {
+      observer?.disconnect()
+      stop()
       element.removeEventListener('wheel', touch)
       element.removeEventListener('touchstart', touch)
       element.removeEventListener('touchmove', touch)
