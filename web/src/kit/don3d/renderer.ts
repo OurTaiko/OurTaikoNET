@@ -58,6 +58,7 @@ import {
   scale720,
   type DonMotionName,
 } from './chara'
+import { motionFrameRate } from './motions'
 import { drawStage, type DonPartData } from './part'
 import { otanimClipFor, otanimMesh, OtanimPlayer, type Otanim } from './otanim'
 import {
@@ -118,7 +119,8 @@ export type DonRenderer = {
   setBpm(bpm: number): void
   // Holds the motion at a point of its loop (0..1), or lets it run again (null).
   freeze(progress: number | null): void
-  // The canvas's size in CSS pixels and the device pixel ratio.
+  // The size the canvas is shown at in CSS pixels (smaller than its layout box when it is scaled
+  // down) and the device pixel ratio.
   resize(width: number, height: number, pixelRatio: number): void
   readonly state: DonRendererState
   // Frees everything, the canvas's WebGL context too: a new renderer needs a new canvas.
@@ -126,8 +128,14 @@ export type DonRenderer = {
 }
 
 const layoutScale = 1.5 // 1080 lines over YataiDON's 720
+// YataiDON draws into a target at twice its screen. That is twice the CSS pixels here: a screen of
+// pixel ratio 2 or more already has them, and a larger target only costs fill.
 const supersample = 2
 const msaa = 4
+// The motions are keyframed at 60 a second and the puchichara's bob is smooth at that rate: a
+// faster screen gets a frame drawn every other refresh. A tick this early after the last drawing
+// waits (three quarters of the interval, so that a 60 Hz screen's uneven refreshes all draw).
+const minFrameMs = (0.75 * 1000) / motionFrameRate
 const puchiFrameMs = 850
 // YataiDON PAINT_PLANE_SCALE: makeup is drawn on a face plate a third larger than the plain face's.
 export const paintPlaneScale = 4 / 3
@@ -261,6 +269,7 @@ export function createDonRenderer(
   let posed = { anim: -1, frame: -1, outfit: null as Outfit | null }
   let shownFace = -1
   let raf = 0
+  let drawnAt = -Infinity // the latest tick that went on to draw
   let disposed = false
   let lookToken = 0
   let pending = 0
@@ -605,7 +614,7 @@ export function createDonRenderer(
 
   function ensureTarget(): number {
     const max = Math.min(4096, renderer.capabilities.maxTextureSize)
-    const ss = Math.min(supersample, max / Math.max(width, height))
+    const ss = Math.min(Math.max(1, supersample / pixelRatio), max / Math.max(width, height))
     const w = Math.max(16, Math.round(width * ss))
     const h = Math.max(16, Math.round(height * ss))
     if (!target || target.width !== w || target.height !== h) {
@@ -773,6 +782,8 @@ export function createDonRenderer(
     raf = requestAnimationFrame(tick)
     if (width <= 0 || height <= 0) return
     const t = now()
+    if (t - drawnAt < minFrameMs) return
+    drawnAt = t
     if (animator && base) {
       animator.update(t, t)
       // the one-shot went back to its loop: again, when the preview shows one state

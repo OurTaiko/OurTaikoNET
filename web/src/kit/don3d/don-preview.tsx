@@ -24,6 +24,9 @@ export type DonPreviewProps = {
   frame?: Partial<DonFrame>
   // A one-shot motion plays over and over (the dressing room shows one state at a time).
   repeatMotion?: boolean
+  // The share of its box it is shown at, when an ancestor scales it down (a transform, which the
+  // layout size does not see): it is drawn with that many fewer pixels.
+  displayScale?: number
   className?: string
 }
 
@@ -39,6 +42,7 @@ export function DonPreview({
   frozenAt = null,
   frame,
   repeatMotion = false,
+  displayScale = 1,
   className,
 }: DonPreviewProps) {
   const { t } = useTranslation()
@@ -46,6 +50,8 @@ export function DonPreview({
   const [renderer, setRenderer] = useState<DonRenderer | null>(null)
   const [state, setState] = useState<DonRendererState>({ loading: true, error: null })
   const frameKey = JSON.stringify(frame ?? {})
+  const scaleRef = useRef(displayScale)
+  const resizeRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const box = boxRef.current
@@ -68,10 +74,14 @@ export function DonPreview({
       setState({ loading: false, error: error instanceof Error ? error : new Error(String(error)) })
       return () => canvas.remove()
     }
-    // The layout size, not the drawn one: a scaled-down Don (the frame's, in its corner) keeps the
-    // resolution it has when shown at full size.
+    // The size it is shown at: the layout size times displayScale.
     const resize = () =>
-      created.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1)
+      created.resize(
+        canvas.clientWidth * scaleRef.current,
+        canvas.clientHeight * scaleRef.current,
+        window.devicePixelRatio || 1,
+      )
+    resizeRef.current = resize
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(canvas)
@@ -89,6 +99,7 @@ export function DonPreview({
     watchRatio()
     setRenderer(created)
     return () => {
+      resizeRef.current = null
       observer.disconnect()
       media?.removeEventListener('change', onRatio)
       setRenderer(null)
@@ -96,6 +107,11 @@ export function DonPreview({
       canvas.remove()
     }
   }, [catalog, root, frameKey, repeatMotion])
+
+  useEffect(() => {
+    scaleRef.current = displayScale
+    resizeRef.current?.()
+  }, [displayScale])
 
   // The look by its values, so that an equal look in a new object does not dress the Don again.
   // Required: a field added to DonLook must be named here, or the preview would silently drop it.

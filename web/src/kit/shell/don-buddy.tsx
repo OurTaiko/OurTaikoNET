@@ -22,8 +22,9 @@ import { cn } from '../lib/utils'
 import { visit } from '../navigation'
 import type { SourceId } from '../source'
 
-// The Don is drawn once, at its size in the middle, and scaled down in the corner, so moving it
-// is a transform and never a new canvas size.
+// The Don is laid out once, at its size in the middle, and scaled down in the corner, so moving it
+// is a transform and never a new layout. It is drawn with the pixels of the size it rests at: the
+// middle's while open and while it goes back, the corner's once there.
 const BIG = 260 // its height in the middle
 const SMALL = 120 // and in the corner
 // Its frame, in the game's layout units: the feet just above the bottom edge, and room on both
@@ -104,6 +105,8 @@ export default function DonBuddy({
   const { data: don } = useQuery(lookQuery(user.id))
   const [open, setOpen] = useState(false)
   const [motion, setMotion] = useState<DonMotionName>('SelectLoop')
+  // Drawn at the corner's size: true once it has come back there.
+  const [small, setSmall] = useState(true)
   const plate = usePlate(user.id)
   const viewport = useViewport()
   const buddy = useRef<HTMLButtonElement>(null)
@@ -126,13 +129,17 @@ export default function DonBuddy({
   const moved = useRef(false)
   useEffect(() => {
     const rest: DonMotionName = open ? 'EntryLoop' : 'SelectLoop'
+    if (open) setSmall(false)
     if (!moved.current) {
       moved.current = open
       setMotion(rest)
       return
     }
     setMotion('GeneralJump')
-    const settle = window.setTimeout(() => setMotion(rest), JUMP_MS)
+    const settle = window.setTimeout(() => {
+      setMotion(rest)
+      if (!open) setSmall(true)
+    }, JUMP_MS)
     return () => window.clearTimeout(settle)
   }, [open])
 
@@ -331,6 +338,7 @@ export default function DonBuddy({
                 look={don.look}
                 motion={motion}
                 frame={frame}
+                displayScale={small ? SMALL / BIG : 1}
                 className="size-full pointer-events-none"
               />
             </button>
