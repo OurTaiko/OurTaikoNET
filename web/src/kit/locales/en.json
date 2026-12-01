@@ -562,8 +562,7 @@
     "replyCount_one": "{{count}} reply",
     "replyCount_other": "{{count}} replies",
     "moreReplies_one": "{{count}} more reply",
-    "moreReplies_other": "{{count}} more replies",
-    "approval": "Upvoted"
+    "moreReplies_other": "{{count}} more replies"
   },
   "notificationCenter": {
     "title": "Notifications",

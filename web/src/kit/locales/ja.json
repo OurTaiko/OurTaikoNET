@@ -555,8 +555,7 @@
     "playCount_other": "プレイ {{count}} 回",
     "commentsHeading_other": "コメント · {{count}}",
     "replyCount_other": "返信 {{count}} 件",
-    "moreReplies_other": "ほかの返信 {{count}} 件を見る",
-    "approval": "高評価"
+    "moreReplies_other": "ほかの返信 {{count}} 件を見る"
   },
   "notificationCenter": {
     "title": "お知らせ",
