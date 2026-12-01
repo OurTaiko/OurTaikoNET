@@ -4,19 +4,25 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+// The source is the rounded app icon with transparent corners.
 const source = await readFile(join(root, 'assets/branding/icon.png'))
-const sizes = [16, 32, 48, 180, 192, 512]
+// iOS rounds the touch icon itself and shows transparency as black, so that
+// one alone gets its corners filled with the icon's background colour.
+const touchBackground = '#3e9ad0'
+const sizes = [16, 32, 48, 192, 512]
+const resized = (size) =>
+  sharp(source).resize(size, size, {
+    fit: 'contain',
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+  })
 const images = new Map(
   await Promise.all(
-    sizes.map(async (size) => [
-      size,
-      await sharp(source)
-        .resize(size, size, { fit: 'contain', background: '#ffffff' })
-        .flatten({ background: '#ffffff' })
-        .png()
-        .toBuffer(),
-    ]),
+    sizes.map(async (size) => [size, await resized(size).png().toBuffer()]),
   ),
+)
+images.set(
+  180,
+  await resized(180).flatten({ background: touchBackground }).png().toBuffer(),
 )
 
 async function write(relative, data) {
