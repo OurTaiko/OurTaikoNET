@@ -555,8 +555,7 @@
     "playCount_other": "플레이 {{count}}회",
     "commentsHeading_other": "댓글 · {{count}}",
     "replyCount_other": "답글 {{count}}개",
-    "moreReplies_other": "답글 {{count}}개 더 보기",
-    "approval": "추천"
+    "moreReplies_other": "답글 {{count}}개 더 보기"
   },
   "notificationCenter": {
     "title": "알림",

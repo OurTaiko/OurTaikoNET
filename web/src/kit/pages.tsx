@@ -471,7 +471,6 @@ export function Detail() {
   // The API decides; this only hides controls that would be refused.
   const isOwner = isChartOwner(chart, session.user?.id)
   const canManage = isOwner || !!session.user?.isAdmin
-  const votes = chart.upvotes + chart.downvotes
   const hasFiles = chart.hasFiles !== false
   // A chart without files has no leaderboard to open.
   const pageTabs: [PageTab, string][] = [
@@ -715,12 +714,6 @@ export function Detail() {
                     <>
                       <dt>{t('messages.scenePreset')}</dt>
                       <dd className="wrap-anywhere">{chart.scenePreset}</dd>
-                    </>
-                  )}
-                  {votes > 0 && (
-                    <>
-                      <dt>{t('interactions.approval')}</dt>
-                      <dd className="tabular-nums">{Math.round((chart.upvotes / votes) * 100)}%</dd>
                     </>
                   )}
                   {chartOwners(chart).length > 0 && (

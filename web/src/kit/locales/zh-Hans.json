@@ -555,8 +555,7 @@
     "playCount_other": "游玩 {{count}} 次",
     "commentsHeading_other": "评论 · {{count}}",
     "replyCount_other": "{{count}} 条回复",
-    "moreReplies_other": "查看另外 {{count}} 条回复",
-    "approval": "好评"
+    "moreReplies_other": "查看另外 {{count}} 条回复"
   },
   "notificationCenter": {
     "title": "通知",
