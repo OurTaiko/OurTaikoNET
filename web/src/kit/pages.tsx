@@ -55,6 +55,7 @@ import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
 import { cn } from './lib/utils'
 import { coverSource } from './cover'
 import { PageHero } from './components/page-hero'
+import { Pager } from './components/pager'
 import { SourceTag } from './components/source-tag'
 import { LevelBox } from './components/difficulty-badges'
 import { SOURCE } from './source'
@@ -190,32 +191,12 @@ export function Library({
               <SiteChartCard key={chart.id} chart={chart} />
             ))}
           </div>
-          {data.total > data.pageSize && (
-            <div className="flex flex-wrap items-center justify-center gap-4 py-4 text-sm">
-              <Button
-                variant="outline"
-                size="default"
-                disabled={page <= 1}
-                onClick={() => update({ page: String(page - 1) })}
-              >
-                {t('messages.previous')}
-              </Button>
-              <span>
-                {t('messages.pagination', {
-                  page: page,
-                  pages: Math.ceil(data.total / data.pageSize),
-                })}
-              </span>
-              <Button
-                variant="outline"
-                size="default"
-                disabled={page * data.pageSize >= data.total}
-                onClick={() => update({ page: String(page + 1) })}
-              >
-                {t('messages.next')}
-              </Button>
-            </div>
-          )}
+          <Pager
+            label={t('messages.chartPagination')}
+            page={page}
+            pages={Math.ceil(data.total / data.pageSize)}
+            onPage={(to) => update({ page: String(to) })}
+          />
         </>
       ) : (
         <EmptyState

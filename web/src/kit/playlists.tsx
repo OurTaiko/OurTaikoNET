@@ -29,6 +29,8 @@ import { Skeleton } from './components/ui/skeleton'
 import { UserAvatar } from './components/user-avatar'
 import { cn } from './lib/utils'
 import { SourceTag } from './components/source-tag'
+import { PageHero } from './components/page-hero'
+import { Pager } from './components/pager'
 import { SOURCE } from './source'
 import { Modal, Notice } from './notifications'
 import { useNotification } from './notification-context'
@@ -162,30 +164,12 @@ function PublicPlaylists({ ownerId }: { ownerId?: string }) {
               }
             />
           </div>
-          {data.total > data.pageSize && (
-            <nav
-              aria-label={t('playlists.pagination')}
-              className="flex flex-wrap items-center justify-center gap-4 py-4 text-sm"
-            >
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => update({ page: page - 1 })}
-              >
-                {t('messages.previous')}
-              </Button>
-              <span>
-                {t('messages.pagination', { page, pages: Math.ceil(data.total / data.pageSize) })}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page * data.pageSize >= data.total}
-                onClick={() => update({ page: page + 1 })}
-              >
-                {t('messages.next')}
-              </Button>
-            </nav>
-          )}
+          <Pager
+            label={t('playlists.pagination')}
+            page={page}
+            pages={Math.ceil(data.total / data.pageSize)}
+            onPage={(to) => update({ page: to })}
+          />
         </>
       )}
     </>
@@ -208,28 +192,24 @@ export function PlaylistsPage() {
   usePageMeta({ title: t('playlists.plaza'), description: t('meta.playlists') })
   return (
     <section className="space-y-8" aria-labelledby="playlists-heading">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div className="space-y-1.5">
-          <h1
-            id="playlists-heading"
-            className="text-4xl leading-[1.1] font-extrabold tracking-tight sm:text-5xl"
-          >
-            {t('playlists.plaza')}
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Link className={buttonVariants({ variant: 'outline' })} to="/me/playlists">
-            <PlaylistIcon aria-hidden="true" />
-            {t('playlists.mine')}
-          </Link>
-          {session.user && (
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon aria-hidden="true" />
-              {t('playlists.create')}
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHero
+        id="playlists-heading"
+        title={t('playlists.plaza')}
+        actions={
+          <div className="flex flex-wrap gap-3">
+            <Link className={buttonVariants({ variant: 'outline' })} to="/me/playlists">
+              <PlaylistIcon aria-hidden="true" />
+              {t('playlists.mine')}
+            </Link>
+            {session.user && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon aria-hidden="true" />
+                {t('playlists.create')}
+              </Button>
+            )}
+          </div>
+        }
+      />
       {systems.length > 0 && (
         <section className="space-y-4" aria-labelledby="system-playlists-heading">
           <h2 id="system-playlists-heading" className="text-xl font-extrabold tracking-tight">

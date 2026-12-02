@@ -11,6 +11,7 @@ import { playerQueries } from '@players/queries'
 import { useSession } from '@players/session'
 import { ruleText } from '@players/reward-rules'
 import { EmptyState } from '@sitekit/components/empty-state'
+import { PageHero } from '@sitekit/components/page-hero'
 import { PlayerLink } from '@sitekit/components/player-link'
 import { SearchInput } from '@sitekit/components/search-input'
 import { buttonVariants } from '@sitekit/components/ui/button'
@@ -140,12 +141,11 @@ export function TitlesPage() {
   }, [titles, query, show, held])
   return (
     <section className="space-y-4" aria-labelledby="titles-heading">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 lg:mr-auto">
-          <h1 id="titles-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {t('titles.catalog')}
-          </h1>
-          {titles && (
+      <PageHero
+        id="titles-heading"
+        title={t('titles.catalog')}
+        note={
+          titles && (
             <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
               {user
                 ? t('titles.totalHeld', {
@@ -154,35 +154,37 @@ export function TitlesPage() {
                   })
                 : t('titles.total', { total: titles.length })}
             </p>
-          )}
-        </div>
-        <div
-          role="search"
-          aria-label={t('titles.search')}
-          className="flex min-w-0 flex-wrap gap-2 lg:w-[30rem] lg:shrink-0"
-        >
-          <div className="flex min-w-0 basis-full sm:basis-0 sm:grow">
-            <SearchInput
-              value={query}
-              onSearch={setQuery}
-              onPendingChange={setTyping}
-              label={t('titles.search')}
-              placeholder={t('titles.searchPlaceholder')}
-            />
+          )
+        }
+        actions={
+          <div
+            role="search"
+            aria-label={t('titles.search')}
+            className="flex min-w-0 flex-wrap gap-2 lg:w-[30rem] lg:shrink-0"
+          >
+            <div className="flex min-w-0 basis-full sm:basis-0 sm:grow">
+              <SearchInput
+                value={query}
+                onSearch={setQuery}
+                onPendingChange={setTyping}
+                label={t('titles.search')}
+                placeholder={t('titles.searchPlaceholder')}
+              />
+            </div>
+            {user && (
+              <ChoiceSelect
+                label={t('titles.show.label')}
+                value={show}
+                onValueChange={(value) => setShow(value as Held)}
+                items={(['all', 'held', 'missing'] as const).map((value) => ({
+                  value,
+                  label: t(`titles.show.${value}`),
+                }))}
+              />
+            )}
           </div>
-          {user && (
-            <ChoiceSelect
-              label={t('titles.show.label')}
-              value={show}
-              onValueChange={(value) => setShow(value as Held)}
-              items={(['all', 'held', 'missing'] as const).map((value) => ({
-                value,
-                label: t(`titles.show.${value}`),
-              }))}
-            />
-          )}
-        </div>
-      </div>
+        }
+      />
       {user && (
         <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-card px-4 py-3 text-sm shadow-elev-1">
           <TagIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />

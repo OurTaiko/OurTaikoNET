@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -8,6 +8,8 @@ import { Card } from './components/ui/card'
 import { Skeleton } from './components/ui/skeleton'
 import { ChoiceSelect } from './components/choice-select'
 import { SearchInput } from './components/search-input'
+import { PageHero } from './components/page-hero'
+import { Pager } from './components/pager'
 import { PublicUserCard } from './components/public-user-card'
 import { directoryQuery, directorySorts } from './queries/directory'
 const directoryPageSize = 24
@@ -23,10 +25,6 @@ export function UsersPage() {
   const sort = directorySorts.find((value) => value === params.get('sort')) ?? 'active'
   const rawPage = Number(params.get('page'))
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 10000 ? rawPage : 1
-  // Each page starts at its top: the buttons that turn it are below the list.
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [page])
   const directory = useQuery(directoryQuery({ q, sort, page, pageSize: directoryPageSize }))
   const result = directory.data
   // What was read before stays on show when reading it again fails.
@@ -53,11 +51,10 @@ export function UsersPage() {
   const busy = loading || searchPending
   return (
     <section className="space-y-4" aria-labelledby="users-heading">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 lg:mr-auto">
-          <h1 id="users-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {t('messages.userSquare')}
-          </h1>
+      <PageHero
+        id="users-heading"
+        title={t('messages.userSquare')}
+        note={
           <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
             {busy
               ? t('messages.loadingMembers')
@@ -65,44 +62,46 @@ export function UsersPage() {
                 ? t('messages.membersUnavailable')
                 : t('messages.membersTotal', { total: result?.total ?? 0 })}
           </p>
-        </div>
-        <div
-          role="search"
-          aria-label={t('messages.searchMembers')}
-          className="flex min-w-0 flex-wrap gap-2 lg:w-[30rem] lg:shrink-0"
-        >
-          {/* On a phone the box has a row to itself, so what it asks for can be read. */}
-          <div className="flex min-w-0 basis-full sm:basis-0 sm:grow">
-            <SearchInput
-              value={q}
-              onSearch={search}
-              onPendingChange={setSearchPending}
-              label={t('messages.searchMembers')}
-              placeholder={t('messages.searchMembersPlaceholder')}
-            />
-          </div>
-          <ChoiceSelect
-            label={t('messages.sortMembers')}
-            value={sort}
-            onValueChange={(value) => update({ sort: value })}
-            items={[
-              { value: 'active', label: t('messages.recentlyActiveMembers') },
-              { value: 'newest', label: t('messages.newestMembers') },
-              { value: 'karma', label: t('messages.highestKarmaMembers') },
-            ]}
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => void directory.refetch()}
-            disabled={directory.isFetching}
-            aria-label={t('messages.refreshUsers')}
-            title={t('messages.refreshUsers')}
+        }
+        actions={
+          <div
+            role="search"
+            aria-label={t('messages.searchMembers')}
+            className="flex min-w-0 flex-wrap gap-2 lg:w-[30rem] lg:shrink-0"
           >
-            <ArrowClockwiseIcon aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
+            {/* On a phone the box has a row to itself, so what it asks for can be read. */}
+            <div className="flex min-w-0 basis-full sm:basis-0 sm:grow">
+              <SearchInput
+                value={q}
+                onSearch={search}
+                onPendingChange={setSearchPending}
+                label={t('messages.searchMembers')}
+                placeholder={t('messages.searchMembersPlaceholder')}
+              />
+            </div>
+            <ChoiceSelect
+              label={t('messages.sortMembers')}
+              value={sort}
+              onValueChange={(value) => update({ sort: value })}
+              items={[
+                { value: 'active', label: t('messages.recentlyActiveMembers') },
+                { value: 'newest', label: t('messages.newestMembers') },
+                { value: 'karma', label: t('messages.highestKarmaMembers') },
+              ]}
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => void directory.refetch()}
+              disabled={directory.isFetching}
+              aria-label={t('messages.refreshUsers')}
+              title={t('messages.refreshUsers')}
+            >
+              <ArrowClockwiseIcon aria-hidden="true" />
+            </Button>
+          </div>
+        }
+      />
       {error ? (
         <Card role="alert" className="border-destructive p-6 text-destructive shadow-none">
           {error}
@@ -141,32 +140,13 @@ export function UsersPage() {
               )}
             </Card>
           )}
-          {result && result.total > result.pageSize && (
-            <nav
-              aria-label={t('messages.memberPagination')}
-              className="flex flex-wrap items-center justify-center gap-4 text-sm"
-            >
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => update({ page: String(page - 1) })}
-              >
-                {t('messages.previous')}
-              </Button>
-              <span>
-                {t('messages.pagination', {
-                  page,
-                  pages: Math.ceil(result.total / result.pageSize),
-                })}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page * result.pageSize >= result.total}
-                onClick={() => update({ page: String(page + 1) })}
-              >
-                {t('messages.next')}
-              </Button>
-            </nav>
+          {result && (
+            <Pager
+              label={t('messages.memberPagination')}
+              page={page}
+              pages={Math.ceil(result.total / result.pageSize)}
+              onPage={(to) => update({ page: String(to) })}
+            />
           )}
         </>
       )}
