@@ -86,6 +86,9 @@ export function DifficultyConstants({
               className="mx-auto w-full max-w-[17rem] @lg:max-w-[19rem] @lg:flex-1"
             />
           </div>
+          <p className="mt-4 text-xs text-muted-foreground">
+            {t('constants.about', { max: format(maxValue) })}
+          </p>
         </>
       )}
     </section>

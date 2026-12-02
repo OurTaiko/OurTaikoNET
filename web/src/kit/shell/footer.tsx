@@ -81,7 +81,7 @@ export function FrameFooter({ source }: { source: SourceId }) {
       className="bg-card shadow-elev-1 px-6 sm:px-8 py-10 rounded-[28px] text-foreground"
     >
       <div className="gap-8 lg:gap-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-4">
+        <div className="space-y-3 lg:col-span-5">
           <a
             href="/"
             className="inline-block rounded-full outline-none font-extrabold text-primary text-2xl tracking-tight focus-visible:ring-3 focus-visible:ring-ring/40"
@@ -112,7 +112,7 @@ export function FrameFooter({ source }: { source: SourceId }) {
           </div>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-3">
           <Column title={t('shell.footer.explore')}>
             {places.map((place) => (
               <li key={place.href}>
@@ -124,27 +124,7 @@ export function FrameFooter({ source }: { source: SourceId }) {
           </Column>
         </div>
 
-        <div className="lg:col-span-3">
-          <Column title={t('shell.footer.community')}>
-            <li>
-              <Away href={bilibiliAddress} className={linkClass}>
-                {t('shell.footer.bilibili')}
-              </Away>
-            </li>
-            <li>
-              <Away href={qqGroupAddress} className={linkClass}>
-                {t('shell.footer.qqGroup')}
-              </Away>
-            </li>
-            <li>
-              <Away href={discordAddress} className={linkClass}>
-                {t('shell.footer.discord')}
-              </Away>
-            </li>
-          </Column>
-        </div>
-
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-4">
           <Column title={t('shell.footer.contact')}>
             <li>
               <Away href={`${sourceCodeAddress}/issues`} className={linkClass}>

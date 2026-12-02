@@ -28,6 +28,12 @@
   },
   "home": {
     "signInFailed": "登录没有完成，请再试一次。",
+    "welcome": {
+      "title": "欢迎来到 OurTaikoNET",
+      "fanmade": "看看自制谱面",
+      "official": "看看官方曲库",
+      "close": "不再显示"
+    },
     "songs": "{{n}} 首",
     "loadFailed": "歌曲加载失败。",
     "recentCharts": "最近作品",

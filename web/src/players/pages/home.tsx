@@ -12,6 +12,7 @@ import { FeaturedPlaylists } from '@players/components/featured-playlists'
 import { Friends } from '@players/components/friends'
 import { RecentWorks } from '@players/components/recent-works'
 import { sources } from '@players/components/song-tile'
+import { Welcome } from '@players/components/welcome'
 import { playerQueries } from '@players/queries'
 
 type Library = { total: number; items: ChartBase[] }
@@ -44,6 +45,7 @@ export function HomePage() {
     <div className="space-y-8">
       {params.get('error') === 'sso' && <Notice>{t('home.signInFailed')}</Notice>}
       <h1 className="sr-only">{t('shell.home')}</h1>
+      <Welcome />
       <div className="gap-4 grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <RecentWorks
           works={newestOf(newest, 10, (work) => work.chart.createdAt)}

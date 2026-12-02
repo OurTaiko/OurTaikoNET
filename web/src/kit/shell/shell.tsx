@@ -509,7 +509,8 @@ export function Frame({ children }: { children: ReactNode }) {
               {songs.map(entry)}
             </>,
           )}
-          {group('players', t('shell.players'), players.map(entry))}
+          {/* Players, titles and events: what the people here do besides the songs. */}
+          {group('players', t('shell.community'), players.map(entry))}
           {you.length > 0 && group('you', t('shell.you'), you.map(entry))}
           {manage.length > 0 && group('manage', t('shell.manageGroup'), manage.map(entry))}
           {group('more', t('shell.more'), more.map(entry))}
@@ -531,7 +532,7 @@ export function Frame({ children }: { children: ReactNode }) {
   // a setting (the switch in the menu), not a place, so it is no step of the route.
   const sections: { key: string; label: string; items: Item[] }[] = [
     { key: 'songs', label: t('shell.songs'), items: songs },
-    { key: 'players', label: t('shell.players'), items: players },
+    { key: 'players', label: t('shell.community'), items: players },
     ...(you.length ? [{ key: 'you', label: t('shell.you'), items: you }] : []),
     ...(manage.length ? [{ key: 'manage', label: t('shell.manageGroup'), items: manage }] : []),
     { key: 'more', label: t('shell.more'), items: more },

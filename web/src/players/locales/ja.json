@@ -28,6 +28,12 @@
   },
   "home": {
     "signInFailed": "ログインが完了しませんでした。もう一度お試しください。",
+    "welcome": {
+      "title": "OurTaikoNET へようこそ",
+      "fanmade": "創作譜面を見る",
+      "official": "公式楽曲を見る",
+      "close": "今後表示しない"
+    },
     "songs": "{{n}} 曲",
     "loadFailed": "楽曲を読み込めませんでした。",
     "recentCharts": "最近の譜面",

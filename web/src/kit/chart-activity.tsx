@@ -52,6 +52,7 @@ export function ChartActivity({
   onCourseChange: setCourse,
   replay,
   onReplay,
+  playRequest,
 }: {
   chart: ChartBase
   tab: ActivityTab
@@ -61,6 +62,8 @@ export function ChartActivity({
   // The recorded play the player shows, and the request to show one (a score id) or none (null).
   replay?: ScoreReplay | null
   onReplay?: (scoreId: string | null) => void
+  // The page's play button, counted by press: the player opens practice on each.
+  playRequest?: number
 }) {
   const { t } = useTranslation()
   const [source, setSource] = useState('')
@@ -126,7 +129,7 @@ export function ChartActivity({
           </TabsTrigger>
           <TabsTrigger value="preview" className={tabButtonClassName}>
             <PlayIcon size={18} aria-hidden="true" />
-            {t('messages.chartPreview')}
+            {t('messages.playerTab')}
           </TabsTrigger>
           {/* Below lg the page tabs open the leaderboard. */}
           <TabsTrigger value="leaderboard" className={cn(tabButtonClassName, 'max-lg:hidden')}>
@@ -265,6 +268,7 @@ export function ChartActivity({
                     course={course}
                     replay={replay && slotKey(replay.score) === course ? replay : null}
                     onReplayClose={() => onReplay?.(null)}
+                    playRequest={playRequest}
                   />
                 </Suspense>
               )}

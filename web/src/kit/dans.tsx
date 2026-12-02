@@ -33,6 +33,8 @@ import { Checkbox } from './components/ui/checkbox'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Modal, Notice } from './notifications'
+import { ReadProblem } from './components/page-problem'
+import { isMissing } from './api/missing'
 import { useNotification } from './notification-context'
 import { TitleBand, profileTitlesPage, useProfileTitles } from './profile-titles'
 import { Textarea } from './components/ui/textarea'
@@ -165,28 +167,16 @@ export function ExamTable({ dan }: { dan: Pick<Dan, 'songs' | 'exams'> }) {
   )
 }
 
-// Garbled text that stands in for a hidden title: the same for a song every time, and its
-// length says nothing about the real title.
-const garbleGlyphs = '縺繧譁蟄怜喧縺代ｦ繝ｼ繧ｹ蜷榊燕螟ｱ謨鈴擇蛻'
-function garble(seed: string) {
-  let h = 2166136261
-  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
-  let text = ''
-  for (let i = 0; i < 8; i++) {
-    // mulberry32
-    h = (h + 0x6d2b79f5) | 0
-    let x = Math.imul(h ^ (h >>> 15), h | 1)
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
-    text += garbleGlyphs[((x ^ (x >>> 14)) >>> 0) % garbleGlyphs.length]
-  }
-  return text
-}
-
-function HiddenTitle({ seed }: { seed: string }) {
+// What stands in for a hidden title: question marks, which read as a kept secret in every
+// language and whose number says nothing about the real title.
+function HiddenTitle() {
   const { t } = useTranslation()
   return (
-    <span className="font-medium text-muted-foreground" aria-label={t('dans.hiddenTitle')}>
-      <span aria-hidden="true">{garble(seed)}</span>
+    <span
+      className="font-medium tracking-widest text-muted-foreground"
+      aria-label={t('dans.hiddenTitle')}
+    >
+      <span aria-hidden="true">？？？</span>
     </span>
   )
 }
@@ -257,7 +247,7 @@ function DanCard({ dan }: { dan: Dan }) {
             <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
             {song.hidden && !isOwner ? (
               <span className="truncate">
-                <HiddenTitle seed={`${dan.id}/${i}`} />
+                <HiddenTitle />
               </span>
             ) : (
               <span className="truncate font-medium">
@@ -335,14 +325,16 @@ function DanView({ id }: { id: string }) {
   const read = useQuery({ ...danQueries.detail(id), enabled: !deleted })
   const dan = read.data ?? null
   // What was read before stays on show when reading it again fails.
-  const error = actionError || (dan ? '' : (read.error?.message ?? ''))
+  const readProblem = dan ? null : read.error
   const setDan = (change: (current: Dan) => Dan) => {
     queryClient.setQueryData<Dan>(danKeys.detail(id), (current) => current && change(current))
     void invalidateDanList()
   }
   const metaTitle = dan ? danTitle(dan.title, i18n.resolvedLanguage) : undefined
   usePageMeta({
-    title: metaTitle,
+    // A course that is not there is no page to index.
+    title: isMissing(readProblem) ? t('dans.notFound') : metaTitle,
+    noindex: isMissing(readProblem),
     description: dan
       ? t('meta.dan', {
           title: metaTitle,
@@ -354,7 +346,16 @@ function DanView({ id }: { id: string }) {
         })
       : undefined,
   })
-  if (error) return <Notice>{error}</Notice>
+  if (readProblem)
+    return (
+      <ReadProblem
+        error={readProblem}
+        missing={t('dans.notFound')}
+        onRetry={() => void read.refetch()}
+      >
+        <Link to="/dans">{t('dans.backToAll')}</Link>
+      </ReadProblem>
+    )
   if (!dan) return <p role="status">{t('dans.loading')}</p>
   const canEdit = session.user && (session.user.id === dan.ownerId || session.user.isAdmin)
   const isOwner = session.user?.id === dan.ownerId
@@ -375,6 +376,8 @@ function DanView({ id }: { id: string }) {
   }
   return (
     <div className="space-y-6">
+      {/* A failed action is told over the course, which stays on show. */}
+      {actionError && <Notice>{actionError}</Notice>}
       <header className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SourceTag source={SOURCE} />
@@ -422,7 +425,7 @@ function DanView({ id }: { id: string }) {
                       {i + 1}
                     </span>
                     {song.hidden && !isOwner ? (
-                      <HiddenTitle seed={`${dan.id}/${i}`} />
+                      <HiddenTitle />
                     ) : (
                       <Link
                         to={`/charts/${song.chart.id}`}
@@ -464,7 +467,8 @@ function DanView({ id }: { id: string }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <VoteControl
-                className="rounded-full bg-muted px-1 py-0.5"
+                size="lg"
+                className="rounded-full bg-muted"
                 upvotes={dan.upvotes}
                 downvotes={dan.downvotes}
                 myVote={dan.myVote}

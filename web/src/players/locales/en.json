@@ -28,6 +28,12 @@
   },
   "home": {
     "signInFailed": "Signing in did not finish. Please try again.",
+    "welcome": {
+      "title": "Welcome to OurTaikoNET",
+      "fanmade": "Browse fan-made charts",
+      "official": "Browse official songs",
+      "close": "Don't show again"
+    },
     "songs": "{{n}} songs",
     "loadFailed": "The songs could not be loaded.",
     "recentCharts": "Recent charts",

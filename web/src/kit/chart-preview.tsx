@@ -317,7 +317,7 @@ export default function ChartPreview({
       {renderError && <Notice>{renderError}</Notice>}
       <div
         ref={viewportRef}
-        className="max-h-[75svh] max-w-full overflow-auto overscroll-contain rounded-xl border bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="max-h-[75svh] max-w-full overflow-auto rounded-xl border bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring"
         tabIndex={0}
         role="region"
         aria-label={t('messages.scrollableChartPreview')}

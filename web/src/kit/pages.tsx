@@ -32,6 +32,7 @@ import {
   FileDashedIcon,
   PlaylistIcon,
   PencilSimpleLineIcon,
+  PlayIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import type { ChartBase, ScoreReplay, Vote, VoteResult } from './api/types'
@@ -58,6 +59,8 @@ import { SourceTag } from './components/source-tag'
 import { LevelBox } from './components/difficulty-badges'
 import { SOURCE } from './source'
 import { EmptyState } from './components/empty-state'
+import { ReadProblem } from './components/page-problem'
+import { isMissing } from './api/missing'
 import { PageMeta, usePageMeta, type PageMetaProps } from './head'
 import { canonicalFileUrl } from './distribution'
 import type { TFunction } from 'i18next'
@@ -223,7 +226,27 @@ export function Library({
                 ? t('messages.noPublishedChartsYet')
                 : t('messages.noChartsYet')
           }
-        />
+        >
+          {filtered && (
+            <Button
+              variant="outline"
+              size="default"
+              onClick={() =>
+                // The search and every filter go; the order and whose charts these are stay.
+                update({
+                  q: '',
+                  ...Object.fromEntries(
+                    Object.keys(filters)
+                      .filter((key) => key !== 'order')
+                      .map((key) => [key, '']),
+                  ),
+                })
+              }
+            >
+              {t('messages.clearFilters')}
+            </Button>
+          )}
+        </EmptyState>
       )}
     </>
   )
@@ -302,7 +325,9 @@ type DetailSection = 'info' | 'activity' | 'comments'
 type PageTab = 'info' | 'chart' | 'leaderboard' | 'comments'
 
 /** What a chart's page says of it to search engines and link cards. */
-function chartMeta(chart: Chart | null, t: TFunction): PageMetaProps {
+function chartMeta(chart: Chart | null, missing: boolean, t: TFunction): PageMetaProps {
+  // A chart that is not there is no page to index.
+  if (missing) return { title: t('messages.chartNotFound'), noindex: true }
   if (!chart) return { type: 'music.song' }
   const { title } = chartText(chart, i18n.resolvedLanguage)
   const courses = chart.difficulties.map((d) => `${blockName(d)} ★${d.level}`).join(' / ')
@@ -346,14 +371,19 @@ export function Detail() {
   // A recorded play shown in the player: opened from the leaderboard, or by ?replay=<score id>
   // (a link from a player's score list).
   const [replay, setReplay] = useState<ScoreReplay | null>(null)
+  // The play button beside the cover, counted by press: each opens the player on practice and
+  // brings it on screen. Choosing a tab by hand is no such request.
+  const [playRequest, setPlayRequest] = useState(0)
+  const activity = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useSearchParams()
   const replayParam = query.get('replay') ?? ''
   // /charts/{id}?by=number|nijiiro|id: links from other sites name a chart by what they know of
   // it. Everything after the read goes by chart.id.
   const by = query.get('by') ?? ''
   const read = chartQueries.detail<Chart>(id ?? '', by)
-  const { data: chart = null, error: readError } = useQuery({ ...read, enabled: !!id })
-  const error = actionError || (chart ? '' : (readError?.message ?? ''))
+  const { data: chart = null, error: readError, refetch } = useQuery({ ...read, enabled: !!id })
+  // What was read before stays on show when reading it again fails.
+  const readProblem = chart ? null : readError
   const setChart = (change: Updater<Chart | undefined, Chart | undefined>) => {
     queryClient.setQueryData(read.queryKey, change)
     void invalidateChartLists()
@@ -389,6 +419,21 @@ export function Detail() {
   useEffect(() => {
     if (loadedId && replayParam) showReplay(replayParam)
   }, [loadedId, replayParam, showReplay])
+  const play = () => {
+    // Practice takes the place of a recording on show.
+    if (replay) showReplay(null)
+    setSection('activity')
+    setActivityTab('preview')
+    setPlayRequest((n) => n + 1)
+  }
+  const chooseActivityTab = (tab: ActivityTab) => {
+    setPlayRequest(0)
+    setActivityTab(tab)
+  }
+  // After the render that put the player's section on show (below lg it was hidden).
+  useEffect(() => {
+    if (playRequest) activity.current?.scrollIntoView({ block: 'start' })
+  }, [playRequest])
   useEffect(() => {
     setError('')
     setEditing(false)
@@ -400,6 +445,7 @@ export function Detail() {
     setActivityTab('image')
     setChosenCourse('')
     setReplay(null)
+    setPlayRequest(0)
   }, [id, by])
   useEffect(() => {
     setSection(commentId || location.hash === '#comments' ? 'comments' : 'info')
@@ -454,13 +500,21 @@ export function Detail() {
       setBusy(false)
     }
   }
-  usePageMeta(chartMeta(chart, t))
+  usePageMeta(chartMeta(chart, isMissing(readProblem), t))
   if (!id) return <Notice>{t('messages.missingSongId')}</Notice>
   if (!chart)
-    return error ? (
-      <Notice>{error}</Notice>
+    return readProblem ? (
+      <ReadProblem
+        error={readProblem}
+        missing={t('messages.chartNotFound')}
+        onRetry={() => void refetch()}
+      >
+        <Link to="/">{t('messages.backToExplore')}</Link>
+      </ReadProblem>
     ) : (
-      <p className="text-sm text-muted-foreground">{t('messages.loadingChart')}</p>
+      <p role="status" className="text-sm text-muted-foreground">
+        {t('messages.loadingChart')}
+      </p>
     )
   if (!supportsChart(chart)) return <Notice>{t('messages.thisChartTypeIsNotSupported')}</Notice>
   const text = chartText(chart, i18n.resolvedLanguage)
@@ -578,7 +632,7 @@ export function Detail() {
           <p className="text-sm text-muted-foreground wrap-anywhere">{chart.title}</p>
         )}
       </header>
-      {error && <Notice>{error}</Notice>}
+      {actionError && <Notice>{actionError}</Notice>}
       {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide. */}
       <div className="@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         {/* The cover with what one does with the song: listen, take it, keep it, rate it. */}
@@ -606,15 +660,23 @@ export function Detail() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             {hasFiles ? (
-              <Button
-                size="lg"
-                className="h-11 flex-1 px-5 sm:flex-none"
-                disabled={packaging}
-                onClick={downloadPackage}
-              >
-                <Download size={18} aria-hidden="true" />
-                {t(packaging ? 'messages.packagingChart' : 'messages.downloadChartPackage')}
-              </Button>
+              <>
+                {/* Playing it here comes first: it needs nothing installed. */}
+                <Button size="lg" className="h-11 flex-1 px-5 sm:flex-none" onClick={play}>
+                  <PlayIcon size={18} weight="fill" aria-hidden="true" />
+                  {t('messages.playInBrowser')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="h-11 flex-1 px-5 sm:flex-none"
+                  disabled={packaging}
+                  onClick={downloadPackage}
+                >
+                  <Download size={18} aria-hidden="true" />
+                  {t(packaging ? 'messages.packagingChart' : 'messages.downloadChartPackage')}
+                </Button>
+              </>
             ) : canManage ? (
               <Link
                 className={cn(buttonVariants({ size: 'lg' }), 'h-11 flex-1 px-5 sm:flex-none')}
@@ -637,7 +699,8 @@ export function Detail() {
               </Button>
             )}
             <VoteControl
-              className="rounded-full bg-muted px-1 py-0.5"
+              size="lg"
+              className="rounded-full bg-muted"
               upvotes={chart.upvotes}
               downvotes={chart.downvotes}
               myVote={chart.myVote}
@@ -943,16 +1006,20 @@ export function Detail() {
           <DifficultyConstants key={course} difficulty={chosenDifficulty} className="lg:hidden" />
         )}
         {hasFiles ? (
-          <ChartActivity
-            key={`${chart.id}:${chart.difficulties.map((d) => d.chartHash ?? '').join(',')}:${chart.audioHash}`}
-            chart={chart}
-            tab={activityTab}
-            onTabChange={setActivityTab}
-            course={course}
-            onCourseChange={setChosenCourse}
-            replay={replay}
-            onReplay={showReplay}
-          />
+          // Clear of the top bar when the play button brings it on screen.
+          <div ref={activity} className="min-w-0 scroll-mt-24">
+            <ChartActivity
+              key={`${chart.id}:${chart.difficulties.map((d) => d.chartHash ?? '').join(',')}:${chart.audioHash}`}
+              chart={chart}
+              tab={activityTab}
+              onTabChange={chooseActivityTab}
+              course={course}
+              onCourseChange={setChosenCourse}
+              replay={replay}
+              onReplay={showReplay}
+              playRequest={playRequest}
+            />
+          </div>
         ) : (
           <section
             className={cn(
