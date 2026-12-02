@@ -66,6 +66,7 @@ export function VoteControl({
   onResult,
   label,
   layout = 'horizontal',
+  size = 'default',
   disabled = false,
   className,
 }: Tally & {
@@ -74,6 +75,8 @@ export function VoteControl({
   onResult: (result: VoteResult) => void
   label: string
   layout?: 'horizontal' | 'vertical'
+  /** 'lg' where the vote is a page's own action (a song, a course), sized for a fingertip. */
+  size?: 'default' | 'lg'
   disabled?: boolean
   className?: string
 }) {
@@ -100,8 +103,11 @@ export function VoteControl({
       setPending(null)
     }
   }
-  const button =
-    'inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-1.5 text-sm font-semibold tabular-nums text-muted-foreground transition-all duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:bg-muted active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100'
+  const button = cn(
+    size === 'lg' ? 'h-11 min-w-11 gap-1.5 px-3 text-base' : 'h-7 min-w-7 gap-1 px-1.5 text-sm',
+    'inline-flex items-center justify-center rounded-full font-semibold tabular-nums text-muted-foreground transition-all duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)] hover:bg-muted active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100',
+  )
+  const icon = size === 'lg' ? 'size-5' : 'size-4'
   const language = i18n.resolvedLanguage ?? ''
   return (
     <div
@@ -123,7 +129,7 @@ export function VoteControl({
         onClick={() => void cast(1)}
       >
         <ArrowFatUpIcon
-          className="size-4"
+          className={icon}
           weight={shown.myVote === 1 ? 'fill' : 'bold'}
           aria-hidden="true"
         />
@@ -138,7 +144,7 @@ export function VoteControl({
         disabled={disabled}
         onClick={() => void cast(-1)}
       >
-        <QuestionMarkIcon className="size-4" weight="bold" aria-hidden="true" />
+        <QuestionMarkIcon className={icon} weight="bold" aria-hidden="true" />
         <span aria-live="polite">{compactNumber(shown.downvotes, language)}</span>
       </button>
     </div>

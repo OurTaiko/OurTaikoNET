@@ -39,12 +39,16 @@ export default function EmbeddedPlayer({
   course,
   replay,
   onReplayClose,
+  playRequest = 0,
 }: {
   chart: ChartBase
   source: string
   course: string
   replay?: ScoreReplay | null
   onReplayClose?: () => void
+  // Counts the presses of the page's own play button: each opens practice, unless the player
+  // is already open on practice or the chart alone.
+  playRequest?: number
 }) {
   const { t, i18n } = useTranslation()
   const locale = formatLocale(i18n.resolvedLanguage)
@@ -75,6 +79,9 @@ export default function EmbeddedPlayer({
       setStatus((current) => (current === 'finished' ? 'idle' : current))
     }
   }, [replayId])
+  useEffect(() => {
+    if (playRequest) setMode((current) => current ?? 'practice')
+  }, [playRequest])
 
   useEffect(() => {
     if (!opened) return
@@ -242,7 +249,7 @@ export default function EmbeddedPlayer({
     setAttempt((n) => n + 1)
   }
   return (
-    <section className="space-y-4" aria-label={t('messages.chartPreview')}>
+    <section className="space-y-4" aria-label={t('messages.playerTab')}>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant={mode === 'practice' ? 'default' : 'outline'}

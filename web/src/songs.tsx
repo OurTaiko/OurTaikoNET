@@ -9,6 +9,7 @@ import { DanEditorPage, DanPage, DansPage } from '@sitekit/dans'
 import type { Language } from '@sitekit/i18n'
 import { DocumentLanguage, LanguageProvider } from '@sitekit/language'
 import { PageMeta } from '@sitekit/head'
+import { PageProblem } from '@sitekit/components/page-problem'
 import { NotificationProvider } from '@sitekit/notifications'
 import { Auth, ChartManagerPage, Detail, Library } from '@sitekit/pages'
 import { MyPlaylistsPage, PlaylistPage, PlaylistsPage } from '@sitekit/playlists'
@@ -116,13 +117,10 @@ function App({
                 <Route
                   path="*"
                   element={
-                    <div className="flex flex-col items-center justify-center gap-4 rounded-[20px] border border-dashed bg-card/60 px-6 py-16 text-center [&>p]:max-w-lg [&>p]:text-muted-foreground">
+                    <PageProblem title={t('messages.pageNotFound')}>
                       <PageMeta title={t('messages.pageNotFound')} noindex />
-                      <h1 className="text-2xl font-extrabold sm:text-3xl">
-                        {t('messages.pageNotFound')}
-                      </h1>
                       <Link to="/">{t('messages.backToExplore')}</Link>
-                    </div>
+                    </PageProblem>
                   }
                 />
               </Route>
