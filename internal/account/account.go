@@ -64,6 +64,16 @@ type User struct {
 	AvatarURL         string `json:"avatarUrl"`
 	EmailVerified     bool   `json:"emailVerified"`
 	IsAdmin           bool   `json:"isAdmin"`
+	// SocialAccounts is the platform accounts the account has proved its own at the account
+	// center and bound to it, one a platform at most.
+	SocialAccounts []SocialAccount `json:"socialAccounts"`
+}
+
+// SocialAccount is an account of a platform bound to an OurTaiko account: the platform
+// ("bilibili") and the platform's ID of the account (bilibili's UID).
+type SocialAccount struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
 }
 
 // GameAccounts tells game clients where to trade their OurTaiko account for a

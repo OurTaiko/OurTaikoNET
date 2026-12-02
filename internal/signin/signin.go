@@ -389,7 +389,8 @@ func (s *Sessions) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // AccountRedirect sends the browser to a page of the account center:
-// GET …/auth/account/{page}, page being register, profile, or anything else for its front page.
+// GET …/auth/account/{page}, page being register, profile, connections (where social accounts
+// are bound), or anything else for its front page.
 func (s *Sessions) AccountRedirect(w http.ResponseWriter, r *http.Request) {
 	if s.SSO == nil {
 		s.Problem(w, 404, "SSO_NOT_CONFIGURED", "此服务器未接入账号中心")
@@ -401,6 +402,8 @@ func (s *Sessions) AccountRedirect(w http.ResponseWriter, r *http.Request) {
 		path = "/register/"
 	case "profile":
 		path = "/profile/"
+	case "connections":
+		path = "/connections/"
 	}
 	http.Redirect(w, r, s.SSO.Config.Issuer+path, http.StatusSeeOther)
 }

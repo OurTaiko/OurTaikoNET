@@ -40,7 +40,7 @@ func testDB(t *testing.T, src *Source) *pgxpool.Pool {
 	var err error
 	if _, err = pool.Exec(ctx, `
 CREATE TABLE test_sso_users (id text PRIMARY KEY, username text NOT NULL UNIQUE, password_hash text NOT NULL, nickname text,
- email_verified_at timestamptz, is_admin boolean NOT NULL DEFAULT false);
+ email_verified_at timestamptz, is_admin boolean NOT NULL DEFAULT false, social_accounts jsonb NOT NULL DEFAULT '[]');
 CREATE FUNCTION test_sso_user() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.nickname IS NULL THEN NEW.nickname := NEW.username; END IF;
@@ -92,7 +92,7 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg Config) *Server {
 		str := func(k string) string { var v string; _ = json.Unmarshal(body[k], &v); return v }
 		user := func(where string, args ...any) (User, error) {
 			var u User
-			e := pool.QueryRow(r.Context(), `SELECT id,username,nickname,email_verified_at IS NOT NULL,is_admin FROM test_sso_users WHERE `+where, args...).Scan(&u.ID, &u.Username, &u.Nickname, &u.EmailVerified, &u.IsAdmin)
+			e := pool.QueryRow(r.Context(), `SELECT id,username,nickname,email_verified_at IS NOT NULL,is_admin,social_accounts FROM test_sso_users WHERE `+where, args...).Scan(&u.ID, &u.Username, &u.Nickname, &u.EmailVerified, &u.IsAdmin, &u.SocialAccounts)
 			return u, e
 		}
 		switch r.URL.Path {

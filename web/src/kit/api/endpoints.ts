@@ -36,6 +36,8 @@ const build = () =>
     danChange: (id: string, change: string) =>
       `${API_ROOT}/dans/${encodeURIComponent(id)}/changes/${encodeURIComponent(change)}`,
     categories: `${API_ROOT}/categories`,
+    /** GET: the source's events, with what each asks and whether the viewer meets it. */
+    events: `${API_ROOT}/events`,
     /** GET: the tag catalog. For a manager, POST {names} adds an official tag. */
     tags: `${API_ROOT}/tags`,
     /** For a manager: PATCH {names?, official?}, DELETE. */
@@ -53,6 +55,8 @@ const build = () =>
       withQuery(`${SITE_API_ROOT}/auth/sso/login`, { returnTo: BASE + returnTo }),
     accountRegister: `${SITE_API_ROOT}/auth/account/register`,
     accountProfile: `${SITE_API_ROOT}/auth/account/profile`,
+    /** The account center's page where social accounts (bilibili) are bound. */
+    accountConnections: `${SITE_API_ROOT}/auth/account/connections`,
     charts: `${API_ROOT}/charts`,
     chartList: (query: ChartQuery, mine = false) =>
       withQuery(

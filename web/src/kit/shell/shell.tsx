@@ -16,6 +16,7 @@ import {
   CaretDownIcon,
   ChartBarIcon,
   CompassIcon,
+  ConfettiIcon,
   FolderIcon,
   GameControllerIcon,
   GearSixIcon,
@@ -207,6 +208,7 @@ export function Frame({ children }: { children: ReactNode }) {
       except: user ? `/players/${user.id}` : undefined,
     },
     { key: 'titles', href: '/titles', label: t('shell.titles'), icon: TagIcon },
+    { key: 'events', href: '/events', label: t('shell.events'), icon: ConfettiIcon },
   ]
   const you: Item[] = user
     ? [
@@ -278,6 +280,13 @@ export function Frame({ children }: { children: ReactNode }) {
                 href: '/manage/tags',
                 label: t('shell.tagAdmin'),
                 icon: HashIcon,
+              },
+              // And its events, with who entered them (活动管理).
+              {
+                key: 'eventAdmin',
+                href: '/manage/events',
+                label: t('shell.eventAdmin'),
+                icon: ConfettiIcon,
               },
             ]
           : []),

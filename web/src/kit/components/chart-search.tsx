@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import type { ComponentProps, ReactNode } from 'react'
-import { HashIcon, SortDescendingIcon } from '@phosphor-icons/react'
+import { ConfettiIcon, HashIcon, SortDescendingIcon } from '@phosphor-icons/react'
 import { ChoiceSelect } from './choice-select'
 import { SearchInput } from './search-input'
 import { categoryName, useCategories } from '../categories'
 import { tagName, useTags } from '../tags'
+import { useEvents } from '../events'
 import { cn } from '../lib/utils'
 import { categoryColor } from '../category-colors'
 
@@ -14,6 +15,8 @@ export type ChartFilters = {
   order: string
   category: string
   tag: string
+  /** The event (SiteEvent id) the charts were entered in. */
+  event: string
   course: string
   level: string
 }
@@ -27,6 +30,7 @@ export function readChartFilters(params: URLSearchParams, orders: readonly strin
     order: orders.includes(order) ? order : '',
     category: params.get('category') || '',
     tag: params.get('tag') || '',
+    event: params.get('event') || '',
     course: (filterCourses as readonly string[]).includes(course) ? course : '',
     level: Number.isInteger(level) && level >= 1 && level <= 10 ? String(level) : '',
   }
@@ -97,6 +101,7 @@ export function ChartSearch({
   const { items: tags } = useTags()
   // Only official tags filter the list.
   const officialTags = (tags ?? []).filter((tag) => tag.status === 'official')
+  const { events } = useEvents()
   const courseLabels: Record<string, string> = {
     Easy: t('messages.easy'),
     Normal: t('messages.normal'),
@@ -179,6 +184,35 @@ export function ChartSearch({
               >
                 <HashIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-60" />
                 {tagName(tag, i18n.language)}
+              </FilterChip>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* The charts entered in an event; no row on a source that has held none. */}
+      {!!events?.length && (
+        <ul
+          aria-label={t('events.heading')}
+          className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-1"
+        >
+          <li>
+            <FilterChip
+              active={!filters.event}
+              data-event=""
+              onClick={() => onChange({ event: '' })}
+            >
+              {t('events.anyEvent')}
+            </FilterChip>
+          </li>
+          {events.map((event) => (
+            <li key={event.id}>
+              <FilterChip
+                active={filters.event === event.id}
+                data-event={event.id}
+                onClick={() => onChange({ event: event.id })}
+              >
+                <ConfettiIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-60" />
+                {event.name}
               </FilterChip>
             </li>
           ))}

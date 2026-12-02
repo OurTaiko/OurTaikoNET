@@ -47,6 +47,7 @@ import { Modal, Notice } from './notifications'
 import { useNotification } from './notification-context'
 import { CategoryLabels } from './categories'
 import { ChartTags } from './tags'
+import { EventBadge } from './events'
 import { CommentSection, chartSubject } from './comments'
 import { VoteControl } from './components/vote-control'
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
@@ -561,6 +562,7 @@ export function Detail() {
             </dl>
           )}
           <CategoryLabels ids={chart.categoryIds} />
+          {chart.eventId && <EventBadge id={chart.eventId} />}
         </div>
         <ChartTags chart={chart} />
         <h1
