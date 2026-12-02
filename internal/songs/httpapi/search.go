@@ -10,8 +10,8 @@ import (
 	"ourtaiko.dev/net/internal/web"
 )
 
-// chartScoreSQL is a chart's votes: up less down.
-const chartScoreSQL = `COALESCE((SELECT upvotes-downvotes FROM chart_stats WHERE chart_id=c.id),0)`
+// chartScoreSQL is a chart's score: its upvotes. A 何意味 takes nothing off.
+const chartScoreSQL = `COALESCE((SELECT upvotes FROM chart_stats WHERE chart_id=c.id),0)`
 
 // gameSearch is the game's song picker: keyword, course and star level that
 // hold for the same block (a course covers all its sides), optionally putting

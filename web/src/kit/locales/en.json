@@ -514,13 +514,11 @@
     "voteOnChart": "Vote on this chart",
     "voteOnDan": "Vote on this dan course",
     "voteOnComment": "Vote on this comment",
-    "upvoteRatio": "{{percent}}% upvoted",
     "sortComments": "Sort comments",
-    "sortBest": "Best",
-    "sortTop": "Top",
+    "sortTop": "Most upvoted",
     "sortNew": "New",
     "sortOld": "Old",
-    "sortControversial": "Controversial",
+    "sortWhat": "Most WHAT?",
     "singleThread": "You are viewing a single comment thread.",
     "viewAllComments": "View all comments",
     "viewParent": "View parent comment",
@@ -562,11 +560,11 @@
     "deleteExplanation": "This cannot be undone. If it has replies, a “deleted” placeholder keeps the thread together.",
     "viewInContext": "View in context",
     "orderHot": "Hot",
-    "orderTop": "Top voted",
+    "orderTop": "Most upvoted",
     "orderComments": "Most discussed",
     "publicCommentCount": "Comments",
     "karma": "Karma",
-    "karmaExplanation": "Upvotes minus WHAT?s from others on their charts and comments",
+    "karmaExplanation": "Upvotes from others on their public charts, dan courses and comments. WHAT? takes nothing off, and upvotes between co-owners of a chart do not count",
     "userSpaceSections": "User space sections",
     "noUserComments": "This user has not commented yet.",
     "commentCount_one": "{{count}} comment",
@@ -740,7 +738,7 @@
     "system": {
       "popular": {
         "name": "Popular This Week",
-        "description": "The 20 most played songs of the last 7 days."
+        "description": "The 20 songs the most players played in the last 7 days."
       },
       "daily": {
         "name": "Daily Challenge",
@@ -752,7 +750,7 @@
       },
       "acclaimed": {
         "name": "Recently Acclaimed",
-        "description": "The 20 best rated songs uploaded in the last 30 days."
+        "description": "The 20 most upvoted songs uploaded in the last 30 days."
       }
     },
     "addSongs": "Add songs",

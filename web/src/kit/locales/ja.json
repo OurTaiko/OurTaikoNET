@@ -512,13 +512,11 @@
     "voteOnChart": "この譜面に投票",
     "voteOnDan": "この段位に投票",
     "voteOnComment": "このコメントに投票",
-    "upvoteRatio": "高評価 {{percent}}%",
     "sortComments": "コメントの並び順",
-    "sortBest": "ベスト",
-    "sortTop": "トップ",
+    "sortTop": "高評価順",
     "sortNew": "新着",
     "sortOld": "古い順",
-    "sortControversial": "賛否両論",
+    "sortWhat": "「何の意味」が多い順",
     "singleThread": "1 件のコメントのスレッドを表示しています。",
     "viewAllComments": "すべてのコメントを見る",
     "viewParent": "親コメントを見る",
@@ -564,7 +562,7 @@
     "orderComments": "コメントが多い順",
     "publicCommentCount": "コメント",
     "karma": "カルマ",
-    "karmaExplanation": "ほかのユーザーから譜面とコメントに付いた高評価から「何の意味」を引いた数",
+    "karmaExplanation": "公開中の譜面・段位・コメントにほかのユーザーが付けた高評価の数。「何の意味」では減らず、譜面の共同制作者どうしの高評価は数えません",
     "userSpaceSections": "ユーザースペースの内容",
     "noUserComments": "このユーザーはまだコメントしていません。",
     "commentCount_other": "コメント {{count}} 件",
@@ -729,7 +727,7 @@
     "system": {
       "popular": {
         "name": "みんなが遊んでいる曲",
-        "description": "直近 7 日間で最も遊ばれた 20 曲。"
+        "description": "直近 7 日間で最も多くの人に遊ばれた 20 曲。"
       },
       "daily": {
         "name": "今日の課題",
@@ -741,7 +739,7 @@
       },
       "acclaimed": {
         "name": "最近の高評価",
-        "description": "直近 30 日間に投稿された曲のうち評価の高い 20 曲。"
+        "description": "直近 30 日間に投稿された曲のうち高評価の多い 20 曲。"
       }
     },
     "addSongs": "曲を追加",

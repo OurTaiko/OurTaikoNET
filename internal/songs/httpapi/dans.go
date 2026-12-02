@@ -309,7 +309,7 @@ func (s *Server) loadDans(ctx context.Context, where string, args ...any) ([]Dan
 			rows.Close()
 			return nil, err
 		}
-		c.Format, c.Exams, c.Rewards, c.Songs, c.Score = 1, exams, rewards, []DanSong{}, c.Upvotes-c.Downvotes
+		c.Format, c.Exams, c.Rewards, c.Songs, c.Score = 1, exams, rewards, []DanSong{}, c.Upvotes
 		json.Unmarshal(title, &c.Title)
 		index[c.ID] = len(courses)
 		courses = append(courses, c)

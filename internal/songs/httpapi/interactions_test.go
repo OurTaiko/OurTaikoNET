@@ -39,7 +39,7 @@ func testChartVotes(t *testing.T, w interactionWorld) {
 		t.Fatalf("repeated vote counted twice: %+v", v)
 	}
 	c.do("bob", "PUT", song+"/vote", `{"value":-1}`, &v)
-	if v.Score != 0 || v.Upvotes != 1 || v.Downvotes != 1 || v.MyVote != -1 {
+	if v.Score != 1 || v.Upvotes != 1 || v.Downvotes != 1 || v.MyVote != -1 {
 		t.Fatalf("changed vote: %+v", v)
 	}
 	c.do("bob", "PUT", song+"/vote", `{"value":0}`, &v)
@@ -56,12 +56,26 @@ func testChartVotes(t *testing.T, w interactionWorld) {
 		t.Fatal("guest detail", chart.MyVote)
 	}
 	// "top" puts the voted older chart first; the default order is newest first.
-	for order, first := range map[string]string{"": w.other, "top": w.song, "hot": w.other, "comments": w.other} {
+	for order, first := range map[string]string{"": w.other, "top": w.song, "hot": w.song, "comments": w.other} {
 		var list struct{ Items []Chart }
 		if code := c.do("", "GET", "/api/charts?order="+order, "", &list); code != 200 || len(list.Items) != 2 || list.Items[0].ID != first {
 			t.Fatal("order", order, code, list.Items)
 		}
 	}
+	// "hot": one upvote outweighs two days but not three, and a 何意味 takes nothing off.
+	hot := func(first, about string) {
+		t.Helper()
+		var list struct{ Items []Chart }
+		if code := c.do("", "GET", "/api/charts?order=hot", "", &list); code != 200 || len(list.Items) != 2 || list.Items[0].ID != first {
+			t.Fatal(about, code, list.Items)
+		}
+	}
+	c.do("bob", "PUT", song+"/vote", `{"value":-1}`, nil)
+	hot(w.song, "hot after a 何意味")
+	if _, err := w.s.DB.Exec(context.Background(), `UPDATE charts SET created_at=created_at-interval '1 day' WHERE id=$1`, w.song); err != nil {
+		t.Fatal(err)
+	}
+	hot(w.other, "hot after a day more")
 }
 
 func TestCommentThreads(t *testing.T) { bothSources(t, testCommentThreads) }
@@ -106,10 +120,10 @@ func testCommentThreads(t *testing.T, w interactionWorld) {
 	if code := c.do("bob", "POST", w.chart(w.other)+"/comments", `{"body":"x","parentId":"`+top.ID+`"}`, nil); code != 404 {
 		t.Fatal("reply across charts", code)
 	}
-	// Bob downvotes the long comment so "best" ranks the first comment ahead.
+	// Bob's 何意味 takes nothing off the long comment; the owner's upvote puts the first ahead.
 	var v VoteResult
 	c.do("bob", "PUT", "/api/comments/"+long.ID+"/vote", `{"value":-1}`, &v)
-	if v.Score != 0 || v.Upvotes != 1 || v.Downvotes != 1 {
+	if v.Score != 1 || v.Upvotes != 1 || v.Downvotes != 1 {
 		t.Fatalf("comment vote without separate counts: %+v", v)
 	}
 	c.do("owner", "PUT", "/api/comments/"+top.ID+"/vote", `{"value":1}`, &v)
@@ -124,7 +138,7 @@ func testCommentThreads(t *testing.T, w interactionWorld) {
 	if got := page.Items[0]; len(got.Replies) != 1 || got.Replies[0].ID != reply.ID || len(got.Replies[0].Replies) != 1 || got.Replies[0].Replies[0].Author != "owner" || got.Replies[0].MyVote != 1 {
 		t.Fatalf("tree: %+v", got.Replies)
 	}
-	if got := page.Items[1]; got.MyVote != -1 || got.Upvotes != 1 || got.Downvotes != 1 || got.Score != 0 {
+	if got := page.Items[1]; got.MyVote != -1 || got.Upvotes != 1 || got.Downvotes != 1 || got.Score != 1 {
 		t.Fatalf("viewer's downvote not reported: %+v", got)
 	}
 	for sort, first := range map[string]string{"new": top.ID, "old": long.ID, "top": top.ID, "controversial": long.ID} {
@@ -225,8 +239,7 @@ func testCommentThreads(t *testing.T, w interactionWorld) {
 		t.Fatalf("removed placeholder: %+v", page.Items[0])
 	}
 
-	// History lists live comments only. Karma keeps every vote from others: the
-	// owner's upvote on the live comment and bob's downvote on the removed one.
+	// History lists live comments only.
 	alice := testUsers["alice"].ID
 	var history CommentList
 	c.do("", "GET", "/api/users/"+alice+"/comments", "", &history)

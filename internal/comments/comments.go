@@ -212,7 +212,7 @@ func (h *Host) read(ctx context.Context, db rowQuerier, title bool, sql string, 
 		if e = rows.Scan(dest...); e != nil {
 			return nil, e
 		}
-		c.Score = c.Upvotes - c.Downvotes
+		c.Score = c.Upvotes
 		for i, id := range threads {
 			if id != nil {
 				c.setThread(h.Kinds[i].Column, *id)
@@ -229,12 +229,16 @@ func (h *Host) read(ctx context.Context, db rowQuerier, title bool, sql string, 
 	return items, rows.Err()
 }
 
+// A 何意味 is no bad mark, so the upvotes alone rank a comment. "best" is the older name of "top"
+// and still the default; "controversial", of the days of downvotes, puts the most 何意味 first.
+const byUpvotes = `m.upvotes DESC,m.created_at DESC,m.id`
+
 var orders = map[string]string{
-	"best":          `comment_confidence(m.upvotes,m.downvotes) DESC,m.created_at DESC,m.id`,
-	"top":           `m.upvotes-m.downvotes DESC,m.created_at DESC,m.id`,
+	"best":          byUpvotes,
+	"top":           byUpvotes,
 	"new":           `m.created_at DESC,m.id`,
 	"old":           `m.created_at,m.id`,
-	"controversial": `comment_controversy(m.upvotes,m.downvotes) DESC,m.created_at DESC,m.id`,
+	"controversial": `m.downvotes DESC,m.created_at DESC,m.id`,
 }
 
 func (h *Host) order(w http.ResponseWriter, r *http.Request) (string, string, bool) {
@@ -716,7 +720,7 @@ func (h *Host) ByAuthor(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("sort") {
 	case "", "new":
 	case "top":
-		order = "m.upvotes-m.downvotes DESC,m.created_at DESC,m.id"
+		order = byUpvotes
 	default:
 		h.Problems.Problem(w, 400, "QUERY_INVALID", "排序方式必须为 new / top")
 		return

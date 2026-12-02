@@ -184,10 +184,11 @@ export type ChartList<C extends ChartBase = ChartBase> = {
   pageSize: number
 }
 
-/** 1 is an upvote; -1 is a 何意味 ("what?"), which the API still counts as `downvotes`. */
+/** 1 is an upvote; -1 is a 何意味 ("what?"), which the API still counts as `downvotes`. `score` is the upvotes. */
 export type Vote = -1 | 0 | 1
 export type VoteResult = { score: number; upvotes: number; downvotes: number; myVote: Vote }
-export type CommentSort = 'best' | 'top' | 'new' | 'old' | 'controversial'
+/** `controversial` is the most 何意味 first. */
+export type CommentSort = 'top' | 'new' | 'old' | 'controversial'
 export type Comment = {
   id: string
   /** The chart the comment is on, or (for a 段位 course) the course. */

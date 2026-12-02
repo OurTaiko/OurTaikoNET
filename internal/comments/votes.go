@@ -9,7 +9,8 @@ import (
 )
 
 // A vote is an upvote (1) or a 何意味 "what?" (-1), which the API and the tables still call a
-// downvote; 0 withdraws it. The website shows the two counts side by side.
+// downvote; 0 withdraws it. A 何意味 is no bad mark: it takes nothing off, so the score is the
+// upvotes. The website shows the two counts side by side.
 
 // VoteResult is the target's tally after the viewer's vote was applied.
 type VoteResult struct {
@@ -90,6 +91,6 @@ func (h *Host) Vote(w http.ResponseWriter, r *http.Request) {
 		h.Problems.Internal(w, e)
 		return
 	}
-	result.Score = result.Upvotes - result.Downvotes
+	result.Score = result.Upvotes
 	web.Respond(w, 200, result)
 }

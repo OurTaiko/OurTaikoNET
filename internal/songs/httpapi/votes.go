@@ -10,7 +10,7 @@ import (
 )
 
 // Votes on charts, 段位 courses and comments: an upvote (1) or a 何意味 "what?" (-1), which the
-// API and the tables still call a downvote. The website shows the two counts side by side.
+// API and the tables still call a downvote. A 何意味 takes nothing off the score. The website shows the two counts side by side.
 // VoteResult is the target's tally after the viewer's vote was applied.
 type VoteResult = comments.VoteResult
 
@@ -100,7 +100,7 @@ func (s *Server) voteSubject(w http.ResponseWriter, r *http.Request, load subjec
 		internal(w, e)
 		return
 	}
-	result.Score = result.Upvotes - result.Downvotes
+	result.Score = result.Upvotes
 	web.Respond(w, 200, result)
 }
 

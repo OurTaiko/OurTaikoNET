@@ -512,13 +512,11 @@
     "voteOnChart": "이 채보에 투표",
     "voteOnDan": "이 단위에 투표",
     "voteOnComment": "이 댓글에 투표",
-    "upvoteRatio": "추천 {{percent}}%",
     "sortComments": "댓글 정렬",
-    "sortBest": "베스트",
-    "sortTop": "인기",
+    "sortTop": "추천순",
     "sortNew": "최신",
     "sortOld": "오래된 순",
-    "sortControversial": "논란",
+    "sortWhat": "무슨 의미 많은 순",
     "singleThread": "하나의 댓글 스레드를 보고 있습니다.",
     "viewAllComments": "모든 댓글 보기",
     "viewParent": "상위 댓글 보기",
@@ -564,7 +562,7 @@
     "orderComments": "댓글 많은 순",
     "publicCommentCount": "댓글",
     "karma": "카르마",
-    "karmaExplanation": "다른 사용자가 채보와 댓글에 준 추천 수에서 \"무슨 의미\" 수를 뺀 값",
+    "karmaExplanation": "공개된 채보, 단위, 댓글에 다른 사용자가 준 추천 수. \"무슨 의미\"는 점수를 깎지 않으며 채보 공동 제작자끼리의 추천은 세지 않습니다",
     "userSpaceSections": "사용자 공간 섹션",
     "noUserComments": "이 사용자는 아직 댓글을 달지 않았습니다.",
     "commentCount_other": "댓글 {{count}}개",
@@ -729,7 +727,7 @@
     "system": {
       "popular": {
         "name": "모두가 플레이하는 곡",
-        "description": "최근 7일 동안 가장 많이 플레이된 20곡."
+        "description": "최근 7일 동안 가장 많은 사람이 플레이한 20곡."
       },
       "daily": {
         "name": "오늘의 과제",
@@ -741,7 +739,7 @@
       },
       "acclaimed": {
         "name": "최근 호평",
-        "description": "최근 30일 동안 업로드된 곡 중 평가가 높은 20곡."
+        "description": "최근 30일 동안 업로드된 곡 중 추천이 많은 20곡."
       }
     },
     "addSongs": "곡 추가",
