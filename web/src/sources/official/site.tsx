@@ -45,6 +45,7 @@ export const site: Site = {
         order: filters.order,
         category: filters.category,
         tag: filters.tag,
+        event: filters.event,
         course: filters.course,
         level: filters.level,
         nijiiro: filters.nijiiro,

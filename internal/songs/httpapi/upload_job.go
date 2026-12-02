@@ -36,6 +36,8 @@ type uploadJob struct {
 	nijiiroID                *int32
 	officialID               *string
 	collaborators            []string          // users a new chart invites as co-creators once published
+	event                    string            // the event a new chart is entered in, "" for none
+	eventAccounts            map[string]string // the platform accounts the event asked of the uploader, by platform
 	fields                   map[string]string // the sent preview range, read once the audio is
 	keepMovie, keepTitles    bool
 	movieOnly                bool // sets only the background movie of existingID, see replaceMovie
@@ -324,6 +326,9 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 		return failed(err)
 	}
 	if err = inviteOnPublish(ctx, tx, id, j.user, j.collaborators); err != nil {
+		return failed(err)
+	}
+	if err = enterEvent(ctx, tx, id, j.event, j.user, j.eventAccounts); err != nil {
 		return failed(err)
 	}
 	audioSHA := j.audioHash

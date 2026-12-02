@@ -39,6 +39,7 @@ import { chartWritten, useChartSeed } from '@sitekit/queries/chart-writes'
 import type { PublicUser } from '@sitekit/api/types'
 import type { Chart } from './api/types'
 import { UploadCollaborators } from '@sitekit/collaborations'
+import { EventPicker, entryBlock, useEvents } from '@sitekit/events'
 import { Modal, Notice } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
 import { blockName, slotKey } from '@sitekit/courses'
@@ -114,6 +115,15 @@ export function UploadPage({
   const [typedMakers, setTypedMakers] = useState<Record<string, string>>({})
   // Users a new chart invites as co-creators once it is published.
   const [collaborators, setCollaborators] = useState<PublicUser[]>([])
+  // The event a new chart is entered in, '' for none. Entering one whose requirements the
+  // uploader does not meet, or that is not open, keeps the chart from being published.
+  // An event's page sends its visitor here with the event chosen (?event=).
+  const [eventId, setEventId] = useState(
+    () => new URLSearchParams(window.location.search).get('event') ?? '',
+  )
+  const { events } = useEvents()
+  const event = events?.find((item) => item.id === eventId)
+  const eventBlock = existing ? '' : entryBlock(event)
   // A replacement's review: open while the new file is read (review null) and until confirmed.
   const [reviewing, setReviewing] = useState<{
     prepared: PreparedTja
@@ -371,6 +381,7 @@ export function UploadPage({
       form.append('difficultyMakers', JSON.stringify(fields.difficultyMakers))
       if (!existing && collaborators.length)
         form.append('collaboratorIds', JSON.stringify(collaborators.map((user) => user.id)))
+      if (!existing && eventId) form.append('eventId', eventId)
       const chart = await uploadChart<Chart>(
         form,
         session.csrfToken,
@@ -484,7 +495,7 @@ export function UploadPage({
             <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
               <TabsList
                 aria-label={t('messages.publishYourChart')}
-                className={`grid h-auto! w-full grid-cols-3 rounded-[20px] ${existing ? 'sm:grid-cols-5' : 'sm:grid-cols-6'}`}
+                className={`grid h-auto! w-full grid-cols-3 rounded-[20px] ${existing ? 'sm:grid-cols-5' : 'sm:grid-cols-7'}`}
               >
                 {(['files', 'categories', 'preview', 'description', 'makers'] as const).map(
                   (value) => (
@@ -501,6 +512,12 @@ export function UploadPage({
                 {!existing && (
                   <TabsTrigger value="collaborators" disabled={busy} className="h-auto py-2">
                     {t('collaboration.tab')}
+                  </TabsTrigger>
+                )}
+                {/* Only a new chart enters an event. */}
+                {!existing && (
+                  <TabsTrigger value="event" disabled={busy} className="h-auto py-2">
+                    {t('events.tab')}
                   </TabsTrigger>
                 )}
               </TabsList>
@@ -798,6 +815,20 @@ export function UploadPage({
                   </Card>
                 </TabsContent>
               )}
+              {!existing && (
+                <TabsContent value="event" className="pt-4">
+                  <Card className="rounded-[28px] min-w-0 gap-4 p-5 sm:p-6">
+                    <EventPicker
+                      value={eventId}
+                      disabled={busy}
+                      onChange={(id) => {
+                        setEventId(id)
+                        requestKey.current = createRequestKey()
+                      }}
+                    />
+                  </Card>
+                </TabsContent>
+              )}
             </Tabs>
           </div>
           <aside>
@@ -839,6 +870,12 @@ export function UploadPage({
                         </dd>
                       </>
                     )}
+                    {event && (
+                      <>
+                        <dt>{t('events.enteringLabel')}</dt>
+                        <dd>{event.name}</dd>
+                      </>
+                    )}
                   </dl>
                 </>
               ) : (
@@ -852,7 +889,9 @@ export function UploadPage({
                   variant="default"
                   size="default"
                   className="w-full"
-                  disabled={!metadata || validating || busy || !!imageError || !session.user}
+                  disabled={
+                    !metadata || validating || busy || !!imageError || !session.user || !!eventBlock
+                  }
                 >
                   {busy ? (
                     <LoaderCircle className="animate-spin" size={18} />
@@ -868,6 +907,26 @@ export function UploadPage({
                         : t('messages.publishChart')}
                   {!busy && <ArrowRight size={17} />}
                 </Button>
+                {eventBlock && event && (
+                  <div
+                    role="alert"
+                    data-testid="event-block"
+                    className="flex flex-col items-start gap-2 rounded-[14px] border border-destructive/40 bg-destructive/5 p-3 text-xs leading-relaxed text-destructive"
+                  >
+                    <span>
+                      {eventBlock === 'closed'
+                        ? t('events.blockedClosed', { name: event.name })
+                        : t('events.blockedRequirements', { name: event.name })}
+                    </span>
+                    <button
+                      type="button"
+                      className="font-semibold underline underline-offset-4"
+                      onClick={() => setTab('event')}
+                    >
+                      {t('events.seeRequirements')}
+                    </button>
+                  </div>
+                )}
                 {busy && (
                   <Modal
                     title={existing ? t('messages.updatingSong') : t('messages.publishingChart')}

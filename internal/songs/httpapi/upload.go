@@ -90,8 +90,9 @@ func identifiers(nijiiro, official string) (*int32, *string, bool) {
 // source of those.
 var uploadFields = []string{"difficultyMakers", "description", "categoryIds", "nijiiroId", "officialId", "title", "subtitle", "bpm", "demoStart", "demoEnd"}
 
-// A new chart also names the co-creators to invite; an existing one invites from its page.
-var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds")
+// A new chart also names the co-creators to invite, which an existing one invites from its
+// page, and the event it is entered in (events.go), which only a new chart can be.
+var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds", "eventId")
 
 // receiveUploadForm stages the multipart files tja, audio and cover of a
 // submission in dir and collects the text fields named in allowed. On a bad
@@ -258,8 +259,16 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	event, eventAccounts, ok := s.uploadEvent(w, r, fields["eventId"], u.User)
+	if !ok {
+		return
+	}
 	tf, af, cf, mv, bg := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"]
 	if s.source().Official && tf == nil && af == nil && mv == nil && bg == nil {
+		if event != "" {
+			problem(w, 422, "EVENT_INVALID", "没有谱面文件的乐曲不能参加活动")
+			return
+		}
 		s.createSong(w, r, u, key, fields, cf, categoryIDs, flags, nijiiroID, officialID, collaborators)
 		return
 	}
@@ -313,7 +322,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if len(collaborators) > 0 {
 		parts = append(parts, "collaborators", strings.Join(collaborators, ","))
 	}
+	// So do requests that enter no event.
+	if event != "" {
+		parts = append(parts, "event", event)
+	}
 	job := &uploadJob{
+		event: event, eventAccounts: eventAccounts,
 		user: u.User.ID, key: key, dir: dir, tja: tf, audio: af, cover: cf, background: bg, movie: mv, normalized: data, meta: meta,
 		description: description, flags: flags, nijiiroID: nijiiroID, officialID: officialID, fields: fields, keepMovie: keepMovie, keepBackground: keepBackground, collaborators: collaborators,
 		// RFC 7240: the client asks not to wait for processing.

@@ -30,6 +30,44 @@ export type Tag = {
   status: TagStatus
   chartCount: number
 }
+/** One thing an event asks of whoever enters, and whether the viewer meets it. */
+export type EventRequirement = { kind: string; met: boolean }
+/**
+ * GET /events: an event of the song source, as the viewer finds it. A charting event is entered
+ * with a new chart (the upload's eventId). `open` is whether it can be entered now, `eligible`
+ * whether the viewer meets every requirement; the server judges both again on upload.
+ */
+export type SiteEvent = {
+  id: string
+  kind: string
+  name: string
+  /** The holders' own words, Markdown. */
+  description: string
+  startsAt: string | null
+  endsAt: string | null
+  open: boolean
+  requirements: EventRequirement[]
+  eligible: boolean
+  /** How many of the source's published charts are entered in it. */
+  entryCount: number
+}
+/**
+ * GET /events/{id}/entries, for the source's managers: a chart entered in the event, who
+ * entered it, and the platform accounts the event asked of them as they had them bound then
+ * (`bilibili`: the UID).
+ */
+export type EventEntry = {
+  chart: {
+    id: string
+    title: string
+    subtitle: string
+    titleTranslations: Record<string, string>
+    status: string
+  }
+  player: { id: string; nickname: string; avatarPath: string } | null
+  accounts: Record<string, string>
+  enteredAt: string
+}
 /** GET /tags: the official tags in the catalog's order, then the pending ones. */
 export type TagList = { items: Tag[] }
 /** A tag on a chart: how many players voted for it, and whether the viewer did. */
@@ -99,6 +137,8 @@ export type ChartBase = {
   categoryIds: string[]
   /** The official tags players put on the chart (Tag ids), the most voted first. */
   tags?: string[]
+  /** The event (SiteEvent id) the chart was entered in as it was uploaded; absent for none. */
+  eventId?: string
   ownerIds?: string[]
   owners?: { id: string; nickname: string; avatarPath?: string }[]
   /** Original uploader; use ownerIds for ownership. */

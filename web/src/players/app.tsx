@@ -23,6 +23,8 @@ import { RewardGrantPage } from './pages/reward-grant'
 import { RewardRulePage } from './pages/reward-rule'
 import { AnnouncementsPage } from './pages/announcements'
 import { AnnouncementsAdminPage } from './pages/announcements-admin'
+import { EventPage, EventsPage } from './pages/events'
+import { EventsAdminPage } from './pages/events-admin'
 import { FeaturedPage } from './pages/featured'
 import { ManagePage } from './pages/manage'
 import { MyTitlesPage } from './pages/my-titles'
@@ -119,6 +121,19 @@ function App() {
                 }
               />
               <Route
+                path="events"
+                element={
+                  <>
+                    <PageMeta
+                      title={t('events.heading')}
+                      description={t('events.metaDescription')}
+                    />
+                    <EventsPage />
+                  </>
+                }
+              />
+              <Route path="events/:id" element={<EventPage />} />
+              <Route
                 path="chats"
                 element={
                   <Private title={t('chat.title')}>
@@ -175,6 +190,14 @@ function App() {
                   element={
                     <Private title={t('danAdmin.heading')}>
                       <DanChangesPage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="events"
+                  element={
+                    <Private title={t('events.adminHeading')}>
+                      <EventsAdminPage />
                     </Private>
                   }
                 />
