@@ -188,7 +188,7 @@ func (s *Server) readChart(row pgx.Row) (Chart, error) {
 	if e == nil {
 		c.SongCoverPath = s.filePath(coverKey)
 		c.OwnerID = c.OwnerIDs[0]
-		c.Score = c.Upvotes - c.Downvotes
+		c.Score = c.Upvotes
 		c.HasFiles = c.TJAKey != ""
 		c.CategoryIDs = s.source().categoryIDs(flags)
 		e = json.Unmarshal(difficulties, &c.Difficulties)
@@ -396,10 +396,10 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		ordering = ` ORDER BY ` + stars + ` DESC NULLS LAST,c.id ASC`
 	case "updated":
 		ordering = ` ORDER BY c.update_at DESC,c.id DESC`
-	// Reddit's "hot": the vote score counts logarithmically
-	// against age, so every tenfold score keeps a chart as high as one 12.5 hours newer.
+	// Reddit's "hot" at this site's pace: the upvotes count logarithmically against age, so every
+	// tenfold (9 upvotes over none) keeps a chart as high as one a week newer.
 	case "hot":
-		ordering = ` ORDER BY sign(` + chartScoreSQL + `)*log(greatest(abs(` + chartScoreSQL + `),1))+extract(epoch FROM c.created_at)/45000 DESC,c.created_at DESC,c.id DESC`
+		ordering = ` ORDER BY log(1+` + chartScoreSQL + `)+extract(epoch FROM c.created_at)/604800 DESC,c.created_at DESC,c.id DESC`
 	case "top":
 		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	case "comments":

@@ -30,8 +30,8 @@ type PlayerTotals struct {
 	ChartCount   int64      `json:"chartCount"`
 	ScoreCount   int64      `json:"scoreCount"`
 	CommentCount int64      `json:"commentCount"`
-	// Karma counts other users' votes on what of the player's is on show: songs, comments and
-	// courses.
+	// Karma counts other users' upvotes on what of the player's is on show: songs, comments and
+	// courses. A 何意味 takes nothing off, and the owners of a song do not count for one another.
 	Karma int64 `json:"karma"`
 	// PlaylistCount counts public playlists only.
 	PlaylistCount int64 `json:"playlistCount"`
@@ -66,10 +66,10 @@ var karmaTotal = func() string {
 	for _, source := range netdb.Sources {
 		schema := pgx.Identifier{source}.Sanitize()
 		karma = append(karma,
-			`(SELECT COALESCE(sum(v.value),0) FROM `+schema+`.comment_votes v JOIN `+schema+`.comments m ON m.id=v.comment_id LEFT JOIN `+schema+`.charts c ON c.id=m.chart_id LEFT JOIN `+schema+`.dan_courses d ON d.id=m.dan_id
- WHERE m.author_id=u.id AND v.user_id<>u.id AND `+netdb.VisibleComment+`)`,
-			`(SELECT COALESCE(sum(v.value),0) FROM `+schema+`.chart_votes v JOIN `+schema+`.charts c ON c.id=v.chart_id WHERE c.owner_ids @> ARRAY[u.id] AND v.user_id<>u.id AND `+netdb.PublishedChart+`)`,
-			`(SELECT COALESCE(sum(v.value),0) FROM `+schema+`.dan_votes v JOIN `+schema+`.dan_courses d ON d.id=v.dan_id WHERE d.owner_id=u.id AND v.user_id<>u.id AND `+netdb.PublishedDan+`)`)
+			`(SELECT count(*) FROM `+schema+`.comment_votes v JOIN `+schema+`.comments m ON m.id=v.comment_id LEFT JOIN `+schema+`.charts c ON c.id=m.chart_id LEFT JOIN `+schema+`.dan_courses d ON d.id=m.dan_id
+ WHERE m.author_id=u.id AND v.value=1 AND v.user_id<>u.id AND `+netdb.VisibleComment+`)`,
+			`(SELECT count(*) FROM `+schema+`.chart_votes v JOIN `+schema+`.charts c ON c.id=v.chart_id WHERE c.owner_ids @> ARRAY[u.id] AND v.value=1 AND v.user_id<>ALL(c.owner_ids) AND `+netdb.PublishedChart+`)`,
+			`(SELECT count(*) FROM `+schema+`.dan_votes v JOIN `+schema+`.dan_courses d ON d.id=v.dan_id WHERE d.owner_id=u.id AND v.value=1 AND v.user_id<>u.id AND `+netdb.PublishedDan+`)`)
 	}
 	return overSources(karma)
 }()

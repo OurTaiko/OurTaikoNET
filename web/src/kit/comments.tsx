@@ -55,8 +55,6 @@ const threadFoldNarrow: FoldPolicy = { budget: 8, depth: 2, rootReplies: 3, repl
 const focusFold: FoldPolicy = { budget: 40, depth: 6, rootReplies: 10, replies: 4 }
 // What each click on a folded button reveals.
 const expandFold: FoldPolicy = { budget: 10, depth: 3, rootReplies: 10, replies: 2 }
-// Comments at or below this score start collapsed.
-const collapseScore = -5
 
 export const commentPath = (chartId: string, commentId: string) =>
   `/charts/${encodeURIComponent(chartId)}/comments/${encodeURIComponent(commentId)}`
@@ -350,7 +348,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
   const { user, csrfToken } = useSession()
   const { notify } = useNotification()
   const location = useLocation()
-  const [collapsed, setCollapsed] = useState(comment.score <= collapseScore)
+  const [collapsed, setCollapsed] = useState(false)
   const inheritedFold = useContext(FoldContext)
   const [fold, setFold] = useState(() => {
     if (level > 0) return inheritedFold
@@ -700,7 +698,7 @@ export function CommentSection({
   const { t } = useTranslation()
   const { user, csrfToken } = useSession()
   const location = useLocation()
-  const [sort, setSort] = useState<CommentSort>('best')
+  const [sort, setSort] = useState<CommentSort>('top')
   // Read once: rotating a phone does not fold comments already on screen.
   const [narrow] = useState(() => !!window.matchMedia?.(narrowScreen).matches)
   const read = commentQueries.section(subject, focusId, sort)
@@ -771,11 +769,10 @@ export function CommentSection({
     },
   }
   const sorts: { value: CommentSort; label: string }[] = [
-    { value: 'best', label: t('interactions.sortBest') },
     { value: 'top', label: t('interactions.sortTop') },
     { value: 'new', label: t('interactions.sortNew') },
     { value: 'old', label: t('interactions.sortOld') },
-    { value: 'controversial', label: t('interactions.sortControversial') },
+    { value: 'controversial', label: t('interactions.sortWhat') },
   ]
   return (
     <section

@@ -512,13 +512,11 @@
     "voteOnChart": "为这首谱面投票",
     "voteOnDan": "为这个段位投票",
     "voteOnComment": "为这条评论投票",
-    "upvoteRatio": "{{percent}}% 好评",
     "sortComments": "评论排序",
-    "sortBest": "最佳",
-    "sortTop": "最高分",
+    "sortTop": "最多赞",
     "sortNew": "最新",
     "sortOld": "最早",
-    "sortControversial": "争议",
+    "sortWhat": "最多何意味",
     "singleThread": "你正在查看单条评论的讨论串。",
     "viewAllComments": "查看全部评论",
     "viewParent": "查看上级评论",
@@ -560,11 +558,11 @@
     "deleteExplanation": "删除后无法恢复。若已有回复，会保留“已删除”的占位以维持讨论结构。",
     "viewInContext": "查看上下文",
     "orderHot": "热门",
-    "orderTop": "最高分",
+    "orderTop": "最多赞",
     "orderComments": "讨论最多",
     "publicCommentCount": "评论",
     "karma": "声望",
-    "karmaExplanation": "其他用户对其谱面和评论的赞数减去「何意味」数",
+    "karmaExplanation": "其他用户给其公开的谱面、段位和评论点的赞数；「何意味」不扣分，谱面合作者之间的赞不计",
     "userSpaceSections": "用户空间内容",
     "noUserComments": "这位用户还没有发表评论。",
     "commentCount_other": "{{count}} 条评论",
@@ -729,7 +727,7 @@
     "system": {
       "popular": {
         "name": "大家都在玩",
-        "description": "最近 7 天游玩次数最多的 20 首歌曲。"
+        "description": "最近 7 天游玩人数最多的 20 首歌曲。"
       },
       "daily": {
         "name": "今日课题",
@@ -741,7 +739,7 @@
       },
       "acclaimed": {
         "name": "近期好评",
-        "description": "最近 30 天上传的歌曲中评价最高的 20 首。"
+        "description": "最近 30 天上传的歌曲中获赞最多的 20 首。"
       }
     },
     "addSongs": "添加歌曲",

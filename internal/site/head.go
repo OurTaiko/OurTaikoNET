@@ -71,13 +71,13 @@ var headWords = map[string]string{
 	"playlists.songCount_other":              "{{count}} 首歌曲",
 	"dans.unknownOwner":                      "未知用户",
 	"playlists.system.popular.name":          "大家都在玩",
-	"playlists.system.popular.description":   "最近 7 天游玩次数最多的 20 首歌曲。",
+	"playlists.system.popular.description":   "最近 7 天游玩人数最多的 20 首歌曲。",
 	"playlists.system.daily.name":            "今日课题",
 	"playlists.system.daily.description":     "每天随机抽取的 10 首歌曲。",
 	"playlists.system.liked.name":            "我赞过的",
 	"playlists.system.liked.description":     "你点过赞的歌曲，最近的排在前面。",
 	"playlists.system.acclaimed.name":        "近期好评",
-	"playlists.system.acclaimed.description": "最近 30 天上传的歌曲中评价最高的 20 首。",
+	"playlists.system.acclaimed.description": "最近 30 天上传的歌曲中获赞最多的 20 首。",
 }
 
 // courseWords: courses.ts's names, by the COURSE the API gives.

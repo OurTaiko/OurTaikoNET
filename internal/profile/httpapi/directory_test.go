@@ -102,7 +102,11 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 	comment("fanmade", "c5", mine)
 	exec(`UPDATE fanmade.comments SET deleted_at=now(),body='' WHERE id='c4'`)
 	exec(`UPDATE fanmade.comments SET removed_at=now(),body='' WHERE id='c5'`)
-	// Others' votes count, the player's own do not.
+	// Others' upvotes count; the player's own, a co-owner's on the song and a 何意味 do not.
+	coOwner := strings.Repeat("9", 32)
+	exec(`INSERT INTO net.users(id,nickname,first_login_at,last_active_at,profile_checked_at) VALUES ($1,'合作者','2026-01-01Z','2026-01-01Z',now())`, coOwner)
+	exec(`UPDATE fanmade.charts SET owner_ids=owner_ids||$2::text WHERE id=$1`, mine, coOwner)
+	exec(`INSERT INTO fanmade.chart_votes(chart_id,user_id,value) VALUES ($1,$2,1)`, mine, coOwner)
 	exec(`INSERT INTO fanmade.chart_votes(chart_id,user_id,value) VALUES ($1,$2,1),($1,$3,1)`, mine, other, player)
 	exec(`INSERT INTO official.comment_votes(comment_id,user_id,value) VALUES ('c3',$1,1)`, other)
 	exec(`INSERT INTO official.dan_courses(id,owner_id,title,exams,code) VALUES ($1,$2,'{"ja":"初段"}','[]','ABC123')`, strings.Repeat("4", 32), player)
@@ -118,7 +122,7 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 	exec(`INSERT INTO official.dan_courses(id,owner_id,title,exams,code,status) VALUES ($1,$2,'{"ja":"二段"}','[]','ABC124','deleted')`, strings.Repeat("8", 32), player)
 	exec(`INSERT INTO official.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1)`, strings.Repeat("8", 32), other)
 
-	want := PlayerTotals{ChartCount: 1, ScoreCount: 3, CommentCount: 2, Karma: 1, PlaylistCount: 2}
+	want := PlayerTotals{ChartCount: 1, ScoreCount: 3, CommentCount: 2, Karma: 2, PlaylistCount: 2}
 	check := func(about string, got PlayerTotals) {
 		t.Helper()
 		if got.FirstLoginAt == nil || got.LastActiveAt == nil {
@@ -131,7 +135,7 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 	}
 	var list UserDirectory
 	c.json("GET", "/api/users", "", 200, &list)
-	if list.Total != 2 || len(list.Items) != 2 || list.Items[0].ID != player || !list.ProfilesAvailable {
+	if list.Total != 3 || len(list.Items) != 3 || list.Items[0].ID != player || !list.ProfilesAvailable {
 		t.Fatalf("%+v", list)
 	}
 	if list.Items[0].Nickname == nil || *list.Items[0].Nickname != "鼓手" {
@@ -200,7 +204,8 @@ func TestThePlayersPageOutlivesTheirTotals(t *testing.T) {
 	}
 }
 
-// Karma ranks the players from high to low, below zero last; equals go by their last visit.
+// Karma ranks the players from high to low; equals go by their last visit. A 何意味 takes
+// nothing off.
 func TestThePlayersDirectoryByKarma(t *testing.T) {
 	c, exec := directorySite(t)
 	third, fourth := strings.Repeat("c", 32), strings.Repeat("d", 32)
@@ -216,7 +221,7 @@ func TestThePlayersDirectoryByKarma(t *testing.T) {
 	exec(`INSERT INTO official.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1),($1,$3,1),($4,$2,-1)`, high, third, fourth, low)
 	var list UserDirectory
 	c.json("GET", "/api/users?sort=karma", "", 200, &list)
-	want := []string{player, third, fourth, other}
+	want := []string{player, other, third, fourth}
 	if len(list.Items) != len(want) {
 		t.Fatalf("%+v", list.Items)
 	}
@@ -225,7 +230,7 @@ func TestThePlayersDirectoryByKarma(t *testing.T) {
 			t.Fatalf("place %d: %+v", i, list.Items)
 		}
 	}
-	if list.Items[0].Karma != 2 || list.Items[3].Karma != -1 {
+	if list.Items[0].Karma != 2 || list.Items[1].Karma != 0 {
 		t.Fatalf("%+v", list.Items)
 	}
 }
