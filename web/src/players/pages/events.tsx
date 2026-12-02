@@ -9,6 +9,7 @@ import { eventManagerOf, useAllEvents, type SourceEvent } from '@players/events'
 import { Notice } from '@players/notice'
 import { useSession } from '@players/session'
 import type { ChartList } from '@sitekit/api/types'
+import { PageHero } from '@sitekit/components/page-hero'
 import { buttonVariants } from '@sitekit/components/ui/button'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import {
@@ -34,22 +35,24 @@ export function EventsPage() {
   const holds = useHoldsEvents()
   const period = useEventPeriod()
   return (
-    <div className="space-y-6 mx-auto max-w-3xl" data-testid="events">
-      <div className="flex flex-wrap justify-between items-baseline gap-3">
-        <h1 className="font-extrabold text-2xl tracking-tight">{t('events.heading')}</h1>
-        {holds && (
-          <Link to="/manage/events" className="font-semibold text-sm underline">
-            {t('events.manage')}
-          </Link>
-        )}
-      </div>
+    <div className="space-y-6" data-testid="events">
+      <PageHero
+        title={t('events.heading')}
+        actions={
+          holds && (
+            <Link to="/manage/events" className="font-semibold text-sm underline">
+              {t('events.manage')}
+            </Link>
+          )
+        }
+      />
       {error && <Notice>{error}</Notice>}
-      {loading && !events && <Skeleton className="rounded-[28px] w-full h-40" />}
+      {loading && !events && <Skeleton className="rounded-[28px] w-full max-w-3xl h-40" />}
       {events && !events.length && (
         <p className="text-muted-foreground text-sm">{t('events.none')}</p>
       )}
       {!!events?.length && (
-        <ul className="flex flex-col gap-3">
+        <ul className="gap-3 grid xl:grid-cols-2">
           {events.map((event) => (
             <li key={event.id}>
               <Link

@@ -620,9 +620,13 @@ export function Frame({ children }: { children: ReactNode }) {
     songs[1],
     { ...players[0], label: t('shell.players') },
     // Your charts and your messages are under You in the menu, so they light You here.
+    // Signed out, the same place offers signing in, which is otherwise at the foot of the menu;
+    // while the session is still being read it stays empty rather than offer it to a player.
     ...(user
       ? [{ ...you[0], label: t('shell.you'), also: [`/${source}/me/charts`, '/chats'] }]
-      : []),
+      : loading
+        ? []
+        : [{ key: 'sign-in', href: signInAddress(), label: t('shell.signIn'), icon: SignInIcon }]),
   ]
 
   return (

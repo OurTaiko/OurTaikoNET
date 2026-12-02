@@ -40,6 +40,7 @@ import { TitleBand, profileTitlesPage, useProfileTitles } from './profile-titles
 import { Textarea } from './components/ui/textarea'
 import { useSession } from './session'
 import { cn } from './lib/utils'
+import { PageHero } from './components/page-hero'
 import { SourceTag } from './components/source-tag'
 import { LevelBox } from './components/difficulty-badges'
 import { SOURCE } from './source'
@@ -277,19 +278,17 @@ export function DansPage() {
   usePageMeta({ title: t('dans.heading'), description: t('meta.dans') })
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight sm:text-5xl">
-            {t('dans.heading')}
-          </h1>
-        </div>
-        {session.user && (
-          <Link className={buttonVariants()} to="/dans/new">
-            <PlusIcon aria-hidden="true" />
-            {t('dans.create')}
-          </Link>
-        )}
-      </div>
+      <PageHero
+        title={t('dans.heading')}
+        actions={
+          session.user && (
+            <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
+              <PlusIcon aria-hidden="true" />
+              {t('dans.create')}
+            </Link>
+          )
+        }
+      />
       {error && <Notice>{error}</Notice>}
       {!dans && !error && <p role="status">{t('dans.loading')}</p>}
       {dans?.length === 0 && (
