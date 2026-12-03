@@ -797,7 +797,7 @@ func TestPartsAndPresetsAreListed(t *testing.T) {
 	if len(parts) != len(listed.Items) || len(hashes) != len(listed.Items) {
 		t.Fatal("parts repeat", len(listed.Items), len(parts), len(hashes))
 	}
-	for group, want := range map[string]int{"band player arcade": 43, "effect player arcade": 22, "icon player arcade": 69,
+	for group, want := range map[string]int{"band player arcade": 47, "effect player arcade": 25, "icon player arcade": 77,
 		"band ai arcade": 8, "effect ai arcade": 5, "band player custom": 1, "effect player custom": 1, "icon player custom": 1} {
 		if count[group] != want {
 			t.Fatal(group, count[group], "of", want, count)
@@ -833,9 +833,10 @@ func TestPartsAndPresetsAreListed(t *testing.T) {
 		}
 	}
 	player, ai := kinds["player"], kinds["ai"]
-	if len(player) != 89 || len(ai) != 8 || len(listed.Presets) != 97 || listed.Presets[0].Name != "wood" || listed.Presets[0].ID != 1 || listed.Presets[0].Kind != "player" ||
+	if len(player) != 101 || len(ai) != 8 || len(listed.Presets) != 109 || listed.Presets[0].Name != "wood" || listed.Presets[0].ID != 1 || listed.Presets[0].Kind != "player" ||
 		player[2].Name != "gold" || !player[2].Layers.EffectOverflow || str(player[2].Layers.Effect) != "effect/lumen-title-gold" ||
 		player[88].Name != "jojo_1" || player[88].ID != 89 || player[88].Layers.Band != "band/jojo-dio-mansion" || !player[88].Layers.EffectOverflow ||
+		player[89].Name != "aprilfool2026_01" || player[94].Name != "playx4_01" || player[94].Layers.Band != "band/lumen-title-wec" || player[100].Name != "tsurispi" ||
 		ai[2].Name != "gold" || ai[2].Layers.Band != "band/lumen-ai-title-gold" || ai[7].Name != "ai_4" || ai[7].ID != 97 {
 		t.Fatal("presets", len(player), len(ai), listed.Presets[0])
 	}
@@ -861,8 +862,8 @@ func TestTheNameplateSetSaysWhatAPlateIsDrawnFrom(t *testing.T) {
 		len(set.Layout.Badges) != 2 || set.Layout.BandBackingClip == "" || len(set.Layout.States["1p_shougou"]) == 0 {
 		t.Fatal("layout", set.Version, len(set.Layout.States), len(set.Layout.Ranks))
 	}
-	// The plate's six pictures, and the 150 parts.
-	if len(set.Files) != 156 {
+	// The plate's six pictures, and the 165 parts.
+	if len(set.Files) != 171 {
 		t.Fatal("files", len(set.Files))
 	}
 	for _, id := range []string{"composition/plates", "composition/badges", "composition/blank", "composition/dan-clear", "composition/dan-full", "composition/dan-donfull",
