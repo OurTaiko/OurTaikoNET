@@ -203,9 +203,6 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE net.users DROP COLUMN nickname, DROP COLUMN avatar_url, DROP COLUMN profile_checked_at`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DROP TABLE net.story_seen`); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>1`); err != nil {
 		t.Fatal(err)
 	}
@@ -217,14 +214,12 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 		a.Close()
 	}
 	var version, columns int
-	var stories bool
 	if err := pool.QueryRow(ctx, `SELECT (SELECT max(version) FROM net.schema_migrations),
- (SELECT count(*) FROM information_schema.columns WHERE table_schema='net' AND table_name='users' AND column_name IN ('nickname','avatar_url','profile_checked_at')),
- to_regclass('net.story_seen') IS NOT NULL`).Scan(&version, &columns, &stories); err != nil {
+ (SELECT count(*) FROM information_schema.columns WHERE table_schema='net' AND table_name='users' AND column_name IN ('nickname','avatar_url','profile_checked_at'))`).Scan(&version, &columns); err != nil {
 		t.Fatal(err)
 	}
-	if version != SchemaVersion || SchemaVersion < 3 || columns != 3 || !stories {
-		t.Fatal(version, SchemaVersion, columns, stories)
+	if version != SchemaVersion || SchemaVersion < 2 || columns != 3 {
+		t.Fatal(version, SchemaVersion, columns)
 	}
 }
 
@@ -847,39 +842,6 @@ func TestGroupsDecideWhoMayDoWhat(t *testing.T) {
 	var changes int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM net.group_changes WHERE user_id=$1 AND changed_by=$2`, player, boss).Scan(&changes); err != nil || changes != 3 {
 		t.Fatal("recorded changes:", changes, err)
-	}
-}
-
-// The story mode is part of the site: the game's token is the one the sources take, and what
-// is not a story route under /api/v1/game/ is still answered by whoever answered it before.
-func TestTheGameAsksForItsStories(t *testing.T) {
-	_, url := netdbtest.NewURL(t, "fanmade")
-	dev := strings.Repeat("d", 32)
-	a, err := New(context.Background(), Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), DevUserID: dev})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
-	h := a.Handler()
-	sum := sha256.Sum256([]byte("ourtaiko-dev-game:" + dev))
-	get := func(path, token string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", path, nil)
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w
-	}
-	if w := get("/api/v1/game/story?platform=osx", ""); w.Code != 401 {
-		t.Fatal("guest", w.Code, w.Body.String())
-	}
-	w := get("/api/v1/game/story?platform=osx", hex.EncodeToString(sum[:]))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"stories":[`) || !strings.Contains(w.Body.String(), `"due":[`) {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	if w := get("/api/v1/game/multiplay", ""); w.Code != 404 || !strings.Contains(w.Body.String(), "MULTIPLAY_UNAVAILABLE") {
-		t.Fatal("multiplay", w.Code, w.Body.String())
 	}
 }
 

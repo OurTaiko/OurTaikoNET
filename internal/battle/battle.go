@@ -72,8 +72,8 @@ type State struct {
 	Beaten *int64 `json:"beaten"`
 	// Skills are the three skill slots.
 	Skills []*int64 `json:"skills"`
-	// SeenStories are the ids of the stories watched from the game's own files. The stories
-	// the server hands out are recorded apart (package story, net.story_seen).
+	// SeenStories are the ids of the stories the player has watched. The game ships its
+	// stories in itself, and this is the only record of which were watched.
 	SeenStories []string `json:"seenStories,omitempty"`
 }
 
