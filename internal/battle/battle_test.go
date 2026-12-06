@@ -38,7 +38,13 @@ func with(t *testing.T, field, value string) string {
 	return string(text)
 }
 
-func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
+// The series the game plays first, and another.
+const (
+	enso   = "/api/game/battle/enso_battle"
+	little = "/api/game/battle/little"
+)
+
+func TestProgressIsKeptPerPlayerAndSeriesAndWrittenFromItsRevision(t *testing.T) {
 	pool := netdbtest.NewShared(t)
 	if _, err := pool.Exec(context.Background(), `INSERT INTO net.users(id) VALUES ($1),($2)`, alice, bob); err != nil {
 		t.Fatal(err)
@@ -53,9 +59,9 @@ func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	Store{DB: pool}.Routes(mux, "/api/game/battle", auth)
-	send := func(method, user, body string, headers ...string) *httptest.ResponseRecorder {
+	sendTo := func(method, path, user, body string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, "/api/game/battle", strings.NewReader(body))
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if body != "" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -68,6 +74,10 @@ func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		return w
+	}
+	send := func(method, user, body string, headers ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		return sendTo(method, enso, user, body, headers...)
 	}
 	answer := func(w *httptest.ResponseRecorder) string { return strings.TrimSpace(w.Body.String()) }
 	put := func(user string, revision int, state string) *httptest.ResponseRecorder {
@@ -167,9 +177,9 @@ func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
 		"a null state":           {`{"revision":2,"state":null}`, "BATTLE_INVALID"},
 		"no stage":               {`{"revision":2,"state":` + with(t, "stage", "") + `}`, "BATTLE_INVALID"},
 		"stage 0":                {`{"revision":2,"state":` + with(t, "stage", "0") + `}`, "BATTLE_INVALID"},
-		"stage 12":               {`{"revision":2,"state":` + with(t, "stage", "12") + `}`, "BATTLE_INVALID"},
+		"stage 100":              {`{"revision":2,"state":` + with(t, "stage", "100") + `}`, "BATTLE_INVALID"},
 		"bond 0":                 {`{"revision":2,"state":` + with(t, "bond", "0") + `}`, "BATTLE_INVALID"},
-		"bond 66":                {`{"revision":2,"state":` + with(t, "bond", "66") + `}`, "BATTLE_INVALID"},
+		"bond 1000":              {`{"revision":2,"state":` + with(t, "bond", "1000") + `}`, "BATTLE_INVALID"},
 		"exp -1":                 {`{"revision":2,"state":` + with(t, "exp", "-1") + `}`, "BATTLE_INVALID"},
 		"exp too large":          {`{"revision":2,"state":` + with(t, "exp", "2147483648") + `}`, "BATTLE_INVALID"},
 		"bestPower -1":           {`{"revision":2,"state":` + with(t, "bestPower", "-1") + `}`, "BATTLE_INVALID"},
@@ -177,10 +187,11 @@ func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
 		"stones -1":              {`{"revision":2,"state":` + with(t, "stones", "-1") + `}`, "BATTLE_INVALID"},
 		"orbs -1":                {`{"revision":2,"state":` + with(t, "orbs", "-1") + `}`, "BATTLE_INVALID"},
 		"moves 0":                {`{"revision":2,"state":` + with(t, "moves", "0") + `}`, "BATTLE_INVALID"},
-		"moves 10":               {`{"revision":2,"state":` + with(t, "moves", "10") + `}`, "BATTLE_INVALID"},
-		"orbRewards 3":           {`{"revision":2,"state":` + with(t, "orbRewards", "3") + `}`, "BATTLE_INVALID"},
+		"moves 11":               {`{"revision":2,"state":` + with(t, "moves", "11") + `}`, "BATTLE_INVALID"},
+		"orbRewards -1":          {`{"revision":2,"state":` + with(t, "orbRewards", "-1") + `}`, "BATTLE_INVALID"},
+		"orbRewards 10":          {`{"revision":2,"state":` + with(t, "orbRewards", "10") + `}`, "BATTLE_INVALID"},
 		"beaten -1":              {`{"revision":2,"state":` + with(t, "beaten", "-1") + `}`, "BATTLE_INVALID"},
-		"beaten 4096":            {`{"revision":2,"state":` + with(t, "beaten", "4096") + `}`, "BATTLE_INVALID"},
+		"beaten too large":       {`{"revision":2,"state":` + with(t, "beaten", "2147483648") + `}`, "BATTLE_INVALID"},
 		"no skills":              {`{"revision":2,"state":` + with(t, "skills", "") + `}`, "BATTLE_INVALID"},
 		"two skills":             {`{"revision":2,"state":` + with(t, "skills", "[1,2]") + `}`, "BATTLE_INVALID"},
 		"four skills":            {`{"revision":2,"state":` + with(t, "skills", "[1,2,3,4]") + `}`, "BATTLE_INVALID"},
@@ -200,13 +211,84 @@ func TestProgressIsKeptPerPlayerAndWrittenFromItsRevision(t *testing.T) {
 		t.Fatal("after the refusals", w.Body.String())
 	}
 
-	// The ends of the ranges are in them.
-	edge := `{"stage":11,"bond":65,"exp":2147483647,"bestPower":0,"bossHp":0,"stones":0,"moves":9,"orbs":0,"orbRewards":2,"beaten":4095,"skills":[11,0,11],"seenStories":` + atMost + `}`
+	// The ends of the ranges are in them: wider than the first series' own, for any series.
+	edge := `{"stage":99,"bond":999,"exp":2147483647,"bestPower":0,"bossHp":0,"stones":0,"moves":10,"orbs":0,"orbRewards":9,"beaten":2147483647,"skills":[11,0,11],"seenStories":` + atMost + `}`
 	if w := put(alice, 2, edge); w.Code != 200 || answer(w) != `{"revision":3}` {
 		t.Fatal("edges", w.Code, w.Body.String())
 	}
 	if w := put(alice, 3, with(t, "seenStories", "[]")); w.Code != 200 || answer(w) != `{"revision":4}` {
 		t.Fatal("no stories", w.Code, w.Body.String())
+	}
+
+	// Each series is kept apart: another series starts from nothing and is written from its own
+	// revisions, and leaves the first as it was.
+	if w := sendTo("GET", little, alice, ""); w.Code != 200 || answer(w) != `{"revision":0,"state":null}` {
+		t.Fatal("little, first read", w.Code, w.Body.String())
+	}
+	if w := sendTo("PUT", little, alice, `{"revision":4,"state":`+first+`}`); w.Code != 409 || !strings.Contains(w.Body.String(), `"revision":0`) {
+		t.Fatal("little from the first series' revision", w.Code, w.Body.String())
+	}
+	if w := sendTo("PUT", little, alice, `{"revision":0,"state":`+second+`}`); w.Code != 200 || answer(w) != `{"revision":1}` {
+		t.Fatal("little, first write", w.Code, w.Body.String())
+	}
+	if w := sendTo("GET", little, alice, ""); answer(w) != `{"revision":1,"state":`+second+`}` {
+		t.Fatal("little, read back", w.Body.String())
+	}
+	if w := send("GET", alice, ""); !strings.HasPrefix(answer(w), `{"revision":4,"state":{"stage":3,`) {
+		t.Fatal("the first series after little's write", w.Body.String())
+	}
+	if w := sendTo("GET", little, bob, ""); answer(w) != `{"revision":0,"state":null}` {
+		t.Fatal("bob in little", w.Body.String())
+	}
+}
+
+// A series is named by 1 to 32 of a-z, 0-9 and _; any other name is no save at all, read or
+// written, signed in or not.
+func TestASeriesThatCannotBeIsNotFound(t *testing.T) {
+	pool := netdbtest.NewShared(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO net.users(id) VALUES ($1)`, alice); err != nil {
+		t.Fatal(err)
+	}
+	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+		user := r.Header.Get("Player")
+		if user == "" {
+			answers.Problem(w, 401, "UNAUTHORIZED", "请先登录")
+		}
+		return user, user != ""
+	}
+	mux := http.NewServeMux()
+	Store{DB: pool}.Routes(mux, "/api/game/battle", auth)
+	for _, series := range []string{"Enso", "enso-battle", "enso.battle", "%E6%BC%94", strings.Repeat("a", 33)} {
+		for _, user := range []string{alice, ""} {
+			for _, method := range []string{"GET", "PUT"} {
+				body := ""
+				if method == "PUT" {
+					body = `{"revision":0,"state":` + first + `}`
+				}
+				r := httptest.NewRequest(method, "/api/game/battle/"+series, strings.NewReader(body))
+				r.Header.Set("Content-Type", "application/json")
+				if user != "" {
+					r.Header.Set("Player", user)
+				}
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				if w.Code != 404 || !strings.Contains(w.Body.String(), `"code":"NOT_FOUND"`) {
+					t.Fatal(series, user, method, w.Code, w.Body.String())
+				}
+			}
+		}
+	}
+	// The longest name is one.
+	r := httptest.NewRequest("GET", "/api/game/battle/"+strings.Repeat("a", 32), nil)
+	r.Header.Set("Player", alice)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatal("32 letters", w.Code, w.Body.String())
+	}
+	var kept int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM net.battle_progress`).Scan(&kept); err != nil || kept != 0 {
+		t.Fatal("kept", kept, err)
 	}
 }
 

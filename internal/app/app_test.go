@@ -883,8 +883,8 @@ func TestTheGameAsksForItsStories(t *testing.T) {
 	}
 }
 
-// The 演奏バトル save is part of the site: the game reads and writes it with the token the
-// sources take, under the API's version.
+// The 演奏バトル save is part of the site: the game reads and writes each series' with the token
+// the sources take, under the API's version.
 func TestTheGameKeepsItsBattleProgress(t *testing.T) {
 	_, url := netdbtest.NewURL(t, "fanmade")
 	dev := strings.Repeat("d", 32)
@@ -897,7 +897,7 @@ func TestTheGameKeepsItsBattleProgress(t *testing.T) {
 	sum := sha256.Sum256([]byte("ourtaiko-dev-game:" + dev))
 	token := hex.EncodeToString(sum[:])
 	send := func(method, token, body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/api/v2/game/battle", strings.NewReader(body))
+		r := httptest.NewRequest(method, "/api/v2/game/battle/enso_battle", strings.NewReader(body))
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -928,5 +928,12 @@ func TestTheGameKeepsItsBattleProgress(t *testing.T) {
 	}
 	if w := send("PUT", token, `{"revision":0,"state":`+state+`}`); w.Code != 409 || !strings.Contains(w.Body.String(), `"revision":1`) {
 		t.Fatal("conflict", w.Code, w.Body.String())
+	}
+	r := httptest.NewRequest("GET", "/api/v2/game/battle/Enso", nil)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 404 || !strings.Contains(w.Body.String(), "NOT_FOUND") {
+		t.Fatal("a series that cannot be", w.Code, w.Body.String())
 	}
 }
