@@ -9,6 +9,7 @@ package signin
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/requester"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -31,7 +34,8 @@ type Sessions struct {
 	// DevUserID is set (local development only).
 	SSO       *account.Client
 	DevUserID string
-	// Origin is the website's address, which sign-in returns to.
+	// Origin is the website's own address. Sign-in returns to the address it began at
+	// (web.Origins), this one or another; the account center sends it back there.
 	Origin       string
 	CookieSecure bool
 	// Cookie names the session cookie. FlowCookie ties a sign-in at the account center to the
@@ -115,7 +119,7 @@ func (s *Sessions) Current(r *http.Request) (Session, error) {
 		}
 		v.User = u
 	}
-	if e = RecordActivity(r.Context(), s.DB, v.User.ID, false); e != nil {
+	if e = RecordActivity(r.Context(), s.DB, v.User.ID, false, rules.SiteLogin); e != nil {
 		return Session{}, e
 	}
 	return v, nil
@@ -123,20 +127,56 @@ func (s *Sessions) Current(r *http.Request) (Session, error) {
 
 type activityWriter interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Begin(context.Context) (pgx.Tx, error)
 }
 
-// RecordActivity notes that a player was just seen, and with login that they signed in. A
+// RecordActivity notes that a player was just seen, and with login that they signed in, and
+// tells the request who it is from (requester.Note): every authenticated request comes here. A
 // player not known to the site yet becomes known. Call only after authentication. Writes at
-// most once a minute for a player.
-func RecordActivity(ctx context.Context, db activityWriter, id string, login bool) error {
-	_, err := db.Exec(ctx, `INSERT INTO users(id,first_login_at,last_active_at)
- VALUES($1,CASE WHEN $2 THEN now() ELSE NULL END,now())
+// most once a minute for a player, and whenever the player is seen somewhere for the first time.
+//
+// seen says where they were seen, rules.SiteLogin or rules.GameLogin, which their row keeps
+// (users.seen_on_site_at, seen_in_game_at), and gives them the items the rules give for that
+// (as often as this writes, and at every sign-in); "" records and gives nothing. The rules are
+// judged in a transaction of their own (a savepoint when db is one): failing to give is logged
+// and spoils neither the request nor db's transaction.
+func RecordActivity(ctx context.Context, db activityWriter, id string, login bool, seen string) error {
+	// Whatever runs around the handlers may want to know (package requester).
+	requester.Note(ctx, id)
+	tag, err := db.Exec(ctx, `INSERT INTO users(id,first_login_at,last_active_at,seen_on_site_at,seen_in_game_at)
+ VALUES($1,CASE WHEN $2 THEN now() ELSE NULL END,now(),
+  CASE WHEN $3='`+rules.SiteLogin+`' THEN now() END,CASE WHEN $3='`+rules.GameLogin+`' THEN now() END)
  ON CONFLICT(id) DO UPDATE SET
  first_login_at=COALESCE(users.first_login_at,EXCLUDED.first_login_at),
- last_active_at=GREATEST(users.last_active_at,EXCLUDED.last_active_at)
+ last_active_at=GREATEST(users.last_active_at,EXCLUDED.last_active_at),
+ seen_on_site_at=COALESCE(EXCLUDED.seen_on_site_at,users.seen_on_site_at),
+ seen_in_game_at=COALESCE(EXCLUDED.seen_in_game_at,users.seen_in_game_at)
  WHERE users.last_active_at IS NULL OR users.last_active_at < now()-interval '1 minute'
- OR (users.first_login_at IS NULL AND EXCLUDED.first_login_at IS NOT NULL)`, id, login)
-	return err
+ OR (users.first_login_at IS NULL AND EXCLUDED.first_login_at IS NOT NULL)
+ OR (users.seen_on_site_at IS NULL AND EXCLUDED.seen_on_site_at IS NOT NULL)
+ OR (users.seen_in_game_at IS NULL AND EXCLUDED.seen_in_game_at IS NOT NULL)`, id, login, seen)
+	if err != nil {
+		return err
+	}
+	if seen != "" && (login || tag.RowsAffected() > 0) {
+		if e := judgeSeen(ctx, db, seen, id); e != nil {
+			log.Printf("rules for a player seen (%s): %v", seen, e)
+		}
+	}
+	return nil
+}
+
+// judgeSeen gives a player just seen the items for being seen there, in a transaction of its own.
+func judgeSeen(ctx context.Context, db activityWriter, seen, id string) error {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = rules.Seen(ctx, tx, seen, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // SafeReturn is where signing in returns to: the local path asked for, or DefaultReturn when
@@ -166,7 +206,7 @@ func (s *Sessions) Open(ctx context.Context, user, access, refresh string, acces
 		return "", expires, e
 	}
 	defer tx.Rollback(ctx)
-	if e = RecordActivity(ctx, tx, user, true); e != nil {
+	if e = RecordActivity(ctx, tx, user, true, rules.SiteLogin); e != nil {
 		return "", expires, e
 	}
 	if s.SSO == nil {
@@ -178,12 +218,16 @@ func (s *Sessions) Open(ctx context.Context, user, access, refresh string, acces
 	if e != nil {
 		return "", expires, e
 	}
-	return rawSession, expires, tx.Commit(ctx)
+	if e = tx.Commit(ctx); e != nil {
+		return "", expires, e
+	}
+	return rawSession, expires, nil
 }
 
 // Login begins a sign-in: GET …/auth/sso/login?returnTo=<page>. Without an account center it
 // signs the development user in at once, if there is one.
 func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
+	origin := web.Origin(r.Context(), s.Origin)
 	destination := s.SafeReturn(r.URL.Query().Get("returnTo"))
 	if strings.HasPrefix(destination, "/api/") {
 		s.Problem(w, 400, "RETURN_PATH_INVALID", "返回地址必须是网站页面")
@@ -191,7 +235,7 @@ func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.SSO == nil {
 		if s.DevUserID == "" {
-			http.Redirect(w, r, s.Origin+s.ErrorPage, http.StatusSeeOther)
+			http.Redirect(w, r, origin+s.ErrorPage, http.StatusSeeOther)
 			return
 		}
 		rawSession, expires, e := s.Open(r.Context(), s.DevUserID, "", "", time.Time{})
@@ -200,10 +244,10 @@ func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.SetCookie(w, rawSession, expires)
-		http.Redirect(w, r, s.Origin+destination, http.StatusSeeOther)
+		http.Redirect(w, r, origin+destination, http.StatusSeeOther)
 		return
 	}
-	_, cfg, e := s.SSO.OIDC(r.Context())
+	_, cfg, e := s.oidc(r.Context(), origin)
 	if e != nil {
 		s.Internal(w, e)
 		return
@@ -218,7 +262,7 @@ func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 		s.Internal(w, e)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: s.FlowCookie, Value: binding, Path: "/api/v1/auth/sso", HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300})
+	http.SetCookie(w, &http.Cookie{Name: s.FlowCookie, Value: binding, Path: "/api", HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300})
 	http.Redirect(w, r, cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
 }
 
@@ -226,7 +270,8 @@ func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 // opens a session only for a player the account center has just vouched for, in the browser
 // that began the sign-in, and withdraws the account center's tokens if anything is amiss.
 func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
-	fail := func() { http.Redirect(w, r, s.Origin+s.ErrorPage, http.StatusSeeOther) }
+	origin := web.Origin(r.Context(), s.Origin)
+	fail := func() { http.Redirect(w, r, origin+s.ErrorPage, http.StatusSeeOther) }
 	if s.SSO == nil {
 		fail()
 		return
@@ -239,12 +284,12 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	var nonce, verifier, destination string
 	e = s.DB.QueryRow(r.Context(), `DELETE FROM oidc_flows WHERE state_hash=$1 AND binding_hash=$2 AND expires_at>now() RETURNING nonce,verifier,return_path`, web.Hash(state), web.Hash(c.Value)).Scan(&nonce, &verifier, &destination)
-	http.SetCookie(w, &http.Cookie{Name: s.FlowCookie, Path: "/api/v1/auth/sso", HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: s.FlowCookie, Path: "/api", HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	if e != nil || r.URL.Query().Get("error") != "" || r.URL.Query().Get("code") == "" {
 		fail()
 		return
 	}
-	provider, cfg, e := s.SSO.OIDC(r.Context())
+	provider, cfg, e := s.oidc(r.Context(), origin)
 	if e != nil {
 		fail()
 		return
@@ -291,7 +336,19 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.DB.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1`, web.Hash(old.Value))
 	}
 	s.SetCookie(w, rawSession, expires)
-	http.Redirect(w, r, s.Origin+s.SafeReturn(destination), http.StatusSeeOther)
+	http.Redirect(w, r, origin+s.SafeReturn(destination), http.StatusSeeOther)
+}
+
+// oidc is the account center's sign-in for a browser at origin: the one Application, which
+// sends the browser back to the callback at that origin. The site's own origin uses the
+// callback as configured (SSO_REDIRECT_URL); each other one has its own, which the account
+// center must list for the Application too.
+func (s *Sessions) oidc(ctx context.Context, origin string) (*oidc.Provider, *oauth2.Config, error) {
+	provider, cfg, e := s.SSO.OIDC(ctx)
+	if e == nil && origin != strings.TrimRight(s.Origin, "/") {
+		cfg.RedirectURL, e = account.RedirectAt(cfg.RedirectURL, origin)
+	}
+	return provider, cfg, e
 }
 
 // Logout ends the request's session: POST …/auth/logout. It works when the account center
@@ -332,7 +389,8 @@ func (s *Sessions) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // AccountRedirect sends the browser to a page of the account center:
-// GET …/auth/account/{page}, page being register, profile, or anything else for its front page.
+// GET …/auth/account/{page}, page being register, profile, connections (where social accounts
+// are bound), or anything else for its front page.
 func (s *Sessions) AccountRedirect(w http.ResponseWriter, r *http.Request) {
 	if s.SSO == nil {
 		s.Problem(w, 404, "SSO_NOT_CONFIGURED", "此服务器未接入账号中心")
@@ -344,6 +402,8 @@ func (s *Sessions) AccountRedirect(w http.ResponseWriter, r *http.Request) {
 		path = "/register/"
 	case "profile":
 		path = "/profile/"
+	case "connections":
+		path = "/connections/"
 	}
 	http.Redirect(w, r, s.SSO.Config.Issuer+path, http.StatusSeeOther)
 }

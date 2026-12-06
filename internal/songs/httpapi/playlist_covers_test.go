@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"image"
-	_ "image/jpeg"
 	"image/png"
 	"mime/multipart"
 	"net/http"
@@ -17,18 +16,18 @@ import (
 	"ourtaiko.dev/net/internal/web"
 )
 
-// A playlist's cover: the website's image and the game's small JPEG are stored, served,
-// linked for the game, and deleted once nothing refers to them.
+// A playlist's cover: one WebP, stored, served, linked for the game as it is, and deleted
+// once nothing refers to it.
 func TestPlaylistCover(t *testing.T) { bothSources(t, testPlaylistCover) }
 
 func testPlaylistCover(t *testing.T, w interactionWorld) {
 	c, s, ctx := w.c, w.s, context.Background()
 	owner := testUsers["owner"].ID
 	var p Playlist
-	if code := c.do("owner", "POST", "/api/v1/playlists", `{"name":"Covered","public":true}`, &p); code != 201 {
+	if code := c.do("owner", "POST", "/api/playlists", `{"name":"Covered","public":true}`, &p); code != 201 {
 		t.Fatal(code)
 	}
-	path := "/api/v1/playlists/" + p.ID + "/cover"
+	path := "/api/playlists/" + p.ID + "/cover"
 	var picture bytes.Buffer
 	if e := png.Encode(&picture, image.NewNRGBA(image.Rect(0, 0, 40, 30))); e != nil {
 		t.Fatal(e)
@@ -59,35 +58,24 @@ func testPlaylistCover(t *testing.T, w interactionWorld) {
 	if e := json.Unmarshal(rec.Body.Bytes(), &result); e != nil || rec.Code != 200 || len(result.CoverHash) != 64 {
 		t.Fatal("cover", rec.Code, rec.Body.String())
 	}
-	if code := c.do("", "GET", "/api/v1/playlists/"+p.ID, "", &p); code != 200 || p.CoverHash != result.CoverHash {
+	if code := c.do("", "GET", "/api/playlists/"+p.ID, "", &p); code != 200 || p.CoverHash != result.CoverHash {
 		t.Fatal("cover hash", code, p.CoverHash)
 	}
-	get := func(query string) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		c.handler.ServeHTTP(rec, httptest.NewRequest("GET", path+query, nil))
-		return rec
-	}
-	if rec := get("?v=" + result.CoverHash); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/webp" || web.Hash(rec.Body.String()) != result.CoverHash {
-		t.Fatal("served cover", rec.Code)
-	}
-	if rec := get(""); rec.Code != 404 {
-		t.Fatal("cover without its hash", rec.Code)
+	// Covers are read from the bucket only: there is no API route to read one.
+	rec = httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+	if rec.Code != 404 || web.Hash(string(storedCover(t, s, "playlists", p.ID))) != result.CoverHash {
+		t.Fatal("stored cover", rec.Code)
 	}
 
-	// The game gets a small JPEG of the cover.
-	var gameKey, gameHash string
-	var gameSize int64
-	if e := s.DB.QueryRow(ctx, `SELECT r.storage_key,r.sha256,r.byte_size FROM playlists p JOIN chart_resources r ON r.id=p.game_cover_file WHERE p.id=$1`, p.ID).Scan(&gameKey, &gameHash, &gameSize); e != nil || gameKey != gameHash+".jpg" {
-		t.Fatal("game cover", gameKey, e)
+	// Only the WebP is stored: the game is given the same file.
+	var coverKey string
+	var coverSize, files int64
+	if e := s.DB.QueryRow(ctx, `SELECT r.storage_key,r.byte_size FROM playlists p JOIN chart_resources r ON r.id=p.cover_file WHERE p.id=$1`, p.ID).Scan(&coverKey, &coverSize); e != nil || coverKey != result.CoverHash+".webp" {
+		t.Fatal("stored cover", coverKey, e)
 	}
-	object, e := s.Config.Objects.Open(ctx, gameKey)
-	if e != nil {
-		t.Fatal(e)
-	}
-	format, kind, e := image.DecodeConfig(object)
-	object.Close()
-	if e != nil || kind != "jpeg" || format.Width != 40 || format.Height != 30 {
-		t.Fatal("game cover image", kind, format, e)
+	if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM chart_resources WHERE extension IN ('webp','jpg')`).Scan(&files); e != nil || files != 1 {
+		t.Fatal("cover files", files, e)
 	}
 
 	// Its folder in the game lists songs of the catalog: with files and in a category. Song is
@@ -110,10 +98,10 @@ func testPlaylistCover(t *testing.T, w interactionWorld) {
 	if e2 != nil {
 		t.Fatal(e2)
 	}
-	if code := c.do("owner", "PUT", "/api/v1/playlists/"+p.ID+"/items/"+w.song, `{}`, nil); code != 201 {
+	if code := c.do("owner", "PUT", "/api/playlists/"+p.ID+"/items/"+w.song, `{}`, nil); code != 201 {
 		t.Fatal("add", code)
 	}
-	if code := c.do("owner", "PUT", "/api/v1/playlists/"+p.ID+"/items/"+w.other, `{}`, nil); code != 201 {
+	if code := c.do("owner", "PUT", "/api/playlists/"+p.ID+"/items/"+w.other, `{}`, nil); code != 201 {
 		t.Fatal("add a song outside the catalog", code)
 	}
 	folders := func(app *Server) []GamePlaylist {
@@ -133,18 +121,18 @@ func testPlaylistCover(t *testing.T, w interactionWorld) {
 		return items
 	}
 	// The song outside the catalog is not in the game's folder.
-	if own := folders(s)[0]; own.Cover != nil || strings.Join(own.ChartIDs, ",") != w.song || own.Owner == "" {
-		t.Fatalf("folder without direct downloads %+v", own)
+	// Its cover is named by its file, kept on this server's disk here.
+	if own := folders(s)[0]; own.SongListCoverPath != s.source().Folder+coverKey || strings.Join(own.ChartIDs, ",") != w.song || own.Owner == "" {
+		t.Fatalf("folder on disk %+v", own)
 	}
 	personal := personalGamePlaylists(folders(s))
 	if len(personal) != 1 || personal[0].ID != p.ID {
 		t.Fatal("the account's own folders", personal)
 	}
-	// A bucket without a public address gets signed links.
+	// In a bucket, under the bucket's prefix, with what the game checks it by.
 	direct := &Server{DB: s.DB, Config: Config{Source: s.source(), Objects: teststore.New(t), SSO: s.Config.SSO}}
-	if link := folders(direct)[0].Cover; link == nil || !strings.Contains(link.URL, gameKey) || link.HeadURL == "" ||
-		link.SHA256 != gameHash || link.Size != gameSize || link.ContentType != "image/jpeg" {
-		t.Fatalf("cover link %+v", link)
+	if own := folders(direct)[0]; own.SongListCoverPath != "fanmade/test/"+coverKey || own.SongListCoverSHA256 != result.CoverHash || own.SongListCoverSize != coverSize {
+		t.Fatalf("cover %+v", own)
 	}
 
 	covers := func() int {
@@ -161,13 +149,10 @@ func testPlaylistCover(t *testing.T, w interactionWorld) {
 	if code := c.do("owner", "DELETE", path, `{}`, nil); code != 200 || covers() != 1 {
 		t.Fatal("removing a cover a song shares", code, covers())
 	}
-	if rec := get("?v=" + result.CoverHash); rec.Code != 404 {
-		t.Fatal("removed cover served", rec.Code)
+	if storedCover(t, s, "playlists", p.ID) != nil {
+		t.Fatal("removed cover still named")
 	}
-	if _, e := s.Config.Objects.Open(ctx, gameKey); e == nil {
-		t.Fatal("game cover kept after its removal")
-	}
-	if rec := upload("owner", picture.Bytes()); rec.Code != 200 || covers() != 2 {
+	if rec := upload("owner", picture.Bytes()); rec.Code != 200 || covers() != 1 {
 		t.Fatal("cover again", rec.Code, covers())
 	}
 	if _, e := s.DB.Exec(ctx, `UPDATE charts SET cover_file=NULL WHERE id=$1`, w.song); e != nil {
@@ -175,15 +160,13 @@ func testPlaylistCover(t *testing.T, w interactionWorld) {
 	}
 	// The queue of replaced files leaves a cover alone while its playlist refers to it.
 	s.cleanupReplacedFiles()
-	if covers() != 2 {
+	if covers() != 1 {
 		t.Fatal("playlist cover deleted while referenced", covers())
 	}
-	if code := c.do("owner", "DELETE", "/api/v1/playlists/"+p.ID, `{}`, nil); code != 200 || covers() != 0 {
+	if code := c.do("owner", "DELETE", "/api/playlists/"+p.ID, `{}`, nil); code != 200 || covers() != 0 {
 		t.Fatal("cover kept after its playlist", code, covers())
 	}
-	for _, key := range []string{result.CoverHash + ".webp", gameKey} {
-		if _, e := s.Config.Objects.Open(ctx, key); e == nil {
-			t.Fatal("cover object kept", key)
-		}
+	if _, e := s.Config.Objects.Open(ctx, coverKey); e == nil {
+		t.Fatal("cover object kept", coverKey)
 	}
 }

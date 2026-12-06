@@ -37,6 +37,9 @@ func (s *Server) RunContentHashBackfill(ctx context.Context) {
 	if err := s.backfillContentHashes(ctx, version+":", constants.Version); err != nil && ctx.Err() == nil {
 		log.Printf("content hash backfill: %v", err)
 	}
+	if err := s.backfillScenePresets(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("scene preset backfill: %v", err)
+	}
 }
 
 func (s *Server) backfillContentHashes(ctx context.Context, prefix string, constantsVersion int) error {
@@ -79,35 +82,8 @@ func (s *Server) backfillChartHashes(parent context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var key string
-	var size int64
-	err = tx.QueryRow(ctx, `SELECT r.storage_key,r.byte_size FROM charts c JOIN chart_resources r ON r.id=c.tja_file WHERE c.id=$1 FOR UPDATE OF c SKIP LOCKED`, id).Scan(&key, &size)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	dir, err := os.MkdirTemp(s.Config.Storage, "hash-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	path := filepath.Join(dir, "stored.tja")
-	in, err := s.Config.Objects.Open(ctx, key)
-	if err != nil {
-		return err
-	}
-	data, err := io.ReadAll(io.LimitReader(in, size+1))
-	in.Close()
-	if err != nil {
-		return err
-	}
-	if err = os.WriteFile(path, data, 0600); err != nil {
-		return err
-	}
-	result, err := tja.Inspector.Inspect(ctx, path)
-	if err != nil {
+	result, found, err := s.inspectStored(ctx, tx, id)
+	if err != nil || !found {
 		return err
 	}
 	for _, b := range result.Blocks {
@@ -138,4 +114,190 @@ func (s *Server) backfillChartHashes(parent context.Context, id string) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// inspectStored locks the chart's row and reads its stored TJA with TJAParser; found is false
+// for a chart that is gone, has no TJA, or is locked by someone else (left for the next start).
+func (s *Server) inspectStored(ctx context.Context, tx pgx.Tx, id string) (result charthash.Inspection, found bool, err error) {
+	var key string
+	var size int64
+	err = tx.QueryRow(ctx, `SELECT r.storage_key,r.byte_size FROM charts c JOIN chart_resources r ON r.id=c.tja_file WHERE c.id=$1 FOR UPDATE OF c SKIP LOCKED`, id).Scan(&key, &size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return result, false, nil
+	}
+	if err != nil {
+		return result, false, err
+	}
+	dir, err := os.MkdirTemp(s.Config.Storage, "hash-")
+	if err != nil {
+		return result, false, err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "stored.tja")
+	in, err := s.Config.Objects.Open(ctx, key)
+	if err != nil {
+		return result, false, err
+	}
+	data, err := io.ReadAll(io.LimitReader(in, size+1))
+	in.Close()
+	if err != nil {
+		return result, false, err
+	}
+	if err = os.WriteFile(path, data, 0600); err != nil {
+		return result, false, err
+	}
+	result, err = tja.Inspector.Inspect(ctx, path)
+	return result, err == nil, err
+}
+
+// backfillScenePresets fills scene_preset of the charts stored before the column, or by a tool
+// that did not report it, from what TJAParser reads in their files. A chart's preset is NULL
+// only until then, so each chart is read once.
+func (s *Server) backfillScenePresets(ctx context.Context) error {
+	rows, err := s.DB.Query(ctx, `SELECT id FROM charts WHERE status<>'deleted' AND tja_file IS NOT NULL AND scene_preset IS NULL ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	log.Printf("scene preset backfill: %d charts", len(ids))
+	var failures []error
+	done := 0
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		reported, err := s.backfillScenePreset(ctx, id)
+		if err != nil {
+			log.Printf("scene preset backfill for %s failed: %v", id, err)
+			failures = append(failures, err)
+			continue
+		}
+		if !reported {
+			return errors.New("this tjaparser does not report scenePreset (v0.16.0 or newer does)")
+		}
+		done++
+	}
+	log.Printf("scene preset backfill: %d charts done, %d failed", done, len(failures))
+	return errors.Join(failures...)
+}
+
+// backfillScenePreset fills one chart; reported is false when the tool does not say the preset.
+func (s *Server) backfillScenePreset(parent context.Context, id string) (reported bool, err error) {
+	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
+	defer cancel()
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	result, found, err := s.inspectStored(ctx, tx, id)
+	if err != nil || !found {
+		return true, err
+	}
+	preset := tja.ScenePresetName(result.ScenePreset)
+	if preset == nil {
+		return false, nil
+	}
+	// Reading the file is not a change to the chart: update_at stays.
+	if _, err = tx.Exec(ctx, `UPDATE charts SET scene_preset=$2 WHERE id=$1 AND scene_preset IS NULL`, id, *preset); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// scoringPendingCharts selects the charts with a block whose scoring has not been read under
+// tja.ScoringVersion.
+const scoringPendingCharts = `SELECT DISTINCT c.id FROM charts c JOIN chart_difficulties d ON d.chart_id=c.id
+ WHERE c.status<>'deleted' AND c.tja_file IS NOT NULL AND d.scoring_version IS DISTINCT FROM $1`
+
+// ScoringPending reports whether a chart has blocks to read for their scoring (backfillScoring).
+func (s *Server) ScoringPending(ctx context.Context) (bool, error) {
+	var pending bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS(`+scoringPendingCharts+`)`, tja.ScoringVersion).Scan(&pending)
+	return pending, err
+}
+
+// RunScoringBackfill reads the scoring of the blocks that need it (backfillScoring), when the
+// site has TJAParser's command-line tool; failures are logged, and tried again on the next start.
+func (s *Server) RunScoringBackfill(ctx context.Context) {
+	if _, ok := tja.Inspector.(charthash.CLI); !ok {
+		return
+	}
+	if err := s.backfillScoring(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("scoring backfill: %v", err)
+	}
+}
+
+// backfillScoring reads the 真打 scoring of blocks stored before it was kept, or read under an
+// older rule than tja.ScoringVersion, from their charts' files. Storing it rescores each block's
+// current scores from their counts, rank included (trigger chart_difficulties_rescore). Scores of
+// replaced content (not is_latest) keep their values: the file they were played on is gone. A
+// block the tool cannot play is marked read, with no points: its scores keep their values, and
+// new ones are refused (submitScore).
+func (s *Server) backfillScoring(ctx context.Context) error {
+	rows, err := s.DB.Query(ctx, scoringPendingCharts+` ORDER BY c.id`, tja.ScoringVersion)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	log.Printf("scoring backfill: %d charts", len(ids))
+	var failures []error
+	done := 0
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		reported, err := s.backfillChartScoring(ctx, id)
+		if err != nil {
+			log.Printf("scoring backfill for %s failed: %v", id, err)
+			failures = append(failures, err)
+			continue
+		}
+		if !reported {
+			return errors.New("this tjaparser does not report scoring (v0.18.0 or newer does)")
+		}
+		done++
+	}
+	log.Printf("scoring backfill: %d charts done, %d failed", done, len(failures))
+	return errors.Join(failures...)
+}
+
+// backfillChartScoring reads one chart; reported is false when the tool does not say the scoring.
+func (s *Server) backfillChartScoring(parent context.Context, id string) (reported bool, err error) {
+	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
+	defer cancel()
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	result, found, err := s.inspectStored(ctx, tx, id)
+	if err != nil || !found {
+		return true, err
+	}
+	for _, b := range result.Blocks {
+		if b.Error != "" {
+			log.Printf("scoring backfill: chart %s %s/%s cannot be played: %s", id, b.Name, b.Side, b.Error)
+			if err = storeScoring(ctx, tx, id, b.Name, b.Side, "", nil); err != nil {
+				return true, err
+			}
+			continue
+		}
+		if b.Hash == "" {
+			continue
+		}
+		if b.Scoring == nil {
+			return false, nil
+		}
+		if err = storeScoring(ctx, tx, id, b.Name, b.Side, b.Hash, b.Scoring); err != nil {
+			return true, err
+		}
+	}
+	return true, tx.Commit(ctx)
 }

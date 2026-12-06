@@ -1,6 +1,6 @@
+import { fetchChartFile } from './resource-download'
 import { i18n } from './i18n'
 import { useTranslation } from 'react-i18next'
-import { endpoints } from './api/endpoints'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { cn } from './lib/utils'
 import { Button } from './components/ui/button'
@@ -52,6 +52,7 @@ export function ChartActivity({
   onCourseChange: setCourse,
   replay,
   onReplay,
+  playRequest,
 }: {
   chart: ChartBase
   tab: ActivityTab
@@ -61,6 +62,8 @@ export function ChartActivity({
   // The recorded play the player shows, and the request to show one (a score id) or none (null).
   replay?: ScoreReplay | null
   onReplay?: (scoreId: string | null) => void
+  // The page's play button, counted by press: the player opens practice on each.
+  playRequest?: number
 }) {
   const { t } = useTranslation()
   const [source, setSource] = useState('')
@@ -80,7 +83,7 @@ export function ChartActivity({
     setError('')
     async function load() {
       try {
-        const response = await fetch(endpoints.resource({ id }, 'tja'), {
+        const response = await fetchChartFile(id, 'tja', {
           signal: controller.signal,
           credentials: 'omit',
         })
@@ -126,7 +129,7 @@ export function ChartActivity({
           </TabsTrigger>
           <TabsTrigger value="preview" className={tabButtonClassName}>
             <PlayIcon size={18} aria-hidden="true" />
-            {t('messages.chartPreview')}
+            {t('messages.playerTab')}
           </TabsTrigger>
           {/* Below lg the page tabs open the leaderboard. */}
           <TabsTrigger value="leaderboard" className={cn(tabButtonClassName, 'max-lg:hidden')}>
@@ -134,7 +137,14 @@ export function ChartActivity({
             {t('messages.leaderboard')}
           </TabsTrigger>
         </TabsList>
-        <div className="-mx-1 flex min-w-0 max-w-full items-center gap-3 overflow-x-auto px-1 py-1">
+        {/* Below lg the chart tab has the page's own list of difficulties above; the leaderboard
+            keeps these. */}
+        <div
+          className={cn(
+            '-mx-1 flex min-w-0 max-w-full items-center gap-3 overflow-x-auto px-1 py-1',
+            tab !== 'leaderboard' && 'max-lg:hidden',
+          )}
+        >
           <Tabs
             value={group?.base ?? ''}
             onValueChange={(value) => {
@@ -258,6 +268,7 @@ export function ChartActivity({
                     course={course}
                     replay={replay && slotKey(replay.score) === course ? replay : null}
                     onReplayClose={() => onReplay?.(null)}
+                    playRequest={playRequest}
                   />
                 </Suspense>
               )}

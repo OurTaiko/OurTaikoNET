@@ -3,13 +3,16 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 	"ourtaiko.dev/net/internal/account"
@@ -37,7 +40,7 @@ func testDB(t *testing.T, src *Source) *pgxpool.Pool {
 	var err error
 	if _, err = pool.Exec(ctx, `
 CREATE TABLE test_sso_users (id text PRIMARY KEY, username text NOT NULL UNIQUE, password_hash text NOT NULL, nickname text,
- email_verified_at timestamptz, is_admin boolean NOT NULL DEFAULT false);
+ email_verified_at timestamptz, is_admin boolean NOT NULL DEFAULT false, social_accounts jsonb NOT NULL DEFAULT '[]');
 CREATE FUNCTION test_sso_user() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.nickname IS NULL THEN NEW.nickname := NEW.username; END IF;
@@ -57,9 +60,11 @@ CREATE TABLE test_sessions (token_hash text PRIMARY KEY, user_id text NOT NULL, 
 		t.Fatal(err)
 	}
 	// test_slot adds a chart's single block of a course, or finds it again. Its content hash
-	// is made up from the chart and course: what a real upload gets from TJAParser.
+	// is made up from the chart and course, and its scoring is a simple one (良 1000, 可 500,
+	// long hit 100, kiwami line 1000000): what a real upload gets from TJAParser.
 	if _, err = pool.Exec(ctx, `CREATE FUNCTION test_slot(chart text, slot_course text, slot_level integer DEFAULT 5, slot_maker text DEFAULT '') RETURNS bigint LANGUAGE sql AS $$
- INSERT INTO chart_difficulties(chart_id,course,side,level,maker,content_hash) VALUES(chart,slot_course,'single',slot_level,slot_maker,'v1:'||encode(sha256((chart||'/'||slot_course)::bytea),'hex'))
+ INSERT INTO chart_difficulties(chart_id,course,side,level,maker,content_hash,good_points,ok_points,long_hit_points,kiwami_threshold,scoring_version)
+ VALUES(chart,slot_course,'single',slot_level,slot_maker,'v1:'||encode(sha256((chart||'/'||slot_course)::bytea),'hex'),1000,500,100,1000000,1)
  ON CONFLICT(chart_id,course,side) DO UPDATE SET level=chart_difficulties.level RETURNING id $$`); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +92,7 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg Config) *Server {
 		str := func(k string) string { var v string; _ = json.Unmarshal(body[k], &v); return v }
 		user := func(where string, args ...any) (User, error) {
 			var u User
-			e := pool.QueryRow(r.Context(), `SELECT id,username,nickname,email_verified_at IS NOT NULL,is_admin FROM test_sso_users WHERE `+where, args...).Scan(&u.ID, &u.Username, &u.Nickname, &u.EmailVerified, &u.IsAdmin)
+			e := pool.QueryRow(r.Context(), `SELECT id,username,nickname,email_verified_at IS NOT NULL,is_admin,social_accounts FROM test_sso_users WHERE `+where, args...).Scan(&u.ID, &u.Username, &u.Nickname, &u.EmailVerified, &u.IsAdmin, &u.SocialAccounts)
 			return u, e
 		}
 		switch r.URL.Path {
@@ -271,4 +276,29 @@ func (c testClient) raw(user, path string) (int, []byte) {
 	w := httptest.NewRecorder()
 	c.handler.ServeHTTP(w, r)
 	return w.Code, w.Body.Bytes()
+}
+
+// storedCover is what the cover file of a chart or playlist (table "charts" or "playlists")
+// holds in the store, read there because no API route serves covers; nil when it has none.
+func storedCover(t *testing.T, s *Server, table, id string) []byte {
+	t.Helper()
+	ctx := context.Background()
+	var key string
+	err := s.DB.QueryRow(ctx, `SELECT r.storage_key FROM `+table+` x JOIN chart_resources r ON r.id=x.cover_file WHERE x.id=$1`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Config.Objects.Open(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

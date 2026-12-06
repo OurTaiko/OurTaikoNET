@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -52,14 +53,22 @@ func (c *Client) lookup(ctx context.Context, ids []string) (map[string]PublicPro
 }
 
 // callAgain is Call for a question that changes nothing, asked once more when the account
-// center could not be reached: it replaces its workers now and then, and a connection that
-// was open to one of them is cut.
+// center did not answer it: it replaces its workers now and then, and a connection that was
+// open to one of them is cut.
 func (c *Client) callAgain(ctx context.Context, path string, in, out any) error {
 	e := c.Call(ctx, path, in, out)
-	if errors.Is(e, errUnreachable) && ctx.Err() == nil {
+	if unanswered(e) {
 		e = c.Call(ctx, path, in, out)
 	}
 	return e
+}
+
+// unanswered is whether e is the account center itself not having answered: it could not be
+// reached, or the proxy in front of it says that it gave no answer (502, which is how a
+// connection cut behind the proxy arrives).
+func unanswered(e error) bool {
+	var answer *Error
+	return errors.Is(e, errUnreachable) || errors.As(e, &answer) && answer.Status == http.StatusBadGateway
 }
 
 // Profiles is what the account center publishes about each of ids; a player it does not know
@@ -142,7 +151,7 @@ func (c *Client) RefreshProfiles(ctx context.Context) (int, error) {
 	if c.kept == nil {
 		return 0, nil
 	}
-	rows, err := c.kept.Query(ctx, `SELECT id FROM net.users ORDER BY id`)
+	rows, err := c.kept.Query(ctx, `SELECT id FROM net.users WHERE id<>$1 ORDER BY id`, SystemUserID)
 	if err != nil {
 		return 0, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -20,7 +21,7 @@ import (
 // route only the website's session counts, so a token kept in a game cannot do what the
 // website can.
 func isGameRequest(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/api/v1/game/")
+	return strings.HasPrefix(r.URL.Path, "/api/game/")
 }
 
 func (s *Server) gameLogin(w http.ResponseWriter, r *http.Request) {
@@ -69,11 +70,16 @@ func (s *Server) gameLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		result.User.AvatarURL = s.Config.SSO.AvatarURL(result.User)
 	}
-	if e := signin.RecordActivity(r.Context(), s.DB, result.User.ID, true); e != nil {
+	shown := struct {
+		User    account.Shown `json:"user"`
+		Token   string        `json:"accessToken"`
+		Expires int           `json:"expiresIn"`
+	}{account.Show(result.User), result.Token, result.Expires}
+	if e := signin.RecordActivity(r.Context(), s.DB, result.User.ID, true, rules.GameLogin); e != nil {
 		internal(w, e)
 		return
 	}
-	web.Respond(w, 200, result)
+	web.Respond(w, 200, shown)
 }
 
 // gameCatalog is the complete song list for a game client: the categories, every published
@@ -98,6 +104,11 @@ func (s *Server) gameCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	playlists, err := s.gamePlaylists(r.Context(), tx, nil)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	tags, err := gameTags(r.Context(), tx)
 	if err != nil {
 		internal(w, err)
 		return
@@ -127,6 +138,8 @@ func (s *Server) gameCatalog(w http.ResponseWriter, r *http.Request) {
 		"categories": categories, "charts": charts, "chartCount": len(charts), "playlists": playlists, "playlistVersion": 1,
 		"chartSlotVersion": 1, "resourceDownloadVersion": 1, "scoreReplayVersion": 1, "danVersion": 1, "danResultsVersion": 1,
 		"genreFrame": s.source().GenreFrame,
+		// The official tags, in the catalog's order: what the IDs in a chart's tags name.
+		"tags": tags,
 	}
 	// Where charts carry their preview clip (audioPreview).
 	if !s.source().Official {

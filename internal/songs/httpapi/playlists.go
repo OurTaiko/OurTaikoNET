@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"ourtaiko.dev/net/internal/files"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,9 +30,9 @@ const (
 
 // PlaylistOwner is the public profile of a playlist's owner.
 type PlaylistOwner struct {
-	ID        string `json:"id"`
-	Nickname  string `json:"nickname"`
-	AvatarURL string `json:"avatarUrl"`
+	ID         string `json:"id"`
+	Nickname   string `json:"nickname"`
+	AvatarPath string `json:"avatarPath"`
 }
 
 // Playlist is an ordered list of songs. A stored playlist's ID is 32 hex digits;
@@ -44,13 +45,19 @@ type Playlist struct {
 	Public      bool   `json:"public"`
 	System      bool   `json:"system"`
 	// The category's genre selects the folder artwork in the game.
-	CategoryID    string         `json:"categoryId"`
-	Genre         string         `json:"genre"`
-	OwnerID       string         `json:"ownerId,omitempty"`
-	Owner         *PlaylistOwner `json:"owner"`
-	CoverHash     string         `json:"coverHash,omitempty"`
-	ChartCount    int            `json:"chartCount"`
-	FavoriteCount int            `json:"favoriteCount"`
+	CategoryID string `json:"categoryId"`
+	Genre      string `json:"genre"`
+	// ScenePreset is the play backdrop the game uses for songs opened from the playlist (a
+	// stage preset's name); empty for none.
+	ScenePreset string         `json:"scenePreset"`
+	OwnerID     string         `json:"ownerId,omitempty"`
+	Owner       *PlaylistOwner `json:"owner"`
+	CoverHash   string         `json:"coverHash,omitempty"`
+	// SongListCoverPath is the cover's file (package files), as a chart's SongCoverPath.
+	SongListCoverPath string `json:"songListCoverPath,omitempty"`
+	coverKey          string
+	ChartCount        int `json:"chartCount"`
+	FavoriteCount     int `json:"favoriteCount"`
 	// Favorited is only filled for a signed-in viewer.
 	Favorited bool       `json:"favorited"`
 	CreatedAt *time.Time `json:"createdAt"`
@@ -89,8 +96,8 @@ func playlistID(raw string) (string, bool) {
 const playlistChartCount = `(SELECT count(*) FROM playlist_items i JOIN charts c ON c.id=i.chart_id WHERE i.playlist_id=p.id AND ` + publishedChart + `)`
 
 // $1 is the viewer, empty for a guest.
-const playlistSelect = `SELECT p.id,p.owner_id,p.name,p.description,p.is_public,p.category_flag,
- COALESCE((SELECT sha256 FROM chart_resources WHERE id=p.cover_file),''),p.created_at,p.updated_at,` + playlistChartCount + `,
+const playlistSelect = `SELECT p.id,p.owner_id,p.name,p.description,p.is_public,p.category_flag,p.scene_preset,
+ COALESCE((SELECT sha256 FROM chart_resources WHERE id=p.cover_file),''),COALESCE((SELECT storage_key FROM chart_resources WHERE id=p.cover_file),''),p.created_at,p.updated_at,` + playlistChartCount + `,
  (SELECT count(*) FROM playlist_favorites f WHERE f.playlist_id=p.id),
  EXISTS(SELECT 1 FROM playlist_favorites f WHERE f.playlist_id=p.id AND f.user_id=$1)
  FROM playlists p `
@@ -99,7 +106,7 @@ func (src *Source) readPlaylist(row pgx.Row) (Playlist, error) {
 	var p Playlist
 	var flag CategoryFlags
 	var created, updated time.Time
-	e := row.Scan(&p.ID, &p.OwnerID, &p.Name, &p.Description, &p.Public, &flag, &p.CoverHash, &created, &updated, &p.ChartCount, &p.FavoriteCount, &p.Favorited)
+	e := row.Scan(&p.ID, &p.OwnerID, &p.Name, &p.Description, &p.Public, &flag, &p.ScenePreset, &p.CoverHash, &p.coverKey, &created, &updated, &p.ChartCount, &p.FavoriteCount, &p.Favorited)
 	category := src.categoryByFlag(flag)
 	p.CategoryID, p.Genre, p.CreatedAt, p.UpdatedAt = category.ID, category.Genre, &created, &updated
 	return p, e
@@ -147,6 +154,10 @@ func (s *Server) profiles(ctx context.Context, ids []string) map[string]account.
 // playlistOwners fills the owners' public profiles; call it after the database
 // work is done, because it contacts SSO.
 func (s *Server) playlistOwners(ctx context.Context, lists ...[]Playlist) {
+	// Every playlist answer passes here, so the cover addresses are filled here too.
+	for _, items := range lists {
+		s.withCoverPaths(items)
+	}
 	ids, seen := []string{}, map[string]bool{}
 	for _, items := range lists {
 		for _, p := range items {
@@ -167,14 +178,36 @@ func (s *Server) playlistOwners(ctx context.Context, lists ...[]Playlist) {
 				if !ok {
 					p.Nickname = "未知用户"
 				}
-				items[i].Owner = &PlaylistOwner{ID: id, Nickname: p.Nickname, AvatarURL: p.AvatarURL}
+				items[i].Owner = &PlaylistOwner{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
 			}
 		}
 	}
 }
 
+// namedPlaylists answers GET /api/playlists?ids=a,b: the public ones of the playlists
+// named (at most a page of them), in the order they were named and without their songs. A
+// playlist that is private or gone is left out; the asker sees which by what is missing.
+func (s *Server) namedPlaylists(w http.ResponseWriter, r *http.Request, raw string) {
+	ids := strings.Split(raw, ",")
+	if len(ids) > playlistPageSize || slices.ContainsFunc(ids, func(id string) bool { return !validID(id) }) {
+		problem(w, 400, "QUERY_INVALID", "歌单 ID 无效")
+		return
+	}
+	items, e := s.source().readPlaylists(r.Context(), s.DB, playlistSelect+` WHERE p.is_public AND p.id=ANY($2::text[]) ORDER BY array_position($2::text[],p.id)`, s.viewer(r), ids)
+	if e != nil {
+		internal(w, e)
+		return
+	}
+	s.playlistOwners(r.Context(), items)
+	web.Respond(w, 200, PlaylistPage{Items: items, Total: len(items), Page: 1, PageSize: playlistPageSize})
+}
+
 func (s *Server) listPlaylists(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
+	if ids := query.Get("ids"); ids != "" {
+		s.namedPlaylists(w, r, ids)
+		return
+	}
 	q, owner := strings.TrimSpace(query.Get("q")), query.Get("owner")
 	if utf8.RuneCountInString(q) > 100 || (owner != "" && !account.ValidSubject(owner)) {
 		problem(w, 400, "QUERY_INVALID", "搜索条件无效")

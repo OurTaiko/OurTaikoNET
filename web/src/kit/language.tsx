@@ -1,13 +1,22 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { i18n, normalizeLanguage, formatLocale, browserLanguage } from './i18n'
-import { useSession } from './session-context'
+import { i18n, normalizeLanguage, formatLocale, browserLanguage, rememberLanguage } from './i18n'
+import { useSession } from './session'
+import { SiteHead } from './head'
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const { user } = useSession()
-  const language = user ? normalizeLanguage(user.preferredLanguage) : null
+  const { user, loading, error } = useSession()
+  // The account's language; null when nobody is signed in; undefined while that is not known,
+  // when the language on screen stays.
+  const language = user
+    ? normalizeLanguage(user.preferredLanguage)
+    : loading || error
+      ? undefined
+      : null
   useEffect(() => {
+    if (language === undefined) return
+    rememberLanguage(language)
     const updateLanguage = () => {
       void i18n.changeLanguage(language ?? browserLanguage())
     }
@@ -19,11 +28,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return children
 }
 
+/** The page's language, and the site's name and description in it (see head.tsx). */
 export function DocumentLanguage() {
-  const { t, i18n: instance } = useTranslation()
+  const { i18n: instance } = useTranslation()
   useEffect(() => {
     document.documentElement.lang = formatLocale(instance.resolvedLanguage)
-    document.title = t('common.siteTitle')
-  }, [instance.resolvedLanguage, t])
-  return null
+  }, [instance.resolvedLanguage])
+  return <SiteHead />
 }

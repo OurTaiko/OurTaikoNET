@@ -1,22 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '@sitekit/api/client'
-import type { ChartBase, ChartList } from '@sitekit/api/types'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { RelativeTime } from '@sitekit/comments'
-import { difficultyColors } from '@sitekit/components/difficulty-badges'
+import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
-import { supportsChart } from '@sitekit/courses'
+import { chartText } from '@sitekit/chart-language'
 import { cn } from '@sitekit/lib/utils'
 import type { SourceId } from '@sitekit/source'
-import { endpoints } from '@players/api/endpoints'
-import type { Dans, HeldTitle, Nameplate as Plate, ScorePage } from '@players/api/types'
+import type { Nameplate as Plate } from '@players/api/types'
 import { Crown } from '@players/components/crown'
 import { TitleBand } from '@players/components/nameplate'
-import { SongTile, SourceTag, sourceApi, sources } from '@players/components/song-tile'
-import { danName, danRings, danText, verdictKey } from '@players/dan'
+import { SongTile, SourceTag, sources } from '@players/components/song-tile'
+import { chartSources } from '@players/pages/user-works'
+import { danName, verdictKey } from '@players/dan'
+import { DanEmblem } from '@sitekit/components/nameplate-art'
 import { formatLocale } from '@players/i18n'
 import { Notice } from '@players/notice'
+import { playerQueries } from '@players/queries'
 
 export type Section = 'scores' | 'charts' | 'titles' | 'dans'
 const isSource = (id: string): id is SourceId => sources.some((source) => source === id)
@@ -54,28 +55,13 @@ function Panel({
   )
 }
 
-/** What a request gave: undefined while it runs, an Error when it failed. */
-function useAnswer<T>(address: string) {
-  const [answer, setAnswer] = useState<{ address: string; value: T | Error } | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    api<T>(address, { signal: controller.signal })
-      .then((value) => setAnswer({ address, value }))
-      .catch((e: Error) => !controller.signal.aborted && setAnswer({ address, value: e }))
-    return () => controller.abort()
-  }, [address])
-  return answer?.address === address ? answer.value : undefined
-}
-
 function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
   const { t, i18n } = useTranslation()
   const [source, setSource] = useState<'all' | SourceId>('all')
-  const plays = useAnswer<ScorePage>(
-    endpoints.userScores(
-      id,
-      new URLSearchParams({ view: 'all', sort: 'recent', source, page: '1' }),
-    ),
+  const recent = useQuery(
+    playerQueries.scores(id, { view: 'all', sort: 'recent', source, page: 1 }),
   )
+  const plays = recent.data
   const language = i18n.resolvedLanguage ?? 'zh-Hans'
   return (
     <Panel
@@ -103,15 +89,17 @@ function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
         ))}
       </div>
       {plays === undefined ? (
-        <Skeleton className="rounded-[14px] w-full h-48" />
-      ) : plays instanceof Error ? (
-        <Notice>{plays.message}</Notice>
+        recent.error ? (
+          <Notice>{recent.error.message}</Notice>
+        ) : (
+          <Skeleton className="rounded-[14px] w-full h-48" />
+        )
       ) : plays.items.length === 0 ? (
         <p className="py-8 text-muted-foreground text-sm text-center">{t('scores.empty')}</p>
       ) : (
         <ul className="divide-y" data-testid="recent-plays">
           {plays.items.slice(0, 6).map((row) => {
-            const title = row.titleTranslations?.[language] || row.title
+            const title = chartText(row, i18n.resolvedLanguage).title
             return (
               <li key={row.source + row.id} className="flex items-center gap-3 py-2.5 min-w-0">
                 {isSource(row.source) && <SourceTag source={row.source} />}
@@ -133,15 +121,7 @@ function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
                     <RelativeTime value={row.submittedAt} />
                   </p>
                 </div>
-                <span
-                  title={t(`courses.${row.course}`)}
-                  className={cn(
-                    'inline-flex justify-center items-center px-1.5 rounded-[7px] min-w-[1.625rem] h-[1.375rem] font-bold text-white text-xs tabular-nums shrink-0',
-                    difficultyColors[row.course] ?? 'bg-muted',
-                  )}
-                >
-                  {row.level}
-                </span>
+                <LevelBox course={row.course} level={row.level} name={t(`courses.${row.course}`)} />
                 <Crown status={row.ClearStatus} />
                 <span className="sm:w-[5.5rem] font-mono font-semibold text-sm text-right tabular-nums shrink-0">
                   {row.score.toLocaleString(formatLocale(language))}
@@ -160,13 +140,16 @@ function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
 
 function Titles({ id, plate, onMore }: { id: string; plate: Plate; onMore: () => void }) {
   const { t } = useTranslation()
-  const held = useAnswer<{ titles: HeldTitle[] }>(endpoints.userTitles(id))
+  const answer = useQuery(playerQueries.heldTitles(id))
+  const held = answer.data
   return (
     <Panel title={t('profile.tabs.titles')} more={t('profile.overview.allTitles')} onMore={onMore}>
       {held === undefined ? (
-        <Skeleton className="rounded-[14px] w-full h-16" />
-      ) : held instanceof Error ? (
-        <Notice>{held.message}</Notice>
+        answer.error ? (
+          <Notice>{answer.error.message}</Notice>
+        ) : (
+          <Skeleton className="rounded-[14px] w-full h-16" />
+        )
       ) : held.titles.length === 0 ? (
         <p className="py-4 text-muted-foreground text-sm text-center">{t('titles.none')}</p>
       ) : (
@@ -192,35 +175,32 @@ function Titles({ id, plate, onMore }: { id: string; plate: Plate; onMore: () =>
 
 function DanRanks({ id, onMore }: { id: string; onMore: () => void }) {
   const { t, i18n } = useTranslation()
-  const dans = useAnswer<Dans>(endpoints.userDans(id))
+  const answer = useQuery(playerQueries.dans(id))
+  const dans = answer.data
   const date = new Intl.DateTimeFormat(formatLocale(i18n.resolvedLanguage ?? 'zh-Hans'), {
     dateStyle: 'medium',
   })
-  const highest =
-    dans && !(dans instanceof Error)
-      ? [...dans.badges].sort((a, b) => b.index - a.index)[0]
-      : undefined
+  const highest = dans && [...dans.badges].sort((a, b) => b.index - a.index)[0]
   return (
     <Panel title={t('profile.overview.dans')} more={t('profile.overview.allDans')} onMore={onMore}>
       {dans === undefined ? (
-        <Skeleton className="rounded-[14px] w-full h-20" />
-      ) : dans instanceof Error ? (
-        <Notice>{dans.message}</Notice>
+        answer.error ? (
+          <Notice>{answer.error.message}</Notice>
+        ) : (
+          <Skeleton className="rounded-[14px] w-full h-20" />
+        )
       ) : !highest && dans.history.length === 0 ? (
         <p className="py-4 text-muted-foreground text-sm text-center">{t('dans.noHistory')}</p>
       ) : (
         <div className="space-y-3">
           {highest && (
             <div className="flex items-center gap-3 bg-muted p-3 rounded-[14px]">
-              <span
-                className={cn(
-                  'flex justify-center items-center w-[4.5rem] h-10 font-black text-lg tracking-tight shrink-0',
-                  danRings[highest.combo] ?? danRings[0],
-                  danText(highest.gold),
-                )}
-              >
-                {danName(highest.index)}
-              </span>
+              <DanEmblem
+                index={highest.index}
+                gold={highest.gold}
+                combo={highest.combo}
+                label={danName(highest.index)}
+              />
               <div className="min-w-0">
                 <p className="text-muted-foreground text-xs">{t('profile.overview.highest')}</p>
                 <p className="font-semibold text-sm truncate">
@@ -247,35 +227,19 @@ function DanRanks({ id, onMore }: { id: string; onMore: () => void }) {
   )
 }
 
-/** The newest charts the player made, of both sources; nothing when they made none. */
+/** The newest charts the player uploaded (to Fanmade); nothing when they made none. */
 function Charts({ id, onMore }: { id: string; onMore: () => void }) {
   const { t } = useTranslation()
-  const [charts, setCharts] = useState<{ source: SourceId; chart: ChartBase }[] | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    setCharts(null)
-    // A source that does not answer leaves the other's charts showing.
-    void Promise.all(
-      sources.map((source) =>
-        api<ChartList>(`${sourceApi(source)}/charts?owner=${encodeURIComponent(id)}`, {
-          signal: controller.signal,
-        })
-          .then((list) => list.items.filter(supportsChart).map((chart) => ({ source, chart })))
-          .catch(() => []),
-      ),
-    ).then(
-      (lists) =>
-        !controller.signal.aborted &&
-        setCharts(
-          lists
-            .flat()
-            .sort((a, b) => Date.parse(b.chart.createdAt) - Date.parse(a.chart.createdAt))
-            .slice(0, 6),
-        ),
-    )
-    return () => controller.abort()
-  }, [id])
-  if (!charts?.length) return null
+  const lists = useQueries({
+    queries: chartSources.map((source) => playerQueries.ownerCharts(source, id)),
+  })
+  if (lists.some((list) => list.isPending)) return null
+  // A source that does not answer leaves the other's charts showing.
+  const charts = lists
+    .flatMap((list) => list.data ?? [])
+    .sort((a, b) => Date.parse(b.chart.createdAt) - Date.parse(a.chart.createdAt))
+    .slice(0, 6)
+  if (!charts.length) return null
   return (
     <Panel
       title={t('profile.overview.charts')}
@@ -285,7 +249,7 @@ function Charts({ id, onMore }: { id: string; onMore: () => void }) {
     >
       <div className="song-grid" data-testid="overview-charts">
         {charts.map(({ source, chart }) => (
-          <SongTile key={`${source}/${chart.id}`} source={source} chart={chart} tag />
+          <SongTile key={`${source}/${chart.id}`} source={source} chart={chart} />
         ))}
       </div>
     </Panel>

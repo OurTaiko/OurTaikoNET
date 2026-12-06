@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -73,7 +74,7 @@ func (s *Server) gameSession(r *http.Request) (session, error) {
 		return v, e
 	}
 	v.User = u
-	return v, signin.RecordActivity(r.Context(), s.DB, v.User.ID, false)
+	return v, signin.RecordActivity(r.Context(), s.DB, v.User.ID, false, rules.GameLogin)
 }
 func (s *Server) required(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
 	v, e := s.current(r)
@@ -102,5 +103,14 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		internal(w, e)
 		return
 	}
-	web.Respond(w, 200, map[string]any{"user": v.User, "csrfToken": v.CSRF})
+	web.Respond(w, 200, map[string]any{"user": account.Show(v.User), "csrfToken": v.CSRF})
+}
+
+// Require is who a request is from, for routes outside this server (such as package rewards'):
+// the game by its token on a path under /api/game/, the website by its session elsewhere.
+// It answers the request itself when nobody is signed in, or, with write, when a website's
+// request lacks its CSRF token.
+func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+	v, ok := s.required(w, r, write)
+	return v.User.ID, ok
 }

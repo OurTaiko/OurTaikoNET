@@ -1,8 +1,9 @@
 import { isChartOwner } from './chart-owners'
 import { PlayerLink } from './components/player-link'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router-dom'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import {
   ArrowBendUpLeftIcon,
   ArrowRightIcon,
@@ -17,17 +18,8 @@ import {
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import { planReplies, type FoldPolicy } from './comment-folding'
-import { endpoints } from './api/endpoints'
-import type {
-  ChartBase,
-  Comment,
-  Dan,
-  CommentPage,
-  CommentSort,
-  CommentThread,
-  Vote,
-  VoteResult,
-} from './api/types'
+import { endpoints, withQuery } from './api/endpoints'
+import type { ChartBase, Comment, Dan, CommentSort, Vote, VoteResult } from './api/types'
 import { formatLocale } from './i18n'
 import { cn } from './lib/utils'
 import { Button, buttonVariants } from './components/ui/button'
@@ -40,7 +32,15 @@ import { ProfilePlate } from './components/profile-plate'
 import { VoteControl, loginPath } from './components/vote-control'
 import { Modal, Notice } from './notifications'
 import { useNotification } from './notification-context'
-import { useSession } from './session-context'
+import { useSession } from './session'
+import { SOURCE } from './source'
+import {
+  commentQueries,
+  invalidateSubjectComments,
+  type CommentPages,
+  type CommentsRead,
+} from './queries/comments'
+import { queryClient } from './query/client'
 
 const maxCommentLength = 10000
 // Deeper replies continue on the comment's own page, as on Reddit; a phone has
@@ -55,34 +55,53 @@ const threadFoldNarrow: FoldPolicy = { budget: 8, depth: 2, rootReplies: 3, repl
 const focusFold: FoldPolicy = { budget: 40, depth: 6, rootReplies: 10, replies: 4 }
 // What each click on a folded button reveals.
 const expandFold: FoldPolicy = { budget: 10, depth: 3, rootReplies: 10, replies: 2 }
-// Comments at or below this score start collapsed.
-const collapseScore = -5
 
 export const commentPath = (chartId: string, commentId: string) =>
   `/charts/${encodeURIComponent(chartId)}/comments/${encodeURIComponent(commentId)}`
 export const danCommentPath = (danId: string, commentId: string) =>
   `/dans/${encodeURIComponent(danId)}/comments/${encodeURIComponent(commentId)}`
 
-// What a thread hangs on: a chart or a 段位 course. The pages and endpoints
-// differ; the comments themselves do not.
+// What a thread hangs on: a chart or a 段位 course of a song source, or an announcement of
+// the site. The pages and endpoints differ; the comments themselves do not.
 export type CommentSubject = {
+  /** Whose comments these are: a song source, or 'site'. It keeps their caches apart. */
+  host: string
   /** The page the thread lives on, e.g. /charts/12 or /dans/3. */
   path: string
   commentCount: number
   comments: (query: { sort: string; page: number }) => string
   newComment: string
+  /** One comment's own address (PATCH, DELETE), its vote's, and its thread's in an order. */
+  comment: (commentId: string) => string
+  commentVote: (commentId: string) => string
+  commentThread: (commentId: string, sort: string) => string
   commentPath: (commentId: string) => string
   isOwner: (userId: string) => boolean
+  /** Whether the viewer may remove others' comments here, when it is not their isAdmin. */
+  moderator?: boolean
   /** The new-comment box's prompt names what the thread is about. */
-  placeholder: 'interactions.commentPlaceholder' | 'interactions.danCommentPlaceholder'
+  placeholder:
+    | 'interactions.commentPlaceholder'
+    | 'interactions.danCommentPlaceholder'
+    | 'interactions.announcementCommentPlaceholder'
+}
+
+// A song source's addresses for single comments, taken now: a later request may be made after
+// the visitor has moved to another area.
+function sourceComments() {
+  const { comment, commentVote, commentThread } = endpoints
+  return { host: SOURCE, comment, commentVote, commentThread }
 }
 
 export function chartSubject(chart: ChartBase): CommentSubject {
+  // Taken now: a later page may be asked for after the visitor has moved to another area.
+  const address = endpoints.newComment(chart.id)
   return {
+    ...sourceComments(),
     path: `/charts/${encodeURIComponent(chart.id)}`,
     commentCount: chart.commentCount,
-    comments: (query) => endpoints.chartComments(chart.id, query),
-    newComment: endpoints.newComment(chart.id),
+    comments: (query) => withQuery(address, query),
+    newComment: address,
     commentPath: (id) => commentPath(chart.id, id),
     isOwner: (userId) => isChartOwner(chart, userId),
     placeholder: 'interactions.commentPlaceholder',
@@ -90,11 +109,14 @@ export function chartSubject(chart: ChartBase): CommentSubject {
 }
 
 export function danSubject(dan: Dan): CommentSubject {
+  // Taken now: a later page may be asked for after the visitor has moved to another area.
+  const address = `${endpoints.dan(dan.id)}/comments`
   return {
+    ...sourceComments(),
     path: `/dans/${encodeURIComponent(dan.id)}`,
     commentCount: dan.commentCount,
-    comments: (query) => endpoints.danComments(dan.id, query),
-    newComment: `${endpoints.dan(dan.id)}/comments`,
+    comments: (query) => withQuery(address, query),
+    newComment: address,
     commentPath: (id) => danCommentPath(dan.id, id),
     isOwner: (userId) => userId === dan.ownerId,
     placeholder: 'interactions.danCommentPlaceholder',
@@ -144,8 +166,22 @@ export function RelativeTime({ value }: { value: string }) {
   )
 }
 
-// Plain text with web links. Text is never interpreted as HTML or Markdown.
+const Markdown = lazy(() => import('./markdown'))
+
+/**
+ * A comment's text, which its writer may write in Markdown as an announcement is written; HTML in
+ * it is never run. Until the parser has arrived it is shown as
+ * written, with its web addresses as links.
+ */
 export function CommentBody({ text }: { text: string }) {
+  return (
+    <Suspense fallback={<PlainCommentBody text={text} />}>
+      <Markdown text={text} by="member" className="max-w-[70ch]" />
+    </Suspense>
+  )
+}
+
+function PlainCommentBody({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]}，。！？）】])/g)
   return (
     <p className="max-w-[70ch] whitespace-pre-wrap text-sm leading-6 wrap-anywhere">
@@ -226,16 +262,16 @@ function Composer({
         }}
       />
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {length > maxCommentLength * 0.9 && (
-          <span
-            className={cn(
-              'mr-auto text-xs tabular-nums text-muted-foreground',
-              length > maxCommentLength && 'text-destructive',
-            )}
-          >
-            {t('interactions.characterCount', { count: length, max: maxCommentLength })}
-          </span>
-        )}
+        <span
+          className={cn(
+            'mr-auto text-xs tabular-nums text-muted-foreground',
+            length > maxCommentLength && 'text-destructive',
+          )}
+        >
+          {length > maxCommentLength * 0.9
+            ? t('interactions.characterCount', { count: length, max: maxCommentLength })
+            : t('interactions.markdownHint')}
+        </span>
         {onCancel && (
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             {t('messages.cancel')}
@@ -294,6 +330,14 @@ function purge(items: Comment[], id: string): Comment[] {
     .filter((c) => !((c.deleted || c.removed) && c.replyCount === 0))
 }
 
+// Comments posted meanwhile can shift pages; skip what is already shown.
+function shownComments(pages: CommentsRead[]) {
+  const seen = new Set<string>()
+  return pages
+    .flatMap((page) => page.items)
+    .filter((comment) => !seen.has(comment.id) && !!seen.add(comment.id))
+}
+
 function countTree(items: Comment[]): number {
   return items.reduce((n, c) => n + 1 + countTree(c.replies), 0)
 }
@@ -304,7 +348,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
   const { user, csrfToken } = useSession()
   const { notify } = useNotification()
   const location = useLocation()
-  const [collapsed, setCollapsed] = useState(comment.score <= collapseScore)
+  const [collapsed, setCollapsed] = useState(false)
   const inheritedFold = useContext(FoldContext)
   const [fold, setFold] = useState(() => {
     if (level > 0) return inheritedFold
@@ -318,7 +362,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
   const [busy, setBusy] = useState(false)
   const gone = comment.deleted || comment.removed
   const own = !!user && user.id === comment.authorId
-  const canModerate = !!user?.isAdmin && !own
+  const canModerate = !!user && (tree.subject.moderator ?? user.isAdmin) && !own
   const focused = tree.focusId === comment.id
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -353,7 +397,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
     setBusy(true)
     try {
       const result = await api<{ purged: boolean }>(
-        endpoints.comment(comment.id),
+        tree.subject.comment(comment.id),
         jsonRequest('DELETE', {}, csrfToken),
       )
       setConfirm(false)
@@ -385,7 +429,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
             <PlayerLink id={comment.authorId} tabIndex={-1} aria-hidden="true">
               <UserAvatar
                 nickname={author}
-                avatarUrl={comment.authorAvatarUrl}
+                avatarPath={comment.authorAvatarPath}
                 className="size-6"
                 fallbackClassName="text-xs"
               />
@@ -464,7 +508,7 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
                   onCancel={() => setEditing(false)}
                   onSubmit={async (body) => {
                     const updated = await api<Comment>(
-                      endpoints.comment(comment.id),
+                      tree.subject.comment(comment.id),
                       jsonRequest('PATCH', { body }, csrfToken),
                     )
                     tree.update(comment.id, (c) => ({
@@ -484,19 +528,18 @@ function CommentNode({ comment, level }: { comment: Comment; level: number }) {
               )}
               <div className="-ml-1.5 flex flex-wrap items-center gap-1 text-xs">
                 <VoteControl
-                  score={comment.score}
+                  upvotes={comment.upvotes}
+                  downvotes={comment.downvotes}
                   myVote={comment.myVote}
                   label={t('interactions.voteOnComment')}
                   disabled={gone && comment.myVote === 0}
                   onVote={(value: Vote) =>
                     api<VoteResult>(
-                      endpoints.commentVote(comment.id),
+                      tree.subject.commentVote(comment.id),
                       jsonRequest('PUT', { value }, csrfToken),
                     )
                   }
-                  onResult={(r) =>
-                    tree.update(comment.id, (c) => ({ ...c, score: r.score, myVote: r.myVote }))
-                  }
+                  onResult={(r) => tree.update(comment.id, (c) => ({ ...c, ...r }))}
                 />
                 {!gone &&
                   (user ? (
@@ -644,124 +687,102 @@ export function CommentSection({
   subject,
   focusId,
   onCountChange,
+  className,
 }: {
   subject: CommentSubject
   focusId?: string
   onCountChange: (delta: number) => void
+  /** Over the card it is on a page: where it is a part of something else, such as a dialog. */
+  className?: string
 }) {
   const { t } = useTranslation()
   const { user, csrfToken } = useSession()
   const location = useLocation()
-  const [sort, setSort] = useState<CommentSort>('best')
+  const [sort, setSort] = useState<CommentSort>('top')
   // Read once: rotating a phone does not fold comments already on screen.
   const [narrow] = useState(() => !!window.matchMedia?.(narrowScreen).matches)
-  const [items, setItems] = useState<Comment[] | null>(null)
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
+  const read = commentQueries.section(subject, focusId, sort)
+  const list = useInfiniteQuery(read)
+  const pages = list.data?.pages
+  const items = pages ? shownComments(pages) : null
+  const total = pages?.at(-1)?.total ?? 0
+  const loadingMore = list.isFetchingNextPage
+  // What was read before stays on show when reading it again fails, but more of it that could not
+  // be read is said; asking again shows the wait.
+  const error =
+    list.isFetching || (items && !list.isFetchNextPageError) ? '' : (list.error?.message ?? '')
   const section = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    setItems(null)
-    setError('')
-    setPage(1)
-    const request = focusId
-      ? api<CommentThread>(endpoints.commentThread(focusId, sort), {
-          signal: controller.signal,
-        }).then((r) => ({ items: [r.item], total: 1 }))
-      : api<CommentPage>(subject.comments({ sort, page: 1 }), {
-          signal: controller.signal,
-        })
-    request
-      .then((r) => {
-        if (controller.signal.aborted) return
-        setItems(r.items)
-        setTotal(r.total)
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-    // The subject's identity is its path; its callbacks are rebuilt each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subject.path, focusId, sort, attempt])
   useEffect(() => {
     if (location.hash === '#comments') section.current?.scrollIntoView()
   }, [location.hash])
-  const loadMore = async () => {
-    setLoadingMore(true)
-    try {
-      const next = await api<CommentPage>(subject.comments({ sort, page: page + 1 }))
-      // Comments posted meanwhile can shift pages; skip what is already shown.
-      setItems((current) => {
-        const seen = new Set(current?.map((c) => c.id))
-        return [...(current ?? []), ...next.items.filter((c) => !seen.has(c.id))]
-      })
-      setTotal(next.total)
-      setPage(page + 1)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setLoadingMore(false)
-    }
+  // The server answered each change with what it now holds, so the loaded pages are changed here.
+  const write = async (change: (page: CommentsRead, index: number) => CommentsRead) => {
+    // Nothing is held yet of an order still on its way: what comes will have the change.
+    if (!queryClient.getQueryData(read.queryKey)) return
+    // An answer already on its way was read before this change, and must not undo it.
+    await queryClient.cancelQueries({ queryKey: read.queryKey })
+    queryClient.setQueryData<CommentPages>(
+      read.queryKey,
+      (data) => data && { ...data, pages: data.pages.map(change) },
+    )
+    void invalidateSubjectComments(subject)
   }
   const tree: Tree = {
     subject,
     focusId,
     narrow,
     maxDepth: narrow ? maxVisibleDepthNarrow : maxVisibleDepth,
-    update: (id, change) => setItems((current) => current && mapTree(current, id, change)),
+    update: (id, change) =>
+      void write((page) => ({ ...page, items: mapTree(page.items, id, change) })),
     addReply: (parentId, reply) => {
-      setItems(
-        (current) =>
-          current &&
-          mapTree(current, parentId, (c) => ({
-            ...c,
-            replyCount: c.replyCount + 1,
-            replies: [reply, ...c.replies],
-          })),
-      )
+      void write((page) => ({
+        ...page,
+        items: mapTree(page.items, parentId, (c) => ({
+          ...c,
+          replyCount: c.replyCount + 1,
+          replies: [reply, ...c.replies],
+        })),
+      }))
       onCountChange(1)
     },
     remove: (id, purged, removed) => {
       if (!purged) {
-        setItems(
-          (current) =>
-            current &&
-            mapTree(current, id, (c) => ({
-              ...c,
-              body: '',
-              author: '',
-              authorId: '',
-              authorAvatarUrl: '',
-              deleted: !removed,
-              removed,
-            })),
-        )
+        void write((page) => ({
+          ...page,
+          items: mapTree(page.items, id, (c) => ({
+            ...c,
+            body: '',
+            author: '',
+            authorId: '',
+            authorAvatarPath: '',
+            deleted: !removed,
+            removed,
+          })),
+        }))
         return
       }
       if (!items) return
       const next = purge(items, id)
-      setItems(next)
-      setTotal((n) => n - (items.length - next.length))
+      const gone = items.length - next.length
+      void write((page) => ({ ...page, items: purge(page.items, id), total: page.total - gone }))
       onCountChange(countTree(next) - countTree(items))
     },
   }
   const sorts: { value: CommentSort; label: string }[] = [
-    { value: 'best', label: t('interactions.sortBest') },
     { value: 'top', label: t('interactions.sortTop') },
     { value: 'new', label: t('interactions.sortNew') },
     { value: 'old', label: t('interactions.sortOld') },
-    { value: 'controversial', label: t('interactions.sortControversial') },
+    { value: 'controversial', label: t('interactions.sortWhat') },
   ]
   return (
     <section
       ref={section}
       id="comments"
       aria-labelledby="comments-heading"
-      className="scroll-mt-24 space-y-6 rounded-[20px] border border-border bg-card p-6 shadow-drop sm:p-8"
+      className={cn(
+        'scroll-mt-24 space-y-6 rounded-[20px] border border-border bg-card p-6 shadow-drop sm:p-8',
+        className,
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
@@ -801,8 +822,11 @@ export function CommentSection({
               subject.newComment,
               jsonRequest('POST', { body }, csrfToken),
             )
-            setItems((current) => [created, ...(current ?? [])])
-            setTotal((n) => n + 1)
+            void write((page, index) => ({
+              ...page,
+              items: index === 0 ? [created, ...page.items] : page.items,
+              total: page.total + 1,
+            }))
             onCountChange(1)
           }}
         />
@@ -817,7 +841,7 @@ export function CommentSection({
       {error ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
           <Notice>{error}</Notice>
-          <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="outline" onClick={() => void list.refetch()}>
             {t('messages.retry')}
           </Button>
         </div>
@@ -832,7 +856,9 @@ export function CommentSection({
         </p>
       ) : (
         <TreeContext.Provider value={tree}>
-          <div className="space-y-6">
+          <div
+            className={cn('space-y-6 transition-opacity', list.isPlaceholderData && 'opacity-60')}
+          >
             {items.map((comment) => (
               <CommentNode key={comment.id} comment={comment} level={0} />
             ))}
@@ -841,7 +867,11 @@ export function CommentSection({
       )}
       {!focusId && items && items.length < total && (
         <div className="flex justify-center">
-          <Button variant="outline" disabled={loadingMore} onClick={loadMore}>
+          <Button
+            variant="outline"
+            disabled={loadingMore || list.isPlaceholderData}
+            onClick={() => void list.fetchNextPage()}
+          >
             {loadingMore ? t('interactions.loadingComments') : t('interactions.loadMoreComments')}
           </Button>
         </div>

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"ourtaiko.dev/net/internal/files"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -14,9 +15,9 @@ import (
 // settled the Fanmade way: slots apart, is_latest only).
 type leaderboardEntry struct {
 	Score
-	Nickname  string `json:"nickname"`
-	AvatarURL string `json:"avatarUrl"`
-	Rank      int64  `json:"rank"`
+	Nickname   string `json:"nickname"`
+	AvatarPath string `json:"avatarPath"`
+	Rank       int64  `json:"rank"`
 }
 
 type leaderboardResponse struct {
@@ -36,7 +37,7 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, ok := queryPage(w, r)
+	page, ok := answers.Page(w, r)
 	if !ok {
 		return
 	}
@@ -100,7 +101,7 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 	for rows.Next() {
 		var v leaderboardEntry
-		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.Rank); err != nil {
+		if err = rows.Scan(append(v.Score.fields(), &v.Rank)...); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
@@ -124,7 +125,7 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 	profiles := s.publicProfiles(r.Context(), ids)
 	for i := range result.Items {
 		p := profiles[result.Items[i].UserID]
-		result.Items[i].Nickname, result.Items[i].AvatarURL = p.Nickname, p.AvatarURL
+		result.Items[i].Nickname, result.Items[i].AvatarPath = p.Nickname, files.Path(p.AvatarURL)
 	}
 	web.Respond(w, 200, result)
 }

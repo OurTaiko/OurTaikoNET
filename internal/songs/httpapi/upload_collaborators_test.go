@@ -16,18 +16,12 @@ import (
 	"ourtaiko.dev/net/internal/web"
 )
 
-// Co-creators chosen with a new upload are invited when the chart is published: also when
-// the uploader did not wait, and on the official source for a song registered without files.
-func TestUploadInvitesCollaborators(t *testing.T) { bothSources(t, testUploadInvitesCollaborators) }
-
-func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
+// Co-creators chosen with a new upload are invited when the chart is published, also when
+// the uploader did not wait. The official source's charts have none (system_owner_test.go).
+func TestUploadInvitesCollaborators(t *testing.T) {
+	world := interactionWorldOf(t, Fanmade)
 	c, s := world.c, world.s
-	// Only the official source registers a song without its files.
-	registers := s.source().Official
 	kinds := []bool{true}
-	if registers {
-		kinds = append(kinds, false)
-	}
 	ctx := context.Background()
 	uploader, alice, bob := testUsers["admin"].ID, testUsers["alice"].ID, testUsers["bob"].ID
 	audio, err := os.ReadFile("../../kit/audio/testdata/vorbis.ogg")
@@ -98,7 +92,7 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 		{ids(alice, strings.Repeat("f", 32)), 404, "USER_NOT_FOUND"},
 	} {
 		for _, files := range kinds {
-			if w := send("POST", "/api/v1/charts", web.NewID(), "Rejected", tc.field, files, true); w.Code != tc.want || !strings.Contains(w.Body.String(), tc.code) {
+			if w := send("POST", "/api/charts", web.NewID(), "Rejected", tc.field, files, true); w.Code != tc.want || !strings.Contains(w.Body.String(), tc.code) {
 				t.Fatal(tc.field, files, w.Code, w.Body.String())
 			}
 		}
@@ -109,7 +103,7 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 
 	// The web uploader does not wait: both are invited once the chart is published.
 	key := web.NewID()
-	if w := send("POST", "/api/v1/charts", key, "Together", ids(alice, bob, alice), true, true); w.Code != 202 {
+	if w := send("POST", "/api/charts", key, "Together", ids(alice, bob, alice), true, true); w.Code != 202 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	var chartID string
@@ -129,10 +123,10 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 	}
 	// Sending the finished request again returns the chart and invites nobody twice;
 	// another selection under the same key is a different request.
-	if w := send("POST", "/api/v1/charts", key, "Together", ids(bob, alice), true, true); w.Code != 200 || !strings.Contains(w.Body.String(), chartID) {
+	if w := send("POST", "/api/charts", key, "Together", ids(bob, alice), true, true); w.Code != 200 || !strings.Contains(w.Body.String(), chartID) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := send("POST", "/api/v1/charts", key, "Together", ids(alice), true, true); w.Code != 409 || !strings.Contains(w.Body.String(), "IDEMPOTENCY_CONFLICT") {
+	if w := send("POST", "/api/charts", key, "Together", ids(alice), true, true); w.Code != 409 || !strings.Contains(w.Body.String(), "IDEMPOTENCY_CONFLICT") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if count(`SELECT count(*) FROM chart_collaborations`) != 2 || count(`SELECT count(*) FROM charts`) != charts+1 {
@@ -143,7 +137,7 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 	if err = s.DB.QueryRow(ctx, `SELECT id FROM notifications WHERE recipient_id=$1 AND kind='chart_collaboration'`, alice).Scan(&notice); err != nil {
 		t.Fatal(err)
 	}
-	if code := c.do("alice", "POST", "/api/v1/me/notifications/"+notice+"/respond", `{"accept":true}`, nil); code != 200 {
+	if code := c.do("alice", "POST", "/api/me/notifications/"+notice+"/respond", `{"accept":true}`, nil); code != 200 {
 		t.Fatal(code)
 	}
 	if published, err := s.chart(ctx, chartID); err != nil || len(published.OwnerIDs) != 2 || !published.hasOwner(alice) {
@@ -151,28 +145,10 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 	}
 
 	// A replacement invites nobody: its chart already has the co-creator dialog.
-	if w := send("PUT", "/api/v1/charts/"+chartID+"/files", web.NewID(), "Replaced", ids(bob), true, false, "confirmReset", "true"); w.Code != 400 || !strings.Contains(w.Body.String(), "UPLOAD_FILES_INVALID") {
+	if w := send("PUT", "/api/charts/"+chartID+"/files", web.NewID(), "Replaced", ids(bob), true, false, "confirmReset", "true"); w.Code != 400 || !strings.Contains(w.Body.String(), "UPLOAD_FILES_INVALID") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
-	// A song registered without files invites the same way, once however often it is sent.
-	if registers {
-		key = web.NewID()
-		var song Chart
-		w := send("POST", "/api/v1/charts", key, "Song only", ids(bob), false, false)
-		if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &song) != nil || song.ID == "" {
-			t.Fatal(w.Code, w.Body.String())
-		}
-		if w := send("POST", "/api/v1/charts", key, "Song only", ids(bob), false, false); w.Code != 200 || !strings.Contains(w.Body.String(), song.ID) {
-			t.Fatal(w.Code, w.Body.String())
-		}
-		if w := send("POST", "/api/v1/charts", key, "Song only", "", false, false); w.Code != 409 || !strings.Contains(w.Body.String(), "IDEMPOTENCY_CONFLICT") {
-			t.Fatal(w.Code, w.Body.String())
-		}
-		if n := count(`SELECT count(*) FROM chart_collaborations c JOIN notifications n ON n.collaboration_id=c.id WHERE c.chart_id=$1 AND c.recipient_id=$2 AND c.status='pending'`, song.ID, bob); n != 1 {
-			t.Fatal("invitation of a registered song", n)
-		}
-	}
 	// Invitations sent with an upload count toward the day's limit like any other.
 	sent := count(`SELECT count(*) FROM chart_collaborations WHERE inviter_id=$1`, uploader)
 	if _, err = s.DB.Exec(ctx, `INSERT INTO chart_collaborations(id,chart_id,inviter_id,recipient_id,status,responded_at)
@@ -180,12 +156,12 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 		t.Fatal(err)
 	}
 	for _, files := range kinds {
-		if w := send("POST", "/api/v1/charts", web.NewID(), "Too many", ids(alice, bob), files, false); w.Code != 429 || !strings.Contains(w.Body.String(), "RATE_LIMITED") {
+		if w := send("POST", "/api/charts", web.NewID(), "Too many", ids(alice, bob), files, false); w.Code != 429 || !strings.Contains(w.Body.String(), "RATE_LIMITED") {
 			t.Fatal(files, w.Code, w.Body.String())
 		}
 	}
 	// An uploader who waits gets the chart; the last invitation of the day went out with it.
-	w := send("POST", "/api/v1/charts", web.NewID(), "Last one", ids(bob), true, false)
+	w := send("POST", "/api/charts", web.NewID(), "Last one", ids(bob), true, false)
 	var last Chart
 	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &last) != nil || last.ID == "" {
 		t.Fatal(w.Code, w.Body.String())
@@ -193,23 +169,18 @@ func testUploadInvitesCollaborators(t *testing.T, world interactionWorld) {
 	if n := count(`SELECT count(*) FROM chart_collaborations WHERE chart_id=$1 AND recipient_id=$2 AND status='pending'`, last.ID, bob); n != 1 {
 		t.Fatal("invitation of a waited upload", n)
 	}
-	if code := c.do("admin", "POST", "/api/v1/charts/"+last.ID+"/collaborations", fmt.Sprintf(`{"userId":%q}`, alice), nil); code != 429 {
+	if code := c.do("admin", "POST", "/api/charts/"+last.ID+"/collaborations", fmt.Sprintf(`{"userId":%q}`, alice), nil); code != 429 {
 		t.Fatal(code)
 	}
 	// Uploads without the field publish as before.
-	if w = send("POST", "/api/v1/charts", web.NewID(), "Alone", "", true, false); w.Code != 201 {
+	if w = send("POST", "/api/charts", web.NewID(), "Alone", "", true, false); w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w = send("POST", "/api/v1/charts", web.NewID(), "Nobody", "[]", !registers, false); w.Code != 201 {
+	if w = send("POST", "/api/charts", web.NewID(), "Nobody", "[]", true, false); w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	// Together, Last one, Alone and Nobody; bob still asked about the first two. The official
-	// source has the registered song and its invitation besides.
-	wantCharts, wantPending := charts+4, 2
-	if registers {
-		wantCharts, wantPending = wantCharts+1, wantPending+1
-	}
-	if count(`SELECT count(*) FROM charts`) != wantCharts || count(`SELECT count(*) FROM chart_collaborations WHERE status='pending'`) != wantPending {
+	// Together, Last one, Alone and Nobody; bob still asked about the first two.
+	if count(`SELECT count(*) FROM charts`) != charts+4 || count(`SELECT count(*) FROM chart_collaborations WHERE status='pending'`) != 2 {
 		t.Fatal("unexpected charts or invitations")
 	}
 }

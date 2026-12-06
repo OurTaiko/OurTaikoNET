@@ -1,35 +1,37 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowClockwiseIcon, UsersIcon } from '@phosphor-icons/react'
-import { api } from './api/client'
-import { endpoints, withQuery } from './api/endpoints'
-import { SITE_API_ROOT } from './api/config'
-import type { UserDirectory } from './api/types'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
 import { Skeleton } from './components/ui/skeleton'
 import { ChoiceSelect } from './components/choice-select'
 import { SearchInput } from './components/search-input'
+import { PageHero } from './components/page-hero'
+import { Pager } from './components/pager'
 import { PublicUserCard } from './components/public-user-card'
-import type { SourceId } from './source'
+import { directoryQuery, directorySorts } from './queries/directory'
+const directoryPageSize = 24
 
-/** source: whose players to list; the page's own source when left out. */
-export function UsersPage({ source }: { source?: SourceId }) {
+// As many cards across as fit, so the list is as dense on a wide page as on a phone.
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-3'
+
+/** The site's players, whichever source they play. */
+export function UsersPage() {
   const { t } = useTranslation()
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [])
   const [params, setParams] = useSearchParams()
   const q = params.get('q') || ''
-  const sort = params.get('sort') === 'newest' ? 'newest' : 'active'
+  const sort = directorySorts.find((value) => value === params.get('sort')) ?? 'active'
   const rawPage = Number(params.get('page'))
   const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 10000 ? rawPage : 1
-  const [result, setResult] = useState<UserDirectory | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const directory = useQuery(directoryQuery({ q, sort, page, pageSize: directoryPageSize }))
+  const result = directory.data
+  // What was read before stays on show when reading it again fails.
+  const error = result ? '' : (directory.error?.message ?? '')
+  // The list of another page or search is on its way; the one before is not shown meanwhile.
+  const loading = directory.isPending || directory.isPlaceholderData
   const [searchPending, setSearchPending] = useState(false)
-  const [refresh, setRefresh] = useState(0)
   const search = useCallback(
     (query: string) => {
       setParams(
@@ -45,93 +47,69 @@ export function UsersPage({ source }: { source?: SourceId }) {
     },
     [setParams],
   )
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError('')
-    api<UserDirectory>(
-      source
-        ? withQuery(`${SITE_API_ROOT}/sources/${source}/users`, { q, sort, page })
-        : endpoints.users({ q, sort, page }),
-      { signal: controller.signal },
-    )
-      .then((data) => {
-        if (!controller.signal.aborted) setResult(data)
-      })
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [q, sort, page, refresh, source])
   const update = (values: Record<string, string>) => setParams({ q, sort, page: '1', ...values })
   const busy = loading || searchPending
   return (
-    <section className="space-y-8" aria-labelledby="users-heading">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-        <div className="space-y-3">
-          <h1 id="users-heading" className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-            {t('messages.userSquare')}
-          </h1>
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => setRefresh((n) => n + 1)}
-          disabled={loading}
-          className="self-start sm:self-auto"
-        >
-          <ArrowClockwiseIcon aria-hidden="true" />
-          {t('messages.refreshUsers')}
-        </Button>
-      </div>
-      <div
-        role="search"
-        aria-label={t('messages.searchMembers')}
-        className="flex flex-col gap-3 sm:flex-row"
-      >
-        <SearchInput
-          value={q}
-          onSearch={search}
-          onPendingChange={setSearchPending}
-          label={t('messages.searchMembers')}
-          placeholder={t('messages.searchMembersPlaceholder')}
-        />
-        <ChoiceSelect
-          label={t('messages.sortMembers')}
-          value={sort}
-          onValueChange={(value) => update({ sort: value })}
-          items={[
-            { value: 'active', label: t('messages.recentlyActiveMembers') },
-            { value: 'newest', label: t('messages.newestMembers') },
-          ]}
-        />
-      </div>
-      <div
-        className="flex items-center gap-2 text-sm text-muted-foreground"
-        role="status"
-        aria-live="polite"
-      >
-        <UsersIcon className="size-4" aria-hidden="true" />
-        {busy
-          ? t('messages.loadingMembers')
-          : error
-            ? t('messages.membersUnavailable')
-            : t('messages.membersTotal', { total: result?.total ?? 0 })}
-      </div>
+    <section className="space-y-4" aria-labelledby="users-heading">
+      <PageHero
+        id="users-heading"
+        title={t('messages.userSquare')}
+        note={
+          <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
+            {busy
+              ? t('messages.loadingMembers')
+              : error
+                ? t('messages.membersUnavailable')
+                : t('messages.membersTotal', { total: result?.total ?? 0 })}
+          </p>
+        }
+        actions={
+          <div
+            role="search"
+            aria-label={t('messages.searchMembers')}
+            className="flex min-w-0 flex-wrap gap-2 lg:w-[30rem] lg:shrink-0"
+          >
+            {/* On a phone the box has a row to itself, so what it asks for can be read. */}
+            <div className="flex min-w-0 basis-full sm:basis-0 sm:grow">
+              <SearchInput
+                value={q}
+                onSearch={search}
+                onPendingChange={setSearchPending}
+                label={t('messages.searchMembers')}
+                placeholder={t('messages.searchMembersPlaceholder')}
+              />
+            </div>
+            <ChoiceSelect
+              label={t('messages.sortMembers')}
+              value={sort}
+              onValueChange={(value) => update({ sort: value })}
+              items={[
+                { value: 'active', label: t('messages.recentlyActiveMembers') },
+                { value: 'newest', label: t('messages.newestMembers') },
+                { value: 'karma', label: t('messages.highestKarmaMembers') },
+              ]}
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => void directory.refetch()}
+              disabled={directory.isFetching}
+              aria-label={t('messages.refreshUsers')}
+              title={t('messages.refreshUsers')}
+            >
+              <ArrowClockwiseIcon aria-hidden="true" />
+            </Button>
+          </div>
+        }
+      />
       {error ? (
         <Card role="alert" className="border-destructive p-6 text-destructive shadow-none">
           {error}
         </Card>
       ) : busy ? (
-        <div
-          className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
-          aria-busy="true"
-          aria-label={t('messages.loadingMembers')}
-        >
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-96 rounded-[20px]" />
+        <div className={grid} aria-busy="true" aria-label={t('messages.loadingMembers')}>
+          {Array.from({ length: 12 }, (_, n) => (
+            <Skeleton key={n} className="h-[9.8125rem] rounded-[20px]" />
           ))}
         </div>
       ) : (
@@ -142,10 +120,10 @@ export function UsersPage({ source }: { source?: SourceId }) {
             </p>
           )}
           {result?.items.length ? (
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <div className={grid}>
               {result.items.map((user) => (
                 <article key={user.id} aria-label={user.nickname ?? t('messages.unknownMember')}>
-                  <PublicUserCard user={user} />
+                  <PublicUserCard user={user} sort={sort} />
                 </article>
               ))}
             </div>
@@ -162,32 +140,13 @@ export function UsersPage({ source }: { source?: SourceId }) {
               )}
             </Card>
           )}
-          {result && result.total > result.pageSize && (
-            <nav
-              aria-label={t('messages.memberPagination')}
-              className="flex flex-wrap items-center justify-center gap-4 text-sm"
-            >
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => update({ page: String(page - 1) })}
-              >
-                {t('messages.previous')}
-              </Button>
-              <span>
-                {t('messages.pagination', {
-                  page,
-                  pages: Math.ceil(result.total / result.pageSize),
-                })}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page * result.pageSize >= result.total}
-                onClick={() => update({ page: String(page + 1) })}
-              >
-                {t('messages.next')}
-              </Button>
-            </nav>
+          {result && (
+            <Pager
+              label={t('messages.memberPagination')}
+              page={page}
+              pages={Math.ceil(result.total / result.pageSize)}
+              onPage={(to) => update({ page: String(to) })}
+            />
           )}
         </>
       )}

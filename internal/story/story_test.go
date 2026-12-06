@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
+	"ourtaiko.dev/net/internal/api/mount"
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
 )
 
@@ -83,7 +84,8 @@ func TestStories(t *testing.T) {
 		}
 		return "", pgx.ErrNoRows
 	}}
-	handler := s.Handler()
+	// The game asks through a version of the API (package mount).
+	handler := mount.Mount("v1", s.Handler())
 	call := func(token, method, path, body string, out any) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

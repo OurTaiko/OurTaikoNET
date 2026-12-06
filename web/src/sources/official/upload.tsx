@@ -2,7 +2,6 @@ import { isChartOwner } from '@sitekit/chart-owners'
 import { useTranslation } from 'react-i18next'
 import { chartText } from '@sitekit/chart-language'
 import { i18n } from '@sitekit/i18n'
-import { endpoints } from '@sitekit/api/endpoints'
 import { Card } from '@sitekit/components/ui/card'
 import { Label } from '@sitekit/components/ui/label'
 import { Input } from '@sitekit/components/ui/input'
@@ -22,17 +21,16 @@ import {
 } from '@phosphor-icons/react'
 import { CoverPicker } from '@sitekit/components/cover-picker'
 import { MoviePicker } from '@sitekit/components/movie-picker'
-import { AudioPlayer } from '@sitekit/components/audio-player'
+import { ChartAudioPlayer } from '@sitekit/components/audio-player'
 import { Tabs, TabsList, TabsTrigger } from '@sitekit/components/ui/tabs'
 import { CategoryPicker } from '@sitekit/categories'
-import { api, previewReplacement, uploadChart } from '@sitekit/api/client'
-import type { PublicUser } from '@sitekit/api/types'
+import { previewReplacement, uploadChart } from '@sitekit/api/client'
+import { chartWritten, useChartSeed } from '@sitekit/queries/chart-writes'
 import type { Chart } from './api/types'
-import { UploadCollaborators } from '@sitekit/collaborations'
 import { EmptyState } from '@sitekit/components/empty-state'
 import { Notice } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
-import { useSession } from '@sitekit/session-context'
+import { useSession } from '@sitekit/session'
 import { prepareTja, validateFiles, validateMovie } from '@sitekit/tja'
 import { BatchUpload } from '@sitekit/batch-upload'
 import { BackgroundPicker } from '@sitekit/components/background-picker'
@@ -75,22 +73,7 @@ export function UpdatePage() {
   const { t } = useTranslation()
   const { id } = useParams()
   const session = useSession()
-  const [chart, setChart] = useState<Chart | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    setChart(null)
-    setError('')
-    if (!id) return
-    api<Chart>(endpoints.chartDetail(id), { signal: controller.signal })
-      .then((loaded) => {
-        if (!controller.signal.aborted) setChart(loaded)
-      })
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-  }, [id])
+  const { chart, error } = useChartSeed<Chart>(id)
   if (!id) return <Notice>{t('messages.missingSongId')}</Notice>
   if (error) return <Notice>{error}</Notice>
   if (!chart || session.loading) return <p role="status">{t('messages.loadingSong')}</p>
@@ -166,7 +149,6 @@ export function UploadPage({
   // Makers typed in the makers table, by slot; the others are the file's.
   const [typedMakers, setTypedMakers] = useState<Record<string, string>>({})
   // Users a new chart invites as co-creators once it is published.
-  const [collaborators, setCollaborators] = useState<PublicUser[]>([])
   const [audioUrl, setAudioUrl] = useState('')
   const [audioDuration, setAudioDuration] = useState<number | null>(null)
   // The background image, which the TJA must name with BGIMAGE.
@@ -419,8 +401,6 @@ export function UploadPage({
       form.append('categoryIds', JSON.stringify(fields.categoryIds))
       form.append('nijiiroId', fields.nijiiroId)
       form.append('officialId', fields.officialId)
-      if (!existing && collaborators.length)
-        form.append('collaboratorIds', JSON.stringify(collaborators.map((user) => user.id)))
       if (mode === 'files') form.append('difficultyMakers', JSON.stringify(fields.difficultyMakers))
       // A typed or kept range is sent; otherwise the server takes the new file's DEMOSTART.
       if (mode === 'files' && (typedDemo || kept.has('demo'))) {
@@ -436,10 +416,12 @@ export function UploadPage({
         existing?.id,
       )
       if ('status' in chart) {
+        void chartWritten(existing?.id)
         navigate('/me/charts')
         notify(t('messages.uploadAcceptedResultByNotification'), 'success')
         return
       }
+      void chartWritten(chart.id, chart)
       navigate(`/charts/${chart.id}`)
       notify(
         existing
@@ -721,9 +703,11 @@ export function UploadPage({
                   </Label>
                 </div>
                 {(audioUrl || retainedAudioName) && (
-                  <AudioPlayer
+                  <ChartAudioPlayer
                     label={t('messages.audioPreview')}
-                    src={audioUrl || endpoints.resource(existing!, 'audio')}
+                    src={audioUrl || undefined}
+                    chartId={existing?.id}
+                    version={existing?.audioHash}
                     startAt={demoStart.trim() ? Number(demoStart) : NaN}
                     endAt={demoEnd.trim() ? Number(demoEnd) : NaN}
                     knownDuration={audio ? (audioDuration ?? undefined) : existing?.duration}
@@ -822,19 +806,6 @@ export function UploadPage({
                 </p>
               </div>
             </Card>
-            {/* An existing chart invites from its own page. */}
-            {!existing && (
-              <Card className="rounded-[28px] min-w-0 gap-4 p-5 sm:p-6">
-                <UploadCollaborators
-                  value={collaborators}
-                  disabled={busy}
-                  onChange={(users) => {
-                    setCollaborators(users)
-                    requestKey.current = createRequestKey()
-                  }}
-                />
-              </Card>
-            )}
           </div>
           {/* Sending it stays in view while the form scrolls. */}
           <aside className="space-y-4 rounded-[28px] bg-card p-5 shadow-elev-1 lg:sticky lg:top-24">

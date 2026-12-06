@@ -7,12 +7,12 @@ const colors: Record<string, string> = {
   anime: '#f472b6',
   game: '#c084fc',
   vocaloid: '#9ca3af',
-  'virtual-singer': '#9ca3af',
   variety: '#4ade80',
-  classic: '#fbbf24',
   classics: '#fbbf24',
   kids: '#fde047',
   namco: '#f87171',
+  // Fanmade's, where the official source has namco, and in its colour.
+  'rhythm-game': '#f87171',
 }
 
 export function categoryColor(id: string): string | undefined {

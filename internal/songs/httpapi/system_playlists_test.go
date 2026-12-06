@@ -7,8 +7,8 @@ import (
 	"ourtaiko.dev/net/internal/web"
 )
 
-// Liked Songs and Recently Acclaimed on the official source: Liked Songs is the viewer's own and
-// does not exist for a guest; Recently Acclaimed lists recent charts voted above zero.
+// The system playlists on the official source: Liked Songs is the viewer's own and
+// does not exist for a guest; Recently Acclaimed lists recent charts with an upvote.
 func TestSystemPlaylists(t *testing.T) {
 	w := interactionWorldOf(t, Official)
 	c, ctx := w.c, context.Background()
@@ -31,7 +31,7 @@ func TestSystemPlaylists(t *testing.T) {
 	charts := func(user, id string) []string {
 		t.Helper()
 		var p Playlist
-		if code := c.do(user, "GET", "/api/v1/playlists/"+id, "", &p); code != 200 || !p.System {
+		if code := c.do(user, "GET", "/api/playlists/"+id, "", &p); code != 200 || !p.System {
 			t.Fatal(id, user, code)
 		}
 		ids := []string{}
@@ -40,7 +40,7 @@ func TestSystemPlaylists(t *testing.T) {
 		}
 		return ids
 	}
-	if code := c.do("", "GET", "/api/v1/playlists/liked", "", nil); code != 401 {
+	if code := c.do("", "GET", "/api/playlists/liked", "", nil); code != 401 {
 		t.Fatal("guest Liked Songs", code)
 	}
 	if got := charts("alice", "liked"); len(got) != 1 || got[0] != w.song {
@@ -52,10 +52,35 @@ func TestSystemPlaylists(t *testing.T) {
 	if got := charts("", "acclaimed"); len(got) != 1 || got[0] != w.song {
 		t.Fatal("Recently Acclaimed", got)
 	}
+	// A 何意味 neither takes a song off Recently Acclaimed nor puts one on it.
+	for _, chart := range []string{w.song, w.other} {
+		if code := c.do("bob", "PUT", w.chart(chart)+"/vote", `{"value":-1}`, nil); code != 200 {
+			t.Fatal("vote", code)
+		}
+	}
+	if got := charts("", "acclaimed"); len(got) != 1 || got[0] != w.song {
+		t.Fatal("Recently Acclaimed after a 何意味", got)
+	}
+	// Popular This Week ranks by players: two of them come before one who played three times.
+	play := func(id, user, chart string) {
+		t.Helper()
+		if _, err := w.s.DB.Exec(ctx, `INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,payload_digest,difficulty_id,clear_status)
+ VALUES('official',$1,$2,1,0,0,900000,0,1,repeat('d',64),$3,1)`, id, testUsers[user].ID, w.slot(t, chart, "Oni")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"p1", "p2", "p3"} {
+		play(id, "alice", w.other)
+	}
+	play("p4", "alice", w.song)
+	play("p5", "bob", w.song)
+	if got := charts("", "popular"); len(got) != 2 || got[0] != w.song || got[1] != w.other {
+		t.Fatal("Popular This Week", got)
+	}
 	listed := func(user string) map[string]bool {
 		t.Helper()
 		var list struct{ Items []Playlist }
-		if code := c.do(user, "GET", "/api/v1/playlists/system", "", &list); code != 200 {
+		if code := c.do(user, "GET", "/api/playlists/system", "", &list); code != 200 {
 			t.Fatal(code)
 		}
 		ids := map[string]bool{}

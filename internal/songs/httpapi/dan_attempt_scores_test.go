@@ -20,7 +20,9 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 	if _, err := s.DB.Exec(ctx, `UPDATE charts SET status='published' WHERE id=$1`, w.song); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DB.QueryRow(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level) VALUES($1,'Oni','single',5) RETURNING id`, w.song).Scan(&oni); err != nil {
+	// The block has the simple scoring of the test blocks: the site scores a play 1000 a 良.
+	if err := s.DB.QueryRow(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level,good_points,ok_points,long_hit_points,kiwami_threshold,scoring_version)
+ VALUES($1,'Oni','single',5,1000,500,100,1000000,1) RETURNING id`, w.song).Scan(&oni); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,exams,code) VALUES($1,$2,'{"ja":"初段"}','[]','DAN001')`, course, testUsers["alice"].ID); err != nil {
@@ -54,7 +56,7 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 	play := func(key string, points int) string {
 		t.Helper()
 		var score Score
-		send("/api/v1/game/scores", key, fmt.Sprintf(`{"difficultyId":%d,"good":5,"ok":0,"bad":0,"score":%d,"drumroll":0,"max_combo":5}`, oni, points), 201, &score)
+		send("/api/game/scores", key, fmt.Sprintf(`{"difficultyId":%d,"good":5,"ok":0,"bad":0,"score":%d,"drumroll":0,"max_combo":5}`, oni, points), 201, &score)
 		return score.ID
 	}
 	type reply struct {
@@ -64,13 +66,13 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 	post := func(key, body string, status int) reply {
 		t.Helper()
 		var out reply
-		send("/api/v1/game/dan-results", key, body, status, &out)
+		send("/api/game/dan-results", key, body, status, &out)
 		return out
 	}
 	old := func(key, body string, status int) reply {
 		t.Helper()
 		var out reply
-		send("/api/v1/game/dan-attempts", key, body, status, &out)
+		send("/api/game/dan-attempts", key, body, status, &out)
 		return out
 	}
 	attempt := func(key, extra string, status int) string {
@@ -97,14 +99,20 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 	}
 	together := `{"courseId":"` + course + `","verdict":1,"scores":[` + sent(1000, `,"chartHash":"`+blockHash+`","replay_data":`+officialTestReplayV2) + `]}`
 	made := post("dan-attempt-key-0001", together, 200)
-	if len(made.Scores) != 1 || made.Scores[0] == nil || made.Scores[0].Score != 1000 || !made.Scores[0].HasReplay || len(made.Attempt.ScoreIDs) != 1 || *made.Attempt.ScoreIDs[0] != made.Scores[0].ID {
+	// The score is the site's (5 良 at 1000), not the 1000 the game sent.
+	if len(made.Scores) != 1 || made.Scores[0] == nil || made.Scores[0].Score != 5000 || !made.Scores[0].HasReplay || len(made.Attempt.ScoreIDs) != 1 || *made.Attempt.ScoreIDs[0] != made.Scores[0].ID {
 		t.Fatal("the attempt and its score", made)
 	}
 	first := made.Scores[0].ID
 	if again := post("dan-attempt-key-0001", together, 200); *again.Attempt.ScoreIDs[0] != first || again.Scores[0].ID != first {
 		t.Fatal("retry", again)
 	}
-	post("dan-attempt-key-0001", strings.Replace(together, `"score":1000`, `"score":1001`, 1), 409)
+	// The game's score is not part of the request: another one is the same attempt, other counts
+	// are not.
+	if again := post("dan-attempt-key-0001", strings.Replace(together, `"score":1000`, `"score":1001`, 1), 200); again.Scores[0].ID != first {
+		t.Fatal("retry with another score", again)
+	}
+	post("dan-attempt-key-0001", strings.Replace(together, `"max_combo":5`, `"max_combo":4`, 1), 409)
 	post("dan-attempt-key-0002", `{"courseId":"`+course+`","verdict":1,"scores":[{"difficultyId":`+fmt.Sprint(oni)+`}]}`, 422)
 	// Played on other files, or no score for the song: left out, the attempt kept.
 	if out := post("dan-attempt-key-0002", `{"courseId":"`+course+`","verdict":0,"scores":[`+sent(5, `,"chartHash":"v2:stale"`)+`,null]}`, 200); len(out.Attempt.ScoreIDs) != 2 || out.Attempt.ScoreIDs[0] != nil || out.Attempt.ScoreIDs[1] != nil || out.Scores[0] != nil {
@@ -117,14 +125,14 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 	// Each address takes its own form; dan-attempts, what older games send, says it is deprecated.
 	old("dan-attempt-key-0009", together, 422)
 	post("dan-attempt-key-0009", `{"courseId":"`+course+`","verdict":1,"songsPlayed":1}`, 422)
-	deprecated := httptest.NewRequest("POST", "/api/v1/game/dan-attempts", strings.NewReader(`{"courseId":"`+course+`","verdict":0,"songsPlayed":0}`))
+	deprecated := httptest.NewRequest("POST", "/api/game/dan-attempts", strings.NewReader(`{"courseId":"`+course+`","verdict":0,"songsPlayed":0}`))
 	deprecated.Header.Set("Content-Type", "application/json")
 	deprecated.Header.Set("Authorization", "Bearer "+token)
 	deprecated.Header.Set("Idempotency-Key", "dan-attempt-key-0009")
 	deprecated.RemoteAddr = "10.8.1.1:1234"
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, deprecated)
-	if rec.Code != 200 || rec.Header().Get("Deprecation") != "@1794268800" || !strings.Contains(rec.Header().Get("Link"), "/api/v1/game/dan-results") {
+	if rec.Code != 200 || rec.Header().Get("Deprecation") != "@1794268800" || !strings.Contains(rec.Header().Get("Link"), "/api/game/dan-results") {
 		t.Fatal("deprecated", rec.Code, rec.Header())
 	}
 	// An older game uploads the scores on their own, the attempt between them: they are looked for

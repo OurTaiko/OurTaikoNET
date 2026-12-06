@@ -17,7 +17,6 @@ import (
 	"ourtaiko.dev/net/internal/kit/audio"
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/kit/video"
-	"ourtaiko.dev/net/internal/web"
 )
 
 // editMetadata changes the site's own description of a chart; the stored
@@ -75,6 +74,7 @@ func (s *Server) editMetadata(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	flags, _ := s.source().encodeCategories(c.CategoryIDs)
+	flagsBefore := flags
 	if len(patch.CategoryIDs) > 0 {
 		ids, e := s.source().categorySelection(patch.CategoryIDs)
 		if e != nil {
@@ -146,6 +146,17 @@ func (s *Server) editMetadata(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	scenePreset := c.ScenePreset
+	if len(patch.ScenePreset) > 0 {
+		if isNull(patch.ScenePreset) || json.Unmarshal(patch.ScenePreset, &scenePreset) != nil || !tja.ValidScenePreset(scenePreset) {
+			problem(w, 422, "SCENE_PRESET_INVALID", "演奏背景的名称只能是 32 个以内的字母、数字和下划线")
+			return
+		}
+		if scenePreset != c.ScenePreset && !c.HasFiles {
+			problem(w, 422, "METADATA_LOCKED", "没有谱面文件的乐曲不能设置演奏背景")
+			return
+		}
+	}
 	if !patchTranslations(patch.TitleTranslations, c.TitleTranslations) || !patchTranslations(patch.SubtitleTranslations, c.SubtitleTranslations) {
 		problem(w, 422, "TRANSLATIONS_INVALID", "译名必须为 en / ja / zh / ko 到不超过 500 字节文本的映射")
 		return
@@ -207,12 +218,23 @@ func (s *Server) editMetadata(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if scenePreset != c.ScenePreset {
+		replaced, e := s.rewriteScenePreset(r.Context(), tx, c.ID, scenePreset)
+		if e != nil {
+			internal(w, e)
+			return
+		}
+		retired = append(retired, replaced...)
+	}
 	if e = tx.Commit(r.Context()); e != nil {
 		internal(w, e)
 		return
 	}
 	if e = s.releaseFiles(r.Context(), retired); e != nil {
 		log.Printf("replaced TJA cleanup pending: %v", e)
+	}
+	if flags != flagsBefore {
+		s.rulesAfterChartChange(r.Context())
 	}
 	if demoStart != c.DemoStart || demoEnd != c.DemoEnd {
 		s.previewAfter(r.Context(), c.ID, "")
@@ -222,7 +244,7 @@ func (s *Server) editMetadata(w http.ResponseWriter, r *http.Request) {
 		internal(w, e)
 		return
 	}
-	web.Respond(w, 200, updated)
+	s.respondChart(w, r, 200, updated)
 }
 
 type metadataPatch struct {
@@ -245,6 +267,8 @@ type metadataPatch struct {
 	// MOVIEOFFSET in seconds, for a chart with a movie; it is rewritten in the stored TJA,
 	// where players read it.
 	MovieOffset json.RawMessage `json:"movieOffset"`
+	// ScenePreset rewrites SCENEPRESET in the stored TJA; empty clears it.
+	ScenePreset json.RawMessage `json:"scenePreset"`
 	// Every block's maker, as [{course, side, maker}].
 	DifficultyMakers json.RawMessage `json:"difficultyMakers"`
 }

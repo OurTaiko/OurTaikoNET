@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PlayerLink } from './components/player-link'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
   ArrowUpIcon,
   HeartIcon,
+  MountainsIcon,
   PlaylistIcon,
   PlusIcon,
   SortDescendingIcon,
@@ -14,11 +16,12 @@ import {
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import { endpoints } from './api/endpoints'
-import type { ChartBase, MyPlaylists, Playlist, PlaylistPage as PlaylistList } from './api/types'
+import type { ChartBase, Playlist } from './api/types'
 import { chartText } from './chart-language'
 import { SiteChartCard } from './components/chart-card'
 import { ChoiceSelect } from './components/choice-select'
 import { SearchInput } from './components/search-input'
+import { Badge } from './components/ui/badge'
 import { Button, buttonVariants } from './components/ui/button'
 import { Card } from './components/ui/card'
 import { DialogClose } from './components/ui/dialog'
@@ -26,11 +29,23 @@ import { Skeleton } from './components/ui/skeleton'
 import { UserAvatar } from './components/user-avatar'
 import { cn } from './lib/utils'
 import { SourceTag } from './components/source-tag'
+import { PageHero } from './components/page-hero'
+import { Pager } from './components/pager'
 import { SOURCE } from './source'
 import { Modal, Notice } from './notifications'
 import { useNotification } from './notification-context'
-import { useSession } from './session-context'
+import { useSession } from './session'
+import {
+  invalidatePlaylistLists,
+  invalidatePlaylists,
+  playlistKeys,
+  playlistQueries,
+} from './queries/playlists'
+import { queryClient } from './query/client'
 import { PlaylistSongSearchDialog } from './playlist-song-search'
+import { usePageMeta, type PageMetaProps } from './head'
+import { canonicalFileUrl } from './distribution'
+import type { TFunction } from 'i18next'
 import {
   usePlaylistText,
   playlistCoverSource,
@@ -40,7 +55,8 @@ import {
   PlaylistGridSkeleton,
   emptyStateClassName,
 } from './components/playlist-card'
-import { PlaylistDialog, PlaylistCoverDialog } from './playlist-dialogs'
+import { useCardCover } from './components/card-cover'
+import { PlaylistDialog, PlaylistCoverDialog, PlaylistScenePresetDialog } from './playlist-dialogs'
 
 const sorts = ['updated', 'newest', 'favorites'] as const
 type Sort = (typeof sorts)[number]
@@ -49,7 +65,7 @@ const panelClassName = 'rounded-[28px] bg-card p-6 shadow-elev-1'
 
 // Public playlists, optionally of one user, with search, order and paging kept
 // in the address unless the list is embedded in another page.
-function PublicPlaylists({ ownerId, refresh = 0 }: { ownerId?: string; refresh?: number }) {
+function PublicPlaylists({ ownerId }: { ownerId?: string }) {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const [local, setLocal] = useState({ q: '', sort: 'updated' as Sort, page: 1 })
@@ -81,29 +97,15 @@ function PublicPlaylists({ ownerId, refresh = 0 }: { ownerId?: string; refresh?:
     [ownerId, setParams],
   )
   const search = useCallback((query: string) => update({ q: query }), [update])
-  const [data, setData] = useState<PlaylistList | null>(null)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const list = useQuery(
+    playlistQueries.list({ q, sort, page, ...(ownerId ? { owner: ownerId } : {}) }),
+  )
+  const data = list.data
+  // What was read before stays on show when reading it again fails.
+  const error = data ? '' : (list.error?.message ?? '')
+  // Another page or search is on its way: what is shown is the one before.
+  const loading = list.isPlaceholderData
   const [searchPending, setSearchPending] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError('')
-    api<PlaylistList>(
-      endpoints.playlistList({ q, sort, page, ...(ownerId ? { owner: ownerId } : {}) }),
-      { signal: controller.signal },
-    )
-      .then((result) => {
-        if (!controller.signal.aborted) setData(result)
-      })
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [q, sort, page, ownerId, refresh])
   const busy = loading || searchPending
   return (
     <>
@@ -144,46 +146,30 @@ function PublicPlaylists({ ownerId, refresh = 0 }: { ownerId?: string; refresh?:
       </p>
       {error ? (
         <Notice>{error}</Notice>
-      ) : busy || !data ? (
+      ) : !data ? (
         <PlaylistGridSkeleton />
       ) : (
         <>
-          <PlaylistGrid
-            items={data.items}
-            empty={
-              <h2 className="text-base font-extrabold">
-                {q
-                  ? t('playlists.emptySearch')
-                  : ownerId
-                    ? t('playlists.emptyUser')
-                    : t('playlists.empty')}
-              </h2>
-            }
+          <div className={cn('transition-opacity', busy && 'opacity-60')}>
+            <PlaylistGrid
+              items={data.items}
+              empty={
+                <h2 className="text-base font-extrabold">
+                  {q
+                    ? t('playlists.emptySearch')
+                    : ownerId
+                      ? t('playlists.emptyUser')
+                      : t('playlists.empty')}
+                </h2>
+              }
+            />
+          </div>
+          <Pager
+            label={t('playlists.pagination')}
+            page={page}
+            pages={Math.ceil(data.total / data.pageSize)}
+            onPage={(to) => update({ page: to })}
           />
-          {data.total > data.pageSize && (
-            <nav
-              aria-label={t('playlists.pagination')}
-              className="flex flex-wrap items-center justify-center gap-4 py-4 text-sm"
-            >
-              <Button
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => update({ page: page - 1 })}
-              >
-                {t('messages.previous')}
-              </Button>
-              <span>
-                {t('messages.pagination', { page, pages: Math.ceil(data.total / data.pageSize) })}
-              </span>
-              <Button
-                variant="outline"
-                disabled={page * data.pageSize >= data.total}
-                onClick={() => update({ page: page + 1 })}
-              >
-                {t('messages.next')}
-              </Button>
-            </nav>
-          )}
         </>
       )}
     </>
@@ -195,42 +181,35 @@ export function PlaylistsPage() {
   const session = useSession()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
-  const [systems, setSystems] = useState<Playlist[]>([])
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
   // The personal system playlist appears once the session is known.
-  useEffect(() => {
-    const controller = new AbortController()
-    api<{ items: Playlist[] }>(endpoints.systemPlaylists, { signal: controller.signal })
-      .then(({ items }) => setSystems(items))
-      .catch(() => {})
-    return () => controller.abort()
-  }, [session.user?.id])
+  const { data: systems = [] } = useQuery({
+    ...playlistQueries.system(),
+    enabled: !session.loading,
+  })
+  usePageMeta({ title: t('playlists.plaza'), description: t('meta.playlists') })
   return (
     <section className="space-y-8" aria-labelledby="playlists-heading">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div className="space-y-1.5">
-          <h1
-            id="playlists-heading"
-            className="text-4xl leading-[1.1] font-extrabold tracking-tight sm:text-5xl"
-          >
-            {t('playlists.plaza')}
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Link className={buttonVariants({ variant: 'outline' })} to="/me/playlists">
-            <PlaylistIcon aria-hidden="true" />
-            {t('playlists.mine')}
-          </Link>
-          {session.user && (
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon aria-hidden="true" />
-              {t('playlists.create')}
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHero
+        id="playlists-heading"
+        title={t('playlists.plaza')}
+        actions={
+          <div className="flex flex-wrap gap-3">
+            <Link className={buttonVariants({ variant: 'outline' })} to="/me/playlists">
+              <PlaylistIcon aria-hidden="true" />
+              {t('playlists.mine')}
+            </Link>
+            {session.user && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon aria-hidden="true" />
+                {t('playlists.create')}
+              </Button>
+            )}
+          </div>
+        }
+      />
       {systems.length > 0 && (
         <section className="space-y-4" aria-labelledby="system-playlists-heading">
           <h2 id="system-playlists-heading" className="text-xl font-extrabold tracking-tight">
@@ -256,24 +235,13 @@ export function PlaylistsPage() {
 
 export function MyPlaylistsPage() {
   const { t } = useTranslation()
+  usePageMeta({ title: t('playlists.mine'), noindex: true })
   const session = useSession()
   const navigate = useNavigate()
-  const [data, setData] = useState<MyPlaylists | null>(null)
-  const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
-  const userId = session.user?.id
-  useEffect(() => {
-    if (!userId) return
-    const controller = new AbortController()
-    setData(null)
-    setError('')
-    api<MyPlaylists>(endpoints.myPlaylists(), { signal: controller.signal })
-      .then(setData)
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-  }, [userId])
+  const mine = useQuery({ ...playlistQueries.mine(), enabled: !!session.user })
+  const data = mine.data
+  const error = data ? '' : (mine.error?.message ?? '')
   if (!session.user)
     return (
       <div className={emptyStateClassName}>
@@ -408,37 +376,63 @@ function PlaylistSongOrder({
   )
 }
 
+/** What a playlist's page says of it to search engines and link cards. */
+function playlistMeta(
+  playlist: Playlist,
+  text: { name: string; description: string },
+  t: TFunction,
+): PageMetaProps {
+  const songs = t('playlists.songCount', { count: playlist.chartCount })
+  const owner = playlist.owner?.nickname
+  return {
+    title: text.name,
+    description:
+      text.description.trim() ||
+      (owner
+        ? t('meta.playlistBy', { name: text.name, owner, songs })
+        : t('meta.playlist', { name: text.name, songs })),
+    // A link card's picture is an absolute address every reader can load: the canonical one.
+    image: canonicalFileUrl(playlistCoverSource(playlist)) || undefined,
+    type: 'music.playlist',
+    // A private playlist is its owner's alone.
+    noindex: !playlist.public && !playlist.system,
+  }
+}
+
 export function PlaylistPage() {
   const { id = '' } = useParams()
+  const userId = useSession().user?.id
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [id])
+  // An open dialog or arrangement belongs to one playlist as one player sees it.
+  return <PlaylistView key={`${id}/${userId ?? ''}`} id={id} />
+}
+
+function PlaylistView({ id }: { id: string }) {
   const { t } = useTranslation()
   const session = useSession()
   const navigate = useNavigate()
   const { notify } = useNotification()
   const playlistText = usePlaylistText()
-  const [playlist, setPlaylist] = useState<Playlist | null>(null)
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState<'' | 'edit' | 'cover' | 'delete' | 'songs'>('')
+  const [deleted, setDeleted] = useState(false)
+  const [dialog, setDialog] = useState<'' | 'edit' | 'cover' | 'delete' | 'songs' | 'scenePreset'>(
+    '',
+  )
   const [arranging, setArranging] = useState(false)
-  const [failedCover, setFailedCover] = useState('')
+  // A private playlist loads once the session is known.
+  const read = useQuery({
+    ...playlistQueries.detail(id),
+    enabled: !session.loading && !deleted,
+  })
+  const playlist = read.data ?? null
+  // What was read before stays on show when reading it again fails.
+  const error = playlist ? '' : (read.error?.message ?? '')
+  // Called before the early returns below, like every hook here.
+  const cover = useCardCover(playlist ? playlistCoverSource(playlist) : undefined)
   const userId = session.user?.id
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [id])
-  // A private playlist loads once the session is known, hence the user dependency.
-  useEffect(() => {
-    const controller = new AbortController()
-    setPlaylist(null)
-    setError('')
-    setDialog('')
-    setArranging(false)
-    api<Playlist>(endpoints.playlist(id), { signal: controller.signal })
-      .then(setPlaylist)
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-  }, [id, userId])
+  usePageMeta(playlist ? playlistMeta(playlist, playlistText(playlist), t) : {})
   const back = (
     <Link
       to="/playlists"
@@ -468,18 +462,26 @@ export function PlaylistPage() {
   const text = playlistText(playlist)
   const charts = playlist.charts ?? []
   const owned = !playlist.system && !!userId && playlist.ownerId === userId
-  const source = playlistCoverSource(playlist)
+  // An administrator may remove someone else's public playlist, or choose its play backdrop.
+  const moderated = !playlist.system && !owned && !!session.user?.isAdmin && playlist.public
+  const key = playlistKeys.detail(id)
+  const setPlaylist = async (next: Playlist) => {
+    // An answer already on its way was read before this change, and must not undo it.
+    await queryClient.cancelQueries({ queryKey: key })
+    queryClient.setQueryData(key, next)
+  }
   // Each change is sent at once; a failure restores what the server holds.
   const change = async (next: ChartBase[], request: () => Promise<unknown>) => {
     setBusy(true)
-    setPlaylist({ ...playlist, charts: next, chartCount: next.length })
+    await setPlaylist({ ...playlist, charts: next, chartCount: next.length })
     try {
       await request()
     } catch (e) {
       notify((e as Error).message, 'error')
-      setPlaylist(playlist)
+      await setPlaylist(playlist)
     } finally {
       setBusy(false)
+      void invalidatePlaylists()
     }
   }
   const move = (index: number, offset: number) => {
@@ -519,7 +521,8 @@ export function PlaylistPage() {
           headers: { 'X-CSRF-Token': session.csrfToken },
         },
       )
-      setPlaylist({ ...playlist, ...result })
+      await setPlaylist({ ...playlist, ...result })
+      void invalidatePlaylistLists()
     } catch (e) {
       notify((e as Error).message, 'error')
     } finally {
@@ -533,6 +536,10 @@ export function PlaylistPage() {
         method: 'DELETE',
         headers: { 'X-CSRF-Token': session.csrfToken },
       })
+      // Nothing more is asked of it, and no later visit is shown it from memory.
+      setDeleted(true)
+      queryClient.removeQueries({ queryKey: key })
+      void invalidatePlaylistLists()
       notify(t('playlists.deleted'), 'success')
       navigate(owned ? '/me/playlists' : '/playlists')
     } catch (e) {
@@ -547,12 +554,12 @@ export function PlaylistPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24">
           <div className="flex aspect-square w-44 items-center justify-center overflow-hidden rounded-[28px] bg-secondary text-secondary-foreground shadow-elev-1 sm:w-56 lg:w-full">
-            {source && failedCover !== source ? (
+            {cover.source ? (
               <img
-                src={source}
+                src={cover.source}
                 alt={t('playlists.coverAlt', { name: text.name })}
                 className="size-full object-cover"
-                onError={() => setFailedCover(source)}
+                onError={cover.onError}
               />
             ) : (
               <PlaylistIcon className="size-1/3" aria-hidden="true" />
@@ -596,7 +603,12 @@ export function PlaylistPage() {
                 </Button>
               )
             )}
-            {!playlist.system && (owned || (session.user?.isAdmin && playlist.public)) && (
+            {moderated && (
+              <Button variant="ghost" disabled={busy} onClick={() => setDialog('scenePreset')}>
+                {t('playlists.changeScenePreset')}
+              </Button>
+            )}
+            {(owned || moderated) && (
               <Button
                 variant="ghost"
                 className="text-destructive hover:text-destructive"
@@ -613,6 +625,12 @@ export function PlaylistPage() {
             <div className="flex flex-wrap items-center gap-2">
               <SourceTag source={SOURCE} />
               <PlaylistFacts playlist={playlist} />
+              {playlist.scenePreset && (
+                <Badge variant="outline" title={t('playlists.scenePresetHelp')}>
+                  <MountainsIcon aria-hidden="true" />
+                  {t('playlists.scenePresetBadge', { name: playlist.scenePreset })}
+                </Badge>
+              )}
             </div>
             <h1
               id="playlist-heading"
@@ -634,7 +652,7 @@ export function PlaylistPage() {
                 >
                   <UserAvatar
                     nickname={playlist.owner.nickname || t('messages.unknownMember')}
-                    avatarUrl={playlist.owner.avatarUrl}
+                    avatarPath={playlist.owner.avatarPath}
                     className="size-6 shrink-0"
                     fallbackClassName="text-xs"
                   />
@@ -684,14 +702,27 @@ export function PlaylistPage() {
         <PlaylistDialog
           playlist={playlist}
           onDismiss={() => setDialog('')}
-          onSaved={(saved) => setPlaylist({ ...saved, charts, chartCount: charts.length })}
+          onSaved={(saved) => void setPlaylist({ ...saved, charts, chartCount: charts.length })}
+        />
+      )}
+      {dialog === 'scenePreset' && moderated && (
+        <PlaylistScenePresetDialog
+          playlist={playlist}
+          onDismiss={() => setDialog('')}
+          onSaved={(saved) => void setPlaylist({ ...saved, charts, chartCount: charts.length })}
         />
       )}
       {dialog === 'cover' && (
         <PlaylistCoverDialog
           playlist={playlist}
           onDismiss={() => setDialog('')}
-          onSaved={(coverHash) => setPlaylist({ ...playlist, coverHash: coverHash || undefined })}
+          onSaved={({ coverHash, songListCoverPath }) =>
+            void setPlaylist({
+              ...playlist,
+              coverHash: coverHash || undefined,
+              songListCoverPath: songListCoverPath || undefined,
+            })
+          }
         />
       )}
       {dialog === 'delete' && (

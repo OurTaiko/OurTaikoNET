@@ -95,6 +95,46 @@ INSERT INTO official.chart_difficulties(chart_id,course,side,level,content_hash)
 			t.Fatalf("following %s: %d %s", want, w.Code, w.Body.String())
 		}
 	}
+	// Version 2 names the same files by their paths; in development its root is this site's,
+	// which serves the files on disk and sends the rest to the canonical root.
+	get := func(host, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	w := get("net.ourtaiko.org", "/api/v2/sources/fanmade/charts/"+strings.Repeat("f", 32)+"/resources")
+	var paths struct {
+		Resources map[string]map[string]any `json:"resources"`
+	}
+	tja := "fanmade/" + strings.Repeat("1", 64) + ".tja"
+	if json.Unmarshal(w.Body.Bytes(), &paths) != nil || w.Code != 200 || paths.Resources["tja"]["path"] != tja || paths.Resources["tja"]["url"] != nil {
+		t.Fatalf("v2 resources: %d %s", w.Code, w.Body.String())
+	}
+	var source struct {
+		Mirror  bool   `json:"mirror"`
+		BaseURL string `json:"baseUrl"`
+	}
+	if w = get("net.ourtaiko.org", "/api/v2/distribution/source"); json.Unmarshal(w.Body.Bytes(), &source) != nil || source.Mirror || source.BaseURL != "http://localhost/api/v2/files/" {
+		t.Fatalf("v2 source: %s", w.Body.String())
+	}
+	if w = get("net.ourtaiko.org", "/api/v2/files/"+tja); w.Code != 200 || w.Body.String() != "TITLE:Fan" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("v2 file on disk: %d %s", w.Code, w.Body.String())
+	}
+	if w = get("net.ourtaiko.org", "/api/v2/files/3dchara/cos/0.glb"); w.Code != 302 || w.Header().Get("Location") != "https://distrib.ourtaiko.org/3dchara/cos/0.glb" {
+		t.Fatalf("v2 file elsewhere: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	// Nothing outside the folders, no API without a version or of an unknown one, and the old
+	// hosts only ever had version 1.
+	for _, asked := range []struct{ host, path string }{
+		{"net.ourtaiko.org", "/api/v2/files/fanmade/%2e%2e/x"}, {"net.ourtaiko.org", "/api/charts"}, {"net.ourtaiko.org", "/api/v3/charts"},
+		{"fanmade.ourtaiko.org", "/api/v2/charts/" + strings.Repeat("f", 32)},
+	} {
+		if w = get(asked.host, asked.path); w.Code != 404 {
+			t.Fatalf("%s%s: %d", asked.host, asked.path, w.Code)
+		}
+	}
 	titles := func(host, path string) (int, []string) {
 		t.Helper()
 		r := httptest.NewRequest("GET", path, nil)
@@ -188,6 +228,33 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	}
 }
 
+// 0018 keeps which of the site's addresses a view was seen at: the views made before the second
+// address opened were all seen at net.ourtaiko.org; of the later ones it is not known.
+func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
+	ctx := context.Background()
+	pool, url := netdbtest.NewURL(t, "fanmade")
+	if _, err := pool.Exec(ctx, `ALTER TABLE net.visit_views DROP COLUMN site`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>=18`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO net.visit_views (at, page, visitor_even, visitor_odd) VALUES
+ (timestamptz '2026-11-22 02:53:24+00', '/before', sha256('a'), sha256('b')),
+ (timestamptz '2026-11-22 02:53:25+00', '/after', sha256('a'), sha256('b'))`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	var sites string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(page || '=' || COALESCE(site, '?'), ' ' ORDER BY at) FROM net.visit_views`).Scan(&sites); err != nil || sites != "/before=net.ourtaiko.org /after=?" {
+		t.Fatalf("sites %q %v", sites, err)
+	}
+}
+
 // The players' part reads both sources' scores and the sources ask it for awards, all inside
 // one program; from outside, the award route does not exist.
 func TestPlayersAcrossSources(t *testing.T) {
@@ -212,7 +279,7 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 `); err != nil {
 		t.Fatal(err)
 	}
-	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), LegacyProfileHost: "profile.ourtaiko.org"})
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", OtherOrigins: []string{"https://cn.example"}, StorageDir: t.TempDir(), LegacyProfileHost: "profile.ourtaiko.org"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +293,9 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		return w
 	}
 
-	// One list of a player's plays, from both sources, at the new address and the old one.
-	for _, host := range []string{"net.ourtaiko.org", "profile.ourtaiko.org"} {
+	// One list of a player's plays, from both sources, at the new address and the old one; at
+	// another address of the site, its links are on that one.
+	for host, site := range map[string]string{"net.ourtaiko.org": "http://localhost", "profile.ourtaiko.org": "http://localhost", "cn.example": "https://cn.example"} {
 		w := get("GET", host, "/api/v1/users/"+player+"/scores?view=all")
 		var list struct {
 			Items []struct {
@@ -253,8 +321,8 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		for _, item := range list.Items {
 			got[item.Source] = item.Title + " " + item.ChartURL
 		}
-		if len(list.Items) != 2 || got["fanmade"] != "Fan song http://localhost/fanmade/charts/"+strings.Repeat("f", 32) ||
-			got["official"] != "Official song http://localhost/official/charts/"+strings.Repeat("d", 32) {
+		if len(list.Items) != 2 || got["fanmade"] != "Fan song "+site+"/fanmade/charts/"+strings.Repeat("f", 32) ||
+			got["official"] != "Official song "+site+"/official/charts/"+strings.Repeat("d", 32) {
 			t.Errorf("%s: scores %v from %s", host, got, w.Body.String())
 		}
 	}
@@ -284,13 +352,13 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		}
 	}
 	grant(pool, true, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4, Titles: []string{}})
+		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
 	})
 	grant(official1, true, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Official.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-o", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4, Titles: []string{}})
+		return a.Official.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-o", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
 	})
 	grant(pool, false, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-undone", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4, Titles: []string{}})
+		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-undone", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
 	})
 	var recorded string
 	if err = pool.QueryRow(ctx, `SELECT string_agg(service||':'||request_key, ',' ORDER BY service) FROM net.awards`).Scan(&recorded); err != nil || recorded != "fanmade:attempt-f,official:attempt-o" {
@@ -302,7 +370,7 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), Verdict: 4, Titles: []string{}})
+	_, err = a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), Verdict: 4})
 	var refused *songs.ProfileRejection
 	if !errors.As(err, &refused) || refused.Code != "AWARD_CONFLICT" {
 		t.Fatal("an attempt of another player:", err)
@@ -315,10 +383,6 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	var known bool
 	if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM net.users WHERE id=repeat('b',32))`).Scan(&known); err != nil || !known {
 		t.Fatal("the awarded player is not in net.users", err)
-	}
-	// The sources still read the title catalog from the players' part.
-	if titles, err := a.Fanmade.Config.Profile.Titles(ctx, true); err != nil || titles == nil {
-		t.Fatal("title catalog:", titles, err)
 	}
 
 	// Nameplates are public; asking for awards is not possible from outside.
@@ -338,6 +402,9 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 // accountCenter stands in for the account center's internal API: the access token
 // "tok:<player id>" is that player's, until it is revoked; "adm:<player id>" is the same for
 // someone the account center calls this site's administrator.
+// gameTokenPrefix and a player's id are that player's game token.
+var gameTokenPrefix = strings.Repeat("g", 32)
+
 const newcomer = "cccccccccccccccccccccccccccccc33"
 
 func accountCenter(t *testing.T) (issuer string, revoked *sync.Map) {
@@ -368,6 +435,9 @@ func accountCenter(t *testing.T) (issuer string, revoked *sync.Map) {
 				users = append(users, map[string]any{"id": newcomer, "username": "Newcomer1", "nickname": "新来的", "avatarUrl": ""})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"users": users})
+		case r.URL.Path == "/internal/v1/game/introspect" && strings.HasPrefix(body.AccessToken, gameTokenPrefix):
+			// A game's token is gameTokenPrefix and the player's id: 64 characters, as the game's are.
+			json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"id": strings.TrimPrefix(body.AccessToken, gameTokenPrefix), "username": "player", "nickname": "Player", "emailVerified": true}, "expiresAt": time.Now().Add(time.Hour)})
 		case r.URL.Path == "/internal/v1/web/introspect" && ok && !gone:
 			json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"id": id, "username": "player", "nickname": "Player", "isAdmin": admin, "emailVerified": true}, "expiresAt": time.Now().Add(time.Hour)})
 		default:
@@ -501,6 +571,25 @@ func wholeSite(t *testing.T) (*App, http.Handler, *pgxpool.Pool) {
 	return a, a.Handler(), pool
 }
 
+// The players' list is the site's, not a source's: the sources no longer have one of their own.
+func TestThePlayersListIsTheWholeSites(t *testing.T) {
+	_, h, _ := wholeSite(t)
+	for path, want := range map[string]int{
+		"/api/v2/users":                  200,
+		"/api/v1/users":                  200,
+		"/api/v2/sources/fanmade/users":  404,
+		"/api/v2/sources/official/users": 404,
+		"/api/v2/sources/fanmade/users/" + strings.Repeat("a", 32):  404,
+		"/api/v2/sources/official/users/" + strings.Repeat("a", 32): 404,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d, want %d: %s", path, w.Code, want, w.Body.String())
+		}
+	}
+}
+
 // The manage panel finds a player by what an administrator can remember: part of a nickname,
 // or a login name in full, in any case. An id still works.
 func TestTheAdministratorFindsPlayersByName(t *testing.T) {
@@ -508,7 +597,7 @@ func TestTheAdministratorFindsPlayersByName(t *testing.T) {
 	ctx := context.Background()
 	boss, drummer, master, percent := strings.Repeat("a", 31)+"1", strings.Repeat("b", 31)+"2", strings.Repeat("d", 31)+"4", strings.Repeat("e", 31)+"5"
 	if _, err := pool.Exec(ctx, `INSERT INTO net.users(id,nickname,avatar_url,groups,last_active_at,profile_checked_at) VALUES
- ($1,'太鼓小将','https://cdn.example/a.webp',1,now(),now()),($2,'Taiko_Master','',0,now()-interval '1 day',now()),($3,'taiko 100%','',0,NULL,now())`, drummer, master, percent); err != nil {
+ ($1,'太鼓小将','https://distrib.ourtaiko.org/sso/avatars/a.webp',1,now(),now()),($2,'Taiko_Master','',0,now()-interval '1 day',now()),($3,'taiko 100%','',0,NULL,now())`, drummer, master, percent); err != nil {
 		t.Fatal(err)
 	}
 	cookie, _, err := a.Players.OpenSession(ctx, boss, "adm:"+boss, "refresh", time.Now().Add(time.Hour))
@@ -568,7 +657,7 @@ func TestTheAdministratorFindsPlayersByName(t *testing.T) {
 	}
 	// What the panel shows of each: the name and avatar kept here, their groups, and the login
 	// name only when that is what was typed.
-	if _, users := find(cookie, "q="+url.QueryEscape("小将")); len(users) != 1 || users[0].Nickname != "太鼓小将" || users[0].AvatarURL != "https://cdn.example/a.webp" ||
+	if _, users := find(cookie, "q="+url.QueryEscape("小将")); len(users) != 1 || users[0].Nickname != "太鼓小将" || users[0].AvatarURL != "https://distrib.ourtaiko.org/sso/avatars/a.webp" ||
 		users[0].Username != "" || strings.Join(users[0].Groups, ",") != "OFFICIAL_MANAGER" {
 		t.Errorf("found by nickname: %+v", users)
 	}
@@ -668,7 +757,7 @@ func TestGroupsDecideWhoMayDoWhat(t *testing.T) {
 	if status := call(admin, "POST", "/api/v1/sources/official/charts", "{}", nil); status != 403 {
 		t.Fatal("the administrator uploaded an official chart without the group:", status)
 	}
-	if status := call(admin, "PUT", "/api/v1/admin/titles/some-title", `{"name":"T","style":"gold","official":true}`, nil); status != 403 {
+	if status := call(admin, "PUT", "/api/v1/admin/titles/some-title", `{"name":"T","layers":{"band":"band/lumen-title-gold","effect":"effect/lumen-title-gold"}}`, nil); status != 403 {
 		t.Fatal("the administrator kept the title catalog without the group:", status)
 	}
 	// A player is nobody special and cannot use the manage panel.
@@ -732,12 +821,23 @@ func TestGroupsDecideWhoMayDoWhat(t *testing.T) {
 		t.Fatalf("members: %d %+v", status, listed)
 	}
 
+	// A source's managers decide the reports of the tags on its charts.
+	if status := call(someone, "GET", "/api/v1/sources/official/tag-reports", "", nil); status != 200 {
+		t.Fatal("an official manager could not read the official tag reports:", status)
+	}
+	if status := call(someone, "GET", "/api/v1/sources/fanmade/tag-reports", "", nil); status != 403 {
+		t.Fatal("an official manager read the fanmade tag reports:", status)
+	}
+
 	// The other two groups, then none.
 	call(admin, "PUT", give, `{"groups":["FANMADE_MANAGER","TITLE_MANAGER"]}`, nil)
 	if got := manages(someone); got != "/api/v1/sources/fanmade/me,/api/v1/me" {
 		t.Fatal("FANMADE_MANAGER and TITLE_MANAGER manage", got)
 	}
-	if status := call(someone, "PUT", "/api/v1/admin/titles/some-title", `{"name":"T","style":"gold","official":true}`, nil); status == 403 {
+	if status := call(someone, "GET", "/api/v1/sources/fanmade/tag-reports", "", nil); status != 200 {
+		t.Fatal("a fanmade manager could not read the fanmade tag reports:", status)
+	}
+	if status := call(someone, "PUT", "/api/v1/admin/titles/some-title", `{"name":"T","layers":{"band":"band/lumen-title-gold","effect":"effect/lumen-title-gold"}}`, nil); status == 403 {
 		t.Fatal("a title manager may not keep the catalog")
 	}
 	call(admin, "PUT", give, `{"groups":[]}`, nil)

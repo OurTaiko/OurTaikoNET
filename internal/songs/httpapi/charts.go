@@ -7,7 +7,6 @@ import (
 	"log"
 	"math"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -16,8 +15,8 @@ import (
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/kit/audio"
 	"ourtaiko.dev/net/internal/kit/constants"
-	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/kit/tja"
+	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -34,26 +33,36 @@ type Chart struct {
 	OfficialID *string             `json:"officialId"`
 	OwnerIDs   []string            `json:"ownerIds"`
 	Owners     []NotificationActor `json:"owners"`
-	// Deprecated: original uploader only; authorization uses OwnerIDs.
-	OwnerID  string `json:"ownerId"`
-	Uploader string `json:"uploader"`
-	// UploaderAvatarURL is empty when the uploader has no avatar or SSO is unavailable.
-	UploaderAvatarURL string `json:"uploaderAvatarUrl"`
-	Description       string `json:"description"`
+	// Deprecated: original author only; authorization uses OwnerIDs.
+	OwnerID string `json:"ownerId"`
+	// Author is who uploaded the chart, AuthorAvatarPath their avatar's file (package files),
+	// empty when they have none or SSO is unavailable.
+	Author           string `json:"author"`
+	AuthorAvatarPath string `json:"authorAvatarPath"`
+	Description      string `json:"description"`
 	// Votes and comments; MyVote is only filled for the signed-in detail view.
-	Score        int       `json:"score"`
-	Upvotes      int       `json:"upvotes"`
-	Downvotes    int       `json:"downvotes"`
-	CommentCount int       `json:"commentCount"`
-	MyVote       int       `json:"myVote"`
-	CreatedAt    time.Time `json:"createdAt"`
+	Score        int `json:"score"`
+	Upvotes      int `json:"upvotes"`
+	Downvotes    int `json:"downvotes"`
+	CommentCount int `json:"commentCount"`
+	// PlayCount is how many scores the chart has, over all its blocks; the scores of replaced
+	// files count too.
+	PlayCount int       `json:"playCount"`
+	MyVote    int       `json:"myVote"`
+	CreatedAt time.Time `json:"createdAt"`
 	// UpdateAt is when the chart or anything about it last changed.
 	UpdateAt    time.Time `json:"updateAt"`
 	Duration    float64   `json:"duration"`
 	DemoEnd     float64   `json:"demoEnd"`
 	CategoryIDs []string  `json:"categoryIds"`
-	TJAName     string    `json:"tjaName"`
-	AudioName   string    `json:"audioName"`
+	// Tags are the IDs of the official tags players put on the chart (tags.go), the most voted
+	// first. Its pending tags are told by GET /charts/{id}/tags alone.
+	Tags []string `json:"tags"`
+	// EventID is the event the chart was entered in when it was uploaded (GET /events names
+	// it); left out when it is in none.
+	EventID   string `json:"eventId,omitempty"`
+	TJAName   string `json:"tjaName"`
+	AudioName string `json:"audioName"`
 	// The stored file's hash: object key and download check, not the chart's identity (that is
 	// each block's chartHash). Not in the JSON; the resource manifest carries it as sha256.
 	TJAHash string `json:"-"`
@@ -62,6 +71,8 @@ type Chart struct {
 	AudioHash string `json:"audioHash"`
 	AudioSize int64  `json:"audioSize"`
 	CoverHash string `json:"coverHash,omitempty"`
+	// SongCoverPath is the cover's file (package files), the only way a cover is read.
+	SongCoverPath string `json:"songCoverPath,omitempty"`
 	// HasFiles is false for a song registered without a TJA and audio, which only the
 	// official source accepts: it has no blocks, no duration, and the file fields are empty.
 	// Official source only.
@@ -74,8 +85,11 @@ type Chart struct {
 	AudioKey     string        `json:"-"`
 	// Background movie (BGMOVIE), transcoded; empty when the chart has none.
 	MovieHash string `json:"movieHash,omitempty"`
-	MovieSize int64  `json:"movieSize,omitempty"`
-	MovieKey  string `json:"-"`
+	// ScenePreset is the stage preset the chart's TJA names (SCENEPRESET), which the game plays
+	// it on before any folder's; empty for none. PATCH /charts/{id} changes it in the file.
+	ScenePreset string `json:"scenePreset"`
+	MovieSize   int64  `json:"movieSize,omitempty"`
+	MovieKey    string `json:"-"`
 	// Background image (BGIMAGE), stored as WebP; empty when the chart has none.
 	BackgroundHash string `json:"bgimageHash,omitempty"`
 	BackgroundSize int64  `json:"bgimageSize,omitempty"`
@@ -112,7 +126,8 @@ func (c Chart) MarshalJSON() ([]byte, error) {
 // AudioPreview describes the original audio stream, not a transcoded excerpt.
 // Times are in seconds; SHA-256 and byte size remain Chart.AudioHash/AudioSize.
 type AudioPreview struct {
-	URL             string  `json:"url"`
+	// Path is the audio's file (package files).
+	Path            string  `json:"path"`
 	ContentType     string  `json:"contentType"`
 	StartSeconds    float64 `json:"startSeconds"`
 	DurationSeconds float64 `json:"durationSeconds"`
@@ -127,14 +142,13 @@ func audioPreview(c Chart) *AudioPreview {
 		start = 0
 	}
 	return &AudioPreview{
-		URL:             "/api/v1/charts/" + url.PathEscape(c.ID) + "/audio",
 		ContentType:     audio.MediaType(c.AudioName),
 		StartSeconds:    start,
 		DurationSeconds: math.Min(15, c.Duration-start),
 	}
 }
 
-const publishedChart = `c.status='published'`
+const publishedChart = netdb.PublishedChart
 
 // playableChart is a published chart with files: what the game can play.
 const playableChart = publishedChart + ` AND c.tja_file IS NOT NULL`
@@ -150,8 +164,12 @@ const chartSelect = `SELECT c.id,c.number_id,c.nijiiro_id,c.official_id,c.owner_
  c.title,c.subtitle,c.bpm,c.offset_seconds,c.demo_start,COALESCE(af.sha256||'.'||af.extension,''),c.title_translations,c.subtitle_translations,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'course',d.course,'side',d.side,'level',d.level,'maker',d.maker,'branching',d.branching,'chartHash',d.content_hash) ORDER BY ` + slotOrder + `) FROM chart_difficulties d WHERE d.chart_id=c.id),'[]'),
  COALESCE((SELECT upvotes FROM chart_stats WHERE chart_id=c.id),0),COALESCE((SELECT downvotes FROM chart_stats WHERE chart_id=c.id),0),COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0),
+ (SELECT count(*) FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id WHERE d.chart_id=c.id),
  c.movie_offset,COALESCE(mf.sha256,''),COALESCE(mf.byte_size,0),COALESCE(mf.storage_key,''),
- COALESCE(bf.sha256,''),COALESCE(bf.byte_size,0),COALESCE(bf.storage_key,'')
+ COALESCE(bf.sha256,''),COALESCE(bf.byte_size,0),COALESCE(bf.storage_key,''),COALESCE(cf.storage_key,''),COALESCE(c.scene_preset,''),
+ ARRAY(SELECT v.tag_id FROM chart_tag_votes v JOIN tags g ON g.id=v.tag_id WHERE v.chart_id=c.id AND v.vote=1 AND g.status='official'
+   GROUP BY v.tag_id,g.position ORDER BY count(*) DESC,g.position),
+ COALESCE((SELECT ce.event_id FROM chart_events ce WHERE ce.chart_id=c.id),'')
  FROM charts c LEFT JOIN chart_resources tf ON tf.id=c.tja_file LEFT JOIN chart_resources af ON af.id=c.audio_file
  LEFT JOIN chart_resources cf ON cf.id=c.cover_file LEFT JOIN chart_resources pf ON pf.id=c.preview_file
  LEFT JOIN chart_resources mf ON mf.id=c.movie_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file `
@@ -161,23 +179,24 @@ func (s *Server) readChart(row pgx.Row) (Chart, error) {
 	c := Chart{official: s.source().Official}
 	var difficulties []byte
 	var flags CategoryFlags
+	var coverKey string
 	e := row.Scan(&c.ID, &c.NumberID, &c.NijiiroID, &c.OfficialID, &c.OwnerIDs, &c.Description, &c.CreatedAt, &c.UpdateAt, &c.Duration, &c.DemoEnd, &flags,
 		&c.TJAName, &c.AudioName, &c.TJAHash, &c.TJASize, &c.AudioHash, &c.AudioSize, &c.TJAKey, &c.AudioKey, &c.CoverHash, &c.PreviewPath,
 		&c.Title, &c.Subtitle, &c.BPM, &c.Offset, &c.DemoStart, &c.Wave, &c.TitleTranslations, &c.SubtitleTranslations, &difficulties,
-		&c.Upvotes, &c.Downvotes, &c.CommentCount, &c.MovieOffset, &c.MovieHash, &c.MovieSize, &c.MovieKey,
-		&c.BackgroundHash, &c.BackgroundSize, &c.BackgroundKey)
+		&c.Upvotes, &c.Downvotes, &c.CommentCount, &c.PlayCount, &c.MovieOffset, &c.MovieHash, &c.MovieSize, &c.MovieKey,
+		&c.BackgroundHash, &c.BackgroundSize, &c.BackgroundKey, &coverKey, &c.ScenePreset, &c.Tags, &c.EventID)
 	if e == nil {
+		c.SongCoverPath = s.filePath(coverKey)
 		c.OwnerID = c.OwnerIDs[0]
-		c.Score = c.Upvotes - c.Downvotes
+		c.Score = c.Upvotes
 		c.HasFiles = c.TJAKey != ""
 		c.CategoryIDs = s.source().categoryIDs(flags)
 		e = json.Unmarshal(difficulties, &c.Difficulties)
 		c.Maker = difficultyMakers(c.Difficulties)
-		c.AudioPreview = audioPreview(c)
-		// A bucket's files are reached under its public address.
-		if remote, ok := s.Config.Objects.(*objectstore.S3); ok && c.PreviewPath != "" {
-			c.PreviewPath = remote.Prefix + c.PreviewPath
+		if c.AudioPreview = audioPreview(c); c.AudioPreview != nil {
+			c.AudioPreview.Path = s.filePath(c.AudioKey)
 		}
+		c.PreviewPath = s.filePath(c.PreviewPath)
 	}
 	return c, e
 }
@@ -270,10 +289,18 @@ func (s *Server) mine(w http.ResponseWriter, r *http.Request) {
 	s.search(w, r, u.User.ID)
 }
 
-// search pages the chart list, Source.PageSize charts at a time. Filters: keyword, owner, category,
-// a course and star level that must hold for the same block (any side), whether the chart
-// has a Nijiiro ID, and whether it has files. Every filter and order is there on both
-// sources; which of them a source's website offers is the website's business.
+// How many charts a page of the chart list has when the client does not say, on both sources,
+// and the most a client can ask for.
+const (
+	defaultChartPageSize = 24
+	maxChartPageSize     = 100
+)
+
+// search pages the chart list, pageSize charts at a time. Filters: keyword, owner, category, tag,
+// the event the chart was entered in, a
+// course and star level that must hold for the same block (any side), whether the chart has a
+// Nijiiro ID, and whether it has files. Every filter and order is there on both sources; which
+// of them a source's website offers is the website's business.
 func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 	query := r.URL.Query()
 	q := strings.TrimSpace(query.Get("q"))
@@ -289,11 +316,43 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		problem(w, 400, "QUERY_INVALID", "页码超出范围")
 		return
 	}
+	pageSize := defaultChartPageSize
+	if raw := query.Get("pageSize"); raw != "" {
+		var e error
+		if pageSize, e = strconv.Atoi(raw); e != nil || pageSize < 1 || pageSize > maxChartPageSize {
+			problem(w, 400, "QUERY_INVALID", "每页数量必须在 1 到 100 之间")
+			return
+		}
+	}
 	var flag CategoryFlags
 	if id := query.Get("category"); id != "" {
 		var ok bool
 		if flag, ok = s.source().categoryFlag(id); !ok {
 			problem(w, 400, "QUERY_INVALID", "分类不存在")
+			return
+		}
+	}
+	tag := query.Get("tag")
+	if tag != "" {
+		known, e := officialTag(r.Context(), s.DB, tag)
+		if e != nil {
+			internal(w, e)
+			return
+		}
+		if !known {
+			problem(w, 400, "QUERY_INVALID", "标签不存在")
+			return
+		}
+	}
+	event := query.Get("event")
+	if event != "" {
+		known, e := knownEvent(r.Context(), s.DB, s.source().schema(), event)
+		if e != nil {
+			internal(w, e)
+			return
+		}
+		if !known {
+			problem(w, 400, "QUERY_INVALID", "活动不存在")
 			return
 		}
 	}
@@ -337,10 +396,10 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		ordering = ` ORDER BY ` + stars + ` DESC NULLS LAST,c.id ASC`
 	case "updated":
 		ordering = ` ORDER BY c.update_at DESC,c.id DESC`
-	// Reddit's "hot": the vote score counts logarithmically
-	// against age, so every tenfold score keeps a chart as high as one 12.5 hours newer.
+	// Reddit's "hot" at this site's pace: the upvotes count logarithmically against age, so every
+	// tenfold (9 upvotes over none) keeps a chart as high as one a week newer.
 	case "hot":
-		ordering = ` ORDER BY sign(` + chartScoreSQL + `)*log(greatest(abs(` + chartScoreSQL + `),1))+extract(epoch FROM c.created_at)/45000 DESC,c.created_at DESC,c.id DESC`
+		ordering = ` ORDER BY log(1+` + chartScoreSQL + `)+extract(epoch FROM c.created_at)/604800 DESC,c.created_at DESC,c.id DESC`
 	case "top":
 		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	case "comments":
@@ -356,14 +415,16 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
  AND (($4='' AND $5::int=0) OR EXISTS(SELECT 1 FROM chart_difficulties d
    WHERE d.chart_id=c.id AND ($4='' OR d.course=$4) AND ($5::int=0 OR d.level=$5)))
  AND ($6='' OR (c.nijiiro_id IS NOT NULL)=($6='yes'))
- AND ($8='' OR (c.tja_file IS NOT NULL)=($8='yes'))`
-	args := []any{q, owner, int(flag), course, level, mapped, number, files}
+ AND ($8='' OR (c.tja_file IS NOT NULL)=($8='yes'))
+ AND ($9='' OR EXISTS(SELECT 1 FROM chart_tag_votes v WHERE v.chart_id=c.id AND v.tag_id=$9 AND v.vote=1))
+ AND ($10='' OR EXISTS(SELECT 1 FROM chart_events ce WHERE ce.chart_id=c.id AND ce.event_id=$10))`
+	args := []any{q, owner, int(flag), course, level, mapped, number, files, tag, event}
 	var total int
 	if e := s.DB.QueryRow(r.Context(), `SELECT count(*) FROM charts c`+where, args...).Scan(&total); e != nil {
 		internal(w, e)
 		return
 	}
-	rows, e := s.DB.Query(r.Context(), chartSelect+where+ordering+` LIMIT $9 OFFSET $10`, append(args, s.source().PageSize, (page-1)*s.source().PageSize)...)
+	rows, e := s.DB.Query(r.Context(), chartSelect+where+ordering+` LIMIT $11 OFFSET $12`, append(args, pageSize, (page-1)*pageSize)...)
 	if e != nil {
 		internal(w, e)
 		return
@@ -374,7 +435,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		return
 	}
 	s.chartNames(r.Context(), items)
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": s.source().PageSize})
+	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 }
 
 // nijiiroID reads a Nijiiro ID as text: a positive int4 without leading zeros.
@@ -424,15 +485,31 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		internal(w, e)
 		return
 	}
-	// The difficulty constants, for the chart page only (lists and the game catalog go without).
+	s.respondChart(w, r, 200, c)
+}
+
+// respondChart answers a request with one chart. Every route that answers with a single chart
+// ends here, reads and writes alike, so a client can take any of those answers as the chart:
+// they are the representation GET /charts/{id} gives (TestChartAnswersMatchDetail), plus an
+// upload's own failedFiles. Lists and the game catalog have their own, smaller form.
+func (s *Server) respondChart(w http.ResponseWriter, r *http.Request, status int, c Chart) {
+	if e := s.addDetail(r, &c); e != nil {
+		internal(w, e)
+		return
+	}
+	web.Respond(w, status, c)
+}
+
+// addDetail adds what a single chart has and a list's do not: the difficulty constants and the
+// viewer's vote.
+func (s *Server) addDetail(r *http.Request, c *Chart) error {
 	ids := make([]int64, len(c.Difficulties))
 	for i, d := range c.Difficulties {
 		ids[i] = d.ID
 	}
 	shown, e := constants.ForBlocks(r.Context(), s.DB, ids)
 	if e != nil {
-		internal(w, e)
-		return
+		return e
 	}
 	for i := range c.Difficulties {
 		c.Difficulties[i].Constants = shown[c.Difficulties[i].ID]
@@ -440,11 +517,10 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	if viewer := s.viewer(r); viewer != "" {
 		e = s.DB.QueryRow(r.Context(), `SELECT value FROM chart_votes WHERE chart_id=$1 AND user_id=$2`, c.ID, viewer).Scan(&c.MyVote)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-			internal(w, e)
-			return
+			return e
 		}
 	}
-	web.Respond(w, 200, c)
+	return nil
 }
 
 // canManage: a song's owners and whoever manages this source may change or delete it.
@@ -534,7 +610,11 @@ func (s *Server) deleteChart(ctx context.Context, id string) ([]int64, error) {
 			ids = append(ids, *file)
 		}
 	}
-	return ids, tx.Commit(ctx)
+	if e = tx.Commit(ctx); e != nil {
+		return nil, e
+	}
+	s.rulesAfterChartChange(ctx)
+	return ids, nil
 }
 
 // playlistCharts reads published charts in the order of ids.

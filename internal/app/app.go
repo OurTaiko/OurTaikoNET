@@ -8,26 +8,38 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/db"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/api/mount"
+	apiv1 "ourtaiko.dev/net/internal/api/v1"
+	apiv2 "ourtaiko.dev/net/internal/api/v2"
 	"ourtaiko.dev/net/internal/awards"
+	"ourtaiko.dev/net/internal/edit"
+	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/groups"
 	"ourtaiko.dev/net/internal/inproc"
+	"ourtaiko.dev/net/internal/kit/distribution"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/legacy"
 	"ourtaiko.dev/net/internal/multiplay"
+	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	"ourtaiko.dev/net/internal/netdb"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
+	"ourtaiko.dev/net/internal/rewards"
 	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/story"
+	"ourtaiko.dev/net/internal/web"
 )
 
 // SchemaVersion is the version of ourtaiko_net this program works with: the baseline and
@@ -44,6 +56,9 @@ type Config struct {
 	DatabaseURL string
 	// Origin is the website's origin, checked on requests that change something.
 	Origin string
+	// OtherOrigins are more addresses of the same site, such as one in mainland China whose
+	// proxy passes everything here: a request is answered in the one it came to (web.Origins).
+	OtherOrigins []string
 	// StorageDir holds each source's files (or, with object storage, its staged uploads) in a
 	// folder named after the source.
 	StorageDir     string
@@ -58,7 +73,7 @@ type Config struct {
 	DevUserID string
 
 	// Where each source's chart pages are on the website; players' score lists link there.
-	// Empty: <Origin>/fanmade and <Origin>/official.
+	// Empty: /fanmade and /official on the site, at whichever of its addresses was asked.
 	FanmadeSite, OfficialSite string
 
 	// WebDir is where the built website is (web/'s dist), served for every address
@@ -70,6 +85,12 @@ type Config struct {
 	// old address is not served.
 	LegacyFanmadeHost, LegacyOfficialHost, LegacyProfileHost string
 
+	// Where the 3D Don's catalog is read (profile/httpapi don.go); empty: the public bucket's.
+	DonMirrorCatalogURL string
+	// IPCountry is the country an address is in (two capital letters, "" when unknown), from
+	// the country database. It tells a mainland visitor for the mirror and is kept with each
+	// visit (package visits). Nil: no country is known.
+	IPCountry func(netip.Addr) string
 	// Multiplay is Multi-Enso, the game's online rooms (multiplay.go). Off by default.
 	Multiplay Multiplay
 }
@@ -78,20 +99,35 @@ type Config struct {
 type App struct {
 	Fanmade  *songs.Server
 	Official *songs.Server
+	// scoring is set while Start reads the charts' 真打 scoring (RunScoringBackfill): until
+	// then a score could not be worked out, so the site serves only its health checks.
+	scoring atomic.Bool
 	// Players is what belongs to no source: titles, nameplates, awards, a player's scores
 	// across sources. It is OurTaikoProfile's code.
 	Players *profile.Server
 	pools   []*pgxpool.Pool
 	legacy  legacy.Hosts
 	webDir  string
+	origin  string
+	// origins tells each request which of the site's addresses it came to (Handler).
+	origins web.Origins
 	// sso is the account center's client when there is one; Start refreshes its copy of
 	// players' profiles.
 	sso *account.Client
-	// rooms is Multi-Enso when it is on, listening at roomsAddr once Start ran; roomsSite is
-	// what the game is told about it.
-	rooms     *multiplay.Server
-	roomsAddr string
-	roomsSite site.Multiplay
+	// rooms is Multi-Enso when it runs in this program, listening at roomsAddr once Start ran.
+	// roomsAPI is what cmd/rooms asks when it runs there, listening at roomsAPIAddr. roomsSite
+	// is what the game is told about either, nil when the service is off.
+	rooms        *multiplay.Server
+	roomsAddr    string
+	roomsAPI     *http.Server
+	roomsAPIAddr net.Addr
+	roomsSite    *site.Multiplay
+	// rewards tells players what they were given (Handler); shared is the pool it listens on (Start).
+	rewards rewards.Store
+	shared  *pgxpool.Pool
+	// v1 and v2 are what each version of the API needs (packages apiv1, apiv2).
+	v1 apiv1.Config
+	v2 apiv2.Config
 	// story is the game's story mode.
 	story *story.Server
 }
@@ -110,7 +146,12 @@ func (a sourceAwards) Grant(ctx context.Context, tx pgx.Tx, request awards.Reque
 // New connects to the database and builds both sources. The database must already hold the
 // schema this program was built for; see Init.
 func New(ctx context.Context, cfg Config) (*App, error) {
-	a := &App{legacy: legacy.Hosts{}, webDir: cfg.WebDir}
+	a := &App{legacy: legacy.Hosts{}, webDir: cfg.WebDir, origin: cfg.Origin}
+	origins, err := web.NewOrigins(cfg.Origin, cfg.OtherOrigins)
+	if err != nil {
+		return nil, err
+	}
+	a.origins = origins
 	// A release that changes the schema carries the change and applies it as it starts.
 	applied, err := netdb.Migrate(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -176,19 +217,26 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	fanmadeSite, officialSite := cfg.FanmadeSite, cfg.OfficialSite
 	if fanmadeSite == "" {
-		fanmadeSite = cfg.Origin + "/fanmade"
+		fanmadeSite = "/fanmade"
 	}
 	if officialSite == "" {
-		officialSite = cfg.Origin + "/official"
+		officialSite = "/official"
 	}
+	a.rewards = rewards.NewStore(shared)
+	a.shared = shared
+	// Version 1 gives full addresses, a mainland visitor's on the mirror (package apiv1).
+	_, bucket := cfg.FanmadeObjects.(*objectstore.S3)
+	a.v1 = apiv1.Config{Router: distribution.FromDonCatalog(cfg.DonMirrorCatalogURL, cfg.IPCountry, cfg.TrustedProxies), FilesOnDisk: !bucket, Origin: cfg.Origin}
 	a.Players = profile.New(shared, profile.Config{
-		Origin: cfg.Origin, CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
+		Origin: cfg.Origin, CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies, Country: cfg.IPCountry,
 		SessionCookie: SessionCookie, Groups: true,
 		Sources: []profile.Source{
-			{ID: "fanmade", Name: "OurTaiko Fanmade", Site: fanmadeSite},
-			{ID: "official", Name: "OurTaiko Database", Site: officialSite},
+			{ID: "fanmade", Name: "OurTaiko Fanmade", Site: fanmadeSite, Categories: songs.Fanmade.CategoryBits()},
+			{ID: "official", Name: "OurTaiko Database", Site: officialSite, Categories: songs.Official.CategoryBits()},
 		},
 	})
+	// A reward of a Don part is described from the catalog the players' part reads.
+	a.rewards.Describe = a.Players.DescribeReward
 
 	// What a dan attempt earns is recorded by the players' part in the attempt's own
 	// transaction (Awards). The sources still read the title catalog as the old sites read
@@ -210,12 +258,12 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	officialProfile.UseTransport(catalog)
 
 	a.Fanmade = songs.New(fanmadePool, songs.Config{
-		Source: songs.Fanmade, Origin: cfg.Origin, APIBase: cfg.Origin + "/api/v1/sources/fanmade", Storage: filepath.Join(cfg.StorageDir, "fanmade"), Objects: cfg.FanmadeObjects,
+		Source: songs.Fanmade, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "fanmade"), Objects: cfg.FanmadeObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
 		Profile: fanmadeProfile, Awards: sourceAwards{a.Players, "fanmade"}, SessionCookie: SessionCookie, Manager: in(groups.FanmadeManager),
 	})
 	a.Official = songs.New(officialPool, songs.Config{
-		Source: songs.Official, Origin: cfg.Origin, APIBase: cfg.Origin + "/api/v1/sources/official", Storage: filepath.Join(cfg.StorageDir, "official"), Objects: cfg.OfficialObjects,
+		Source: songs.Official, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "official"), Objects: cfg.OfficialObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
 		Profile: officialProfile, Awards: sourceAwards{a.Players, "official"}, SessionCookie: SessionCookie, Manager: in(groups.OfficialManager),
 	})
@@ -225,29 +273,40 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	// Each old host still answers its API; its pages are those of the new site now.
 	if cfg.LegacyFanmadeHost != "" {
-		a.legacy[cfg.LegacyFanmadeHost] = legacy.Site{API: a.Fanmade.Handler(), Page: legacy.Under(cfg.Origin, "/fanmade")}
+		a.legacy[cfg.LegacyFanmadeHost] = legacy.Site{API: a.versions(a.withRewards(a.Fanmade.Handler()), "/api/v1/sources/fanmade"), Page: legacy.Under(cfg.Origin, "/fanmade")}
 	}
 	if cfg.LegacyOfficialHost != "" {
-		a.legacy[cfg.LegacyOfficialHost] = legacy.Site{API: a.Official.Handler(), Page: legacy.Under(cfg.Origin, "/official")}
+		a.legacy[cfg.LegacyOfficialHost] = legacy.Site{API: a.versions(a.withRewards(a.Official.Handler()), "/api/v1/sources/official"), Page: legacy.Under(cfg.Origin, "/official")}
 	}
 	if cfg.LegacyProfileHost != "" {
-		a.legacy[cfg.LegacyProfileHost] = legacy.Site{API: legacy.PublicOnly(a.Players.Handler()), Page: legacy.Players(cfg.Origin)}
+		a.legacy[cfg.LegacyProfileHost] = legacy.Site{API: legacy.PublicOnly(a.versions(a.Players.Handler(), "")), Page: legacy.Players(cfg.Origin)}
 	}
-	if cfg.Multiplay.ListenAddr != "" {
-		timings := multiplay.DefaultTimings
-		if cfg.Multiplay.MinPlayers != 0 {
-			timings.MinPlayers = cfg.Multiplay.MinPlayers
-		}
-		if timings.MinPlayers < 1 || timings.MinPlayers > timings.MaxMembers {
+	if cfg.Multiplay.ListenAddr != "" && cfg.Multiplay.InternalAddr != "" {
+		a.Close()
+		return nil, errors.New("Multi-Enso runs in this program (MULTIPLAY_LISTEN_ADDR) or in cmd/rooms (MULTIPLAY_INTERNAL_ADDR), not both")
+	}
+	if cfg.Multiplay.ListenAddr != "" || cfg.Multiplay.InternalAddr != "" {
+		timings, err := multiplay.TimingsWith(cfg.Multiplay.MinPlayers)
+		if err != nil {
 			a.Close()
-			return nil, fmt.Errorf("a Multi-Enso round needs between 1 and %d players, not %d", timings.MaxMembers, timings.MinPlayers)
+			return nil, err
 		}
-		a.rooms = multiplay.NewServer(multiplay.ServerConfig{Catalog: newRoomSongs(a.Fanmade, a.Official), Authenticate: gamePlayer(a.Fanmade), Timings: timings})
-		a.roomsAddr = cfg.Multiplay.ListenAddr
-		a.roomsSite = site.Multiplay{URL: cfg.Multiplay.PublicURL, Protocol: multiplay.MinProtocol, MaxProtocol: multiplay.Protocol, MaxMembers: timings.MaxMembers}
+		catalog, identify := newRoomSongs(a.Fanmade, a.Official), gamePlayer(a.Fanmade)
+		if cfg.Multiplay.ListenAddr != "" {
+			a.rooms = multiplay.NewServer(multiplay.ServerConfig{Catalog: catalog, Authenticate: identify, Timings: timings})
+			a.roomsAddr = cfg.Multiplay.ListenAddr
+		} else {
+			a.roomsAPI = &http.Server{Addr: cfg.Multiplay.InternalAddr, Handler: roomsapi.Handler(catalog, identify), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		}
+		a.roomsSite = &site.Multiplay{URL: cfg.Multiplay.PublicURL, Protocol: multiplay.MinProtocol, MaxProtocol: multiplay.Protocol, MaxMembers: timings.MaxMembers}
 		if a.roomsSite.URL == "" {
-			a.roomsSite.URL = cfg.Origin
+			a.roomsSite.URL, a.roomsSite.AtSite = strings.TrimRight(cfg.Origin, "/"), true
 		}
+	}
+	// Version 2 gives paths; in development the files on disk are served under its own root.
+	a.v2 = apiv2.Config{Router: a.v1.Router, Origin: cfg.Origin}
+	if !bucket {
+		a.v2.OnDisk = map[string]objectstore.Store{songs.Fanmade.Folder: a.Fanmade.Config.Objects, songs.Official.Folder: a.Official.Config.Objects}
 	}
 	return a, nil
 }
@@ -255,8 +314,8 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 // Handler serves the new address, and the old ones for the hosts configured.
 func (a *App) Handler() http.Handler {
 	options := []site.Option{site.WithStory(a.story.Handler())}
-	if a.rooms != nil {
-		options = append(options, site.WithMultiplay(a.roomsSite))
+	if a.roomsSite != nil {
+		options = append(options, site.WithMultiplay(*a.roomsSite))
 	}
 	current := site.Handler([]site.Source{
 		{ID: "fanmade", Name: "OurTaiko Fanmade", API: a.Fanmade.Handler()},
@@ -265,14 +324,53 @@ func (a *App) Handler() http.Handler {
 	// Both sources and the players' part read one database, so one readiness check speaks
 	// for the site.
 	ready := a.Fanmade.Handler()
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/readyz" {
-			ready.ServeHTTP(w, r)
+	routes := http.NewServeMux()
+	routes.Handle("/readyz", ready)
+	// The website and new clients use version 2; released games, version 1. The old hosts
+	// (a.legacy) only ever had version 1.
+	api := a.withRewards(current)
+	v1 := apiv1.Handler(api, a.v1)
+	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
+	// Every answer, the old domains' too, says how many rewards its player has not seen.
+	// The chart editor (OurTaikoEdit's web version) as a bare page at /edit/app/, its build from the
+	// public bucket; the website shows it in its frame.
+	page := edit.Handler(edit.Config{Root: files.Root, Manifest: "edit-nightly.json", Router: a.v1.Router}, site.Web(a.webDir, a.origin, routes))
+	return a.afterScoring(a.origins.Handler(a.rewards.Announce(legacy.Handler(a.legacy, page))))
+}
+
+// afterScoring answers 503 with Retry-After while the charts' scoring is being read at start
+// (Start), on every host and path but the health checks, so a release goes ahead and the game
+// sends its queued scores again later.
+func (a *App) afterScoring(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.scoring.Load() && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
+			w.Header().Set("Retry-After", "60")
+			web.Problems{}.Problem(w, http.StatusServiceUnavailable, "SCORING_IN_PROGRESS", "服务器正在读取谱面的计分数据，请稍后再试")
 			return
 		}
-		current.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
-	return legacy.Handler(a.legacy, site.Web(a.webDir, api))
+}
+
+// versions serves api, the version-free API (paths /api/…), at each version's prefix: /api/v1/
+// (package apiv1). Health checks and /internal/ reach api as they are.
+// An old host serves one source at /api/v1/ itself; sourceBase is that source's routes on the
+// new site, which version 1 linked to.
+func (a *App) versions(api http.Handler, sourceBase string) http.Handler {
+	v1 := a.v1
+	v1.SourceBase = sourceBase
+	return mount.Serve(map[string]http.Handler{apiv1.Version: apiv1.Handler(api, v1)}, api)
+}
+
+// withRewards serves the rewards' routes (package rewards) in front of an API: the website asks
+// with its session, the game with its token. Either source knows a game's token; the players'
+// part knows the website. The old domains have them too, for a game that still uses one.
+func (a *App) withRewards(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	a.rewards.Routes(mux, "/api/me/rewards", a.Players.Require)
+	a.rewards.Routes(mux, "/api/game/rewards", a.Fanmade.Require)
+	mux.Handle("/", next)
+	return mux
 }
 
 // Start fails the uploads a restart interrupted and runs each source's background work until
@@ -283,6 +381,25 @@ func (a *App) Start(ctx context.Context) error {
 	}
 	if err := a.startRooms(); err != nil {
 		return err
+	}
+	// Blocks without their scoring (stored before it was kept, or under an older rule) are read
+	// before the site serves again; with none it serves at once.
+	pending, err := a.Fanmade.ScoringPending(ctx)
+	if err == nil && !pending {
+		pending, err = a.Official.ScoringPending(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	if pending {
+		a.scoring.Store(true)
+		log.Print("reading the charts' scoring: answering 503 until done")
+		go func() {
+			a.Fanmade.RunScoringBackfill(ctx)
+			a.Official.RunScoringBackfill(ctx)
+			a.scoring.Store(false)
+			log.Print("charts' scoring read: serving")
+		}()
 	}
 	// Deleting replaced files, renaming them and writing missing preview clips is the work of
 	// the server that owns the files. One that only reads them goes by a copy of the database
@@ -300,9 +417,18 @@ func (a *App) Start(ctx context.Context) error {
 		go a.Official.RunFileCleanup(ctx)
 		go a.Official.RunPreviewBackfill(ctx)
 	}
+	// The rewards' counts are kept while it listens on a connection of the shared pool.
+	go a.rewards.Run(ctx, func(ctx context.Context) (rewards.Listener, func(), error) {
+		conn, err := a.shared.Acquire(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return conn.Conn(), conn.Release, nil
+	})
 	if a.sso != nil {
 		go a.sso.RunProfileRefresh(ctx)
 	}
+	go a.Players.RunVisitUpkeep(ctx)
 	go a.Fanmade.RunDifficultyConstants(ctx)
 	go a.Fanmade.RunNotificationPrune(ctx)
 	go a.Official.RunNotificationPrune(ctx)
@@ -310,9 +436,23 @@ func (a *App) Start(ctx context.Context) error {
 	return nil
 }
 
-// startRooms makes Multi-Enso listen, when it is on. A port that cannot be had is a
-// deployment error, found as the program starts.
+// startRooms makes Multi-Enso listen, or what cmd/rooms asks, when it is on. A port that cannot
+// be had is a deployment error, found as the program starts.
 func (a *App) startRooms() error {
+	if a.roomsAPI != nil {
+		l, err := net.Listen("tcp", a.roomsAPI.Addr)
+		if err != nil {
+			return fmt.Errorf("the rooms' internal API cannot listen on %s: %w", a.roomsAPI.Addr, err)
+		}
+		a.roomsAPIAddr = l.Addr()
+		go func() {
+			if err := a.roomsAPI.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("the rooms' internal API stopped: %v", err)
+			}
+		}()
+		log.Printf("the rooms' internal API is listening on %s; the game is told to dial %s", l.Addr(), a.roomsSite.URL)
+		return nil
+	}
 	if a.rooms == nil {
 		return nil
 	}
@@ -331,12 +471,24 @@ func (a *App) RoomsAddr() string {
 	return a.rooms.Addr().String()
 }
 
-// StopRooms ends Multi-Enso: every room is closed, its players are told (ROOM_CLOSED), and
-// the gRPC service stops. Rooms are in memory, so a restart ends them either way; this says
-// so to the players. It does nothing when the service is off or already stopped.
+// RoomsAPIAddr is the address cmd/rooms asks once Start ran; empty when it runs nowhere.
+func (a *App) RoomsAPIAddr() string {
+	if a.roomsAPIAddr == nil {
+		return ""
+	}
+	return a.roomsAPIAddr.String()
+}
+
+// StopRooms ends Multi-Enso when it runs in this program: every room is closed, its players
+// are told (ROOM_CLOSED), and the gRPC service stops. Rooms are in memory, so a restart ends
+// them either way; this says so to the players. Rooms in cmd/rooms go on: only what they ask
+// of this program stops answering. It does nothing when the service is off or already stopped.
 func (a *App) StopRooms() {
 	if a.rooms != nil {
 		a.rooms.Stop()
+	}
+	if a.roomsAPI != nil {
+		a.roomsAPI.Close()
 	}
 }
 

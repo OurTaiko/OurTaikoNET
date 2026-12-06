@@ -7,8 +7,10 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,11 +21,15 @@ import (
 
 // Source is a song source whose plays are shown. ID is its name in ourtaiko_net (the schema
 // its charts are in, and the source of its rows in net.scores); Site is where its chart pages
-// are, for links.
+// are, for links: an address, or a path on this site, which is answered at the site's address
+// the request came to (sourcesAt).
 type Source struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Site string `json:"site"`
+	// Categories are the source's categories, each ID with its bit in charts.category_flags:
+	// what a rule of a category is written with (package rules).
+	Categories map[string]int `json:"-"`
 }
 
 // SourceScore is one row of a player's list: a play (or, in the best view, the best play of a
@@ -67,7 +73,7 @@ type sourceList struct {
 // chart; view=best is one row per chart block: the highest score among the plays of the
 // song's current files, or of replaced files while the block has none of the current ones,
 // with the best clear status of those plays and their count. These are the rules of each
-// source's own list (its GET /api/v1/users/{id}/scores).
+// source's own list (its GET /api/users/{id}/scores).
 func (s *Server) plays(ctx context.Context, source Source, user, view, course string) *sourceList {
 	list := &sourceList{rows: []SourceScore{}}
 	schema := pgx.Identifier{source.ID}.Sanitize()
@@ -143,7 +149,7 @@ var scoreOrders = map[string]func(a, b *SourceScore) bool{
 
 var scoreCourses = map[string]bool{"Easy": true, "Normal": true, "Hard": true, "Oni": true, "Edit": true}
 
-// userScores is GET /api/v1/users/{id}/scores: the player's rows of every source (or one,
+// userScores is GET /api/users/{id}/scores: the player's rows of every source (or one,
 // source=<id>) in one list, public like the sources' own. view=best (default) or all, sort
 // level/score/recent (default level for best, recent for all), course, 50 rows a page. A
 // source that cannot be read is reported in sources[].error while the others still show.
@@ -168,17 +174,12 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 	if source == "" {
 		source = "all"
 	}
-	page := 1
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 10000 {
-			problem(w, 400, "QUERY_INVALID", "页码无效")
-			return
-		}
-		page = n
+	page, ok := answers.Page(w, r)
+	if !ok {
+		return
 	}
 	selected := []Source{}
-	for _, src := range s.Config.Sources {
+	for _, src := range s.sourcesAt(r.Context()) {
 		if source == "all" || source == src.ID {
 			selected = append(selected, src)
 		}
@@ -234,5 +235,17 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
-	web.Respond(w, 200, map[string]any{"sources": s.Config.Sources})
+	web.Respond(w, 200, map[string]any{"sources": s.sourcesAt(r.Context())})
+}
+
+// sourcesAt is Config.Sources with each Site that is a path on this site made the address of
+// it at the site's origin the request of ctx came to (web.Origins).
+func (s *Server) sourcesAt(ctx context.Context) []Source {
+	sources := slices.Clone(s.Config.Sources)
+	for i := range sources {
+		if strings.HasPrefix(sources[i].Site, "/") {
+			sources[i].Site = web.Origin(ctx, s.Config.Origin) + sources[i].Site
+		}
+	}
+	return sources
 }

@@ -1,80 +1,45 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueries } from '@tanstack/react-query'
 import { HeartIcon, MusicNotesIcon, PlaylistIcon } from '@phosphor-icons/react'
-import { api } from '@sitekit/api/client'
-import type { ChartBase, Comment, Playlist, PublicUser, UserSpace } from '@sitekit/api/types'
+import type { ChartBase, Comment, Playlist } from '@sitekit/api/types'
 import { CommentBody, RelativeTime, commentPermalink, commentSubjectPath } from '@sitekit/comments'
 import { supportsChart } from '@sitekit/courses'
 import { danTitle } from '@sitekit/dan-title'
 import { Button } from '@sitekit/components/ui/button'
+import { VoteCounts } from '@sitekit/components/vote-control'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import type { SourceId } from '@sitekit/source'
+import { useChartTitle } from '@sitekit/chart-name'
+import type { PlayerTotals } from '@players/api/types'
 import { formatLocale } from '@players/i18n'
 import { Notice } from '@players/notice'
 import { SongTile, SourceTag, sourceApi, sources } from '@players/components/song-tile'
+import { playerQueries } from '@players/queries'
 
-type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
-export type SourceProfiles = Partial<Record<SourceId, PublicUser | null>>
+// Players upload their own charts to Fanmade only; Official's charts are the official ones.
+export const chartSources: SourceId[] = ['fanmade']
 
-/**
- * What each source knows of a player: counts of charts, plays, comments and when they were
- * there. Absent while loading; null when that source does not know them or did not answer.
- */
-export function useSourceProfiles(id: string): SourceProfiles {
-  const [profiles, setProfiles] = useState<{ id: string; of: SourceProfiles }>({ id, of: {} })
-  useEffect(() => {
-    const controller = new AbortController()
-    for (const source of sources) {
-      const put = (user: PublicUser | null) =>
-        !controller.signal.aborted &&
-        setProfiles((current) => ({
-          id,
-          of: { ...(current.id === id ? current.of : {}), [source]: user },
-        }))
-      api<UserSpace>(`${sourceApi(source)}/users/${encodeURIComponent(id)}`, {
-        signal: controller.signal,
-      })
-        .then((space) => put(space.user))
-        .catch(() => put(null))
-    }
-    return () => controller.abort()
-  }, [id])
-  return profiles.id === id ? profiles.of : {}
-}
-
-/** The numbers under a player's name: plays in each source, then what they made in both. */
-export function SourceStats({ profiles }: { profiles: SourceProfiles }) {
+/** The numbers under a player's name, over all sources. */
+export function PlayerStats({ totals }: { totals: PlayerTotals }) {
   const { t, i18n } = useTranslation()
   const locale = formatLocale(i18n.resolvedLanguage ?? 'zh-Hans')
-  const loading = sources.some((source) => profiles[source] === undefined)
-  const sum = (field: 'chartCount' | 'commentCount' | 'karma') =>
-    sources.reduce((total, source) => total + (profiles[source]?.[field] ?? 0), 0)
-  const tiles: { key: string; source?: SourceId; value: number; label: string }[] = [
-    ...sources.map((source) => ({
-      key: `plays-${source}`,
-      source,
-      value: profiles[source]?.scoreCount ?? 0,
-      label: t('profile.stats.plays'),
-    })),
-    { key: 'charts', value: sum('chartCount'), label: t('profile.stats.charts') },
-    { key: 'comments', value: sum('commentCount'), label: t('profile.stats.comments') },
-    { key: 'karma', value: sum('karma'), label: t('interactions.karma') },
+  const tiles: { key: string; value: number; label: string }[] = [
+    { key: 'plays', value: totals.scoreCount, label: t('profile.stats.plays') },
+    { key: 'charts', value: totals.chartCount, label: t('profile.stats.charts') },
+    { key: 'comments', value: totals.commentCount, label: t('profile.stats.comments') },
+    { key: 'karma', value: totals.karma, label: t('interactions.karma') },
   ]
   return (
-    <dl className="gap-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="player-stats">
+    <dl className="gap-3 grid grid-cols-2 lg:grid-cols-4" data-testid="player-stats">
       {tiles.map((tile) => (
         <div
           key={tile.key}
           className="flex flex-col gap-1 bg-card shadow-elev-1 p-4 rounded-[20px] min-w-0"
         >
-          <div className="h-[1.375rem]">{tile.source && <SourceTag source={tile.source} />}</div>
           <dd className="font-extrabold text-3xl tabular-nums tracking-tight">
-            {loading ? (
-              <Skeleton className="rounded-md w-12 h-9" />
-            ) : (
-              tile.value.toLocaleString(locale)
-            )}
+            {tile.value.toLocaleString(locale)}
           </dd>
           <dt className="text-muted-foreground text-sm">{tile.label}</dt>
         </div>
@@ -83,13 +48,10 @@ export function SourceStats({ profiles }: { profiles: SourceProfiles }) {
   )
 }
 
-/** When the player first came and was last seen, over both sources; nothing when neither says. */
-export function Seen({ profiles }: { profiles: SourceProfiles }) {
+/** When the player first came and was last seen; nothing when the site does not know. */
+export function Seen({ totals }: { totals: PlayerTotals }) {
   const { t, i18n } = useTranslation()
-  const times = (field: 'firstLoginAt' | 'lastActiveAt') =>
-    sources.flatMap((source) => profiles[source]?.[field] ?? []).sort()
-  const first = times('firstLoginAt')[0]
-  const last = times('lastActiveAt').at(-1)
+  const { firstLoginAt: first, lastActiveAt: last } = totals
   if (!first || !last) return null
   const date = new Intl.DateTimeFormat(formatLocale(i18n.resolvedLanguage ?? 'zh-Hans'), {
     dateStyle: 'medium',
@@ -112,64 +74,50 @@ function SourceWorks<T extends { id: string }>({
   source,
   address,
   layout,
-  onTotal,
+  named,
   children,
 }: {
   source: SourceId
   /** The list's address without its page. */
   address: string
   layout: string
-  onTotal: (total: number) => void
+  /** Head the part with its source and count: for a list that has more than one source. */
+  named: boolean
   children: (item: T) => ReactNode
 }) {
   const { t, i18n } = useTranslation()
-  const [list, setList] = useState<Page<T> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const report = useRef(onTotal)
-  report.current = onTotal
-  const load = (page: number, signal?: AbortSignal) => {
-    setLoading(true)
-    setError('')
-    api<Page<T>>(`${address}${address.includes('?') ? '&' : '?'}page=${page}`, { signal })
-      .then((result) => {
-        if (signal?.aborted) return
-        setList((current) => ({
-          items: page === 1 ? result.items : [...(current?.items ?? []), ...result.items],
-          total: result.total,
-          page,
-          pageSize: result.pageSize,
-        }))
-        report.current(result.total)
-      })
-      .catch((e: Error) => {
-        if (signal?.aborted) return
-        setError(e.message)
-        if (page === 1) report.current(0)
-      })
-      .finally(() => !signal?.aborted && setLoading(false))
+  // How many pages the visitor has asked for; each is read, and kept, by itself.
+  const [asked, setAsked] = useState(1)
+  const pages = useQueries({
+    queries: Array.from({ length: asked }, (_, index) =>
+      playerQueries.works<T>(source, address, index + 1),
+    ),
+  })
+  const read = pages.flatMap((page) => page.data ?? [])
+  const last = read.at(-1)
+  const list = last && {
+    items: read.flatMap((page) => page.items),
+    total: last.total,
+    page: read.length,
+    pageSize: last.pageSize,
   }
-  const first = useRef(load)
-  first.current = load
-  useEffect(() => {
-    const controller = new AbortController()
-    setList(null)
-    first.current(1, controller.signal)
-    return () => controller.abort()
-  }, [address])
-  if (!list && !loading && !error) return null
+  const loading = pages.some((page) => !page.data && page.isFetching)
+  const failed = pages.find((page) => !page.data && page.isError)
+  const error = loading ? '' : (failed?.error?.message ?? '')
   if (list && list.total === 0) return null
   const more = !!list && list.page * list.pageSize < list.total
   return (
     <section className="space-y-3" data-testid={`works-${source}`}>
-      <h3 className="flex items-center gap-2 font-bold text-sm">
-        <SourceTag source={source} />
-        {list && (
-          <span className="text-muted-foreground tabular-nums">
-            {list.total.toLocaleString(formatLocale(i18n.resolvedLanguage ?? 'zh-Hans'))}
-          </span>
-        )}
-      </h3>
+      {named && (
+        <h3 className="flex items-center gap-2 font-bold text-sm">
+          <SourceTag source={source} />
+          {list && (
+            <span className="text-muted-foreground tabular-nums">
+              {list.total.toLocaleString(formatLocale(i18n.resolvedLanguage ?? 'zh-Hans'))}
+            </span>
+          )}
+        </h3>
+      )}
       {list ? (
         <div className={layout}>{list.items.map(children)}</div>
       ) : (
@@ -178,7 +126,11 @@ function SourceWorks<T extends { id: string }>({
       {error && <Notice>{error}</Notice>}
       {more && (
         <div className="flex justify-center pt-1">
-          <Button variant="outline" disabled={loading} onClick={() => load(list.page + 1)}>
+          <Button
+            variant="outline"
+            disabled={loading}
+            onClick={() => (failed ? void failed.refetch() : setAsked(asked + 1))}
+          >
             {t('profile.more')}
           </Button>
         </div>
@@ -187,39 +139,39 @@ function SourceWorks<T extends { id: string }>({
   )
 }
 
-/** A list of a player's things in both sources, one part for each source that has any. */
+/** A list of a player's things in the sources (both by default), one part for each that has any. */
 function Works<T extends { id: string }>({
   address,
   layout,
   empty,
+  of = sources,
   children,
 }: {
   address: (source: SourceId) => string
+  of?: SourceId[]
   layout: string
   empty: string
   children: (source: SourceId, item: T) => ReactNode
 }) {
-  const [totals, setTotals] = useState<Partial<Record<SourceId, number>>>({})
+  // The first page of each part says how many it has; one that could not be read counts as none.
+  const firsts = useQueries({
+    queries: of.map((source) => playerQueries.works<T>(source, address(source), 1)),
+  })
+  const none = firsts.every((first) => (first.data ? first.data.total === 0 : first.isError))
   return (
     <div className="space-y-8">
-      {sources.map((source) => (
+      {of.map((source) => (
         <SourceWorks<T>
           key={source}
           source={source}
           address={address(source)}
           layout={layout}
-          onTotal={(total) =>
-            setTotals((current) =>
-              current[source] === total ? current : { ...current, [source]: total },
-            )
-          }
+          named={of.length > 1}
         >
           {(item) => children(source, item)}
         </SourceWorks>
       ))}
-      {sources.every((source) => totals[source] === 0) && (
-        <p className="py-10 text-muted-foreground text-sm text-center">{empty}</p>
-      )}
+      {none && <p className="py-10 text-muted-foreground text-sm text-center">{empty}</p>}
     </div>
   )
 }
@@ -229,6 +181,7 @@ export function ChartsTab({ id }: { id: string }) {
   return (
     <Works<ChartBase>
       address={(source) => `${sourceApi(source)}/charts?owner=${encodeURIComponent(id)}`}
+      of={chartSources}
       layout="song-grid"
       empty={t('profile.noCharts')}
     >
@@ -286,6 +239,12 @@ export function PlaylistsTab({ id }: { id: string }) {
   )
 }
 
+/** A comment's song, named in the visitor's language once its chart is read. */
+function ChartTitle({ source, id }: { source: SourceId; id?: string }) {
+  const title = useChartTitle(source, id)
+  return title ?? <Skeleton className="inline-block h-3 w-24 align-middle" />
+}
+
 export function CommentsTab({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
   return (
@@ -304,17 +263,19 @@ export function CommentsTab({ id }: { id: string }) {
               href={`/${source}${commentSubjectPath(comment)}`}
               className="max-w-full font-medium text-foreground hover:underline truncate"
             >
-              {comment.danId
-                ? danTitle(comment.danTitle ?? {}, i18n.resolvedLanguage)
-                : comment.chartTitle}
+              {comment.danId ? (
+                danTitle(comment.danTitle ?? {}, i18n.resolvedLanguage)
+              ) : (
+                <ChartTitle source={source} id={comment.chartId} />
+              )}
             </a>
             <span aria-hidden="true">·</span>
             <RelativeTime value={comment.createdAt} />
           </header>
           <CommentBody text={comment.body} />
           <footer className="flex flex-wrap items-center gap-3 text-muted-foreground text-xs">
-            <span className="tabular-nums">
-              {t('interactions.points', { count: comment.score })}
+            <span className="inline-flex gap-2 tabular-nums">
+              <VoteCounts upvotes={comment.upvotes} downvotes={comment.downvotes} />
             </span>
             <a
               href={`/${source}${commentPermalink(comment)}`}

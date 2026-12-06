@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"ourtaiko.dev/net/internal/files"
 	"slices"
 	"time"
 
@@ -88,7 +89,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				p := profiles[a.ID]
-				a.Nickname, a.AvatarURL = p.Nickname, p.AvatarURL
+				a.Nickname, a.AvatarPath = p.Nickname, files.Path(p.AvatarURL)
 			}
 		}
 	}
@@ -120,6 +121,9 @@ func sendInvitation(ctx context.Context, tx pgx.Tx, chart, inviter, recipient st
 	return invitation, e
 }
 
+// invitable reports whether id can be asked to co-create a chart.
+func invitable(id string) bool { return account.ValidSubject(id) && id != account.SystemUserID }
+
 // uploadCollaborators reads the co-creators chosen with a new upload, a JSON
 // array of user IDs, and applies the checks of inviteCollaborator while the
 // uploader is still there to be told. They are invited once the chart is published.
@@ -137,7 +141,11 @@ func (s *Server) uploadCollaborators(w http.ResponseWriter, r *http.Request, raw
 	if len(ids) == 0 {
 		return nil, true
 	}
-	if slices.ContainsFunc(ids, func(id string) bool { return !account.ValidSubject(id) }) {
+	if s.source().Official {
+		problem(w, 409, "OFFICIAL_CHART", "官方谱面没有共同创作者")
+		return nil, false
+	}
+	if slices.ContainsFunc(ids, func(id string) bool { return !invitable(id) }) {
 		problem(w, 400, "USER_INVALID", "请选择有效的用户")
 		return nil, false
 	}
@@ -211,7 +219,7 @@ func (s *Server) inviteCollaborator(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !account.ValidSubject(req.UserID) {
+	if !invitable(req.UserID) {
 		problem(w, 400, "USER_INVALID", "请选择有效的用户")
 		return
 	}
@@ -407,6 +415,7 @@ func (s *Server) respondCollaboration(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "INVITATION_RESOLVED", "邀请已经处理")
 		return
 	}
+	joined := false
 	if status == "pending" {
 		if *req.Accept {
 			if !slices.Contains(owners, inviter) {
@@ -415,6 +424,7 @@ func (s *Server) respondCollaboration(w http.ResponseWriter, r *http.Request) {
 			}
 			if !slices.Contains(owners, u.User.ID) {
 				_, e = tx.Exec(ctx, `UPDATE charts SET owner_ids=array_append(owner_ids,$2::text) WHERE id=$1`, chartID, u.User.ID)
+				joined = true
 			}
 		}
 		if e == nil {
@@ -430,6 +440,10 @@ func (s *Server) respondCollaboration(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		internal(w, e)
 		return
+	}
+	// The chart counts as an upload of each of its owners: one more now.
+	if joined {
+		s.rulesAfterChartChange(ctx)
 	}
 	web.Respond(w, 200, map[string]string{"status": desired})
 }

@@ -10,11 +10,12 @@
 // (https://github.com/Yonokid/YataiDON, GPL-3.0), where the server likewise names the scenes
 // that are due and the client plays them from files it has.
 //
-// Routes, all for the game (Authorization: Bearer <game token>, except the bundles):
+// Routes, all for the game (Authorization: Bearer <game token>, except the bundles), named
+// here without the API's version (package mount):
 //
-//	GET  /api/v1/game/story?platform=osx   the stories, and which are due
-//	POST /api/v1/game/story/seen           {"ids": ["…"]}: these were watched
-//	GET  /api/v1/game/story/bundles/{id}/{platform}/{hash}   a story's bundle
+//	GET  /api/game/story?platform=osx   the stories, and which are due
+//	POST /api/game/story/seen           {"ids": ["…"]}: these were watched
+//	GET  /api/game/story/bundles/{id}/{platform}/{hash}   a story's bundle
 package story
 
 import (
@@ -34,6 +35,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"ourtaiko.dev/net/internal/api/mount"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -59,8 +61,8 @@ var validID = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 // Bundle is one story built for one platform.
 type Bundle struct {
-	// URL is where the game downloads it, a path on this site. It changes with the content,
-	// so what is downloaded once is kept for good.
+	// URL is where the game downloads it, a path on this site under the API version the game
+	// asked through. It changes with the content, so what is downloaded once is kept for good.
 	URL  string `json:"url"`
 	Hash string `json:"hash"`
 	Size int    `json:"size"`
@@ -115,7 +117,7 @@ func Load(packs fs.FS) (*Catalog, error) {
 			sum := sha256.Sum256(content)
 			hash := hex.EncodeToString(sum[:16])
 			s.bundles[platform] = &Bundle{
-				URL:  "/api/v1/game/story/bundles/" + s.ID + "/" + platform + "/" + hash,
+				URL:  "/api/game/story/bundles/" + s.ID + "/" + platform + "/" + hash,
 				Hash: hash, Size: len(content), content: content,
 			}
 		}
@@ -136,12 +138,12 @@ type Server struct {
 
 var answers = web.Problems{}
 
-// Handler serves /api/v1/game/story and what is under it.
+// Handler serves /api/game/story and what is under it.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/game/story", s.list)
-	mux.HandleFunc("POST /api/v1/game/story/seen", s.markSeen)
-	mux.HandleFunc("GET /api/v1/game/story/bundles/{id}/{platform}/{hash}", s.bundle)
+	mux.HandleFunc("GET /api/game/story", s.list)
+	mux.HandleFunc("POST /api/game/story/seen", s.markSeen)
+	mux.HandleFunc("GET /api/game/story/bundles/{id}/{platform}/{hash}", s.bundle)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		answers.Problem(w, 404, "NOT_FOUND", "Not found")
 	})
@@ -207,14 +209,19 @@ type listing struct {
 	Due []string `json:"due"`
 }
 
-func (s *Server) listingFor(ctx context.Context, userID, platform string) (listing, error) {
-	seen, err := s.seen(ctx, userID)
+func (s *Server) listingFor(r *http.Request, userID, platform string) (listing, error) {
+	seen, err := s.seen(r.Context(), userID)
 	if err != nil {
 		return listing{}, err
 	}
 	out := listing{Stories: []listedStory{}, Due: []string{}}
 	for _, story := range s.Catalog.stories {
 		bundle := story.bundles[platform]
+		if bundle != nil {
+			linked := *bundle
+			linked.URL = mount.Link(r, bundle.URL)
+			bundle = &linked
+		}
 		out.Stories = append(out.Stories, listedStory{story.ID, story.Title, seen[story.ID], bundle})
 		if bundle != nil && !seen[story.ID] && story.ID != "event" {
 			out.Due = append(out.Due, story.ID)
@@ -242,7 +249,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		answers.Problem(w, 400, "PLATFORM_INVALID", "platform must be one of "+strings.Join(Platforms, ", "))
 		return
 	}
-	out, err := s.listingFor(r.Context(), userID, platform)
+	out, err := s.listingFor(r, userID, platform)
 	if err != nil {
 		answers.Internal(w, err)
 		return

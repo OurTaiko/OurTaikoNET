@@ -9,8 +9,10 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
+	"ourtaiko.dev/net/internal/kit/distribution"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/oschwald/maxminddb-golang/v2"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/app"
 	"ourtaiko.dev/net/internal/kit/charthash"
@@ -97,13 +100,50 @@ func main() {
 		LegacyFanmadeHost: os.Getenv("LEGACY_FANMADE_HOST"), LegacyOfficialHost: os.Getenv("LEGACY_OFFICIAL_HOST"), LegacyProfileHost: os.Getenv("LEGACY_PROFILE_HOST"),
 		FanmadeSite: strings.TrimRight(os.Getenv("FANMADE_SITE"), "/"), OfficialSite: strings.TrimRight(os.Getenv("OFFICIAL_SITE"), "/"),
 	}
+	// More addresses of the same site, such as one in mainland China whose proxy passes
+	// everything here: comma-separated origins.
+	for _, origin := range strings.Split(os.Getenv("APP_OTHER_ORIGINS"), ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			cfg.OtherOrigins = append(cfg.OtherOrigins, origin)
+		}
+	}
+	if len(cfg.OtherOrigins) > 0 {
+		log.Printf("also served at %v", cfg.OtherOrigins)
+	}
 	var err error
 	if cfg.TrustedProxies, err = web.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")); err != nil {
 		log.Fatal(err)
 	}
-	// Multi-Enso, the game's online rooms: a gRPC service on its own port. Off without
-	// MULTIPLAY_LISTEN_ADDR.
-	cfg.Multiplay = app.Multiplay{ListenAddr: os.Getenv("MULTIPLAY_LISTEN_ADDR"), PublicURL: strings.TrimRight(os.Getenv("MULTIPLAY_PUBLIC_URL"), "/")}
+	// What X-Real-IP is believed from; when the proxy's address is not here, every visitor is the
+	// proxy (no mirror for mainland visitors, one rate limit for all).
+	log.Printf("trusted proxies: %v", cfg.TrustedProxies)
+	cfg.DonMirrorCatalogURL = os.Getenv("DON_MIRROR_CATALOG_URL")
+	// The regional Don mirror needs a good catalog address and the IP country database.
+	if cfg.DonMirrorCatalogURL != "" {
+		if _, err := distribution.ParseMirrorCatalogURL(cfg.DonMirrorCatalogURL); err != nil {
+			log.Fatal(err)
+		}
+	}
+	// The IP country database: the mirror cannot do without it, and with it each visit is kept
+	// with its country (package visits), mirror or not.
+	if path := os.Getenv("DON_GEOIP_DB"); path != "" || cfg.DonMirrorCatalogURL != "" {
+		db, err := maxminddb.Open(path)
+		if err != nil {
+			log.Fatalf("DON_GEOIP_DB: %v", err)
+		}
+		defer db.Close()
+		cfg.IPCountry = func(ip netip.Addr) string {
+			var country string
+			if err := db.Lookup(ip).DecodePath(&country, "country", "iso_code"); err != nil {
+				return ""
+			}
+			return country
+		}
+	}
+	// Multi-Enso, the game's online rooms: a gRPC service on its own port in this program
+	// (MULTIPLAY_LISTEN_ADDR), or the program cmd/rooms, which asks this one at
+	// MULTIPLAY_INTERNAL_ADDR. Off without either.
+	cfg.Multiplay = app.Multiplay{ListenAddr: os.Getenv("MULTIPLAY_LISTEN_ADDR"), InternalAddr: os.Getenv("MULTIPLAY_INTERNAL_ADDR"), PublicURL: strings.TrimRight(os.Getenv("MULTIPLAY_PUBLIC_URL"), "/")}
 	if raw := os.Getenv("MULTIPLAY_MIN_PLAYERS"); raw != "" {
 		if cfg.Multiplay.MinPlayers, err = strconv.Atoi(raw); err != nil || cfg.Multiplay.MinPlayers < 1 {
 			log.Fatal("MULTIPLAY_MIN_PLAYERS must be a number from 1 up")
@@ -125,6 +165,9 @@ func main() {
 		// The development game session opens Multi-Enso as well.
 		if cfg.Multiplay.ListenAddr != "" && !loopback(cfg.Multiplay.ListenAddr) {
 			log.Fatal("DEV_USER_ID needs a loopback MULTIPLAY_LISTEN_ADDR")
+		}
+		if cfg.Multiplay.InternalAddr != "" && !loopback(cfg.Multiplay.InternalAddr) {
+			log.Fatal("DEV_USER_ID needs a loopback MULTIPLAY_INTERNAL_ADDR")
 		}
 		cfg.DevUserID = devUser
 		log.Printf("development sign-in enabled for user %s; never use this outside local development", devUser)

@@ -1,0 +1,69 @@
+{
+  "publicBaseUrl": "https://static.sakura-bot.cn/ourtaiko/",
+  "oss": {
+    "bucket": "sigaer",
+    "endpoint": "oss-cn-hangzhou.aliyuncs.com",
+    "prefix": "ourtaiko/",
+    "originBaseUrl": "https://distrib.ourtaiko.org/",
+    "mirrorCollections": [
+      ""
+    ],
+    "mirrorSuffixes": [
+      ""
+    ],
+    "mirrorSni": true,
+    "mirrorAllowHeadObject": true,
+    "mirrorPassQueryString": false,
+    "mirrorFollowRedirect": false,
+    "mirrorCheckMd5": true,
+    "mirrorJson": [
+      "3dchara/names.json"
+    ]
+  },
+  "esa": {
+    "siteName": "sakura-bot.cn",
+    "cacheRules": [
+      {
+        "ruleName": "OurTaiko mirror follows origin",
+        "sequence": 1,
+        "ruleEnable": "on",
+        "rule": "(http.host eq \"static.sakura-bot.cn\" and starts_with(http.request.uri.path, \"/ourtaiko/\"))",
+        "bypassCache": "cache_all",
+        "edgeCacheMode": "follow_origin",
+        "edgeCacheTtl": "60",
+        "browserCacheMode": "follow_origin",
+        "browserCacheTtl": "60",
+        "queryStringMode": "reserve_all",
+        "edgeStatusCodeCacheTtl": "4xx=0,5xx=0"
+      }
+    ],
+    "responseHeaderRules": [
+      {
+        "ruleName": "OurTaiko public resource CORS",
+        "sequence": 1,
+        "ruleEnable": "on",
+        "rule": "(http.host eq \"static.sakura-bot.cn\" and starts_with(http.request.uri.path, \"/ourtaiko/\"))",
+        "responseHeaderModification": [
+          {
+            "name": "Access-Control-Allow-Origin",
+            "operation": "add",
+            "type": "static",
+            "value": "*"
+          },
+          {
+            "name": "Access-Control-Allow-Methods",
+            "operation": "add",
+            "type": "static",
+            "value": "GET, HEAD, OPTIONS"
+          },
+          {
+            "name": "Access-Control-Expose-Headers",
+            "operation": "add",
+            "type": "static",
+            "value": "ETag, Content-Length, Content-Range, Accept-Ranges"
+          }
+        ]
+      }
+    ]
+  }
+}

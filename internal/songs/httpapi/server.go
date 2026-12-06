@@ -22,7 +22,9 @@ import (
 
 type Config struct {
 	// Source is the song source this server serves; nil is the Fanmade source.
-	Source          *Source
+	Source *Source
+	// Origin is the site's own address; a request that came to another of its addresses is
+	// answered in that one (web.Origins).
 	Origin, Storage string
 	// Site is the built website; nil serves the API alone.
 	Site         fs.FS
@@ -48,18 +50,6 @@ type Config struct {
 	// SessionCookie names the cookie a website session is kept in; empty is this site's own
 	// name. OurTaikoNet gives every part the same name: one sign-in for the whole site.
 	SessionCookie string
-	// APIBase is the address clients reach this source's API at, up to but not including
-	// /charts and the like; empty is Origin + "/api/v1". Links this API gives to its own
-	// routes are built on it.
-	APIBase string
-}
-
-// apiBase is the address of this source's API (Config.APIBase).
-func (s *Server) apiBase() string {
-	if s.Config.APIBase != "" {
-		return s.Config.APIBase
-	}
-	return s.Config.Origin + "/api/v1"
 }
 
 func (s *Server) sessionCookie() string {
@@ -124,107 +114,127 @@ func (s *Server) Handler() http.Handler {
 		}
 		web.Respond(w, 200, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("GET /api/v1/upload-rules", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/upload-rules", func(w http.ResponseWriter, r *http.Request) {
 		web.Respond(w, 200, map[string]any{"validationVersion": tja.Version, "maxTjaBytes": tja.MaxTJA, "maxAudioBytes": tja.MaxAudio, "maxCoverBytes": cover.MaxBytes, "coverExtensions": []string{".jpg", ".png", ".webp"}, "encodings": []string{"utf-8"}, "audioCodecs": []string{"vorbis", "mp3"}, "audioExtensions": []string{".ogg", ".mp3"},
 			"maxMovieBytes": video.MaxBytes, "movieExtensions": []string{".mp4", ".webm", ".mov"},
 			"movieOutput": map[string]any{"codec": "h264", "extension": "." + video.Extension, "maxWidth": video.MaxWidth, "maxHeight": video.MaxHeight, "maxFps": video.MaxFPS, "maxKbps": video.MaxKbps, "audio": false}})
 	})
-	mux.HandleFunc("GET /api/v1/categories", s.categories)
-	mux.HandleFunc("GET /api/v1/auth/sso/login", func(w http.ResponseWriter, r *http.Request) { s.sessions().Login(w, r) })
-	mux.HandleFunc("GET /api/v1/auth/sso/callback", func(w http.ResponseWriter, r *http.Request) { s.sessions().Callback(w, r) })
-	mux.HandleFunc("GET /api/v1/auth/account/{page}", func(w http.ResponseWriter, r *http.Request) { s.sessions().AccountRedirect(w, r) })
-	mux.HandleFunc("POST /api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) { s.sessions().Logout(w, r) })
-	mux.HandleFunc("GET /api/v1/me", s.me)
-	mux.HandleFunc("GET /api/v1/me/charts", s.mine)
-	mux.HandleFunc("GET /api/v1/charts", s.list)
-	mux.HandleFunc("POST /api/v1/charts", s.storing(s.upload))
-	mux.HandleFunc("GET /api/v1/charts/{id}", s.detail)
-	mux.HandleFunc("PATCH /api/v1/charts/{id}", s.editMetadata)
-	mux.HandleFunc("DELETE /api/v1/charts/{id}", s.remove)
-	mux.HandleFunc("GET /api/v1/charts/{id}/cover", s.getCover)
-	mux.HandleFunc("PUT /api/v1/charts/{id}/cover", s.storing(s.replaceCover))
-	mux.HandleFunc("PUT /api/v1/charts/{id}/movie", s.storing(s.replaceMovie))
-	mux.HandleFunc("PUT /api/v1/charts/{id}/files", s.storing(s.replaceFiles))
-	mux.HandleFunc("POST /api/v1/charts/{id}/files/preview", s.previewReplacement)
-	mux.HandleFunc("GET /api/v1/charts/{id}/tja", s.downloadTJA)
-	mux.HandleFunc("GET /api/v1/charts/{id}/audio", s.streamAudio)
-	mux.HandleFunc("GET /api/v1/charts/{id}/preview", s.streamPreview)
-	mux.HandleFunc("GET /api/v1/charts/{id}/movie", s.streamMovie)
-	mux.HandleFunc("GET /api/v1/charts/{id}/bgimage", s.streamBackground)
-	mux.HandleFunc("GET /api/v1/charts/{id}/download", s.downloadPackage)
-	mux.HandleFunc("GET /api/v1/charts/{id}/resources", s.resourceLinks)
-	mux.HandleFunc("POST /api/v1/game/login", s.gameLogin)
-	mux.HandleFunc("GET /api/v1/game/catalog", s.gameCatalog)
-	mux.HandleFunc("GET /api/v1/game/search", s.gameSearch)
-	mux.HandleFunc("GET /api/v1/game/scores", s.gameScoreList)
-	mux.HandleFunc("GET /api/v1/users", s.listUsers)
-	mux.HandleFunc("GET /api/v1/users/{id}", s.userSpace)
-	mux.HandleFunc("GET /api/v1/users/{id}/scores", s.userScores)
-	mux.HandleFunc("GET /api/v1/users/{id}/comments", s.userComments)
-	mux.HandleFunc("GET /api/v1/charts/{id}/leaderboard", s.leaderboard)
-	mux.HandleFunc("GET /api/v1/scores/{id}/replay", s.scoreReplay)
-	mux.HandleFunc("GET /api/v1/replays", s.replayList)
-	mux.HandleFunc("PUT /api/v1/charts/{id}/vote", s.voteChart)
-	mux.HandleFunc("GET /api/v1/charts/{id}/comments", s.chartComments)
-	mux.HandleFunc("POST /api/v1/charts/{id}/comments", s.createComment)
-	mux.HandleFunc("GET /api/v1/charts/{id}/collaborations", s.listCollaborations)
-	mux.HandleFunc("POST /api/v1/charts/{id}/collaborations", s.inviteCollaborator)
-	mux.HandleFunc("DELETE /api/v1/charts/{id}/collaborations/{invitation}", s.revokeCollaboration)
-	mux.HandleFunc("DELETE /api/v1/charts/{id}/owners/me", s.leaveChart)
-	mux.HandleFunc("PUT /api/v1/dans/{id}/vote", s.voteDan)
-	mux.HandleFunc("GET /api/v1/dans/{id}/comments", s.danComments)
-	mux.HandleFunc("POST /api/v1/dans/{id}/comments", s.createDanComment)
-	mux.HandleFunc("GET /api/v1/comments/{id}", s.commentThread)
-	mux.HandleFunc("PATCH /api/v1/comments/{id}", s.editComment)
-	mux.HandleFunc("DELETE /api/v1/comments/{id}", s.deleteComment)
-	mux.HandleFunc("PUT /api/v1/comments/{id}/vote", s.voteComment)
-	mux.HandleFunc("GET /api/v1/me/notifications", s.listNotifications)
-	mux.HandleFunc("GET /api/v1/me/notifications/unread", s.unreadNotifications)
-	mux.HandleFunc("POST /api/v1/me/notifications/read", s.readAllNotifications)
-	mux.HandleFunc("PATCH /api/v1/me/notifications/{id}", s.markNotification)
-	mux.HandleFunc("DELETE /api/v1/me/notifications/{id}", s.dismissNotification)
-	mux.HandleFunc("POST /api/v1/me/notifications/{id}/respond", s.respondCollaboration)
-	mux.HandleFunc("GET /api/v1/me/notification-settings", s.notificationSettings)
-	mux.HandleFunc("PUT /api/v1/me/notification-settings", s.updateNotificationSettings)
-	mux.HandleFunc("GET /api/v1/dans", s.listDans)
-	mux.HandleFunc("GET /api/v1/dans/{id}", s.danDetail)
-	mux.HandleFunc("POST /api/v1/dans", s.createDan)
-	mux.HandleFunc("PUT /api/v1/dans/{id}", s.updateDan)
-	mux.HandleFunc("DELETE /api/v1/dans/{id}", s.deleteDan)
-	mux.HandleFunc("PUT /api/v1/dans/{id}/official", s.markDanOfficial)
-	mux.HandleFunc("GET /api/v1/game/dans", s.gameDans)
-	mux.HandleFunc("GET /api/v1/game/dans/{code}", s.gameDanByCode)
-	mux.HandleFunc("POST /api/v1/game/dan-results", s.submitDanResult)
+	mux.HandleFunc("GET /api/categories", s.categories)
+	mux.HandleFunc("GET /api/events", s.eventList)
+	mux.HandleFunc("POST /api/events", s.createEvent)
+	mux.HandleFunc("GET /api/events/{event}", s.eventDetail)
+	mux.HandleFunc("PUT /api/events/{event}", s.saveEvent)
+	mux.HandleFunc("DELETE /api/events/{event}", s.deleteEvent)
+	mux.HandleFunc("GET /api/events/{event}/entries", s.eventEntries)
+	mux.HandleFunc("GET /api/tags", s.tagList)
+	mux.HandleFunc("POST /api/tags", s.createTag)
+	mux.HandleFunc("PATCH /api/tags/{tag}", s.editTag)
+	mux.HandleFunc("DELETE /api/tags/{tag}", s.deleteTag)
+	mux.HandleFunc("POST /api/tags/{tag}/merge", s.mergeTag)
+	mux.HandleFunc("GET /api/tag-reports", s.tagReports)
+	mux.HandleFunc("POST /api/tag-reports/decision", s.decideTagReport)
+	mux.HandleFunc("GET /api/charts/{id}/tags", s.chartTags)
+	mux.HandleFunc("POST /api/charts/{id}/tags", s.addTag)
+	mux.HandleFunc("PUT /api/charts/{id}/tags/{tag}", s.voteTag)
+	mux.HandleFunc("POST /api/charts/{id}/tags/{tag}/reports", s.reportTag)
+	mux.HandleFunc("GET /api/auth/sso/login", func(w http.ResponseWriter, r *http.Request) { s.sessions().Login(w, r) })
+	mux.HandleFunc("GET /api/auth/sso/callback", func(w http.ResponseWriter, r *http.Request) { s.sessions().Callback(w, r) })
+	mux.HandleFunc("GET /api/auth/account/{page}", func(w http.ResponseWriter, r *http.Request) { s.sessions().AccountRedirect(w, r) })
+	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) { s.sessions().Logout(w, r) })
+	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("GET /api/me/charts", s.mine)
+	mux.HandleFunc("GET /api/charts", s.list)
+	mux.HandleFunc("POST /api/charts", s.storing(s.upload))
+	mux.HandleFunc("GET /api/charts/{id}", s.detail)
+	mux.HandleFunc("PATCH /api/charts/{id}", s.editMetadata)
+	mux.HandleFunc("DELETE /api/charts/{id}", s.remove)
+	mux.HandleFunc("PUT /api/charts/{id}/cover", s.storing(s.replaceCover))
+	mux.HandleFunc("PUT /api/charts/{id}/movie", s.storing(s.replaceMovie))
+	mux.HandleFunc("PUT /api/charts/{id}/files", s.storing(s.replaceFiles))
+	mux.HandleFunc("POST /api/charts/{id}/files/preview", s.previewReplacement)
+	mux.HandleFunc("GET /api/charts/{id}/tja", s.downloadTJA)
+	mux.HandleFunc("GET /api/charts/{id}/audio", s.streamAudio)
+	mux.HandleFunc("GET /api/charts/{id}/preview", s.streamPreview)
+	mux.HandleFunc("GET /api/charts/{id}/movie", s.streamMovie)
+	mux.HandleFunc("GET /api/charts/{id}/bgimage", s.streamBackground)
+	mux.HandleFunc("GET /api/charts/{id}/download", s.downloadPackage)
+	mux.HandleFunc("GET /api/charts/{id}/resources", s.resourceLinks)
+	mux.HandleFunc("POST /api/game/login", s.gameLogin)
+	mux.HandleFunc("GET /api/game/catalog", s.gameCatalog)
+	mux.HandleFunc("GET /api/game/search", s.gameSearch)
+	mux.HandleFunc("GET /api/game/scores", s.gameScoreList)
+	mux.HandleFunc("GET /api/users/{id}/scores", s.userScores)
+	mux.HandleFunc("GET /api/users/{id}/comments", s.comments().ByAuthor)
+	mux.HandleFunc("GET /api/charts/{id}/leaderboard", s.leaderboard)
+	mux.HandleFunc("GET /api/scores/{id}/replay", s.scoreReplay)
+	mux.HandleFunc("GET /api/replays", s.replayList)
+	mux.HandleFunc("PUT /api/charts/{id}/vote", s.voteChart)
+	mux.HandleFunc("GET /api/charts/{id}/comments", s.comments().List(threadOf(chartSubject)))
+	mux.HandleFunc("POST /api/charts/{id}/comments", s.comments().Create(threadOf(chartSubject)))
+	mux.HandleFunc("GET /api/charts/{id}/collaborations", s.listCollaborations)
+	mux.HandleFunc("POST /api/charts/{id}/collaborations", s.inviteCollaborator)
+	mux.HandleFunc("DELETE /api/charts/{id}/collaborations/{invitation}", s.revokeCollaboration)
+	mux.HandleFunc("DELETE /api/charts/{id}/owners/me", s.leaveChart)
+	mux.HandleFunc("PUT /api/dans/{id}/vote", s.voteDan)
+	mux.HandleFunc("GET /api/dans/{id}/comments", s.comments().List(threadOf(danSubject)))
+	mux.HandleFunc("POST /api/dans/{id}/comments", s.comments().Create(threadOf(danSubject)))
+	mux.HandleFunc("GET /api/comments/{id}", s.comments().One)
+	mux.HandleFunc("PATCH /api/comments/{id}", s.comments().Edit)
+	mux.HandleFunc("DELETE /api/comments/{id}", s.comments().Delete)
+	mux.HandleFunc("PUT /api/comments/{id}/vote", s.comments().Vote)
+	mux.HandleFunc("GET /api/me/notifications", s.listNotifications)
+	mux.HandleFunc("GET /api/me/notifications/unread", s.unreadNotifications)
+	mux.HandleFunc("POST /api/me/notifications/read", s.readAllNotifications)
+	mux.HandleFunc("PATCH /api/me/notifications/{id}", s.markNotification)
+	mux.HandleFunc("DELETE /api/me/notifications/{id}", s.dismissNotification)
+	mux.HandleFunc("POST /api/me/notifications/{id}/respond", s.respondCollaboration)
+	mux.HandleFunc("GET /api/me/notification-settings", s.notificationSettings)
+	mux.HandleFunc("PUT /api/me/notification-settings", s.updateNotificationSettings)
+	mux.HandleFunc("GET /api/dans", s.listDans)
+	mux.HandleFunc("GET /api/dans/{id}", s.danDetail)
+	mux.HandleFunc("POST /api/dans", s.createDan)
+	mux.HandleFunc("PUT /api/dans/{id}", s.updateDan)
+	mux.HandleFunc("DELETE /api/dans/{id}", s.deleteDan)
+	mux.HandleFunc("PUT /api/dans/{id}/official", s.markDanOfficial)
+	mux.HandleFunc("POST /api/dans/{id}/fix", s.fixDan)
+	mux.HandleFunc("DELETE /api/dans/{id}/fix", s.unfixDan)
+	mux.HandleFunc("GET /api/dans/{id}/changes", s.danChanges)
+	mux.HandleFunc("POST /api/dans/{id}/changes", s.requestDanChange)
+	mux.HandleFunc("DELETE /api/dans/{id}/changes/{change}", s.withdrawDanChange)
+	mux.HandleFunc("GET /api/dan-changes", s.danChangeQueue)
+	mux.HandleFunc("POST /api/dan-changes/{change}/decision", s.decideDanChange)
+	mux.HandleFunc("GET /api/game/dans", s.gameDans)
+	mux.HandleFunc("GET /api/game/dans/{code}", s.gameDanByCode)
+	mux.HandleFunc("POST /api/game/dan-results", s.submitDanResult)
 	// Deprecated 2026-11-10: games before dan-results.
-	mux.HandleFunc("POST /api/v1/game/dan-attempts", s.submitDanAttempt)
-	mux.HandleFunc("POST /api/v1/game/scores", s.submitScore)
-	mux.HandleFunc("GET /api/v1/game/playlists", s.gamePlaylistList)
-	mux.HandleFunc("GET /api/v1/game/charts/{id}/vote", s.gameChartVote)
-	mux.HandleFunc("PUT /api/v1/game/charts/{id}/vote", s.voteChart)
-	mux.HandleFunc("GET /api/v1/playlists", s.listPlaylists)
-	mux.HandleFunc("POST /api/v1/playlists", s.createPlaylist)
-	mux.HandleFunc("GET /api/v1/playlists/system", s.listSystemPlaylists)
-	mux.HandleFunc("GET /api/v1/me/playlists", s.myPlaylists)
-	mux.HandleFunc("GET /api/v1/playlists/{id}", s.playlistDetail)
-	mux.HandleFunc("PATCH /api/v1/playlists/{id}", s.editPlaylist)
-	mux.HandleFunc("DELETE /api/v1/playlists/{id}", s.deletePlaylist)
-	mux.HandleFunc("GET /api/v1/playlists/{id}/cover", s.getPlaylistCover)
-	mux.HandleFunc("PUT /api/v1/playlists/{id}/cover", s.storing(s.replacePlaylistCover))
-	mux.HandleFunc("DELETE /api/v1/playlists/{id}/cover", s.removePlaylistCover)
-	mux.HandleFunc("PUT /api/v1/playlists/{id}/items/{chart}", s.addPlaylistItem)
-	mux.HandleFunc("DELETE /api/v1/playlists/{id}/items/{chart}", s.removePlaylistItem)
-	mux.HandleFunc("PUT /api/v1/playlists/{id}/order", s.orderPlaylist)
-	mux.HandleFunc("PUT /api/v1/playlists/{id}/favorite", s.favoritePlaylist)
-	mux.HandleFunc("DELETE /api/v1/playlists/{id}/favorite", s.unfavoritePlaylist)
+	mux.HandleFunc("POST /api/game/dan-attempts", s.submitDanAttempt)
+	mux.HandleFunc("POST /api/game/scores", s.submitScore)
+	mux.HandleFunc("GET /api/game/playlists", s.gamePlaylistList)
+	mux.HandleFunc("GET /api/game/charts/{id}/vote", s.gameChartVote)
+	mux.HandleFunc("PUT /api/game/charts/{id}/vote", s.voteChart)
+	mux.HandleFunc("GET /api/playlists", s.listPlaylists)
+	mux.HandleFunc("POST /api/playlists", s.createPlaylist)
+	mux.HandleFunc("GET /api/playlists/system", s.listSystemPlaylists)
+	mux.HandleFunc("GET /api/me/playlists", s.myPlaylists)
+	mux.HandleFunc("GET /api/playlists/{id}", s.playlistDetail)
+	mux.HandleFunc("PATCH /api/playlists/{id}", s.editPlaylist)
+	mux.HandleFunc("DELETE /api/playlists/{id}", s.deletePlaylist)
+	mux.HandleFunc("PUT /api/playlists/{id}/cover", s.storing(s.replacePlaylistCover))
+	mux.HandleFunc("DELETE /api/playlists/{id}/cover", s.removePlaylistCover)
+	mux.HandleFunc("PUT /api/playlists/{id}/items/{chart}", s.addPlaylistItem)
+	mux.HandleFunc("DELETE /api/playlists/{id}/items/{chart}", s.removePlaylistItem)
+	mux.HandleFunc("PUT /api/playlists/{id}/order", s.orderPlaylist)
+	mux.HandleFunc("PUT /api/playlists/{id}/favorite", s.favoritePlaylist)
+	mux.HandleFunc("DELETE /api/playlists/{id}/favorite", s.unfavoritePlaylist)
 	// What only the Fanmade site's older clients still ask for: the account routes it gave up
 	// when accounts moved to the account center, and its score route from before the game
 	// routes.
 	if !s.source().Official {
-		mux.HandleFunc("POST /api/v1/auth/email-code", s.retiredAccountAPI)
-		mux.HandleFunc("POST /api/v1/auth/register", s.retiredAccountAPI)
-		mux.HandleFunc("POST /api/v1/auth/login", s.retiredAccountAPI)
-		mux.HandleFunc("PATCH /api/v1/me", s.retiredAccountAPI)
-		mux.HandleFunc("POST /api/v1/scores", s.submitScore)
+		mux.HandleFunc("POST /api/auth/email-code", s.retiredAccountAPI)
+		mux.HandleFunc("POST /api/auth/register", s.retiredAccountAPI)
+		mux.HandleFunc("POST /api/auth/login", s.retiredAccountAPI)
+		mux.HandleFunc("PATCH /api/me", s.retiredAccountAPI)
+		mux.HandleFunc("POST /api/scores", s.submitScore)
 	}
 	mux.HandleFunc("/", s.site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -232,12 +242,13 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		// Native game requests come without an Origin; a browser always sends one.
-		if game := isGameRequest(r); r.Method != "GET" && r.Method != "HEAD" && ((game && r.Header.Get("Origin") != "") || (!game && r.Header.Get("Origin") != s.Config.Origin)) {
+		// Native game requests come without an Origin; a browser always sends one, that of the
+		// site's address it came to (web.Origins).
+		if game := isGameRequest(r); r.Method != "GET" && r.Method != "HEAD" && ((game && r.Header.Get("Origin") != "") || (!game && r.Header.Get("Origin") != web.Origin(r.Context(), s.Config.Origin))) {
 			problem(w, 403, "ORIGIN_INVALID", "请求来源无效，请从本站页面操作")
 			return
 		}
-		if (r.Method != "GET" && r.Method != "HEAD") || r.URL.Path == "/api/v1/auth/sso/login" {
+		if (r.Method != "GET" && r.Method != "HEAD") || r.URL.Path == "/api/auth/sso/login" {
 			host := web.ClientIP(r, s.Config.TrustedProxies)
 			s.mu.Lock()
 			now := time.Now()

@@ -13,6 +13,9 @@ type Category struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Genre string `json:"genre"`
+	// ScenePreset is the play backdrop the game uses for songs opened from the category (a stage
+	// preset's name); empty for none, as every category's is until the source names one.
+	ScenePreset string `json:"scenePreset"`
 	// Published charts in the category; a chart may be in several.
 	ChartCount int `json:"chartCount"`
 }
@@ -135,4 +138,13 @@ func (src *Source) categoryByFlag(flag CategoryFlags) Category {
 func (src *Source) playlistCategory(id string) Category {
 	flag, _ := src.categoryFlag(src.PlaylistCategories[id])
 	return src.categoryByFlag(flag)
+}
+
+// CategoryBits are the source's categories, each ID with its bit in charts.category_flags.
+func (src *Source) CategoryBits() map[string]int {
+	bits := map[string]int{}
+	for _, category := range src.Categories {
+		bits[category.ID] = int(category.Flag)
+	}
+	return bits
 }

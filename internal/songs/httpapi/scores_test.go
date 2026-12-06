@@ -63,10 +63,10 @@ func TestSubmitScore(t *testing.T) {
 		return w
 	}
 	gameBody := `{` + slot + `,"good":5,"ok":1,"bad":0,"score":6000,"drumroll":2,"max_combo":6}`
-	if w := native("POST", "/api/v1/game/scores", gameBody); w.Code != 201 || !strings.Contains(w.Body.String(), `"max_combo":6`) {
+	if w := native("POST", "/api/game/scores", gameBody); w.Code != 201 || !strings.Contains(w.Body.String(), `"max_combo":6`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := native("POST", "/api/v1/game/scores", gameBody); w.Code != 200 || !strings.Contains(w.Body.String(), `"max_combo":6`) {
+	if w := native("POST", "/api/game/scores", gameBody); w.Code != 200 || !strings.Contains(w.Body.String(), `"max_combo":6`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Receipts stored before a field was removed hashed it; retries compare the score itself.
@@ -74,23 +74,23 @@ func TestSubmitScore(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE scores SET payload_digest=$1 WHERE idempotency_key='game-integration-score-1'`, web.Hash(oldBody)); err != nil {
 		t.Fatal(err)
 	}
-	if w := native("POST", "/api/v1/game/scores", gameBody); w.Code != 200 || strings.Contains(w.Body.String(), "versionId") {
+	if w := native("POST", "/api/game/scores", gameBody); w.Code != 200 || strings.Contains(w.Body.String(), "versionId") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := native("POST", "/api/v1/game/scores", oldBody); w.Code != 400 {
+	if w := native("POST", "/api/game/scores", oldBody); w.Code != 400 {
 		t.Fatal("removed field accepted", w.Code, w.Body.String())
 	}
-	if w := native("GET", "/api/v1/game/catalog", ""); w.Code != 200 || strings.Contains(w.Body.String(), "songIdOnly") || strings.Contains(w.Body.String(), "versionId") {
+	if w := native("GET", "/api/game/catalog", ""); w.Code != 200 || strings.Contains(w.Body.String(), "songIdOnly") || strings.Contains(w.Body.String(), "versionId") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// The score list carries the account's scores without the catalog.
-	if w := native("GET", "/api/v1/game/scores", ""); w.Code != 200 || strings.Contains(w.Body.String(), "versionId") || strings.Contains(w.Body.String(), `"charts"`) || !strings.Contains(w.Body.String(), `"good":5`) || !strings.Contains(w.Body.String(), `"max_combo":6`) {
+	if w := native("GET", "/api/game/scores", ""); w.Code != 200 || strings.Contains(w.Body.String(), "versionId") || strings.Contains(w.Body.String(), `"charts"`) || !strings.Contains(w.Body.String(), `"good":5`) || !strings.Contains(w.Body.String(), `"max_combo":6`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Existing personal scores must never leak through the catalog,
 	// including when a browser session cookie accompanies the request.
 	for _, browserCookie := range []string{"", cookie, cookie2} {
-		r := httptest.NewRequest("GET", "/api/v1/game/catalog", nil)
+		r := httptest.NewRequest("GET", "/api/game/catalog", nil)
 		if browserCookie != "" {
 			r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: browserCookie})
 		}
@@ -100,7 +100,7 @@ func TestSubmitScore(t *testing.T) {
 			t.Fatal("guest received personal data", w.Code, w.Body.String())
 		}
 	}
-	if w := native("POST", "/api/v1/game/scores", strings.Replace(gameBody, `"max_combo":6`, `"max_combo":5`, 1)); w.Code != 409 || !strings.Contains(w.Body.String(), "IDEMPOTENCY_CONFLICT") {
+	if w := native("POST", "/api/game/scores", strings.Replace(gameBody, `"max_combo":6`, `"max_combo":5`, 1)); w.Code != 409 || !strings.Contains(w.Body.String(), "IDEMPOTENCY_CONFLICT") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Leave the existing count assertions isolated from this native submission.
@@ -120,7 +120,7 @@ func TestSubmitScore(t *testing.T) {
 			}
 		}
 		field := fmt.Sprintf(`"ClearStatus":%d`, status)
-		w := native("POST", "/api/v1/game/scores", body)
+		w := native("POST", "/api/game/scores", body)
 		if w.Code != 201 || !strings.Contains(w.Body.String(), field) {
 			t.Fatal("clear status receipt", w.Code, w.Body.String())
 		}
@@ -132,14 +132,14 @@ func TestSubmitScore(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT clear_status FROM scores WHERE id=$1`, first.ID).Scan(&stored); err != nil || stored != status {
 			t.Fatal("clear status not persisted", stored, err)
 		}
-		if retry := native("POST", "/api/v1/game/scores", body); retry.Code != 200 || !strings.Contains(retry.Body.String(), first.ID) || !strings.Contains(retry.Body.String(), field) {
+		if retry := native("POST", "/api/game/scores", body); retry.Code != 200 || !strings.Contains(retry.Body.String(), first.ID) || !strings.Contains(retry.Body.String(), field) {
 			t.Fatal("clear status retry failed", retry.Code, retry.Body.String())
 		}
 		changed := strings.TrimSuffix(gameBody, "}") + fmt.Sprintf(`,"ClearStatus":%d}`, (status+1)%4)
-		if conflict := native("POST", "/api/v1/game/scores", changed); conflict.Code != 409 {
+		if conflict := native("POST", "/api/game/scores", changed); conflict.Code != 409 {
 			t.Fatal("clear status must participate in idempotency", conflict.Code, conflict.Body.String())
 		}
-		for _, path := range []string{"/api/v1/game/scores", "/api/v1/charts/" + song + "/leaderboard"} {
+		for _, path := range []string{"/api/game/scores", "/api/charts/" + song + "/leaderboard"} {
 			if w := native("GET", path, ""); w.Code != 200 || !strings.Contains(w.Body.String(), first.ID) || !strings.Contains(w.Body.String(), field) {
 				t.Fatal("clear status missing from query", path, w.Code, w.Body.String())
 			}
@@ -152,7 +152,7 @@ func TestSubmitScore(t *testing.T) {
 	body := `{` + slot + `,"good":300,"ok":10,"bad":2,"score":900000,"drumroll":50,"max_combo":250,"ClearStatus":1}`
 	var requestCount atomic.Uint32
 	call := func(body, key, token string, headers map[string]string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/api/v1/scores", strings.NewReader(body))
+		r := httptest.NewRequest("POST", "/api/scores", strings.NewReader(body))
 		// This validation suite exceeds the per-IP minute budget. Model separate
 		// clients while keeping the real limiter enabled in the handler.
 		r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", requestCount.Add(1))
@@ -210,7 +210,6 @@ func TestSubmitScore(t *testing.T) {
 		{"combo range", strings.Replace(body, `"max_combo":250`, `"max_combo":2147483648`, 1), "", cookie, nil, 422, "SCORE_INVALID"},
 		{"combo fraction", strings.Replace(body, `"max_combo":250`, `"max_combo":1.5`, 1), "", cookie, nil, 400, "REQUEST_INVALID"},
 		{"combo string", strings.Replace(body, `"max_combo":250`, `"max_combo":"250"`, 1), "", cookie, nil, 400, "REQUEST_INVALID"},
-		{"score range", strings.Replace(body, `"score":900000`, `"score":9007199254740992`, 1), "", cookie, nil, 422, "SCORE_INVALID"},
 		{"overflow", strings.Replace(body, `"good":300`, `"good":999999999999999999999`, 1), "", cookie, nil, 400, "REQUEST_INVALID"},
 		{"spoof user", strings.TrimSuffix(body, "}") + `,"userId":"d1ee9badde8bb6f733b2315472711632"}`, "", cookie, nil, 400, "REQUEST_INVALID"},
 		{"trailing", body + " {}", "", cookie, nil, 400, "REQUEST_INVALID"},
@@ -240,15 +239,22 @@ func TestSubmitScore(t *testing.T) {
 	if first.SongID != song || first.DifficultyID != oni || first.Course != "Oni" || first.Side != "single" || !first.IsLatest {
 		t.Fatalf("bad block: %+v", first)
 	}
-	if first.UserID != "89b6ef3a5cb57b6e04f74711d15a8a5f" || first.Good != 300 || first.OK != 10 || first.Bad != 2 || first.Score != 900000 || first.Drumroll != 50 || first.MaxCombo != 250 || first.SubmittedAt.IsZero() {
+	// The score is the site's, from the counts and the block's scoring (300 良 at 1000, 10 可 at
+	// 500, 50 drumroll hits at 100), not the 900000 the request says; it ranks under 白粋.
+	if first.UserID != "89b6ef3a5cb57b6e04f74711d15a8a5f" || first.Good != 300 || first.OK != 10 || first.Bad != 2 || first.Score != 310000 || first.Drumroll != 50 || first.MaxCombo != 250 || first.SubmittedAt.IsZero() ||
+		first.ScoreRank == nil || *first.ScoreRank != 0 {
 		t.Fatalf("bad receipt: %+v", first)
 	}
 	stored, err := readScore(pool.QueryRow(ctx, scoreSelect+` WHERE sc.id=$1`, first.ID))
 	// Drivers may use time.Local for a UTC database timestamp; compare the same zone.
 	stored.SubmittedAt = stored.SubmittedAt.UTC()
 	first.SubmittedAt = first.SubmittedAt.UTC()
-	if err != nil || stored != first {
+	if err != nil || stored.ScoreRank == nil || *stored.ScoreRank != *first.ScoreRank {
 		t.Fatalf("stored receipt mismatch: %+v %v", stored, err)
+	}
+	stored.ScoreRank, first.ScoreRank = nil, nil
+	if stored != first {
+		t.Fatalf("stored receipt mismatch: %+v", stored)
 	}
 	w = call(body, key, cookie, nil)
 	assertStatus(w, 200, "")
@@ -257,7 +263,15 @@ func TestSubmitScore(t *testing.T) {
 	if replay.ID != first.ID || replay.MaxCombo != 250 {
 		t.Fatal("retry inserted a new score")
 	}
-	assertStatus(call(strings.Replace(body, "900000", "900001", 1), key, cookie, nil), 409, "IDEMPOTENCY_CONFLICT")
+	// The request's score is not used, so it is not part of the request: another one, one out of
+	// any range, or none at all is the same request.
+	for _, other := range []string{`"score":900001,`, `"score":9007199254740992,`, ""} {
+		w = call(strings.Replace(body, `"score":900000,`, other, 1), key, cookie, nil)
+		assertStatus(w, 200, "")
+		if json.Unmarshal(w.Body.Bytes(), &replay); replay.ID != first.ID || replay.Score != 310000 {
+			t.Fatal("the request's score was used", other, w.Body.String())
+		}
+	}
 	assertStatus(call(strings.Replace(body, `"max_combo":250`, `"max_combo":249`, 1), key, cookie, nil), 409, "IDEMPOTENCY_CONFLICT")
 	assertStatus(call(body, key, cookie2, nil), 201, "")
 	assertStatus(call(body, "", cookie, nil), 201, "")
@@ -326,7 +340,8 @@ func testScorePlayCounts(t *testing.T, w interactionWorld) {
 		t.Fatal(err)
 	}
 	var oni int64
-	if err := s.DB.QueryRow(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level) VALUES($1,'Oni','single',5) RETURNING id`, w.song).Scan(&oni); err != nil {
+	if err := s.DB.QueryRow(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level,good_points,ok_points,long_hit_points,kiwami_threshold,scoring_version)
+ VALUES($1,'Oni','single',5,1000,500,100,1000000,1) RETURNING id`, w.song).Scan(&oni); err != nil {
 		t.Fatal(err)
 	}
 	// The game signs in with a game token; a local server without an account center has one for DEV_USER_ID.
@@ -349,7 +364,7 @@ func testScorePlayCounts(t *testing.T, w interactionWorld) {
 	}
 	post := func(key, extra string) *httptest.ResponseRecorder {
 		t.Helper()
-		return send("POST", "/api/v1/game/scores", key, fmt.Sprintf(`{"difficultyId":%d,"good":5,"ok":1,"bad":0,"score":6000,"drumroll":2,"max_combo":6%s}`, oni, extra))
+		return send("POST", "/api/game/scores", key, fmt.Sprintf(`{"difficultyId":%d,"good":5,"ok":1,"bad":0,"score":6000,"drumroll":2,"max_combo":6%s}`, oni, extra))
 	}
 	read := func(rec *httptest.ResponseRecorder) Score {
 		t.Helper()
@@ -399,15 +414,17 @@ func testScorePlayCounts(t *testing.T, w interactionWorld) {
 	}
 	// The player's list and the leaderboard carry them too.
 	var list struct{ Scores []Score }
-	rec := send("GET", "/api/v1/game/scores", "", "")
+	rec := send("GET", "/api/game/scores", "", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
 		t.Fatal(err, rec.Body.String())
 	}
 	if code := rec.Code; code != 200 || len(list.Scores) != 2 || list.Scores[1].AdLib != [2]int64{3, 1} || list.Scores[1].Mines != 2 {
 		t.Fatal(code, list)
 	}
+	// The leaderboard has the player's best play: the one with the Ad-Libs, which the site's
+	// score counts (5+3 良 at 1000, 1+1 可 at 500, 2 drumroll hits at 100).
 	var board leaderboardResponse
-	if code := c.do("", "GET", w.chart(w.song)+"/leaderboard", "", &board); code != 200 || len(board.Items) != 1 || !strings.Contains(fmt.Sprint(board.Items[0].Score), "[0 0]") {
+	if code := c.do("", "GET", w.chart(w.song)+"/leaderboard", "", &board); code != 200 || len(board.Items) != 1 || board.Items[0].AdLib != [2]int64{3, 1} || board.Items[0].Mines != 2 || board.Items[0].Score.Score != 9200 {
 		t.Fatal(code, board)
 	}
 }

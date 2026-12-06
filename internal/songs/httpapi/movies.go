@@ -152,7 +152,7 @@ func (s *Server) replaceMovie(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	web.Respond(w, 200, result.chart)
+	s.respondChart(w, r, 200, result.chart)
 }
 
 // processMovie transcodes a job's movie and makes it the chart's, unlike an upload rejecting
@@ -227,6 +227,23 @@ func (s *Server) rewriteMovie(ctx context.Context, tx pgx.Tx, chartID, movieSHA 
 		return nil, err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE charts SET tja_file=$2,movie_file=COALESCE($3,movie_file),movie_offset=$4 WHERE id=$1`, chartID, tjaFile, movieFile, offset); err != nil {
+		return nil, err
+	}
+	return retired, nil
+}
+
+// rewriteScenePreset sets SCENEPRESET in the chart's stored TJA to name (empty clears it) and
+// keeps it on the chart, as rewriteMovie does for the movie headers: the game reads the preset
+// from the file. It returns the replaced TJA to release once committed.
+func (s *Server) rewriteScenePreset(ctx context.Context, tx pgx.Tx, chartID, name string) ([]int64, error) {
+	tjaFile, retired, err := s.rewriteStoredTJA(ctx, tx, chartID, func(data []byte) ([]byte, bool) {
+		stored, ok := tja.SetSongHeader(data, "SCENEPRESET", name)
+		return stored, ok && tja.SongHeader(stored, "SCENEPRESET") == name
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE charts SET tja_file=$2,scene_preset=$3 WHERE id=$1`, chartID, tjaFile, name); err != nil {
 		return nil, err
 	}
 	return retired, nil

@@ -1,11 +1,14 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PlusIcon } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
 import { api, jsonRequest } from './api/client'
 import { endpoints } from './api/endpoints'
 import type { ChartBase, MyPlaylists, Playlist } from './api/types'
 import { CategorySelect } from './categories'
+import { ScenePresetField } from './components/scene-preset-field'
 import { CoverUploadDialog } from './components/cover-dialog'
+import type { SavedCover } from './cover'
 import { ToggleRow } from './components/toggle-row'
 import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
@@ -14,7 +17,9 @@ import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Textarea } from './components/ui/textarea'
 import { Modal } from './notifications'
-import { useSession } from './session-context'
+import { invalidatePlaylistLists, invalidatePlaylists, playlistQueries } from './queries/playlists'
+import { queryClient } from './query/client'
+import { useSession } from './session'
 
 // Creates a playlist, or edits the one given. C is the site's Chart, so onSaved hands back its Playlist.
 export function PlaylistDialog<C extends ChartBase = ChartBase>({
@@ -32,6 +37,7 @@ export function PlaylistDialog<C extends ChartBase = ChartBase>({
   const [name, setName] = useState(playlist?.name ?? '')
   const [description, setDescription] = useState(playlist?.description ?? '')
   const [categoryId, setCategoryId] = useState(playlist?.categoryId ?? 'variety')
+  const [scenePreset, setScenePreset] = useState(playlist?.scenePreset ?? '')
   const [isPublic, setIsPublic] = useState(playlist?.public ?? false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -39,11 +45,12 @@ export function PlaylistDialog<C extends ChartBase = ChartBase>({
     setBusy(true)
     setError('')
     try {
-      const body = { name, description, categoryId, public: isPublic }
+      const body = { name, description, categoryId, scenePreset, public: isPublic }
       const saved = await api<Playlist<C>>(
         playlist ? endpoints.playlist(playlist.id) : endpoints.playlists,
         jsonRequest(playlist ? 'PATCH' : 'POST', body, csrfToken),
       )
+      void invalidatePlaylistLists()
       onSaved(saved)
       onDismiss()
     } catch (e) {
@@ -101,6 +108,14 @@ export function PlaylistDialog<C extends ChartBase = ChartBase>({
           disabled={busy}
         />
       </div>
+      <ScenePresetField
+        value={scenePreset}
+        onChange={setScenePreset}
+        disabled={busy}
+        label={t('playlists.scenePreset')}
+        noneLabel={t('playlists.scenePresetNone')}
+        help={t('playlists.scenePresetHelp')}
+      />
       <div className="space-y-2">
         <Label className="inline-flex items-center gap-2">
           <Checkbox
@@ -120,13 +135,80 @@ export function PlaylistDialog<C extends ChartBase = ChartBase>({
   )
 }
 
+// An administrator's change to someone else's public playlist: its play backdrop, nothing else.
+export function PlaylistScenePresetDialog<C extends ChartBase = ChartBase>({
+  playlist,
+  onSaved,
+  onDismiss,
+}: {
+  playlist: Playlist<C>
+  onSaved: (playlist: Playlist<C>) => void
+  onDismiss: () => void
+}) {
+  const { t } = useTranslation()
+  const { csrfToken } = useSession()
+  const [scenePreset, setScenePreset] = useState(playlist.scenePreset)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await api<Playlist<C>>(
+        endpoints.playlist(playlist.id),
+        jsonRequest('PATCH', { scenePreset }, csrfToken),
+      )
+      void invalidatePlaylistLists()
+      onSaved(saved)
+      onDismiss()
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      title={t('playlists.changeScenePreset')}
+      busy={busy}
+      onDismiss={onDismiss}
+      actions={
+        <>
+          <DialogClose render={<Button type="button" variant="outline" />} disabled={busy}>
+            {t('messages.cancel')}
+          </DialogClose>
+          <Button
+            disabled={busy || scenePreset === playlist.scenePreset}
+            onClick={() => void save()}
+          >
+            {busy ? t('messages.saving') : t('messages.saveChanges')}
+          </Button>
+        </>
+      }
+    >
+      <ScenePresetField
+        value={scenePreset}
+        onChange={setScenePreset}
+        disabled={busy}
+        label={t('playlists.scenePreset')}
+        noneLabel={t('playlists.scenePresetNone')}
+        help={t('playlists.scenePresetHelp')}
+      />
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </Modal>
+  )
+}
+
 export function PlaylistCoverDialog({
   playlist,
   onSaved,
   onDismiss,
 }: {
   playlist: Playlist
-  onSaved: (coverHash: string) => void
+  onSaved: (saved: SavedCover) => void
   onDismiss: () => void
 }) {
   const { t } = useTranslation()
@@ -135,7 +217,10 @@ export function PlaylistCoverDialog({
       title={t('playlists.changeCover')}
       endpoint={endpoints.playlistCover(playlist.id)}
       removeLabel={playlist.coverHash ? t('playlists.removeCover') : undefined}
-      onSaved={onSaved}
+      onSaved={(saved) => {
+        void invalidatePlaylistLists()
+        onSaved(saved)
+      }}
       onDismiss={onDismiss}
     />
   )
@@ -152,46 +237,41 @@ export function AddToPlaylistDialog({
   const { t } = useTranslation()
   const { csrfToken } = useSession()
   const id = useId()
-  const [data, setData] = useState<MyPlaylists | null>(null)
-  const [error, setError] = useState('')
+  const read = playlistQueries.mine(chart.id)
+  const query = useQuery(read)
+  const data = query.data
+  const [actionError, setActionError] = useState('')
+  const error = actionError || (data ? '' : (query.error?.message ?? ''))
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    api<MyPlaylists>(endpoints.myPlaylists(chart.id), { signal: controller.signal })
-      .then(setData)
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-  }, [chart.id])
+  const setData = (change: (current: MyPlaylists) => MyPlaylists) =>
+    queryClient.setQueryData(read.queryKey, (current) => current && change(current))
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
-    setError('')
+    setActionError('')
     try {
       await action()
     } catch (e) {
-      setError((e as Error).message)
+      setActionError((e as Error).message)
     } finally {
       setBusy(false)
+      // Even a failure may have changed something: a playlist can be made and the song refused.
+      void invalidatePlaylists()
     }
   }
   const setContained = (playlistId: string, contained: boolean) =>
-    setData(
-      (current) =>
-        current && {
-          ...current,
-          owned: current.owned.map((item) =>
-            item.id === playlistId
-              ? {
-                  ...item,
-                  containsChart: contained,
-                  chartCount: item.chartCount + (contained ? 1 : -1),
-                }
-              : item,
-          ),
-        },
-    )
+    setData((current) => ({
+      ...current,
+      owned: current.owned.map((item) =>
+        item.id === playlistId
+          ? {
+              ...item,
+              containsChart: contained,
+              chartCount: item.chartCount + (contained ? 1 : -1),
+            }
+          : item,
+      ),
+    }))
   const toggle = (playlist: Playlist) =>
     run(async () => {
       await api(endpoints.playlistItem(playlist.id, chart.id), {
@@ -206,13 +286,10 @@ export function AddToPlaylistDialog({
         endpoints.playlists,
         jsonRequest('POST', { name }, csrfToken),
       )
-      setData(
-        (current) =>
-          current && {
-            ...current,
-            owned: [{ ...created, containsChart: false }, ...current.owned],
-          },
-      )
+      setData((current) => ({
+        ...current,
+        owned: [{ ...created, containsChart: false }, ...current.owned],
+      }))
       setName('')
       await api(endpoints.playlistItem(created.id, chart.id), {
         method: 'PUT',

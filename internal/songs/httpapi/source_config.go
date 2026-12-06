@@ -3,6 +3,9 @@ package httpapi
 // Source is what a song source has of its own, in code that otherwise serves every source
 // alike.
 type Source struct {
+	// Folder is where the source's files are under the distribution root (package files) when
+	// they are kept on this server's disk; a bucket's own prefix names it otherwise.
+	Folder string
 	// Official is whether this is the official source: only its managers add songs, a song may
 	// be registered before its files, and its songs carry the official game's identifiers.
 	Official bool
@@ -12,8 +15,6 @@ type Source struct {
 	// DefaultReturn is where signing in returns to when it was asked for nowhere, or nowhere
 	// allowed.
 	DefaultReturn string
-	// PageSize is how many charts a page of the chart list has.
-	PageSize int
 	// Categories is the catalog, in the order and with the names clients have always been
 	// given. Genre is the game's box.def #GENRE.
 	Categories []categoryEntry
@@ -38,4 +39,12 @@ func (s *Server) source() *Source {
 		return s.Config.Source
 	}
 	return Fanmade
+}
+
+// schema is the source's name: its schema in the database, and what the site calls it.
+func (src *Source) schema() string {
+	if src.Official {
+		return "official"
+	}
+	return "fanmade"
 }

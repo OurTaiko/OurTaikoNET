@@ -67,7 +67,7 @@ func TestDanAttemptAndItsAwardAreSavedTogether(t *testing.T) {
 	requests := 0
 	send := func(key string) (int, map[string]json.RawMessage) {
 		t.Helper()
-		r := httptest.NewRequest("POST", "/api/v1/game/dan-results", strings.NewReader(body))
+		r := httptest.NewRequest("POST", "/api/game/dan-results", strings.NewReader(body))
 		requests++
 		r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", requests)
 		r.Header.Set("Content-Type", "application/json")
@@ -113,7 +113,7 @@ func TestDanAttemptAndItsAwardAreSavedTogether(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT granted FROM dan_attempts`).Scan(&stored); err != nil || !strings.Contains(string(stored), "granted") {
 		t.Fatal("what was granted is kept with the attempt", string(stored), err)
 	}
-	if request := awards.asked[len(awards.asked)-1]; request.UserID != carol || request.CourseID != course || request.CourseOwner != alice || request.Verdict != 1 {
+	if request := awards.asked[len(awards.asked)-1]; request.UserID != carol || request.CourseID != course || request.Verdict != 1 {
 		t.Fatalf("asked for %+v", request)
 	}
 

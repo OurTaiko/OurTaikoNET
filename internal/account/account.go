@@ -25,6 +25,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
+
+	"ourtaiko.dev/net/internal/files"
 )
 
 type Config struct {
@@ -62,6 +64,16 @@ type User struct {
 	AvatarURL         string `json:"avatarUrl"`
 	EmailVerified     bool   `json:"emailVerified"`
 	IsAdmin           bool   `json:"isAdmin"`
+	// SocialAccounts is the platform accounts the account has proved its own at the account
+	// center and bound to it, one a platform at most.
+	SocialAccounts []SocialAccount `json:"socialAccounts"`
+}
+
+// SocialAccount is an account of a platform bound to an OurTaiko account: the platform
+// ("bilibili") and the platform's ID of the account (bilibili's UID).
+type SocialAccount struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
 }
 
 // GameAccounts tells game clients where to trade their OurTaiko account for a
@@ -183,6 +195,10 @@ func (c *Client) Call(ctx context.Context, path string, in, out any) error {
 	req.Header.Set("X-Service-Key", c.Config.ServiceKey)
 	res, e := c.HTTP.Do(req)
 	if e != nil {
+		// A question its asker gave up (a visitor who left the page) ends as given up.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return errUnreachable
 	}
 	defer res.Body.Close()
@@ -236,6 +252,10 @@ func ValidSubject(id string) bool {
 	b, e := hex.DecodeString(id)
 	return e == nil && len(b) == 16 && strings.ToLower(id) == id
 }
+
+// SystemUserID is the built-in account that owns every chart of the official source. Nobody
+// signs in to it and it is not shown as a player.
+const SystemUserID = "00000000000000000000000000000000"
 
 // PublicProfile is what SSO publishes about any user: nickname and avatar only.
 type PublicProfile struct {
@@ -297,4 +317,37 @@ func (c *Client) OIDC(ctx context.Context) (*oidc.Provider, *oauth2.Config, erro
 	}
 	cfg := &oauth2.Config{ClientID: c.Config.ClientID, ClientSecret: c.Config.ClientSecret, RedirectURL: c.Config.RedirectURL, Endpoint: c.provider.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "profile"}}
 	return c.provider, cfg, nil
+}
+
+// RedirectAt is redirect, the sign-in callback (SSO_REDIRECT_URL), at another origin of the
+// same site: the same path on that scheme and host.
+func RedirectAt(redirect, origin string) (string, error) {
+	u, err := url.Parse(redirect)
+	if err != nil {
+		return "", errors.New("SSO redirect URL is not valid")
+	}
+	at, err := url.Parse(origin)
+	if err != nil || at.Host == "" {
+		return "", errors.New("site origin is not valid")
+	}
+	u.Scheme, u.Host = at.Scheme, at.Host
+	return u.String(), nil
+}
+
+// Shown is a signed-in user as the API shows them to their client: the avatar as its file under
+// the distribution root (package files) rather than an address.
+type Shown struct {
+	PreferredLanguage string `json:"preferredLanguage"`
+	ID                string `json:"id"`
+	Username          string `json:"username"`
+	Nickname          string `json:"nickname"`
+	AvatarPath        string `json:"avatarPath"`
+	EmailVerified     bool   `json:"emailVerified"`
+	IsAdmin           bool   `json:"isAdmin"`
+}
+
+// Show is u as its client is shown it.
+func Show(u User) Shown {
+	return Shown{PreferredLanguage: u.PreferredLanguage, ID: u.ID, Username: u.Username, Nickname: u.Nickname,
+		AvatarPath: files.Path(u.AvatarURL), EmailVerified: u.EmailVerified, IsAdmin: u.IsAdmin}
 }

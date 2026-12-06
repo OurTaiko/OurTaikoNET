@@ -5,8 +5,6 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/kit/cover"
-	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -16,15 +14,19 @@ type GamePlaylist struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Genre string `json:"genre"`
+	// The play backdrop for songs opened from the folder (Playlist.ScenePreset); empty for none.
+	ScenePreset string `json:"scenePreset"`
 	// "owned", "favorite" or "system".
 	Kind    string `json:"kind"`
 	OwnerID string `json:"ownerId,omitempty"`
 	Owner   string `json:"owner"`
-	// Cover is the JPEG for the folder; only servers with direct downloads
-	// (resourceDownloadVersion 1) provide it.
-	Cover    *resourceLink `json:"cover,omitempty"`
-	ChartIDs []string      `json:"chartIds"`
-	// The stored game cover, resolved to Cover after the snapshot.
+	// The folder's picture, the WebP the website shows (the game decodes WebP): its file
+	// (package files), SHA-256 and size; absent without one.
+	SongListCoverPath   string   `json:"songListCoverPath,omitempty"`
+	SongListCoverSHA256 string   `json:"songListCoverSha256,omitempty"`
+	SongListCoverSize   int64    `json:"songListCoverSize,omitempty"`
+	ChartIDs            []string `json:"chartIds"`
+	// The stored cover, resolved after the snapshot.
 	coverKey, coverHash string
 	coverSize           int64
 }
@@ -37,10 +39,10 @@ func (s *Server) gamePlaylists(ctx context.Context, tx pgx.Tx, user *User) ([]Ga
 	viewer := ""
 	if user != nil {
 		viewer = user.ID
-		rows, e := tx.Query(ctx, `SELECT p.id,p.name,p.category_flag,p.owner_id,p.owner_id=$1,COALESCE(gc.storage_key,''),COALESCE(gc.sha256,''),COALESCE(gc.byte_size,0),
+		rows, e := tx.Query(ctx, `SELECT p.id,p.name,p.category_flag,p.scene_preset,p.owner_id,p.owner_id=$1,COALESCE(gc.storage_key,''),COALESCE(gc.sha256,''),COALESCE(gc.byte_size,0),
  ARRAY(SELECT i.chart_id FROM playlist_items i JOIN charts c ON c.id=i.chart_id WHERE i.playlist_id=p.id AND `+systemChart+` ORDER BY i.position,i.added_at,i.chart_id)
  FROM playlists p LEFT JOIN playlist_favorites mine ON mine.playlist_id=p.id AND mine.user_id=$1
- LEFT JOIN chart_resources gc ON gc.id=p.game_cover_file
+ LEFT JOIN chart_resources gc ON gc.id=p.cover_file
  WHERE p.owner_id=$1 OR (mine.user_id IS NOT NULL AND p.is_public)
  ORDER BY p.owner_id<>$1,CASE WHEN p.owner_id=$1 THEN p.updated_at ELSE mine.favorited_at END DESC,p.id`, viewer)
 		if e != nil {
@@ -50,7 +52,7 @@ func (s *Server) gamePlaylists(ctx context.Context, tx pgx.Tx, user *User) ([]Ga
 			p := GamePlaylist{Kind: "favorite"}
 			var flag CategoryFlags
 			var own bool
-			if e = rows.Scan(&p.ID, &p.Title, &flag, &p.OwnerID, &own, &p.coverKey, &p.coverHash, &p.coverSize, &p.ChartIDs); e != nil {
+			if e = rows.Scan(&p.ID, &p.Title, &flag, &p.ScenePreset, &p.OwnerID, &own, &p.coverKey, &p.coverHash, &p.coverSize, &p.ChartIDs); e != nil {
 				rows.Close()
 				return nil, e
 			}
@@ -128,17 +130,12 @@ func (s *Server) gamePlaylistList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) gamePlaylistDetails(ctx context.Context, items []GamePlaylist) error {
 	ids := []string{}
-	remote, _ := s.Config.Objects.(*objectstore.S3)
 	for i, p := range items {
 		if p.OwnerID != "" {
 			ids = append(ids, p.OwnerID)
 		}
-		if remote != nil && p.coverKey != "" {
-			link, e := directLink(ctx, remote, p.coverKey, "cover."+cover.GameExtension, cover.GameMediaType, p.coverHash, p.coverSize)
-			if e != nil {
-				return e
-			}
-			items[i].Cover = &link
+		if p.coverKey != "" {
+			items[i].SongListCoverPath, items[i].SongListCoverSHA256, items[i].SongListCoverSize = s.filePath(p.coverKey), p.coverHash, p.coverSize
 		}
 	}
 	if len(ids) == 0 {

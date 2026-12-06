@@ -27,6 +27,11 @@ import (
 )
 
 const Version = "tja-v13"
+
+// ScoringVersion is the scoring rule TJAParser's scoring is read under
+// (chart_difficulties.scoring_version): 1 is ShinuchiScoring of v0.17.0. A newer rule bumps
+// it, and blocks read under an older one are read again at startup (RunContentHashBackfill).
+const ScoringVersion = 1
 const MaxTJA = 2 * 1024 * 1024
 const MaxAudio = 100 * 1024 * 1024
 
@@ -61,6 +66,9 @@ type Difficulty struct {
 	// Routes are the raw values of the difficulty constants (定数) TJAParser's notes give, by
 	// route (difficulty_constants); nil when the tool reported no notes.
 	Routes constants.Routes `json:"-"`
+	// Scoring is the block's 真打 scoring TJAParser gives (chart_difficulties.good_points…);
+	// nil from a tool that does not say.
+	Scoring *charthash.Scoring `json:"-"`
 	// Constants are the block's published constants by route, in a chart's detail only.
 	Constants []constants.Shown `json:"constants,omitempty"`
 	Line      int               `json:"-"`
@@ -82,6 +90,10 @@ type Metadata struct {
 	Movie        string       `json:"-"`
 	MovieOffset  float64      `json:"movieOffset"`
 	Difficulties []Difficulty `json:"difficulties"`
+	// ScenePreset is the stage preset the chart names (SCENEPRESET), as TJAParser reads it:
+	// empty when it names none or a name ScenePresetName does not take, nil when the tool
+	// does not report it.
+	ScenePreset *string `json:"-"`
 }
 
 func SafeFilename(s string) bool {
@@ -186,10 +198,12 @@ func Parse(data []byte, audioName string) (Metadata, *Issue) {
 		}
 		d.Hash, d.Line = b.Hash, b.Line
 		d.Routes = constants.OfRoutes(b.Notes)
+		d.Scoring = b.Scoring
 		if b.Maker != "" {
 			d.Maker = b.Maker
 		}
 	}
+	m.ScenePreset = ScenePresetName(result.ScenePreset)
 	m.TitleTranslations = result.Titles
 	m.SubtitleTranslations = result.Subtitles
 	if title, ok := result.Titles["origin"]; ok {
@@ -490,6 +504,25 @@ func SetMovieHeaders(data []byte, name string, offset float64) ([]byte, bool) {
 		lines = append(lines[:wave+1], append(added, lines[wave+1:]...)...)
 	}
 	return []byte(strings.Join(lines, "\n")), true
+}
+
+var scenePresetForm = regexp.MustCompile(`^[A-Za-z0-9_]{0,32}$`)
+
+// ValidScenePreset reports whether name can be kept as a stage preset: up to 32 letters,
+// digits and underscores, or empty for none. Which presets exist is the game's to know.
+func ValidScenePreset(name string) bool { return scenePresetForm.MatchString(name) }
+
+// ScenePresetName is the stage preset a site keeps for what TJAParser read from a chart
+// (Inspection.ScenePreset): the name itself, empty for one it does not take, nil for nil.
+func ScenePresetName(read *string) *string {
+	if read == nil {
+		return nil
+	}
+	name := ""
+	if ValidScenePreset(*read) {
+		name = *read
+	}
+	return &name
 }
 
 // SongHeader returns a song header (key in capitals, matched in any case) before the first

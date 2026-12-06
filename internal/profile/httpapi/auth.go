@@ -111,6 +111,12 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) (session, bool) {
 	return v, ok
 }
 
+// ruleManager is admin() as the rules ask it (package rules): the player's ID.
+func (s *Server) ruleManager(w http.ResponseWriter, r *http.Request) (string, bool) {
+	v, ok := s.admin(w, r)
+	return v.User.ID, ok
+}
+
 // siteAdmin is required() for the site's administrator.
 func (s *Server) siteAdmin(w http.ResponseWriter, r *http.Request) (session, bool) {
 	v, ok := s.required(w, r, r.Method != "GET")
@@ -131,5 +137,18 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		internal(w, e)
 		return
 	}
-	web.Respond(w, 200, map[string]any{"user": v.User, "csrfToken": v.CSRF})
+	shown := struct {
+		account.Shown
+		SiteAdmin bool     `json:"siteAdmin"`
+		Groups    []string `json:"groups"`
+	}{account.Show(v.User.User), v.User.SiteAdmin, v.User.Groups}
+	web.Respond(w, 200, map[string]any{"user": shown, "csrfToken": v.CSRF})
+}
+
+// Require is who a website's request is from, for routes outside this server (such as package
+// rewards'). It answers the request itself when nobody is signed in, or, with write, when the
+// request lacks its CSRF token.
+func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+	v, ok := s.required(w, r, write)
+	return v.User.ID, ok
 }

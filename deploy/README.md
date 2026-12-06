@@ -73,7 +73,7 @@ repositories; this one was added on 2026-11-14.
 `ourtaiko-ci` on the server (`deploy/server/create-ci-user.sh`, run on 2026-11-14) is used by
 nothing else. It has no password and one key, which forwards nothing; it owns
 `/opt/ourtaiko-net`; it cannot read the settings files; and it may run as root only the docker
-commands `publish.sh` runs, on images named `ourtaiko-net` and the one Compose file
+commands `publish.sh` runs (`deploy/server/update-ci-sudoers.sh` is the list), on images named `ourtaiko-net` and `ourtaiko-net-rooms` and the one Compose file
 (`/etc/sudoers.d/ourtaiko-ci`). The private key exists only as the `DEPLOY_KEY` secret of this
 repository (and of OurTaikoNetWeb, archived, where no workflow runs): to replace it, make a new pair, put the new
 public half in the account's `authorized_keys` and set the secret again.
@@ -132,6 +132,133 @@ Each step touches production and is done with the owner's go-ahead.
 6. **Release** the backend, then the website (then still OurTaikoNetWeb). **Done on 2026-11-14**,
    before steps 3 and 5.
 
+## The address in mainland China
+
+The site has a second address, **otnet.sakura-bot.cn** (ICP-registered), for visitors in
+mainland China whose connection to Los Angeles is unreliable. A server in mainland China runs
+nginx with [mainland-proxy.conf](mainland-proxy.conf): it ends the visitor's TLS there and
+passes every request, Multi-Enso's gRPC included, to `net.ourtaiko.org` over connections it
+keeps open, with the visitor's address in `X-Real-IP` and the host name unchanged. Files do not
+come this way: mainland visitors already get them from the mirror (next section).
+
+It is the same site, database and account: the backend lists the address in
+`APP_OTHER_ORIGINS` and answers each request in the address it came to (`internal/web`,
+`Origins`). A write is accepted only from the pages of its own address, sign-in begins and ends
+there (the account center's callback is `SSO_REDIRECT_URL`'s path at that address), and the
+full addresses an answer gives (players' score links, the address the game is told to dial for
+Multi-Enso when `MULTIPLAY_PUBLIC_URL` is empty) are on it. A browser keeps the sessions of the
+two addresses apart, as it keeps their local storage: a visitor signs in at each, and the
+chart editor's local projects at one are not seen at the other. Requests to any other host name
+(the old sites' included) are answered in `APP_ORIGIN`.
+
+**Live since 2026-11-22.** The mainland server is `sakura` (an SSH alias; Tencent Cloud, BT
+Panel's nginx 1.22). Each step was done with the owner's go-ahead, in this order, and is kept
+for a server set up anew:
+
+1. **Backend.** Release the version that reads `APP_OTHER_ORIGINS`. Add
+   `APP_OTHER_ORIGINS=https://otnet.sakura-bot.cn` to `api.env` and recreate the container; it
+   logs `also served at [...]` at start. Leave `MULTIPLAY_PUBLIC_URL` unset so that the game
+   that asked at the mainland address dials it.
+2. **Los Angeles proxy.** The site's server block
+   (`/opt/1panel/www/conf.d/net.ourtaiko.org.conf`) lists `otnet.sakura-bot.cn` in
+   `server_name` beside `net.ourtaiko.org` (no certificate is needed for it: the mainland server
+   connects under the name `net.ourtaiko.org`), and believes `X-Real-IP` from the mainland
+   server's address alone, so that rate limits and region go by the visitor:
+
+   ```
+   set_real_ip_from <the mainland server's public address>;
+   real_ip_header X-Real-IP;
+   ```
+
+   The site's own `proxy_set_header X-Real-IP $remote_addr` then passes the visitor's address
+   on. Without these lines every mainland visitor is the mainland server: one rate limit for
+   all of them. These were written into the file by hand (the version before is kept beside it
+   as `.net.ourtaiko.org.conf.before-otnet-20261122`); check they survive when the site is
+   changed in 1Panel. `nginx -t`, then reload, in the OpenResty container.
+3. **Account center.** Add `https://otnet.sakura-bot.cn/api/v1/auth/sso/callback` to the
+   redirect URIs of the Application `OurTaikoNet`, beside the one there (in the `ourtaiko-sso`
+   container's `manage.py shell`, `Application.redirect_uris` is space-separated).
+4. **Certificate.** On the mainland server, acme.sh (`/root/.acme.sh`, from its official
+   repository; Let's Encrypt, no account email) issued `otnet.sakura-bot.cn` by webroot
+   (`/www/wwwroot/otnet.sakura-bot.cn-acme`, which the port-80 server block answers from) and
+   installs it as `/www/server/panel/vhost/cert/otnet.sakura-bot.cn/{fullchain,privkey}.pem`,
+   reloading nginx; its cron job renews it.
+5. **Mainland proxy.** `mainland-proxy.conf` is
+   `/www/server/panel/vhost/nginx/otnet.sakura-bot.cn.conf` there, with those paths, without
+   the IPv6 `listen` lines (the server has no IPv6 address) and with an `error_log` of its own
+   (`/www/wwwlogs/otnet.sakura-bot.cn.error.log`; the server's own is at `crit`). Set the CA
+   bundle path to the system's (`/etc/pki/tls/certs/ca-bundle.crt` on CentOS-like systems).
+   nginx resolves `net.ourtaiko.org` when it starts: reload it if that address ever changes.
+6. **DNS.** `otnet.sakura-bot.cn` points at the mainland server.
+7. **Check**: the site loads at `https://otnet.sakura-bot.cn`; sign-in goes to the account
+   center with that address's callback; a write from that address's pages is taken and one
+   from the other address refused; `GET /api/v1/game/multiplay` there answers that address; a
+   gRPC call there reaches the rooms (an unknown method answers `grpc-status: 12`, as at
+   `net.ourtaiko.org`); the Los Angeles access log shows the visitor's address, not the
+   mainland server's.
+
+To take it away, point DNS elsewhere or stop the mainland server, then remove the value from
+`APP_OTHER_ORIGINS`, the redirect URI and the domain.
+
+## Regional resource mirror rollout
+
+The 3D Don's parts are rows of the database (`net.don_items`); the server no longer reads a
+catalog from the bucket, and `DON_CATALOG_URL` is not read (a value left in `api.env` does
+nothing). Their files are in the bucket under `3dchara/items/<SHA-256>.<extension>`.
+**Releasing migration `0034_don_items` needs those files there first**: it makes every look
+name its files by hash, and until they are up no Don loads. With a local copy of the bucket's
+`3dchara/` folder: `python3 -I tools/3dchara/items.py folder <folder> <out>`, then
+`sh tools/3dchara/publish.sh <out>` (`aws login`; about 1100 files, 210 MB, nothing existing is
+touched), check one (`curl -I https://distrib.ourtaiko.org/3dchara/items/<hash>.glb`), and only
+then release the backend. `0035_maogu_background` adds one more part, whose model and icon
+(`3f283a9a….glb`, `8fea3bb3….png`) must be there the same way. The mirror needs nothing done: it fetches what it does not have from
+the canonical root. Prepare and verify the mirror
+using [aliyun-mirror.md](aliyun-mirror.md), which documents the staging tool, permanent
+OSS/ESA paths, cache rules and publication order. Publish the mirror catalog only after its
+objects are verified. The canonical catalog remains authoritative for every region.
+
+Put a GeoLite2 Country or compatible MMDB file in `/opt/ourtaiko-net/geoip`, readable by the
+container. Set these in the server's `api.env` and recreate the container:
+
+```dotenv
+DON_GEOIP_DB=/srv/geoip/GeoLite2-Country.mmdb
+DON_MIRROR_CATALOG_URL=https://static.sakura-bot.cn/ourtaiko/3dchara/catalog.json
+```
+
+With `DON_MIRROR_CATALOG_URL` set, the server refuses to start if it is not a plain HTTPS URL
+or the country database cannot be opened; check `docker logs` after recreating.
+
+The reverse proxy must keep overwriting `X-Real-IP` with the actual client IP and
+`TRUSTED_PROXY_CIDRS` must identify the proxy. The proxy reaches the published port from the
+gateway of the container's gateway network, which the Compose file pins to `ourtaiko-shared`
+(`gw_priority`, Docker Engine 28+), so `TRUSTED_PROXY_CIDRS=172.20.0.1/32`; the site logs
+`trusted proxies: …` at start. Mainland China (`CN`) requests get mirror URLs
+for exact Don/nameplate catalog matches, and for public content-addressed chart media
+after a bounded mirror HEAD check. Overseas, Hong Kong, Macao, Taiwan and unknown locations get
+canonical URLs. Unlisted or changed art stays canonical; failed refreshes retain the last
+good mirror catalog. New public song files can use OSS missing-object back-to-origin.
+While both settings are in effect, the per-user Don answer is `private, no-store` and the
+website catalog `private, max-age=60`, so shared caches never hand one region's addresses to
+another; otherwise the catalog stays `public, max-age=60`.
+
+Check the same outfit from one mainland and one overseas connection. Inspect both
+`/api/v1/users/{id}/don` and `/api/v1/don/catalog`, then load the outfit with a fresh game cache
+and in the browser. Check `/api/v1/nameplate-art/catalog`, source chart `resources`
+responses and GET/HEAD media redirects too. Download from a cold mirror and exercise a failed
+mirror (including wrong size/hash): updated web/Play clients retry canonical resource URLs.
+File routes accept `?origin=1` for an explicit canonical retry. Include an outfit whose mirror
+file is missing or outdated. To disable the
+rollout, clear `DON_MIRROR_CATALOG_URL` and recreate the container. Restart after replacing the
+country database. Keep Fanmade and official S3 public bases canonical: only mainland requests
+are selected for ESA. Signed/private URLs and other CDN origins keep their existing route.
+
+The existing Don mirror/GeoIP/trusted-proxy settings are shared by all collections; no second
+IP database or new environment variable is required. The mirror URL must end in
+`/3dchara/catalog.json` to infer sibling collections. A nonstandard custom Don catalog remains
+Don-only. Release the NET backend and website together, then a Play update: older Play builds
+can use routed song URLs, but retain their canonical nameplate source and lack per-file
+canonical retry. HTTPS distribution is still served by the upstream CDN outside mainland China.
+
 ## Multi-Enso (gRPC)
 
 **On since 2026-11-14.** The steps below were done that day, in the order 2, 3, 1, 4, and
@@ -140,10 +267,11 @@ are kept for a server set up anew. Where the service is off the site answers
 not available.
 
 Multi-Enso (the game's online rooms, `internal/multiplay`; root `README.md`, "Multi-Enso") is
-a gRPC service inside the same container. `compose.production.yml` sets
-`MULTIPLAY_LISTEN_ADDR=0.0.0.0:8081`, so the container listens there in clear text (h2c), and
-maps it to `127.0.0.1:8097` on the server. The game is told to dial `MULTIPLAY_PUBLIC_URL`,
-by default `APP_ORIGIN`: `https://net.ourtaiko.org`, port 443, where the proxy ends TLS and
+the container `ourtaiko-net-rooms`, the program `ourtaiko-rooms` of the site's image. It
+listens on 8081 in clear text (h2c), mapped to `127.0.0.1:8097` on the server, and asks the
+site at `http://net:8082` on the private network `rooms`. The game is told to dial `MULTIPLAY_PUBLIC_URL`,
+by default the site's address the game asked at (`APP_ORIGIN`, `https://net.ourtaiko.org`, or the
+address in mainland China, whose proxy passes the service on in turn): port 443, where the proxy ends TLS and
 passes the one path of the service on:
 
 ```
@@ -155,12 +283,12 @@ stay one location for the panel to read it.
 
 1. **Switch it on and release the backend.** Check first that nothing on the server listens
    on 8097 (`ss -ltn 'sport = :8097'`): a port that is taken stops the container from
-   starting, and the site with it. Then, in `compose.production.yml`, set
-   `MULTIPLAY_LISTEN_ADDR` and map 8097 in `ports`, and push to `main`.
-   Afterwards `docker port ourtaiko-net` shows `8081/tcp -> 127.0.0.1:8097`, the log says
+   starting. Then, in `compose.production.yml`, set `MULTIPLAY_INTERNAL_ADDR` on `net` and
+   keep the service `rooms`, and push to `main`.
+   Afterwards `docker port ourtaiko-net-rooms` shows `8081/tcp -> 127.0.0.1:8097`, its log says
    `Multi-Enso (gRPC, h2c) listening on …`, and
    `curl https://net.ourtaiko.org/api/v1/game/multiplay` answers
-   `{"url":"https://net.ourtaiko.org","protocol":1,"maxMembers":5}`. From here on the game
+   `{"url":"https://net.ourtaiko.org","protocol":1,"maxProtocol":2,"maxMembers":5}`. From here on the game
    tries to connect, so do steps 2 and 3 right after (or before: they do no harm while the
    port is closed).
 2. **HTTP/2.** gRPC is HTTP/2: the 443 listener of the site `net.ourtaiko.org` must have it
@@ -192,11 +320,36 @@ stay one location for the panel to read it.
    means the request went to the website's location: step 3 is not in effect. The same
    check without grpcurl: `go run ./tools/multiplay-smoke -do probe -site https://net.ourtaiko.org`.
 
-Rooms are in memory, so every release of the backend closes them: players in a room are told
-`ROOM_CLOSED` as the old container stops. `MULTIPLAY_PUBLIC_URL` and `MULTIPLAY_MIN_PLAYERS`
-may be set in `api.env`; neither is needed. To switch the service off again, comment
-`MULTIPLAY_LISTEN_ADDR` out in the Compose file: the site then answers
-`404 MULTIPLAY_UNAVAILABLE` and the game does not try.
+### Releasing
+
+Rooms are in memory, so their container is replaced only when a push changes `cmd/rooms`,
+`internal/multiplay` (tests and Markdown aside) or `deploy/compose.production.yml`; a run of
+the deploy workflow by hand does so only with its `rooms` input. Every other release of the
+backend leaves rooms playing. When the rooms are replaced, `publish.sh` first runs
+`ourtaiko-rooms drain` in the container: rounds under way go on, nothing new begins, and it
+goes ahead when none is left or after 20 minutes. Then the rooms still waiting in their lobby
+are told `ROOM_CLOSED`. A publish that dies meanwhile does not leave the rooms refusing players:
+they take rounds again by themselves 5 minutes after the wait.
+
+`rollback.yml` puts the site back and leaves the rooms as they are. An image from before the
+rooms had a container of their own has no `MULTIPLAY_INTERNAL_ADDR`: with it the game can enter
+no room.
+
+`MULTIPLAY_PUBLIC_URL` may be set in `api.env`. `MULTIPLAY_MIN_PLAYERS` is set on the service
+`rooms` in the Compose file. To switch the service off, comment `MULTIPLAY_INTERNAL_ADDR` out
+in the Compose file: the site then answers `404 MULTIPLAY_UNAVAILABLE` and the game does not
+try.
+
+### Moving to the container of its own (once)
+
+1. **Before merging,** on the server, as an administrator: copy
+   `deploy/server/update-ci-sudoers.sh` there and run it. Without it the publish stops before
+   changing anything and says so.
+2. If `api.env` sets `MULTIPLAY_MIN_PLAYERS`, move the value to the service `rooms`.
+3. Push to `main`. That one release closes the rooms open at the time: the site gives up port
+   8097 and then the rooms' container takes it, a few seconds without rooms.
+4. Check as in steps 1 and 4 above, then release something of the site alone and see that a
+   room stays open through it.
 
 ## Files before the switch
 

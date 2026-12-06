@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"ourtaiko.dev/net/internal/files"
 	"sort"
 	"strings"
 
@@ -25,13 +26,18 @@ type Set uint32
 // The groups. A bit, once given a meaning, keeps it: the numbers are in the database.
 const (
 	// OfficialManager adds, replaces, edits and removes charts of the official source, keeps
-	// its dan courses and playlists, and moderates its comments.
+	// its dan courses and playlists, moderates its comments, and decides the reports of the tags
+	// on its charts.
 	OfficialManager Set = 1 << iota
 	// FanmadeManager edits or removes any chart, dan course or playlist of the fanmade source,
-	// marks its dan courses official, and moderates its comments.
+	// marks its dan courses official, moderates its comments, and decides the reports of the tags
+	// on its charts.
 	FanmadeManager
 	// TitleManager keeps the title catalog and gives or takes titles by hand.
 	TitleManager
+	// Bit 8 was TAG_MANAGER for a day (0026_chart_tags); 0027_fanmade_categories took it from
+	// everyone. It is not to be given another meaning.
+	_
 )
 
 // Group describes one group for the manage panel.
@@ -42,8 +48,8 @@ type Group struct {
 }
 
 var all = []Group{
-	{"OFFICIAL_MANAGER", OfficialManager, "Adds, replaces, edits and removes charts of the official source, keeps its dan courses and playlists, and moderates its comments."},
-	{"FANMADE_MANAGER", FanmadeManager, "Edits or removes any chart, dan course or playlist of the fanmade source, marks its dan courses official, and moderates its comments."},
+	{"OFFICIAL_MANAGER", OfficialManager, "Adds, replaces, edits and removes charts of the official source, keeps its dan courses and playlists, moderates its comments, and decides the reports of the tags on its charts."},
+	{"FANMADE_MANAGER", FanmadeManager, "Edits or removes any chart, dan course or playlist of the fanmade source, marks its dan courses official, moderates its comments, and decides the reports of the tags on its charts."},
 	{"TITLE_MANAGER", TitleManager, "Keeps the title catalog and gives or takes titles by hand."},
 }
 
@@ -112,12 +118,12 @@ func Of(ctx context.Context, db Querier, user string) (Set, error) {
 // name; the site keeps no copy of it, so it is there only when the account center was asked
 // for a player by that name.
 type Member struct {
-	ID        string   `json:"id"`
-	Username  string   `json:"username,omitempty"`
-	Nickname  string   `json:"nickname"`
-	AvatarURL string   `json:"avatarUrl"`
-	Groups    []string `json:"groups"`
-	Bits      Set      `json:"bits"`
+	ID         string   `json:"id"`
+	Username   string   `json:"username,omitempty"`
+	Nickname   string   `json:"nickname"`
+	AvatarPath string   `json:"avatarPath"`
+	Groups     []string `json:"groups"`
+	Bits       Set      `json:"bits"`
 }
 
 // Give sets a player's groups to exactly set, on behalf of by, and records the change. The
@@ -143,6 +149,17 @@ func Give(ctx context.Context, tx pgx.Tx, user string, set Set, by string) (befo
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO net.group_changes(user_id,groups_before,groups_after,changed_by) VALUES($1,$2,$3,$4)`, user, int64(before), int64(set), by)
 	return before, err
+}
+
+// In lists the players who are in every group of want, by ID.
+func In(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, want Set) ([]string, error) {
+	rows, err := db.Query(ctx, `SELECT id FROM net.users WHERE groups & $1 = $1 ORDER BY id`, int64(want))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // Members lists the players who are in any group, or, when ids are given, those players
@@ -192,9 +209,11 @@ func scanMembers(rows pgx.Rows, err error) ([]Member, error) {
 	for rows.Next() {
 		var m Member
 		var bits int64
-		if err = rows.Scan(&m.ID, &bits, &m.Nickname, &m.AvatarURL); err != nil {
+		var avatar string
+		if err = rows.Scan(&m.ID, &bits, &m.Nickname, &avatar); err != nil {
 			return nil, err
 		}
+		m.AvatarPath = files.Path(avatar)
 		m.Groups, m.Bits = Set(bits).Names(), Set(bits)&Known()
 		members = append(members, m)
 	}

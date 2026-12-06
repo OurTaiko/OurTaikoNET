@@ -16,9 +16,11 @@
    literal colour, except for the fixed ones: difficulties, categories and nameplate bands. */
 @theme inline {
   --font-heading: var(--font-sans);
+  /* --font-chosen: the built-in font the player chose, once it has arrived (kit/font.ts). */
   --font-sans:
-    'Roboto Flex Variable', Roboto, 'PingFang SC', 'Hiragino Sans', 'Hiragino Sans GB',
-    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+    var(--font-chosen), 'Roboto Flex Variable', Roboto, 'PingFang SC', 'Hiragino Sans',
+    'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui,
+    sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -96,6 +98,8 @@
 }
 
 :root {
+  /* The bundled font until the player's choice has arrived (kit/font.ts sets it then). */
+  --font-chosen: 'Roboto Flex Variable';
   --don: #f65040;
   --ka: #68d0d7;
   --radius: 0.875rem;
@@ -219,6 +223,43 @@
   --ring: #6fdbe3;
 }
 
+/* The frame's floating panes (src/kit/shell): the card's colour, a little see-through, with
+   what is under it blurred. glass-thick is for the drawer over the page on a phone. */
+@utility glass {
+  background-color: color-mix(in srgb, var(--card) 84%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--shadow-elev-1);
+}
+@utility glass-thick {
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--shadow-elev-3);
+}
+/* The top bar is transparent; once the page scrolls under it, what is under it fades into the
+   background at its edge instead of meeting a hard bar. */
+@utility scroll-edge {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.5rem;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--background) 80%, transparent),
+      color-mix(in srgb, var(--background) 45%, transparent) 60%,
+      transparent
+    );
+    opacity: 0;
+    transition: opacity 200ms var(--ease-emphasized);
+  }
+  &[data-scrolled='true']::before {
+    opacity: 1;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -251,6 +292,136 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
   }
+}
+
+/* A line that never wraps (ScrollingText): text longer than its box slides to its end and back,
+   --shift pixels. With less motion asked for it stays still and scrolls sideways by hand. */
+.scrolling-text {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.scrolling-text-moving {
+  animation: scrolling-text linear infinite alternate;
+}
+@keyframes scrolling-text {
+  0%,
+  20% {
+    translate: 0;
+  }
+  80%,
+  100% {
+    translate: calc(-1 * var(--shift));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrolling-text {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .scrolling-text-moving {
+    animation: none;
+  }
+}
+
+/* Text written in Markdown (kit/markdown.tsx): the site's type and role colours on what the
+   parser makes of it. */
+.markdown {
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.markdown > * + * {
+  margin-top: 0.75rem;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.4;
+}
+.markdown > :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+  margin-top: 1.25rem;
+}
+.markdown h1 {
+  font-size: 1.25rem;
+}
+.markdown h2 {
+  font-size: 1.125rem;
+}
+.markdown h3 {
+  font-size: 1rem;
+}
+.markdown a {
+  color: var(--color-link);
+}
+.markdown a:hover {
+  text-decoration: underline;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li + li,
+.markdown li > :is(ul, ol) {
+  margin-top: 0.25rem;
+}
+.markdown .contains-task-list {
+  padding-left: 0.25rem;
+  list-style: none;
+}
+.markdown .task-list-item input {
+  margin-right: 0.5rem;
+}
+.markdown blockquote {
+  padding-left: 0.875rem;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-muted-foreground);
+}
+.markdown :is(code, pre) {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+}
+.markdown code {
+  padding: 0.125rem 0.375rem;
+  border-radius: 6px;
+  background: var(--color-muted);
+}
+.markdown pre {
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background: var(--color-muted);
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+.markdown hr {
+  border-color: var(--color-border);
+}
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.markdown :is(th, td) {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+.markdown th {
+  font-weight: 700;
+  background: var(--color-muted);
 }
 
 /* The marker under the word of a page heading that says what the page is. */

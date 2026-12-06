@@ -18,11 +18,16 @@
     "orderUpdated": "Recently changed"
   },
   "categories": {
-    "game": "Game",
-    "virtual-singer": "Virtual Singer",
+    "game": "Non-rhythm games",
+    "vocaloid": "Virtual Singer",
     "pop": "Pop",
-    "classic": "Classical",
+    "classics": "Classical",
     "variety": "Variety",
-    "anime": "Anime"
+    "anime": "Anime",
+    "rhythm-game": "Rhythm games",
+    "kids": "Kids"
+  },
+  "meta": {
+    "siteDescription": "Fan-made Taiko charts on OurTaikoNET: preview and download charts uploaded by players, with leaderboards, playlists and dan courses."
   }
 }

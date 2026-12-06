@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { slotFromKey, slotKey } from './courses'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { CommentSection, danSubject } from './comments'
 import { danTitle } from './dan-title'
 export { danTitle }
-import { VoteControl } from './components/vote-control'
+import { VoteControl, VoteCounts } from './components/vote-control'
 import {
   ChatCircleIcon,
-  ArrowClockwiseIcon,
+  LockSimpleIcon,
+  LockSimpleOpenIcon,
   MedalIcon,
   PencilSimpleIcon,
   PlusIcon,
@@ -20,16 +22,7 @@ import {
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import { endpoints } from './api/endpoints'
-import type {
-  ChartBase,
-  ChartList,
-  Dan,
-  DanExam,
-  DanInput,
-  DanRewardTitle,
-  Vote,
-  VoteResult,
-} from './api/types'
+import type { ChartBase, Dan, DanChange, DanExam, DanInput, Vote, VoteResult } from './api/types'
 import { chartText } from './chart-language'
 import { ChoiceSelect } from './components/choice-select'
 import { SearchInput } from './components/search-input'
@@ -40,21 +33,27 @@ import { Checkbox } from './components/ui/checkbox'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Modal, Notice } from './notifications'
-import {
-  TitleBand,
-  profileTitlesPage,
-  titleText,
-  titleUsableBy,
-  useProfileTitles,
-} from './profile-titles'
-import { useSession } from './session-context'
+import { ReadProblem } from './components/page-problem'
+import { isMissing } from './api/missing'
+import { useNotification } from './notification-context'
+import { TitleBand, profileTitlesPage, useProfileTitles } from './profile-titles'
+import { Textarea } from './components/ui/textarea'
+import { useSession } from './session'
 import { cn } from './lib/utils'
+import { PageHero } from './components/page-hero'
 import { SourceTag } from './components/source-tag'
-import { difficultyColors } from './components/difficulty-badges'
+import { LevelBox } from './components/difficulty-badges'
 import { SOURCE } from './source'
+import { usePageMeta } from './head'
+import { chartQueries } from './queries/charts'
+import { danKeys, danQueries, invalidateDanList, invalidateDans } from './queries/dans'
+import { queryClient } from './query/client'
 
 // 段位 courses as OurTaikoPlay plays them (one to three songs with conditions). The game reads
-// them from this server; passing an official one gives a 段位 badge on OurTaikoProfile.
+// them from this server; passing an official one gives a 段位 badge. A course's maker may fix it:
+// its songs and conditions then change only by a request its source's managers approve, and only
+// then may the title managers give titles and other items for passing it (rules of kind
+// dan_clear, kept with the title catalog).
 
 export const danNames = [
   '初級',
@@ -85,7 +84,6 @@ export const danNames = [
 ] as const
 const titleLanguages = ['ja', 'en', 'zh', 'ko'] as const
 const examTypes = ['gauge', 'good', 'ok', 'bad', 'hits', 'score', 'combo', 'rolls'] as const
-const rewardLevels = ['red', 'red2', 'red3', 'gold', 'gold5', 'gold6'] as const
 const courses = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit'] as const
 // The dan box colours of the Nijiiro skin's dan_select/box/folder, which the game draws the
 // course's box, its yellow board and its loading plaque with. The skin's 1 is the same wood
@@ -128,7 +126,8 @@ function Line({ value }: { value: number[] | null }) {
   )
 }
 
-function ExamTable({ dan }: { dan: Dan }) {
+/** The conditions of a course, a row each, with their lines for the course or each song. */
+export function ExamTable({ dan }: { dan: Pick<Dan, 'songs' | 'exams'> }) {
   const { t } = useTranslation()
   return (
     <table className="w-full text-sm">
@@ -169,47 +168,28 @@ function ExamTable({ dan }: { dan: Dan }) {
   )
 }
 
-// Garbled text that stands in for a hidden title: the same for a song every time, and its
-// length says nothing about the real title.
-const garbleGlyphs = '縺繧譁蟄怜喧縺代ｦ繝ｼ繧ｹ蜷榊燕螟ｱ謨鈴擇蛻'
-function garble(seed: string) {
-  let h = 2166136261
-  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
-  let text = ''
-  for (let i = 0; i < 8; i++) {
-    // mulberry32
-    h = (h + 0x6d2b79f5) | 0
-    let x = Math.imul(h ^ (h >>> 15), h | 1)
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
-    text += garbleGlyphs[((x ^ (x >>> 14)) >>> 0) % garbleGlyphs.length]
-  }
-  return text
-}
-
-function HiddenTitle({ seed }: { seed: string }) {
+// What stands in for a hidden title: question marks, which read as a kept secret in every
+// language and whose number says nothing about the real title.
+function HiddenTitle() {
   const { t } = useTranslation()
   return (
-    <span className="font-medium text-muted-foreground" aria-label={t('dans.hiddenTitle')}>
-      <span aria-hidden="true">{garble(seed)}</span>
+    <span
+      className="font-medium tracking-widest text-muted-foreground"
+      aria-label={t('dans.hiddenTitle')}
+    >
+      <span aria-hidden="true">？？？</span>
     </span>
   )
 }
 
-// A song's place in a course as a small square of its difficulty's colour with its stars.
+// A song's place in a course: the course and side in words, then its level box.
 function SongLevel({ song }: { song: Dan['songs'][number] }) {
   const { t } = useTranslation()
   return (
     <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
       {t(`dans.courses.${song.chart.course}`)}
       {song.chart.side !== 'single' && ` · ${t(`dans.sides.${song.chart.side}`)}`}
-      <span
-        className={cn(
-          'inline-flex h-[1.375rem] min-w-[1.625rem] items-center justify-center rounded-[7px] px-1.5 font-bold text-white tabular-nums',
-          difficultyColors[song.chart.course as keyof typeof difficultyColors] ?? 'bg-muted',
-        )}
-      >
-        {song.level}
-      </span>
+      <LevelBox course={song.chart.course} level={song.level} name={null} />
     </span>
   )
 }
@@ -240,7 +220,9 @@ function DanCard({ dan }: { dan: Dan }) {
           <p className="truncate text-xs text-muted-foreground">
             {dan.owner || t('dans.unknownOwner')}
             <span aria-hidden="true"> · </span>
-            {t('interactions.points', { count: dan.score })}
+            <span className="inline-flex gap-2 align-middle tabular-nums">
+              <VoteCounts upvotes={dan.upvotes} downvotes={dan.downvotes} />
+            </span>
             <span aria-hidden="true"> · </span>
             {t('interactions.commentCount', { count: dan.commentCount })}
           </p>
@@ -266,10 +248,12 @@ function DanCard({ dan }: { dan: Dan }) {
             <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
             {song.hidden && !isOwner ? (
               <span className="truncate">
-                <HiddenTitle seed={`${dan.id}/${i}`} />
+                <HiddenTitle />
               </span>
             ) : (
-              <span className="truncate font-medium">{song.title}</span>
+              <span className="truncate font-medium">
+                {chartText(song, i18n.resolvedLanguage).title}
+              </span>
             )}
             {song.hidden && (
               <Badge variant="outline" className="shrink-0">
@@ -287,30 +271,24 @@ function DanCard({ dan }: { dan: Dan }) {
 export function DansPage() {
   const { t } = useTranslation()
   const session = useSession()
-  const [dans, setDans] = useState<Dan[] | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    api<{ dans: Dan[] }>(endpoints.dans, { signal: controller.signal })
-      .then((r) => setDans(r.dans))
-      .catch((e: Error) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [])
+  const list = useQuery(danQueries.list())
+  const dans = list.data
+  // What was read before stays on show when reading it again fails.
+  const error = dans ? '' : (list.error?.message ?? '')
+  usePageMeta({ title: t('dans.heading'), description: t('meta.dans') })
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight sm:text-5xl">
-            {t('dans.heading')}
-          </h1>
-        </div>
-        {session.user && (
-          <Link className={buttonVariants()} to="/dans/new">
-            <PlusIcon aria-hidden="true" />
-            {t('dans.create')}
-          </Link>
-        )}
-      </div>
+      <PageHero
+        title={t('dans.heading')}
+        actions={
+          session.user && (
+            <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
+              <PlusIcon aria-hidden="true" />
+              {t('dans.create')}
+            </Link>
+          )
+        }
+      />
       {error && <Notice>{error}</Notice>}
       {!dans && !error && <p role="status">{t('dans.loading')}</p>}
       {dans?.length === 0 && (
@@ -328,25 +306,62 @@ export function DansPage() {
 }
 
 export function DanPage() {
+  const { id = '' } = useParams()
+  // What went wrong on one course is not carried to the next.
+  return <DanView key={id} id={id} />
+}
+
+function DanView({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
-  const { id = '', commentId } = useParams()
+  const { commentId } = useParams()
   const session = useSession()
   const navigate = useNavigate()
-  const [dan, setDan] = useState<Dan | null>(null)
-  const [error, setError] = useState('')
+  const [actionError, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const { titles: profileTitles } = useProfileTitles()
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Dan>(endpoints.dan(id), { signal: controller.signal })
-      .then(setDan)
-      .catch((e: Error) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id])
-  if (error) return <Notice>{error}</Notice>
+  const [deleted, setDeleted] = useState(false)
+  const { confirm } = useNotification()
+  const { titles: profileTitles, rules: catalogRules } = useProfileTitles()
+  const read = useQuery({ ...danQueries.detail(id), enabled: !deleted })
+  const dan = read.data ?? null
+  // What was read before stays on show when reading it again fails.
+  const readProblem = dan ? null : read.error
+  const setDan = (change: (current: Dan) => Dan) => {
+    queryClient.setQueryData<Dan>(danKeys.detail(id), (current) => current && change(current))
+    void invalidateDanList()
+  }
+  const metaTitle = dan ? danTitle(dan.title, i18n.resolvedLanguage) : undefined
+  usePageMeta({
+    // A course that is not there is no page to index.
+    title: isMissing(readProblem) ? t('dans.notFound') : metaTitle,
+    noindex: isMissing(readProblem),
+    description: dan
+      ? t('meta.dan', {
+          title: metaTitle,
+          owner: dan.owner || t('dans.unknownOwner'),
+          // The songs by name, unless some are hidden: then only how many.
+          songs: dan.songs.some((s) => s.hidden)
+            ? t('playlists.songCount', { count: dan.songs.length })
+            : dan.songs.map((s) => chartText(s, i18n.resolvedLanguage).title).join(' / '),
+        })
+      : undefined,
+  })
+  if (readProblem)
+    return (
+      <ReadProblem
+        error={readProblem}
+        missing={t('dans.notFound')}
+        onRetry={() => void read.refetch()}
+      >
+        <Link to="/dans">{t('dans.backToAll')}</Link>
+      </ReadProblem>
+    )
   if (!dan) return <p role="status">{t('dans.loading')}</p>
   const canEdit = session.user && (session.user.id === dan.ownerId || session.user.isAdmin)
   const isOwner = session.user?.id === dan.ownerId
+  // What passing it gives by rule: the catalog's rules that name this course.
+  const given = (catalogRules ?? []).filter(
+    (rule) => rule.kind === 'dan_clear' && rule.source === SOURCE && rule.danId === dan.id,
+  )
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
     setError('')
@@ -360,6 +375,8 @@ export function DanPage() {
   }
   return (
     <div className="space-y-6">
+      {/* A failed action is told over the course, which stays on show. */}
+      {actionError && <Notice>{actionError}</Notice>}
       <header className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SourceTag source={SOURCE} />
@@ -370,6 +387,12 @@ export function DanPage() {
             </Badge>
           ) : (
             <Badge variant="secondary">{t('dans.community')}</Badge>
+          )}
+          {dan.fixedAt && (
+            <Badge variant="outline" title={t('dans.fixedExplained')}>
+              <LockSimpleIcon aria-hidden="true" />
+              {t('dans.fixed')}
+            </Badge>
           )}
         </div>
         <h1 className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl">
@@ -387,37 +410,40 @@ export function DanPage() {
               {t('dans.songs')}
             </h2>
             <ol className="divide-y">
-              {dan.songs.map((song, i) => (
-                <li
-                  key={i}
-                  className={cn(
-                    'flex flex-wrap items-center gap-3 py-3',
-                    !song.available && 'opacity-60',
-                  )}
-                >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground tabular-nums">
-                    {i + 1}
-                  </span>
-                  {song.hidden && !isOwner ? (
-                    <HiddenTitle seed={`${dan.id}/${i}`} />
-                  ) : (
-                    <Link
-                      to={`/charts/${song.chart.id}`}
-                      className="min-w-0 font-medium hover:underline"
-                    >
-                      {song.title}
-                      {song.subtitle && (
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {song.subtitle.replace(/^(--|\+\+)/, '')}
-                        </span>
-                      )}
-                    </Link>
-                  )}
-                  <SongLevel song={song} />
-                  {song.hidden && <Badge variant="outline">{t('dans.hiddenTitle')}</Badge>}
-                  {!song.available && <Badge variant="destructive">{t('dans.changed')}</Badge>}
-                </li>
-              ))}
+              {dan.songs.map((song, i) => {
+                const text = chartText(song, i18n.resolvedLanguage)
+                return (
+                  <li
+                    key={i}
+                    className={cn(
+                      'flex flex-wrap items-center gap-3 py-3',
+                      !song.available && 'opacity-60',
+                    )}
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground tabular-nums">
+                      {i + 1}
+                    </span>
+                    {song.hidden && !isOwner ? (
+                      <HiddenTitle />
+                    ) : (
+                      <Link
+                        to={`/charts/${song.chart.id}`}
+                        className="min-w-0 font-medium hover:underline"
+                      >
+                        {text.title}
+                        {text.subtitle && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {text.subtitle}
+                          </span>
+                        )}
+                      </Link>
+                    )}
+                    <SongLevel song={song} />
+                    {song.hidden && <Badge variant="outline">{t('dans.hiddenTitle')}</Badge>}
+                    {!song.available && <Badge variant="destructive">{t('dans.changed')}</Badge>}
+                  </li>
+                )
+              })}
             </ol>
           </section>
           <section className={cn(panelClassName, 'space-y-3')} aria-labelledby="dan-exams-heading">
@@ -440,8 +466,10 @@ export function DanPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <VoteControl
-                className="rounded-full bg-muted px-1 py-0.5"
-                score={dan.score}
+                size="lg"
+                className="rounded-full bg-muted"
+                upvotes={dan.upvotes}
+                downvotes={dan.downvotes}
                 myVote={dan.myVote}
                 label={t('interactions.voteOnDan')}
                 onVote={(value: Vote) =>
@@ -450,11 +478,7 @@ export function DanPage() {
                     jsonRequest('PUT', { value }, session.csrfToken),
                   )
                 }
-                onResult={(result) =>
-                  setDan((current) =>
-                    current?.id === dan.id ? { ...current, ...result } : current,
-                  )
-                }
+                onResult={(result) => setDan((current) => ({ ...current, ...result }))}
               />
               <a
                 href="#comments"
@@ -484,34 +508,39 @@ export function DanPage() {
                   )}
                 </li>
               )}
-              {(dan.rewards.titles ?? []).map((reward) => {
-                const title = profileTitles?.find((p) => p.id === reward.id)
+              {given.map((rule) => {
+                const title =
+                  rule.item === 'title'
+                    ? profileTitles?.find((p) => p.id === rule.titleId)
+                    : undefined
                 return (
-                  <li key={reward.id + reward.on} className="flex flex-wrap items-center gap-2">
+                  <li key={rule.id} className="flex flex-wrap items-center gap-2">
                     {title ? (
                       <TitleBand title={title} language={i18n.resolvedLanguage} />
+                    ) : rule.item === 'title' ? (
+                      <code className="text-xs">{rule.titleId}</code>
                     ) : (
-                      <code className="text-xs">{reward.id}</code>
+                      <span>{t('dans.rewardDonItem')}</span>
                     )}
-                    <span>{t(`dans.levels.${reward.on}`)}</span>
-                    {title?.official && !dan.official && (
-                      <span className="text-muted-foreground">
-                        {t('dans.rewardDanNeedsOfficial')}
-                      </span>
-                    )}
-                    {profileTitles && !title && (
-                      <span className="text-destructive">{t('dans.titleMissing')}</span>
-                    )}
-                    {title && !titleUsableBy(title, dan.ownerId) && (
-                      <span className="text-destructive">{t('dans.titleNotUsable')}</span>
-                    )}
+                    <span>{t(`dans.verdicts.${verdictOf(rule.clear)}`)}</span>
                   </li>
                 )
               })}
-              {dan.rewards.dan === undefined && !dan.rewards.titles?.length && (
+              {dan.rewards.dan === undefined && given.length === 0 && (
                 <li className="text-muted-foreground">{t('dans.noRewards')}</li>
               )}
             </ul>
+            <p className="text-xs text-muted-foreground">
+              {dan.fixedAt ? t('dans.rewardsByRule') : t('dans.rewardsNeedFixed')}{' '}
+              <a
+                href={profileTitlesPage}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                {t('dans.titleCatalog')}
+              </a>
+            </p>
           </section>
           {(canEdit || session.user?.isAdmin) && (
             <section
@@ -541,7 +570,7 @@ export function DanPage() {
                           endpoints.danOfficial(dan.id),
                           jsonRequest('PUT', { official: !dan.official }, session.csrfToken),
                         )
-                        setDan({ ...dan, official: !dan.official })
+                        setDan((current) => ({ ...current, official: !dan.official }))
                       })
                     }
                   >
@@ -549,16 +578,73 @@ export function DanPage() {
                     {dan.official ? t('dans.unmarkOfficial') : t('dans.markOfficial')}
                   </Button>
                 )}
+                {canEdit && !dan.fixedAt && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: t('dans.fix'),
+                        message: t('dans.confirmFix'),
+                        confirmLabel: t('dans.fix'),
+                      })
+                      if (!yes) return
+                      void run(async () => {
+                        const fixed = await api<Dan>(
+                          endpoints.danFix(dan.id),
+                          jsonRequest('POST', {}, session.csrfToken),
+                        )
+                        setDan((current) => ({ ...fixed, myVote: current.myVote }))
+                      })
+                    }}
+                  >
+                    <LockSimpleIcon aria-hidden="true" />
+                    {t('dans.fix')}
+                  </Button>
+                )}
+                {session.user?.isAdmin && dan.fixedAt && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: t('dans.unfix'),
+                        message: t('dans.confirmUnfix'),
+                        confirmLabel: t('dans.unfix'),
+                      })
+                      if (!yes) return
+                      void run(async () => {
+                        const unfixed = await api<Dan>(
+                          endpoints.danFix(dan.id),
+                          jsonRequest('DELETE', {}, session.csrfToken),
+                        )
+                        setDan((current) => ({ ...unfixed, myVote: current.myVote }))
+                      })
+                    }}
+                  >
+                    <LockSimpleOpenIcon aria-hidden="true" />
+                    {t('dans.unfix')}
+                  </Button>
+                )}
                 {canEdit && (
                   <Button
                     variant="destructive"
                     disabled={busy}
-                    onClick={() => {
-                      if (!window.confirm(t('dans.confirmDelete'))) return
+                    onClick={async () => {
+                      const yes = await confirm({
+                        message: t('dans.confirmDelete'),
+                        confirmLabel: t('dans.delete'),
+                        destructive: true,
+                      })
+                      if (!yes) return
                       void run(async () => {
                         await api(endpoints.dan(dan.id), {
                           ...jsonRequest('DELETE', {}, session.csrfToken),
                         })
+                        // Nothing more is asked of it, and no later visit is shown it from memory.
+                        setDeleted(true)
+                        queryClient.removeQueries({ queryKey: danKeys.detail(id) })
+                        void invalidateDanList()
                         navigate('/dans')
                       })
                     }}
@@ -570,17 +656,17 @@ export function DanPage() {
               </div>
             </section>
           )}
+          {canEdit && dan.fixedAt && <DanChanges dan={dan} />}
         </aside>
       </div>
       <CommentSection
         subject={danSubject(dan)}
         focusId={commentId}
         onCountChange={(delta) =>
-          setDan((current) =>
-            current?.id === dan.id
-              ? { ...current, commentCount: Math.max(0, current.commentCount + delta) }
-              : current,
-          )
+          setDan((current) => ({
+            ...current,
+            commentCount: Math.max(0, current.commentCount + delta),
+          }))
         }
       />
     </div>
@@ -588,6 +674,86 @@ export function DanPage() {
 }
 
 const panelClassName = 'rounded-[28px] bg-card p-6 shadow-elev-1'
+
+/** A verdict a rule takes, 1–6, as the locale names it. */
+const verdictOf = (clear: number | null) =>
+  String(clear !== null && clear >= 1 && clear <= 6 ? clear : 1) as
+    '1' | '2' | '3' | '4' | '5' | '6'
+
+/** The requests to change a fixed course, for its maker and the managers: each with how it was
+ * decided, and the one waiting to withdraw. */
+function DanChanges({ dan }: { dan: Dan }) {
+  const { t, i18n } = useTranslation()
+  const session = useSession()
+  const [error, setError] = useState('')
+  const key = ['dan-changes', SOURCE, dan.id] as const
+  const read = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) =>
+      api<{ changes: DanChange[] }>(endpoints.danChanges(dan.id), { signal }).then(
+        (answer) => answer.changes,
+      ),
+  })
+  const changes = read.data ?? []
+  const when = (at: string) =>
+    new Date(at).toLocaleString(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <section className={cn(panelClassName, 'space-y-3')} aria-labelledby="dan-changes-heading">
+      <h2 id="dan-changes-heading" className="text-lg font-extrabold">
+        {t('dans.changes')}
+      </h2>
+      {(error || read.error) && <Notice>{error || read.error?.message}</Notice>}
+      {read.isSuccess && changes.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t('dans.noChanges')}</p>
+      )}
+      <ul className="space-y-3 text-sm">
+        {changes.map((change) => (
+          <li key={change.id} className="space-y-1.5 rounded-[18px] bg-muted p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={change.status === 'returned' ? 'destructive' : 'secondary'}>
+                {t(`dans.changeStatuses.${change.status}`)}
+              </Badge>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {when(change.createdAt)}
+              </span>
+            </div>
+            <ol className="list-inside list-decimal text-xs">
+              {change.songs.map((song, i) => (
+                <li key={i}>
+                  {chartText(song, i18n.resolvedLanguage).title || song.chart.id} ·{' '}
+                  {t(`dans.courses.${song.chart.course}`)} ★{song.level}
+                </li>
+              ))}
+            </ol>
+            <p className="wrap-anywhere whitespace-pre-wrap">{change.request}</p>
+            {change.reply && (
+              <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                {t('dans.reply', { reply: change.reply })}
+              </p>
+            )}
+            {change.status === 'pending' && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setError('')
+                  api(
+                    endpoints.danChange(dan.id, change.id),
+                    jsonRequest('DELETE', {}, session.csrfToken),
+                  )
+                    .then(() => queryClient.invalidateQueries({ queryKey: key }))
+                    .catch((e: Error) => setError(e.message))
+                }}
+              >
+                {t('dans.withdraw')}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /** The heading of one part of the course form, with its place in the order. */
 function StepTitle({ number, children }: { number: number; children: ReactNode }) {
@@ -611,17 +777,10 @@ function SongPicker({
 }) {
   const { t, i18n } = useTranslation()
   const [query, setQuery] = useState('')
-  const [result, setResult] = useState<ChartList | null>(null)
-  const [error, setError] = useState('')
   const search = useCallback((value: string) => setQuery(value), [])
-  useEffect(() => {
-    const controller = new AbortController()
-    setResult(null)
-    api<ChartList>(endpoints.chartList({ q: query, page: 1 }), { signal: controller.signal })
-      .then(setResult)
-      .catch((e: Error) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [query])
+  const list = useQuery(chartQueries.list({ q: query, page: 1 }))
+  const result = list.data
+  const error = result ? '' : (list.error?.message ?? '')
   return (
     <Modal title={t('dans.pickSong')} onDismiss={onDismiss}>
       <SearchInput value={query} onSearch={search} onPendingChange={() => {}} />
@@ -631,7 +790,12 @@ function SongPicker({
         </p>
       )}
       {!result && !error && <p role="status">{t('dans.loading')}</p>}
-      <ul className="max-h-80 space-y-2 overflow-y-auto">
+      <ul
+        className={cn(
+          'max-h-80 space-y-2 overflow-y-auto transition-opacity',
+          list.isPlaceholderData && 'opacity-60',
+        )}
+      >
         {result?.items.map((chart) => {
           const text = chartText(chart, i18n.resolvedLanguage)
           return (
@@ -643,7 +807,7 @@ function SongPicker({
               >
                 <span className="block font-medium">{text.title}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {[text.subtitle, chart.maker || chart.uploader].filter(Boolean).join(' · ')}
+                  {[text.subtitle, chart.maker || chart.author].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>
@@ -713,8 +877,13 @@ function fromExamRows(rows: ExamRow[], songs: number): DanExam[] {
 }
 
 export function DanEditorPage() {
-  const { t, i18n } = useTranslation()
   const { id } = useParams()
+  // Each course is edited in a form of its own.
+  return <DanEditor key={id ?? ''} id={id} />
+}
+
+function DanEditor({ id }: { id?: string }) {
+  const { t, i18n } = useTranslation()
   const session = useSession()
   const navigate = useNavigate()
   const [titles, setTitles] = useState<Record<string, string>>({ ja: '' })
@@ -725,64 +894,82 @@ export function DanEditorPage() {
     { type: 'gauge', range: 'more', perSong: false, values: [['100', '']] },
   ])
   const [rewardDan, setRewardDan] = useState('none')
-  const [rewardTitles, setRewardTitles] = useState<DanRewardTitle[]>([])
-  // Who made the course being changed (its titles must be theirs) and whether it is official.
-  const [made, setMade] = useState<{ owner: string; official: boolean } | null>(null)
+  // A fixed course as it was read: its songs and conditions change only by a request, sent with
+  // a reason, while the rest is saved as usual.
+  const [fixed, setFixed] = useState<{ songs: DanInput['songs']; exams: DanExam[] } | null>(null)
+  const [reason, setReason] = useState('')
   const [picking, setPicking] = useState<number | null>(null)
-  const [error, setError] = useState('')
+  const [saveError, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const profile = useProfileTitles()
-  useEffect(() => {
-    if (!id) return
-    const controller = new AbortController()
-    api<Dan>(endpoints.dan(id), { signal: controller.signal })
-      .then(async (dan) => {
-        setMade({ owner: dan.ownerId, official: dan.official })
-        setTitles(dan.title)
-        setColor(dan.color)
-        setCode(dan.code)
-        setExams(toExamRows(dan.exams, dan.songs.length))
-        setRewardDan(dan.rewards.dan === undefined ? 'none' : String(dan.rewards.dan))
-        setRewardTitles(dan.rewards.titles ?? [])
-        const charts = await Promise.all(
-          dan.songs.map((s) =>
-            api<ChartBase>(endpoints.chartDetail(s.chart.id), { signal: controller.signal }).catch(
-              () => null,
-            ),
-          ),
-        )
-        setSongs(
-          dan.songs.map((s, i) => ({
-            chartId: String(s.chart.id),
-            title: s.title,
-            blocks: charts[i]
-              ? slotBlocks(charts[i])
-              : [{ course: s.chart.course, side: s.chart.side, level: s.level }],
-            course: s.chart.course,
-            side: s.chart.side,
-            hidden: s.hidden,
-          })),
-        )
+  usePageMeta({ title: t(id ? 'dans.editHeading' : 'dans.createHeading'), noindex: true })
+  // The form starts from what the server holds now, not from what an earlier page remembers, and
+  // once filled it is the maker's: nothing read later is written over it.
+  const [seeded, setSeeded] = useState(false)
+  const read = useQuery({
+    ...danQueries.detail(id ?? ''),
+    enabled: !!id,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const dan = read.isSuccess && read.isFetchedAfterMount ? read.data : undefined
+  // A chart that cannot be read leaves its song with the one block the course names.
+  const charts = useQueries({
+    queries: (dan?.songs ?? []).map((song) => ({
+      ...chartQueries.detail<ChartBase>(song.chart.id),
+      retry: false,
+    })),
+  })
+  if (dan && !seeded && charts.every((chart) => !chart.isPending)) {
+    setSeeded(true)
+    if (dan.fixedAt)
+      setFixed({
+        songs: dan.songs.map((s) => ({
+          chartId: String(s.chart.id),
+          course: s.chart.course,
+          side: s.chart.side,
+          hidden: s.hidden,
+        })),
+        // As the form gives them back, so that an untouched form changes nothing.
+        exams: fromExamRows(toExamRows(dan.exams, dan.songs.length), dan.songs.length),
       })
-      .catch((e: Error) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id])
+    setTitles(dan.title)
+    setColor(dan.color)
+    setCode(dan.code)
+    setExams(toExamRows(dan.exams, dan.songs.length))
+    setRewardDan(dan.rewards.dan === undefined ? 'none' : String(dan.rewards.dan))
+    setSongs(
+      dan.songs.map((s, i) => {
+        const chart = charts[i].data
+        return {
+          chartId: String(s.chart.id),
+          title: chartText(s, i18n.resolvedLanguage).title,
+          blocks: chart
+            ? slotBlocks(chart)
+            : [{ course: s.chart.course, side: s.chart.side, level: s.level }],
+          course: s.chart.course,
+          side: s.chart.side,
+          hidden: s.hidden,
+        }
+      }),
+    )
+  }
+  const error = saveError || (seeded ? '' : (read.error?.message ?? ''))
   if (session.loading) return null
   if (!session.user) return <Notice>{t('dans.signInToEdit')}</Notice>
-  const owner = made?.owner ?? session.user.id
-  const official = made?.official ?? false
-  // The titles this course may give, and any it already names that it may not (kept so that
-  // saving shows why).
-  const usable = (profile.titles ?? []).filter((title) => titleUsableBy(title, owner))
-  const titleItems = (current: string) => {
-    const items = usable.map((title) => ({
-      value: title.id,
-      label: `${titleText(title, i18n.resolvedLanguage)}（${title.official ? t('dans.official') : t('dans.community')}）`,
-    }))
-    return current && !usable.some((title) => title.id === current)
-      ? [{ value: current, label: current }, ...items]
-      : items
-  }
+  const asked = songs.map((s) => ({
+    chartId: s.chartId,
+    course: s.course,
+    side: s.side,
+    hidden: s.hidden,
+  }))
+  const askedExams = fromExamRows(exams, songs.length)
+  // Whether the songs (by block, in order) or the conditions of a fixed course were changed.
+  const changed =
+    !!fixed &&
+    (JSON.stringify(asked.map(({ chartId, course, side }) => [chartId, course, side])) !==
+      JSON.stringify(fixed.songs.map(({ chartId, course, side }) => [chartId, course, side])) ||
+      JSON.stringify(askedExams) !== JSON.stringify(fixed.exams))
   const setSongCount = (next: SongSlot[]) => {
     setSongs(next)
     setExams((rows) =>
@@ -800,29 +987,40 @@ export function DanEditorPage() {
       setError(t('dans.sideRequired'))
       return
     }
+    if (changed && !reason.trim()) {
+      setError(t('dans.changeReasonRequired'))
+      return
+    }
     setBusy(true)
     setError('')
     const body: DanInput = {
       title: Object.fromEntries(Object.entries(titles).filter(([, v]) => v.trim())),
       color,
       ...(!id && code.trim() ? { code: code.trim().toUpperCase() } : {}),
-      songs: songs.map((s) => ({
-        chartId: s.chartId,
-        course: s.course,
-        side: s.side,
-        hidden: s.hidden,
-      })),
-      exams: fromExamRows(exams, songs.length),
-      rewards: {
-        ...(rewardDan === 'none' ? {} : { dan: Number(rewardDan) }),
-        titles: rewardTitles.filter((r) => r.id.trim()),
-      },
+      // A fixed course whose songs or conditions are asked to change keeps them as they are, with
+      // the hidden songs as they were, until the request is approved.
+      songs: changed && fixed ? fixed.songs : asked,
+      exams: changed && fixed ? fixed.exams : askedExams,
+      rewards: rewardDan === 'none' ? {} : { dan: Number(rewardDan) },
     }
     try {
       const saved = await api<Dan>(
         id ? endpoints.dan(id) : endpoints.dans,
         jsonRequest(id ? 'PUT' : 'POST', body, session.csrfToken),
       )
+      if (changed && id) {
+        await api<DanChange>(
+          endpoints.danChanges(id),
+          jsonRequest(
+            'POST',
+            { songs: asked, exams: askedExams, request: reason.trim() },
+            session.csrfToken,
+          ),
+        )
+        void queryClient.invalidateQueries({ queryKey: ['dan-changes', SOURCE, id] })
+      }
+      queryClient.setQueryData(danKeys.detail(saved.id), saved)
+      void invalidateDans()
       navigate(`/dans/${saved.id}`)
     } catch (e) {
       setError((e as Error).message)
@@ -838,6 +1036,12 @@ export function DanEditorPage() {
         </h1>
       </div>
       {error && <Notice>{error}</Notice>}
+      {fixed && (
+        <p className="flex items-start gap-2 rounded-[20px] bg-muted p-4 text-sm">
+          <LockSimpleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {t('dans.fixedNotice')}
+        </p>
+      )}
       <Card className="rounded-[28px]">
         <CardHeader>
           <StepTitle number={1}>{t('dans.basics')}</StepTitle>
@@ -1102,95 +1306,8 @@ export function DanEditorPage() {
               ...danNames.map((name, i) => ({ value: String(i), label: name })).slice(danFirst),
             ]}
           />
-          {rewardTitles.map((reward, i) => {
-            const title = profile.titles?.find((p) => p.id === reward.id)
-            return (
-              <div key={i} className="flex flex-wrap items-center gap-3">
-                {profile.titles ? (
-                  <ChoiceSelect
-                    label={t('dans.rewardTitleLabel')}
-                    value={reward.id}
-                    onValueChange={(v) =>
-                      setRewardTitles(rewardTitles.map((r, j) => (j === i ? { ...r, id: v } : r)))
-                    }
-                    items={titleItems(reward.id)}
-                  />
-                ) : (
-                  <Input
-                    className="w-64 font-mono"
-                    aria-label={t('dans.titleId')}
-                    placeholder="taiko-master"
-                    value={reward.id}
-                    onChange={(e) =>
-                      setRewardTitles(
-                        rewardTitles.map((r, j) =>
-                          j === i ? { ...r, id: e.target.value.trim() } : r,
-                        ),
-                      )
-                    }
-                  />
-                )}
-                <ChoiceSelect
-                  label={t('dans.rewardLevel')}
-                  value={reward.on}
-                  onValueChange={(v) =>
-                    setRewardTitles(
-                      rewardTitles.map((r, j) =>
-                        j === i ? { ...r, on: v as DanRewardTitle['on'] } : r,
-                      ),
-                    )
-                  }
-                  items={rewardLevels.map((level) => ({
-                    value: level,
-                    label: t(`dans.levels.${level}`),
-                  }))}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('dans.removeReward')}
-                  onClick={() => setRewardTitles(rewardTitles.filter((_, j) => j !== i))}
-                >
-                  <XIcon aria-hidden="true" />
-                </Button>
-                {title && <TitleBand title={title} language={i18n.resolvedLanguage} />}
-                {title?.official && !official && (
-                  <span className="text-xs text-muted-foreground">
-                    {t('dans.officialTitleLater')}
-                  </span>
-                )}
-                {title && !titleUsableBy(title, owner) && (
-                  <span className="text-xs text-destructive">{t('dans.titleNotUsable')}</span>
-                )}
-                {profile.titles && reward.id && !title && (
-                  <span className="text-xs text-destructive">{t('dans.titleMissing')}</span>
-                )}
-              </div>
-            )
-          })}
-          {profile.failed && <Notice>{t('dans.titlesUnavailable')}</Notice>}
-          <div className="flex flex-wrap items-center gap-3">
-            {rewardTitles.length < 10 && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!!profile.titles && usable.length === 0}
-                onClick={() =>
-                  setRewardTitles([...rewardTitles, { id: usable[0]?.id ?? '', on: 'red' }])
-                }
-              >
-                <PlusIcon aria-hidden="true" />
-                {t('dans.addReward')}
-              </Button>
-            )}
-            <Button type="button" variant="ghost" onClick={profile.reload}>
-              <ArrowClockwiseIcon aria-hidden="true" />
-              {t('dans.reloadTitles')}
-            </Button>
-          </div>
           <p className="text-xs text-muted-foreground">
-            {profile.titles && usable.length === 0 && `${t('dans.noUsableTitles')} `}
+            {t('dans.rewardsByRule')}{' '}
             <a
               href={profileTitlesPage}
               target="_blank"
@@ -1202,10 +1319,26 @@ export function DanEditorPage() {
           </p>
         </CardContent>
       </Card>
+      {changed && (
+        <Card className="rounded-[28px]">
+          <CardHeader>
+            <StepTitle number={5}>{t('dans.changeReason')}</StepTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Label htmlFor="dan-change-reason">{t('dans.changeReasonHint')}</Label>
+            <Textarea
+              id="dan-change-reason"
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </CardContent>
+        </Card>
+      )}
       {/* Stays in reach while the form scrolls; on a phone it sits above the bottom bar. */}
       <div className="sticky bottom-24 z-10 flex w-fit gap-2 rounded-full bg-card p-2 shadow-elev-2 lg:bottom-4">
         <Button type="submit" disabled={busy || songs.length === 0}>
-          {t('dans.save')}
+          {changed ? t('dans.saveAndRequest') : t('dans.save')}
         </Button>
         <Link className={buttonVariants({ variant: 'ghost' })} to={id ? `/dans/${id}` : '/dans'}>
           {t('dans.cancel')}

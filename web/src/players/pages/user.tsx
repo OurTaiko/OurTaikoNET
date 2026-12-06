@@ -1,31 +1,26 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import {
-  ArrowSquareOutIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-  PlayIcon,
-  StarIcon,
-} from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowSquareOutIcon, CaretLeftIcon, CaretRightIcon, PlayIcon } from '@phosphor-icons/react'
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type {
   Course,
-  Dans,
-  HeldTitle,
   Nameplate as Plate,
   PublicProfile,
-  ScorePage,
   ScoreSort,
   ScoreView,
 } from '@players/api/types'
-import { Nameplate } from '@players/components/nameplate'
+import { Nameplate, TitleBand } from '@players/components/nameplate'
+import { VisibilityMark } from '@players/components/title-form'
 import { Crown } from '@players/components/crown'
 import { ChoiceSelect } from '@players/components/choice-select'
+import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { UserAvatar } from '@sitekit/components/user-avatar'
 import { Badge } from '@sitekit/components/ui/badge'
 import { Button } from '@sitekit/components/ui/button'
+import { MessageButton } from '@sitekit/chat-center'
 import { Card, CardContent, CardHeader, CardTitle } from '@sitekit/components/ui/card'
 import { Checkbox } from '@sitekit/components/ui/checkbox'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
@@ -39,21 +34,33 @@ import {
   TableRow,
 } from '@sitekit/components/ui/table'
 import { Notice } from '@players/notice'
-import { useSession } from '@players/session-context'
-import { danName, danRings, danText, offeredDans, titleName, verdictKey } from '@players/dan'
+import { playerQueries } from '@players/queries'
+import { useSession } from '@players/session'
+import { myTitlesPage } from './titles'
+import { danName, offeredDans, titleName, verdictKey } from '@players/dan'
+import { DanEmblem } from '@sitekit/components/nameplate-art'
 import { formatLocale } from '@players/i18n'
-import {
-  ChartsTab,
-  CommentsTab,
-  PlaylistsTab,
-  Seen,
-  SourceStats,
-  useSourceProfiles,
-} from '@players/pages/user-works'
+import { ChartsTab, CommentsTab, PlaylistsTab, PlayerStats, Seen } from '@players/pages/user-works'
 import { OverviewTab } from '@players/pages/user-overview'
 import { cn } from '@sitekit/lib/utils'
+import { usePageMeta } from '@sitekit/head'
+import { queryClient } from '@sitekit/query/client'
+import { canonicalFileUrl } from '@sitekit/distribution'
+import { chartText } from '@sitekit/chart-language'
 
-const tabs = ['overview', 'scores', 'charts', 'playlists', 'dans', 'titles', 'comments'] as const
+// The Don tab draws with three.js: loaded when it is opened, not with every page.
+const DonTab = lazy(() => import('@players/pages/user-don').then((m) => ({ default: m.DonTab })))
+
+const tabs = [
+  'overview',
+  'don',
+  'scores',
+  'charts',
+  'playlists',
+  'dans',
+  'titles',
+  'comments',
+] as const
 
 export function UserPage() {
   const { t } = useTranslation()
@@ -63,27 +70,25 @@ export function UserPage() {
   const tab = tabs.find((name) => name === params.get('tab')) ?? 'overview'
   const open = (name: string) =>
     setParams(name === 'overview' ? {} : { tab: name }, { replace: true })
-  const works = useSourceProfiles(id)
-  const count = (field: 'chartCount' | 'playlistCount' | 'commentCount') =>
-    (works.fanmade?.[field] ?? 0) + (works.official?.[field] ?? 0)
-  const [profile, setProfile] = useState<PublicProfile | null>(null)
-  const [error, setError] = useState('')
+  const read = useQuery(playerQueries.profile(id))
+  const profile = read.data
+  // What was read before stays on show when reading it again fails.
+  const error = profile ? '' : (read.error?.message ?? '')
   const mine = session.user?.id === id
-  useEffect(() => {
-    const controller = new AbortController()
-    setProfile(null)
-    setError('')
-    api<PublicProfile>(endpoints.user(id), { signal: controller.signal })
-      .then(setProfile)
-      .catch((e) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id])
+  const nickname = profile?.user.nickname
+  usePageMeta({
+    title: nickname || undefined,
+    description: nickname ? t('meta.player', { name: nickname }) : undefined,
+    // A link card's picture is an absolute address every reader can load: the canonical one.
+    image: canonicalFileUrl(profile?.user.avatarPath) || undefined,
+    type: 'profile',
+  })
   if (error) return <Notice>{error}</Notice>
   if (!profile) return <Skeleton className="h-40 w-full rounded-3xl" />
   const plate = {
     ...profile.nameplate,
     nickname: profile.user.nickname,
-    avatarUrl: profile.user.avatarUrl,
+    avatarPath: profile.user.avatarPath,
   }
   return (
     <div className="space-y-6">
@@ -91,44 +96,52 @@ export function UserPage() {
         <CardContent className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <UserAvatar
             nickname={profile.user.nickname || '?'}
-            avatarUrl={profile.user.avatarUrl}
+            avatarPath={profile.user.avatarPath}
             className="size-20"
             fallbackClassName="text-2xl"
           />
           <div className="min-w-0 flex-1 space-y-3">
             <Nameplate plate={plate} />
-            <Seen profiles={works} />
+            <Seen totals={profile.user} />
             {!profile.profilesAvailable && (
               <Notice kind="info">{t('profile.accountCenterDown')}</Notice>
             )}
           </div>
+          <MessageButton userId={id} />
         </CardContent>
       </Card>
-      <SourceStats profiles={works} />
-      <Tabs value={tab} onValueChange={(value) => open(String(value))} className="gap-5">
-        {/* Seven tabs are wider than a phone: the row scrolls sideways there. */}
+      {profile.totalsAvailable && <PlayerStats totals={profile.user} />}
+      {/* Another player starts afresh: their tabs show nothing of the one before. */}
+      <Tabs key={id} value={tab} onValueChange={(value) => open(String(value))} className="gap-5">
+        {/* Eight tabs are wider than a phone: the row scrolls sideways there. */}
         <div className="-m-1 p-1 max-w-full overflow-x-auto">
           <TabsList aria-label={t('profile.sections')}>
             <TabsTrigger value="overview">{t('profile.tabs.overview')}</TabsTrigger>
+            <TabsTrigger value="don">{t('profile.tabs.don')}</TabsTrigger>
             <TabsTrigger value="scores">{t('profile.tabs.scores')}</TabsTrigger>
             <TabsTrigger value="charts">
               {t('profile.tabs.charts')}
-              <TabCount value={count('chartCount')} />
+              <TabCount value={profile.user.chartCount} />
             </TabsTrigger>
             <TabsTrigger value="playlists">
               {t('profile.tabs.playlists')}
-              <TabCount value={count('playlistCount')} />
+              <TabCount value={profile.user.playlistCount} />
             </TabsTrigger>
             <TabsTrigger value="dans">{t('profile.tabs.dans')}</TabsTrigger>
             <TabsTrigger value="titles">{t('profile.tabs.titles')}</TabsTrigger>
             <TabsTrigger value="comments">
               {t('profile.tabs.comments')}
-              <TabCount value={count('commentCount')} />
+              <TabCount value={profile.user.commentCount} />
             </TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="overview">
           <OverviewTab id={id} plate={plate} onOpen={open} />
+        </TabsContent>
+        <TabsContent value="don">
+          <Suspense fallback={<Skeleton className="h-[480px] w-full rounded-3xl" />}>
+            <DonTab id={id} mine={mine} />
+          </Suspense>
         </TabsContent>
         <TabsContent value="scores">
           <ScoresTab id={id} profile={profile} />
@@ -138,7 +151,12 @@ export function UserPage() {
             id={id}
             mine={mine}
             plate={plate}
-            onPlate={(next) => setProfile({ ...profile, nameplate: next })}
+            onPlate={(next) =>
+              queryClient.setQueryData(
+                playerQueries.profile(id).queryKey,
+                (current) => current && { ...current, nameplate: next },
+              )
+            }
           />
         </TabsContent>
         <TabsContent value="dans">
@@ -172,18 +190,10 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
   const [source, setSource] = useState('all')
   const [course, setCourse] = useState('')
   const [page, setPage] = useState(1)
-  const [result, setResult] = useState<ScorePage | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    const query = new URLSearchParams({ view, sort, source, page: String(page) })
-    if (course) query.set('course', course)
-    setError('')
-    api<ScorePage>(endpoints.userScores(id, query), { signal: controller.signal })
-      .then(setResult)
-      .catch((e) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id, view, sort, source, course, page])
+  const scores = useQuery(playerQueries.scores(id, { view, sort, source, course, page }))
+  const result = scores.data
+  // What was read before stays on show when reading it again fails.
+  const error = result ? '' : (scores.error?.message ?? '')
   const language = i18n.resolvedLanguage ?? 'zh-Hans'
   const date = new Intl.DateTimeFormat(formatLocale(language), {
     dateStyle: 'medium',
@@ -292,11 +302,11 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
                             rel="noopener noreferrer"
                             className="truncate font-medium hover:underline"
                           >
-                            {row.titleTranslations?.[language] || row.title}
+                            {chartText(row, i18n.resolvedLanguage).title}
                           </a>
                         ) : (
                           <span className="truncate font-medium">
-                            {row.titleTranslations?.[language] || row.title}
+                            {chartText(row, i18n.resolvedLanguage).title}
                           </span>
                         )}
                         {row.chartUrl && (
@@ -325,13 +335,18 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {t(`courses.${row.course}`)}
-                      {row.side !== 'single' && (
-                        <span className="text-muted-foreground"> · {row.side.toUpperCase()}</span>
-                      )}
-                      <span className="ml-2 inline-flex items-center gap-0.5 text-muted-foreground">
-                        <StarIcon weight="fill" className="size-3" aria-hidden="true" />
-                        {row.level}
+                      <span className="inline-flex items-center gap-2">
+                        {/* The course is written beside the box, so the box reads only the level. */}
+                        <LevelBox course={row.course} level={row.level} name={null} />
+                        <span>
+                          {t(`courses.${row.course}`)}
+                          {row.side !== 'single' && (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              · {row.side.toUpperCase()}
+                            </span>
+                          )}
+                        </span>
                       </span>
                     </TableCell>
                     <TableCell className="text-right font-mono font-semibold tabular-nums">
@@ -411,27 +426,22 @@ function TitlesTab({
 }) {
   const { t, i18n } = useTranslation()
   const session = useSession()
-  const [held, setHeld] = useState<HeldTitle[] | null>(null)
-  const [error, setError] = useState('')
+  const titles = useQuery(playerQueries.heldTitles(id))
+  const held = titles.data?.titles
+  const [failure, setFailure] = useState('')
   const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    api<{ titles: HeldTitle[] }>(endpoints.userTitles(id), { signal: controller.signal })
-      .then((r) => setHeld(r.titles))
-      .catch((e) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id])
+  const error = failure || (held ? '' : (titles.error?.message ?? ''))
   const wear = async (titleId: string | null, showDan: boolean) => {
     setSaving(true)
-    setError('')
+    setFailure('')
     try {
       const next = await api<Plate>(
         endpoints.nameplate,
         jsonRequest('PUT', { titleId, showDan }, session.csrfToken),
       )
-      onPlate({ ...next, nickname: plate.nickname, avatarUrl: plate.avatarUrl })
+      onPlate({ ...next, nickname: plate.nickname, avatarPath: plate.avatarPath })
     } catch (e) {
-      setError((e as Error).message)
+      setFailure((e as Error).message)
     } finally {
       setSaving(false)
     }
@@ -471,18 +481,22 @@ function TitlesTab({
                     worn && 'border-primary ring-2 ring-primary/30',
                   )}
                 >
-                  <Nameplate
-                    plate={{ ...plate, title: h.title, dan: null }}
-                    className="h-16 [&_.text-2xl]:text-base"
-                  />
+                  <div className="flex justify-center rounded-xl bg-muted/60 px-3 py-5">
+                    <TitleBand title={h.title} className="h-7" />
+                  </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant={h.title.official ? 'default' : 'secondary'}>
-                      {h.title.official ? t('titles.official') : t('titles.community')}
-                    </Badge>
+                    {h.title.visibility === 'private' && <VisibilityMark title={h.title} />}
                     <span>{titleName(h.title, language)}</span>
                     <span>·</span>
                     <span>
-                      {h.courseTitle || (h.service === 'admin' ? t('titles.byAdmin') : h.service)}
+                      {h.courseTitle ||
+                        (h.service === 'admin'
+                          ? t('titles.byAdmin')
+                          : h.service === 'rule'
+                            ? t('titles.byRule')
+                            : h.title.ownerId === id
+                              ? t('titles.byMe')
+                              : h.service)}
                     </span>
                     <span>·</span>
                     <span>{date.format(new Date(h.grantedAt))}</span>
@@ -505,6 +519,10 @@ function TitlesTab({
         )}
         {mine && (
           <p className="text-sm text-muted-foreground">
+            <Link to={myTitlesPage} className="underline">
+              {t('titles.mine')}
+            </Link>
+            {' · '}
             <Link to="/titles" className="underline">
               {t('titles.catalogLink')}
             </Link>
@@ -517,15 +535,9 @@ function TitlesTab({
 
 function DansTab({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
-  const [dans, setDans] = useState<Dans | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Dans>(endpoints.userDans(id), { signal: controller.signal })
-      .then(setDans)
-      .catch((e) => !controller.signal.aborted && setError(e.message))
-    return () => controller.abort()
-  }, [id])
+  const read = useQuery(playerQueries.dans(id))
+  const dans = read.data
+  const error = dans ? '' : (read.error?.message ?? '')
   const date = new Intl.DateTimeFormat(formatLocale(i18n.resolvedLanguage), { dateStyle: 'medium' })
   if (error) return <Notice>{error}</Notice>
   if (!dans) return <Skeleton className="h-64 w-full rounded-3xl" />
@@ -544,14 +556,21 @@ function DansTab({ id }: { id: string }) {
                 <li
                   key={name}
                   title={badge ? t(verdictKey(badge.verdict)) : t('dans.notYet')}
-                  className={cn(
-                    'flex h-10 items-center justify-center text-sm font-bold',
-                    !badge && 'rounded-[50%] border-2 border-dashed text-muted-foreground/60',
-                    badge && danRings[badge.combo],
-                    badge && danText(badge.gold),
-                  )}
+                  className="flex h-10 items-center justify-center"
                 >
-                  {name}
+                  {badge ? (
+                    <DanEmblem
+                      index={index}
+                      gold={badge.gold}
+                      combo={badge.combo}
+                      label={name}
+                      className="h-full"
+                    />
+                  ) : (
+                    <span className="flex h-full aspect-[72/40] items-center justify-center rounded-[50%] border-2 border-dashed text-sm font-bold text-muted-foreground/60">
+                      {name}
+                    </span>
+                  )}
                 </li>
               )
             })}

@@ -16,6 +16,8 @@ const playlistPath = (id: string) => `${API_ROOT}/playlists/${encodeURIComponent
 export type ChartQuery = {
   q: string
   page: number
+  /** Charts in a page, 1 to 100; left out, 24. */
+  pageSize?: number
   order?: string
   /** Charts a user owns (their user page). */
   owner?: string
@@ -29,12 +31,23 @@ const build = () =>
     dan: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}`,
     danOfficial: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/official`,
     danVote: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/vote`,
-    danComments: (id: string, query: { sort: string; page: number }) =>
-      withQuery(`${API_ROOT}/dans/${encodeURIComponent(id)}/comments`, query),
-    users: (query: { q: string; sort: string; page: number }) =>
-      withQuery(`${API_ROOT}/users`, query),
-    user: (id: string) => `${API_ROOT}/users/${encodeURIComponent(id)}`,
+    danFix: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/fix`,
+    danChanges: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/changes`,
+    danChange: (id: string, change: string) =>
+      `${API_ROOT}/dans/${encodeURIComponent(id)}/changes/${encodeURIComponent(change)}`,
     categories: `${API_ROOT}/categories`,
+    /** GET: the source's events, with what each asks and whether the viewer meets it. */
+    events: `${API_ROOT}/events`,
+    /** GET: the tag catalog. For a manager, POST {names} adds an official tag. */
+    tags: `${API_ROOT}/tags`,
+    /** For a manager: PATCH {names?, official?}, DELETE. */
+    tag: (tag: string) => `${API_ROOT}/tags/${encodeURIComponent(tag)}`,
+    /** For a manager: POST {into} gives the tag's votes to another and deletes it. */
+    tagMerge: (tag: string) => `${API_ROOT}/tags/${encodeURIComponent(tag)}/merge`,
+    /** For a manager: GET ?status=&page= the reports by chart and tag. */
+    tagReports: `${API_ROOT}/tag-reports`,
+    /** For a manager: POST {chartId, tag, uphold}. */
+    tagReportDecision: `${API_ROOT}/tag-reports/decision`,
     uploadRules: `${API_ROOT}/upload-rules`,
     // The site has one sign-in, outside any source. It returns to a page of this source.
     logout: `${SITE_API_ROOT}/auth/logout`,
@@ -42,6 +55,8 @@ const build = () =>
       withQuery(`${SITE_API_ROOT}/auth/sso/login`, { returnTo: BASE + returnTo }),
     accountRegister: `${SITE_API_ROOT}/auth/account/register`,
     accountProfile: `${SITE_API_ROOT}/auth/account/profile`,
+    /** The account center's page where social accounts (bilibili) are bound. */
+    accountConnections: `${SITE_API_ROOT}/auth/account/connections`,
     charts: `${API_ROOT}/charts`,
     chartList: (query: ChartQuery, mine = false) =>
       withQuery(
@@ -64,20 +79,24 @@ const build = () =>
     collaboration: (id: string, invitation: string) =>
       `${chartPath(id)}/collaborations/${encodeURIComponent(invitation)}`,
     chartOwnership: (id: string) => `${chartPath(id)}/owners/me`,
+    /** GET: the chart's tags and the viewer's part in them; POST {name}: add the tag so named. */
+    chartTags: (id: string) => `${chartPath(id)}/tags`,
+    /** PUT {vote: 1 | 0}: the viewer's own vote for the tag on the chart. */
+    chartTag: (id: string, tag: string) => `${chartPath(id)}/tags/${encodeURIComponent(tag)}`,
+    /** POST {reason}: the viewer says the tag does not belong on the chart. */
+    chartTagReports: (id: string, tag: string) =>
+      `${chartPath(id)}/tags/${encodeURIComponent(tag)}/reports`,
     chartFiles: (id: string) => `${chartPath(id)}/files`,
     /** PUT: the background movie on its own, with an optional movieOffset. */
     chartMovie: (id: string) => `${chartPath(id)}/movie`,
     chartFilesPreview: (id: string) => `${chartPath(id)}/files/preview`,
-    /** The stored files' manifest: direct links, sizes and SHA-256. */
+    /** The stored files' manifest: each file's path under the distribution root, size and SHA-256. */
     resources: (id: string) => `${chartPath(id)}/resources`,
-    cover: (id: string, hash?: string) =>
-      withQuery(`${chartPath(id)}/cover`, hash ? { v: hash } : {}),
+    cover: (id: string) => `${chartPath(id)}/cover`,
     leaderboard: (id: string, query: { difficultyId?: number; page: number }) =>
       withQuery(`${chartPath(id)}/leaderboard`, query),
     scoreReplay: (id: string) => `${API_ROOT}/scores/${encodeURIComponent(id)}/replay`,
     chartVote: (id: string) => `${chartPath(id)}/vote`,
-    chartComments: (id: string, query: { sort: string; page: number }) =>
-      withQuery(`${chartPath(id)}/comments`, query),
     newComment: (chartId: string) => `${chartPath(chartId)}/comments`,
     comment: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}`,
     commentThread: (id: string, sort: string) =>
@@ -91,8 +110,7 @@ const build = () =>
     systemPlaylists: `${API_ROOT}/playlists/system`,
     myPlaylists: (chart?: string) => withQuery(`${API_ROOT}/me/playlists`, chart ? { chart } : {}),
     playlist: playlistPath,
-    playlistCover: (id: string, hash?: string) =>
-      withQuery(`${playlistPath(id)}/cover`, hash ? { v: hash } : {}),
+    playlistCover: (id: string) => `${playlistPath(id)}/cover`,
     playlistItem: (id: string, chart: string) =>
       `${playlistPath(id)}/items/${encodeURIComponent(chart)}`,
     playlistOrder: (id: string) => `${playlistPath(id)}/order`,

@@ -1,72 +1,70 @@
-import { useEffect, useState } from 'react'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { PLAYERS_API } from './components/profile-plate'
 import { normalizeLanguage } from './i18n'
-import { cn } from './lib/utils'
+import { TitleBandArt } from './components/nameplate-art'
+import { layersOf, type TitleLayers } from './nameplate-layers'
 
-// The title catalog of OurTaikoProfile (profile.ourtaiko.org), which 段位 courses give titles
-// from. A course may give official titles (once it is official itself), its maker's own
-// community titles, and the community titles Profile's administrators keep (no maker).
+// The title catalog: the public titles (a private one is its maker's alone), and the rules that
+// give titles and parts of the Don by themselves, among them those for passing a fixed 段位 course
+// (dan_clear).
 
-export type TitleStyle = 'wood' | 'teal' | 'wood2' | 'purple' | 'gold' | 'rainbow'
 export type ProfileTitle = {
   id: string
   name: string
   nameTranslations: Record<string, string>
   description: string
-  style: TitleStyle
-  official: boolean
+  style: string
+  // Absent in a reward given before titles had layers: its style stands for them.
+  layers?: TitleLayers
+  // Absent in a reward given before titles were private or public.
+  visibility?: 'private' | 'public'
   ownerId: string | null
 }
 
-const bands: Record<TitleStyle, string> = {
-  wood: 'bg-linear-to-b from-[#a8743f] to-[#6e4420]',
-  teal: 'bg-linear-to-b from-[#3fb6b2] to-[#1d6f73]',
-  wood2: 'bg-linear-to-b from-[#d6a46a] to-[#9a6430]',
-  purple: 'bg-linear-to-b from-[#9b6ad6] to-[#5b2f93]',
-  gold: 'bg-linear-to-b from-[#f7d774] to-[#b8860b]',
-  rainbow: 'bg-[linear-gradient(90deg,#ff5f6d,#ffc371,#fff66d,#6dff9c,#5fc8ff,#a06dff)]',
+/** A rule of the catalog, as far as a song source's pages read it: what passing a 段位 course
+ * gives (kind dan_clear). The players' pages have the whole rule (RewardRule). */
+export type CatalogRule = {
+  id: number
+  item: 'title' | 'don_item'
+  titleId: string | null
+  donPart: string | null
+  donItem: number | null
+  kind: string
+  source: string | null
+  danId: string | null
+  /** For dan_clear, the verdict it takes: 1–3 red, 4–6 gold (pass, full combo, all good). */
+  clear: number | null
 }
 
 export const profileTitlesPage = '/titles'
 
-let catalog: Promise<ProfileTitle[]> | null = null
+type Catalog = { titles: ProfileTitle[]; rules: CatalogRule[] }
 
-async function readCatalog(): Promise<ProfileTitle[]> {
+async function readCatalog(): Promise<Catalog> {
   const response = await fetch(`${PLAYERS_API}/titles`)
   if (!response.ok) throw new Error(String(response.status))
-  return ((await response.json()) as { titles: ProfileTitle[] }).titles
+  const catalog = (await response.json()) as Partial<Catalog>
+  return { titles: catalog.titles ?? [], rules: catalog.rules ?? [] }
 }
 
-// The catalog, read once per page load; fresh reads it again (after making a title on Profile).
+// The catalog is the same whichever song source is shown.
+const catalogQuery = queryOptions({
+  queryKey: ['profile-titles'],
+  queryFn: readCatalog,
+  staleTime: Infinity,
+  gcTime: Infinity,
+  retry: false,
+})
+
+// The catalog, read once per page load; reload reads it again (after making a title on Profile).
 export function useProfileTitles() {
-  const [titles, setTitles] = useState<ProfileTitle[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [revision, setRevision] = useState(0)
-  useEffect(() => {
-    let live = true
-    if (!catalog || revision > 0) catalog = readCatalog()
-    const reading = catalog
-    reading.then(
-      (found) => {
-        if (!live) return
-        setTitles(found)
-        setFailed(false)
-      },
-      () => {
-        if (catalog === reading) catalog = null
-        if (live) setFailed(true)
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [revision])
-  return { titles, failed, reload: () => setRevision((r) => r + 1) }
-}
-
-// Whether a course made by owner can give the title (official ones once it is official).
-export function titleUsableBy(title: ProfileTitle, owner: string) {
-  return title.official || title.ownerId === null || title.ownerId === owner
+  const catalog = useQuery(catalogQuery)
+  return {
+    titles: catalog.data?.titles ?? null,
+    rules: catalog.data?.rules ?? null,
+    failed: catalog.isError,
+    reload: () => void catalog.refetch(),
+  }
 }
 
 // The title's name in the page's language, else its own.
@@ -74,7 +72,7 @@ export function titleText(title: ProfileTitle, language?: string) {
   return title.nameTranslations?.[normalizeLanguage(language)] || title.name
 }
 
-// The title as the nameplate's band shows it.
+// The title on its band, its layers drawn as the game draws them (the public bucket's nameplate/).
 export function TitleBand({
   title,
   language,
@@ -85,14 +83,10 @@ export function TitleBand({
   className?: string
 }) {
   return (
-    <span
-      className={cn(
-        'inline-block max-w-full truncate rounded-md px-2.5 py-0.5 text-sm font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]',
-        bands[title.style] ?? bands.wood,
-        className,
-      )}
-    >
-      {titleText(title, language)}
-    </span>
+    <TitleBandArt
+      layers={layersOf(title)}
+      name={titleText(title, language)}
+      className={className}
+    />
   )
 }

@@ -10,13 +10,73 @@ export type UserBase = {
   emailVerified: boolean
   isAdmin: boolean
   preferredLanguage?: string
-  avatarUrl?: string
+  avatarPath?: string
 }
 export type Session<U extends UserBase = UserBase> = { user: U | null; csrfToken: string }
 /** A category with its published charts (a chart may be in several). */
 export type Category = { id: string; title: string; genre: string; chartCount: number }
 /** GET /categories: the catalog and the published charts in all. */
 export type CategoryList = { items: Category[]; chartCount: number }
+/** official: of the catalog; pending: named by a player and not yet used by three. */
+export type TagStatus = 'pending' | 'official'
+/**
+ * A tag: what a song is beside its categories (東方Project, BMS…), the same for both sources.
+ * names has the tag's name in the languages it has, en always (a player's tag has only that);
+ * chartCount is how many published charts of the source have it.
+ */
+export type Tag = {
+  id: string
+  names: Record<string, string>
+  status: TagStatus
+  chartCount: number
+}
+/** One thing an event asks of whoever enters, and whether the viewer meets it. */
+export type EventRequirement = { kind: string; met: boolean }
+/**
+ * GET /events: an event of the song source, as the viewer finds it. A charting event is entered
+ * with a new chart (the upload's eventId). `open` is whether it can be entered now, `eligible`
+ * whether the viewer meets every requirement; the server judges both again on upload.
+ */
+export type SiteEvent = {
+  id: string
+  kind: string
+  name: string
+  /** The holders' own words, Markdown. */
+  description: string
+  startsAt: string | null
+  endsAt: string | null
+  open: boolean
+  requirements: EventRequirement[]
+  eligible: boolean
+  /** How many of the source's published charts are entered in it. */
+  entryCount: number
+}
+/**
+ * GET /events/{id}/entries, for the source's managers: a chart entered in the event, who
+ * entered it, and the platform accounts the event asked of them as they had them bound then
+ * (`bilibili`: the UID).
+ */
+export type EventEntry = {
+  chart: {
+    id: string
+    title: string
+    subtitle: string
+    titleTranslations: Record<string, string>
+    status: string
+  }
+  player: { id: string; nickname: string; avatarPath: string } | null
+  accounts: Record<string, string>
+  enteredAt: string
+}
+/** GET /tags: the official tags in the catalog's order, then the pending ones. */
+export type TagList = { items: Tag[] }
+/** A tag on a chart: how many players voted for it, and whether the viewer did. */
+export type ChartTag = Pick<Tag, 'id' | 'names' | 'status'> & { count: number; mine: boolean }
+/**
+ * GET /charts/{id}/tags: the chart's tags, the most voted first, the tags the viewer has
+ * reported there and is waiting on, and whether the viewer decides reports (a manager).
+ */
+export type ChartTagState = { tags: ChartTag[]; reported: string[]; canReview: boolean }
 
 export type Side = 'single' | 'p1' | 'p2'
 /**
@@ -75,12 +135,17 @@ export type ChartBase = {
   wave: string
   difficulties: Difficulty[]
   categoryIds: string[]
+  /** The official tags players put on the chart (Tag ids), the most voted first. */
+  tags?: string[]
+  /** The event (SiteEvent id) the chart was entered in as it was uploaded; absent for none. */
+  eventId?: string
   ownerIds?: string[]
-  owners?: { id: string; nickname: string; avatarUrl?: string }[]
+  owners?: { id: string; nickname: string; avatarPath?: string }[]
   /** Original uploader; use ownerIds for ownership. */
   ownerId: string
-  uploader: string
-  uploaderAvatarUrl?: string
+  /** The original uploader's name and avatar (a path under the distribution root). */
+  author: string
+  authorAvatarPath?: string
   description: string
   createdAt: string
   /** When the chart or anything about it last changed (votes, comments, files, blocks). */
@@ -91,15 +156,24 @@ export type ChartBase = {
   audioHash: string
   audioSize: number
   coverHash?: string
+  /** The cover's path under the distribution root (distribution.ts), where it is read from. */
+  songCoverPath?: string
   /** Transcoded background movie; absent when the chart has none. */
   movieHash?: string
   movieSize?: number
   /** Background image (BGIMAGE) as stored WebP; absent when the chart has none. */
   bgimageHash?: string
+  /**
+   * The play backdrop the game uses for this chart (scene-presets.ts): the TJA's SCENEPRESET,
+   * which the site rewrites. "" for none.
+   */
+  scenePreset: string
   score: number
   upvotes: number
   downvotes: number
   commentCount: number
+  /** Scores of all the chart's blocks, those of replaced files too. */
+  playCount: number
   /** Only filled on the signed-in detail view. */
   myVote: Vote
 }
@@ -110,27 +184,30 @@ export type ChartList<C extends ChartBase = ChartBase> = {
   pageSize: number
 }
 
+/** 1 is an upvote; -1 is a 何意味 ("what?"), which the API still counts as `downvotes`. `score` is the upvotes. */
 export type Vote = -1 | 0 | 1
-export type VoteResult = { score: number; upvotes?: number; downvotes?: number; myVote: Vote }
-export type CommentSort = 'best' | 'top' | 'new' | 'old' | 'controversial'
+export type VoteResult = { score: number; upvotes: number; downvotes: number; myVote: Vote }
+/** `controversial` is the most 何意味 first. */
+export type CommentSort = 'top' | 'new' | 'old' | 'controversial'
 export type Comment = {
   id: string
   /** The chart the comment is on, or (for a 段位 course) the course. */
   chartId?: string
-  chartTitle?: string
   danId?: string
   danTitle?: Record<string, string>
   parentId: string | null
   depth: number
   authorId: string
   author: string
-  authorAvatarUrl?: string
+  authorAvatarPath?: string
   body: string
   createdAt: string
   editedAt: string | null
   deleted: boolean
   removed: boolean
   score: number
+  upvotes: number
+  downvotes: number
   myVote: Vote
   replyCount: number
   replies: Comment[]
@@ -154,14 +231,16 @@ export type NotificationKind =
   | 'dan_upvotes'
   | 'comment_upvotes'
   | 'comment_removed'
+  | 'dan_change_result'
 export type AppNotification = {
   id: string
   // Unknown future kinds still render with a generic message.
   kind: NotificationKind | (string & {})
   createdAt: string
   read: boolean
-  actor: { id: string; nickname: string; avatarUrl?: string } | null
-  chart: { id: string; title: string } | null
+  actor: { id: string; nickname: string; avatarPath?: string } | null
+  /** The song, by its ID: useChartTitle names it. */
+  chart: { id: string } | null
   dan: { id: string; title: Record<string, string> } | null
   comment: { id: string; parentId: string | null; excerpt: string } | null
   data: {
@@ -173,6 +252,9 @@ export type AppNotification = {
     failedFiles?: { file: string; code: string }[]
     /** playlist_removed: the deleted playlist's name. */
     name?: string
+    /** dan_change_result: whether the change was approved, and the manager's reply. */
+    approved?: boolean
+    reply?: string
   } & Record<string, unknown>
 }
 /** An invitation as the chart's owners see it, kept after it is answered. */
@@ -182,10 +264,10 @@ export type Collaboration = {
   createdAt: string
   /** When it was answered or revoked. */
   respondedAt: string | null
-  inviter: { id: string; nickname: string; avatarUrl?: string }
-  recipient: { id: string; nickname: string; avatarUrl?: string }
+  inviter: { id: string; nickname: string; avatarPath?: string }
+  recipient: { id: string; nickname: string; avatarPath?: string }
   /** The owner who revoked it, when revoked. */
-  revokedBy: { id: string; nickname: string; avatarUrl?: string } | null
+  revokedBy: { id: string; nickname: string; avatarPath?: string } | null
 }
 export type CollaborationHistory = { items: Collaboration[] }
 export type NotificationPage = {
@@ -201,7 +283,7 @@ export type LeaderboardEntry = {
   id: string
   userId: string
   nickname: string
-  avatarUrl?: string
+  avatarPath?: string
   rank: number
   score: number
   good: number
@@ -232,7 +314,7 @@ export type ScoreReplay = {
     submittedAt: string
   }
   nickname: string
-  avatarUrl?: string
+  avatarPath?: string
   replay: unknown
 }
 export type Leaderboard = {
@@ -247,19 +329,22 @@ export type Leaderboard = {
   pageSize: number
 }
 
-export type PublicUser = {
-  id: string
-  nickname: string | null
-  avatarUrl?: string
+/** What a player did on all sources together. */
+export type PlayerTotals = {
   firstLoginAt: string | null
   lastActiveAt: string | null
-  /** Published charts the user uploaded. */
+  /** Published charts the player uploaded. */
   chartCount: number
   scoreCount: number
   commentCount: number
   karma: number
   /** Public playlists only. */
   playlistCount: number
+}
+export type PublicUser = PlayerTotals & {
+  id: string
+  nickname: string | null
+  avatarPath?: string
 }
 export type UserDirectory = {
   items: PublicUser[]
@@ -268,7 +353,6 @@ export type UserDirectory = {
   pageSize: number
   profilesAvailable: boolean
 }
-export type UserSpace = { user: PublicUser; profilesAvailable: boolean }
 
 /** System playlists are computed by the server: no owner, read-only. */
 export type Playlist<C extends ChartBase = ChartBase> = {
@@ -279,9 +363,13 @@ export type Playlist<C extends ChartBase = ChartBase> = {
   system: boolean
   categoryId: string
   genre: string
+  /** The play backdrop the game uses for songs opened from it (scene-presets.ts); "" for none. */
+  scenePreset: string
   ownerId?: string
-  owner: { id: string; nickname: string; avatarUrl?: string } | null
+  owner: { id: string; nickname: string; avatarPath?: string } | null
   coverHash?: string
+  /** As ChartBase.songCoverPath. */
+  songListCoverPath?: string
   chartCount: number
   favoriteCount: number
   favorited: boolean
@@ -305,17 +393,13 @@ export type MyPlaylists<C extends ChartBase = ChartBase> = {
   maxItems: number
 }
 
-// 段位 courses (OurTaikoPlay's course format, as GET /api/v1/dans returns them).
+// 段位 courses (OurTaikoPlay's course format, as GET /api/v2/dans returns them).
 export type DanExamType = 'gauge' | 'good' | 'ok' | 'bad' | 'hits' | 'score' | 'combo' | 'rolls'
 export type DanExam = {
   type: DanExamType
   range: 'more' | 'less'
   // [red] or [red, gold] for the course, or one such (or null) per song.
   value: number[] | (number[] | null)[]
-}
-export type DanRewardTitle = {
-  id: string
-  on: 'red' | 'red1' | 'red2' | 'red3' | 'gold' | 'gold4' | 'gold5' | 'gold6'
 }
 export type DanSong = {
   /** The block the course plays: a chart, a course and a side. */
@@ -326,6 +410,12 @@ export type DanSong = {
   }
   title: string
   subtitle: string
+  titleTranslations: TitleTexts
+  subtitleTranslations: TitleTexts
+  /**
+   * A hidden song is blank (no chart ID, no names) for everyone but the course's maker and the
+   * administrators; the course, side and level stay.
+   */
   hidden: boolean
   level: number
   /** False once the block's content changed or went, until the maker picks a block again. */
@@ -342,7 +432,14 @@ export type Dan = {
   official: boolean
   songs: DanSong[]
   exams: DanExam[]
-  rewards: { dan?: number; titles?: DanRewardTitle[] }
+  /** The 段位 an official course stands for. What passing it gives besides is given by rule. */
+  rewards: { dan?: number }
+  /**
+   * When the course was fixed: its songs and conditions then change only by a request a manager
+   * of the source approves (DanChange), which leaves this as it is. Null: not fixed. Only a fixed course is named by
+   * a rule that gives items for passing it.
+   */
+  fixedAt: string | null
   ownerId: string
   owner: string
   createdAt: string
@@ -361,5 +458,22 @@ export type DanInput = {
   code?: string
   songs: { chartId: string; course: string; side: string; hidden: boolean }[]
   exams: DanExam[]
-  rewards: { dan?: number; titles?: DanRewardTitle[] }
+  rewards: { dan?: number }
 }
+/** A request to change a fixed course's songs and conditions (POST /dans/{id}/changes). */
+export type DanChange = {
+  id: string
+  courseId: string
+  userId: string
+  /** The songs as asked for, named as the charts are now. */
+  songs: DanSong[]
+  exams: DanExam[]
+  request: string
+  status: 'pending' | 'approved' | 'returned' | 'withdrawn'
+  reviewerId: string | null
+  reply: string
+  createdAt: string
+  decidedAt: string | null
+}
+/** A request in the managers' queue, with its course as it is now. */
+export type DanChangeReview = DanChange & { course: Dan }
