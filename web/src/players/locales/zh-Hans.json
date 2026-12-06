@@ -483,6 +483,7 @@
       "chart_clear": "打完某首歌",
       "category_clear": "打完某个分类的歌",
       "dan_clear": "通过某个段位",
+      "battle_boss": "打倒演奏バトル的 Boss",
       "site_login": "登录网站",
       "game_login": "登录游戏",
       "charts_uploaded": "参与谱面数"
@@ -500,7 +501,8 @@
       "category_all": "{{clear}}{{source}}曲源「{{category}}」分类的全部歌曲{{course}}",
       "category_count": "{{clear}}{{source}}曲源「{{category}}」分类的 {{count}} 首歌曲{{course}}",
       "charts_uploaded": "参与制作 {{count}} 张谱面",
-      "dan_clear": "在{{source}}曲源的段位《{{title}}》取得{{verdict}}"
+      "dan_clear": "在{{source}}曲源的段位《{{title}}》取得{{verdict}}",
+      "battle_boss": "在演奏バトル系列 {{series}} 打倒第 {{stage}} 关的 Boss"
     },
     "categories": {
       "fanmade": {
@@ -549,6 +551,7 @@
       "chart_clear": "通关、全连或全良一首指定的歌",
       "category_clear": "一个分类的全部，或其中若干首",
       "dan_clear": "在一门段位课程取得指定成绩",
+      "battle_boss": "在游戏的演奏バトル里打倒某一关的 Boss，游戏存档时发放",
       "charts_uploaded": "参与制作的谱面达到一定数量",
       "site_login": "第一次登录就得到，适合「人人都有」",
       "game_login": "第一次用游戏登录时得到"
@@ -558,6 +561,7 @@
         "chart_clear": "当玩家[clear]了[source]曲源的[chart]，难度[course]，就得到[item]。",
         "category_clear": "当玩家在[source]曲源「[category]」分类里[clear]的歌曲数量达到[count]，难度[course]，就得到[item]。",
         "dan_clear": "当玩家在[source]曲源的段位[dan]取得[verdict]，就得到[item]。",
+        "battle_boss": "当玩家在演奏バトル系列[series]打倒第[stage]关的 Boss，就得到[item]。",
         "charts_uploaded": "当玩家参与制作的谱面达到[count]张，就得到[item]。",
         "site_login": "每位玩家第一次登录网站时，就得到[item]。",
         "game_login": "每位玩家第一次用游戏登录时，就得到[item]。"
@@ -566,6 +570,7 @@
         "chart_clear": "[clear]了[source]曲源的[chart]，难度[course]的玩家",
         "category_clear": "在[source]曲源「[category]」分类里[clear]的歌曲数量达到[count]，难度[course]的玩家",
         "dan_clear": "在[source]曲源的段位[dan]取得[verdict]的玩家",
+        "battle_boss": "在演奏バトル系列[series]打倒第[stage]关 Boss 的玩家",
         "charts_uploaded": "参与制作的谱面达到[count]张的玩家",
         "site_login": "登录过网站的玩家",
         "game_login": "用游戏登录过的玩家"
@@ -574,6 +579,9 @@
     "courseUp": "{{course}}及以上",
     "countEvery": "全部",
     "countAsk": "数量",
+    "series": "系列 ID",
+    "stage": "关卡",
+    "stageAsk": "1–99",
     "chooseChart": "选一首歌",
     "chooseDan": "选一个段位",
     "chartNamed": "《{{title}}》",
@@ -591,7 +599,9 @@
       "chart": "选一首歌。",
       "dan": "选一个段位。",
       "count": "填一个 1 到 100000 的数量。",
-      "category": "这个曲源没有分类可选。"
+      "category": "这个曲源没有分类可选。",
+      "series": "填一个系列 ID：1 到 32 个小写字母、数字或 _。",
+      "stage": "填一个 1 到 99 的关卡。"
     }
   },
   "donItems": {

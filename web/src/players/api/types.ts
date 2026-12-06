@@ -190,7 +190,13 @@ export type RewardRule = {
   donPart: 'cos' | 'head' | 'body' | 'puchi' | 'paint' | 'background' | null
   donItem: number | null
   kind:
-    'chart_clear' | 'category_clear' | 'dan_clear' | 'site_login' | 'game_login' | 'charts_uploaded'
+    | 'chart_clear'
+    | 'category_clear'
+    | 'dan_clear'
+    | 'site_login'
+    | 'game_login'
+    | 'charts_uploaded'
+    | 'battle_boss'
   source: 'fanmade' | 'official' | null
   chartId: string | null
   chart: {
@@ -214,6 +220,9 @@ export type RewardRule = {
   // verdict: 1–3 red, 4–6 gold, each a pass, with full combo, with all good.
   clear: number | null
   count: number | null
+  /** A battle_boss rule's 演奏バトル series (the game's id) and the stage whose boss is beaten. */
+  series: string | null
+  stage: number | null
 }
 // Each source's category IDs, in the order of their bits: what a category rule may name.
 export type RuleCategories = Record<string, string[]>
@@ -299,6 +308,8 @@ export type RuleCondition = {
   course?: string
   clear?: number
   count?: number
+  series?: string
+  stage?: number
 }
 
 /** Whom a grant is for. */

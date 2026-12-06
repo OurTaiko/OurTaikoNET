@@ -483,6 +483,7 @@
       "chart_clear": "特定の曲をクリア",
       "category_clear": "ジャンルの曲をクリア",
       "dan_clear": "段位に合格",
+      "battle_boss": "演奏バトルのボスを倒す",
       "site_login": "サイトにログイン",
       "game_login": "ゲームにログイン",
       "charts_uploaded": "参加した譜面数"
@@ -500,7 +501,8 @@
       "category_all": "{{source}}の「{{category}}」の全曲を{{clear}}{{course}}",
       "category_count": "{{source}}の「{{category}}」を {{count}} 曲{{clear}}{{course}}",
       "charts_uploaded": "{{count}} 個の譜面の制作に参加",
-      "dan_clear": "{{source}}の段位「{{title}}」で{{verdict}}"
+      "dan_clear": "{{source}}の段位「{{title}}」で{{verdict}}",
+      "battle_boss": "演奏バトルのシリーズ {{series}} でステージ {{stage}} のボスを倒す"
     },
     "categories": {
       "fanmade": {
@@ -549,6 +551,7 @@
       "chart_clear": "指定した 1 曲をクリア、フルコンボ、または全良",
       "category_clear": "ジャンルの全曲、またはそのうち何曲か",
       "dan_clear": "段位コースで指定の成績を取る",
+      "battle_boss": "ゲームの演奏バトルで指定したステージのボスを倒す。ゲームがセーブしたときに入手",
       "charts_uploaded": "制作に参加した譜面が一定数に達する",
       "site_login": "初回ログインで入手。「全員に配りたい」ものに",
       "game_login": "ゲームから初めてログインしたときに入手"
@@ -558,6 +561,7 @@
         "chart_clear": "プレイヤーが[source]の[chart]を難易度[course]で[clear]すると、[item]を入手します。",
         "category_clear": "プレイヤーが[source]のジャンル「[category]」で[clear]した曲が[count]に達すると（難易度[course]）、[item]を入手します。",
         "dan_clear": "プレイヤーが[source]の段位[dan]で[verdict]を取ると、[item]を入手します。",
+        "battle_boss": "プレイヤーが演奏バトルのシリーズ[series]でステージ[stage]のボスを倒すと、[item]を入手します。",
         "charts_uploaded": "プレイヤーが制作に参加した譜面が[count]枚に達すると、[item]を入手します。",
         "site_login": "プレイヤーはサイトに初めてログインしたときに[item]を入手します。",
         "game_login": "プレイヤーはゲームから初めてログインしたときに[item]を入手します。"
@@ -566,6 +570,7 @@
         "chart_clear": "[source]の[chart]を難易度[course]で[clear]したプレイヤー",
         "category_clear": "[source]のジャンル「[category]」で[clear]した曲が[count]に達したプレイヤー（難易度[course]）",
         "dan_clear": "[source]の段位[dan]で[verdict]を取ったプレイヤー",
+        "battle_boss": "演奏バトルのシリーズ[series]でステージ[stage]のボスを倒したプレイヤー",
         "charts_uploaded": "制作に参加した譜面が[count]枚に達したプレイヤー",
         "site_login": "サイトにログインしたことのあるプレイヤー",
         "game_login": "ゲームからログインしたことのあるプレイヤー"
@@ -574,6 +579,9 @@
     "courseUp": "{{course}}以上",
     "countEvery": "全曲",
     "countAsk": "数",
+    "series": "シリーズ ID",
+    "stage": "ステージ",
+    "stageAsk": "1–99",
     "chooseChart": "曲を選ぶ",
     "chooseDan": "段位を選ぶ",
     "chartNamed": "「{{title}}」",
@@ -591,7 +599,9 @@
       "chart": "曲を選んでください。",
       "dan": "段位を選んでください。",
       "count": "1 から 100000 の数を入力してください。",
-      "category": "この曲源には選べるジャンルがありません。"
+      "category": "この曲源には選べるジャンルがありません。",
+      "series": "シリーズ ID（a–z、0–9、_ の 1〜32 文字）を入力してください。",
+      "stage": "1 から 99 のステージを入力してください。"
     }
   },
   "donItems": {

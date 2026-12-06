@@ -139,3 +139,53 @@ INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,clear) VALUES ('
 }
 
 func jsonInt(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// A 演奏バトル save that beats a boss gives the boss rule's item before it is answered: the save's
+// own answer counts it, and says nothing else of it.
+func TestABattleSaveThatBeatsABossIsToldAtOnce(t *testing.T) {
+	pool, url := netdbtest.NewURL(t, "fanmade")
+	ctx := context.Background()
+	issuer, _ := accountCenter(t)
+	sso, err := account.New(account.Config{Issuer: issuer, ServiceID: "net", ServiceKey: strings.Repeat("k", 64), ClientID: "net", ClientSecret: "secret", RedirectURL: "http://localhost/api/v1/auth/sso/callback", EncryptionKey: strings.Repeat("b", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), SSO: sso})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	h := a.Handler()
+	player := strings.Repeat("7", 32)
+	if _, _, err = a.Players.OpenSession(ctx, player, "tok:"+player, "refresh", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) VALUES ('boss2','ボス','wood','public');
+INSERT INTO net.reward_rules(item,title_id,kind,series,stage) VALUES ('title','boss2','battle_boss','enso_battle',2)`); err != nil {
+		t.Fatal(err)
+	}
+	put := func(revision int, beaten int) *httptest.ResponseRecorder {
+		t.Helper()
+		state := `{"stage":3,"bond":1,"exp":0,"bestPower":0,"bossHp":0,"stones":0,"moves":1,"orbs":0,"orbRewards":0,"beaten":` + jsonInt(int64(beaten)) + `,"skills":[0,0,0]}`
+		r := httptest.NewRequest("PUT", "/api/v2/game/battle/enso_battle", strings.NewReader(`{"revision":`+jsonInt(int64(revision))+`,"state":`+state+`}`))
+		r.Host = "net.ourtaiko.org"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+gameTokenPrefix+player)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	// Stage 1's boss: nothing.
+	if w := put(0, 1<<1); w.Code != 200 || w.Header().Get(rewards.Header) != "0" {
+		t.Fatal(w.Code, w.Header(), w.Body.String())
+	}
+	// Stage 2's: the title, counted on this very answer.
+	w := put(1, 1<<1|1<<2)
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"revision":2}` || w.Header().Get(rewards.Header) != "1" {
+		t.Fatal(w.Code, w.Header(), w.Body.String())
+	}
+	var held int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM net.user_titles WHERE user_id=$1 AND title_id='boss2'`, player).Scan(&held); err != nil || held != 1 {
+		t.Fatal(held, err)
+	}
+}

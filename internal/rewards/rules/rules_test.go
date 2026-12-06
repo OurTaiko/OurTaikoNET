@@ -229,6 +229,25 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32)), ChartID: str(strings.Repeat("1", 32)), Clear: num(1)},
 		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), DanID: str(strings.Repeat("d", 32)), Clear: num(1)},
 		{Kind: SiteLogin, DanID: str(strings.Repeat("d", 32))},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1)},
+		{Kind: BattleBoss, Series: str(strings.Repeat("a", 32)), Stage: num(99)},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(0)},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(100)},
+		{Kind: BattleBoss, Series: str("Enso"), Stage: num(1)},
+		{Kind: BattleBoss, Series: str("enso-battle"), Stage: num(1)},
+		{Kind: BattleBoss, Series: str(""), Stage: num(1)},
+		{Kind: BattleBoss, Series: str(strings.Repeat("a", 33)), Stage: num(1)},
+		{Kind: BattleBoss, Stage: num(1)},
+		{Kind: BattleBoss, Series: str("enso_battle")},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Source: str("fanmade")},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Clear: num(1)},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Count: num(1)},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Course: str("Oni")},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), DanID: str(strings.Repeat("d", 32))},
+		{Kind: SiteLogin, Series: str("enso_battle")},
+		{Kind: GameLogin, Stage: num(1)},
+		{Kind: ChartsUploaded, Count: num(1), Series: str("enso_battle"), Stage: num(1)},
+		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(1), Stage: num(1)},
 	}
 	items := []Rule{title, part,
 		{Item: ItemTitle, DonPart: str("paint"), DonItem: num(2)},
@@ -243,8 +262,8 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, r.Item, r.TitleID, r.DonPart, r.DonItem, r.Kind, r.Source, r.ChartID, r.DanID, r.CategoryFlag, r.Course, r.Clear, r.Count)
+			_, err = tx.Exec(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count,series,stage)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, r.Item, r.TitleID, r.DonPart, r.DonItem, r.Kind, r.Source, r.ChartID, r.DanID, r.CategoryFlag, r.Course, r.Clear, r.Count, r.Series, r.Stage)
 			tx.Rollback(ctx)
 			if taken := err == nil; taken != r.Valid() {
 				t.Errorf("item %d, conditions %d: table takes it %v, Valid %v (%v)", i, j, taken, r.Valid(), err)
@@ -259,6 +278,19 @@ func TestARuleIsMadeOnce(t *testing.T) {
 	rule(t, pool, `kind,source,category_flag,clear`, `'category_clear','fanmade',1,1`)
 	_, err := pool.Exec(context.Background(), `INSERT INTO net.reward_rules(item,title_id,kind,source,category_flag,clear) VALUES('title','t','category_clear','fanmade',1,1)`)
 	if err == nil || !strings.Contains(fmt.Sprint(err), "reward_rules_once") {
+		t.Fatal(err)
+	}
+	// A boss rule is the same rule only with the same series and stage.
+	boss := `INSERT INTO net.reward_rules(item,title_id,kind,series,stage) VALUES('title','t','battle_boss',$1,$2)`
+	for _, c := range []struct {
+		series string
+		stage  int
+	}{{"enso_battle", 2}, {"enso_battle", 3}, {"little", 2}} {
+		if _, err = pool.Exec(context.Background(), boss, c.series, c.stage); err != nil {
+			t.Fatal(c, err)
+		}
+	}
+	if _, err = pool.Exec(context.Background(), boss, "enso_battle", 2); err == nil || !strings.Contains(fmt.Sprint(err), "reward_rules_once") {
 		t.Fatal(err)
 	}
 }
@@ -307,4 +339,104 @@ func TestWhatARuleGaveStaysGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	pass()
+}
+
+// keep keeps user's 演奏バトル save in series with beaten as its mask of bosses beaten, as package
+// battle would.
+func keep(t *testing.T, pool *pgxpool.Pool, user, series string, beaten int) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO net.battle_progress(user_id,series,state) VALUES($1,$2,jsonb_build_object('stage',1,'beaten',$3::int))
+ ON CONFLICT(user_id,series) DO UPDATE SET state=EXCLUDED.state,revision=net.battle_progress.revision+1`, user, series, beaten); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A boss rule is met by a save in its series whose mask has its stage's bit: another stage or
+// another series is not it. Making the rule gives to those who beat the boss already; a save
+// gives to its player, once.
+func TestABossBeatenInASaveMeetsItsRule(t *testing.T) {
+	pool, _ := world(t)
+	ctx := context.Background()
+	keep(t, pool, alice, "enso_battle", 1<<2|1<<5)
+	keep(t, pool, bob, "enso_battle", 1<<3)
+	keep(t, pool, bob, "little", 1<<2)
+	r := rule(t, pool, `kind,series,stage`, `'battle_boss','enso_battle',2`)
+	if n, err := Backfill(ctx, pool, r); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	expect(t, pool, alice)
+	if got, err := BattleSaved(ctx, pool, bob, "enso_battle"); err != nil || len(got) != 0 {
+		t.Fatal("stage 3 met stage 2", got, err)
+	}
+	if got, err := BattleSaved(ctx, pool, bob, "little"); err != nil || len(got) != 0 {
+		t.Fatal("another series met it", got, err)
+	}
+	// Bob beats stage 2's boss.
+	keep(t, pool, bob, "enso_battle", 1<<3|1<<2)
+	if got, err := BattleSaved(ctx, pool, bob, "enso_battle"); err != nil || !slices.Equal(got, []string{"title:t"}) {
+		t.Fatal(got, err)
+	}
+	if got, err := BattleSaved(ctx, pool, bob, "enso_battle"); err != nil || len(got) != 0 {
+		t.Fatal("given twice", got, err)
+	}
+	expect(t, pool, alice, bob)
+	// A stage past the mask's bits is never met, and is no error.
+	far := rule(t, pool, `kind,series,stage`, `'battle_boss','enso_battle',99`)
+	if n, err := Backfill(ctx, pool, far); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, err := BattleSaved(ctx, pool, bob, "Enso"); err == nil {
+		t.Fatal("a series that cannot be was judged")
+	}
+	if _, err := BattleSaved(ctx, pool, "", "enso_battle"); err == nil {
+		t.Fatal("nobody was judged")
+	}
+}
+
+// The reward of what a rule gave says what earned it (data.earned): the rule, its kind and, for a
+// boss, the series and stage. A reward no rule gave has none.
+func TestARewardSaysWhichBossEarnedIt(t *testing.T) {
+	pool, _ := world(t)
+	ctx := context.Background()
+	keep(t, pool, alice, "enso_battle", 1<<2)
+	title := rule(t, pool, `kind,series,stage`, `'battle_boss','enso_battle',2`)
+	var part int64
+	if err := pool.QueryRow(ctx, `INSERT INTO net.reward_rules(item,don_part,don_item,kind,series,stage) VALUES('don_item','paint',2,'battle_boss','enso_battle',2) RETURNING id`).Scan(&part); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := BattleSaved(ctx, pool, alice, "enso_battle"); err != nil || !slices.Equal(got, []string{"title:t", "don:paint:2"}) {
+		t.Fatal(got, err)
+	}
+	earned := func(kind string) string {
+		t.Helper()
+		var data string
+		if err := pool.QueryRow(ctx, `SELECT data->>'earned' FROM net.rewards WHERE user_id=$1 AND kind=$2`, alice, kind).Scan(&data); err != nil {
+			t.Fatal(kind, err)
+		}
+		return data
+	}
+	for kind, id := range map[string]int64{"title": title.ID, "don_item": part} {
+		if got, want := earned(kind), fmt.Sprintf(`{"kind": "battle_boss", "rule": %d, "stage": 2, "series": "enso_battle"}`, id); got != want {
+			t.Errorf("%s: earned %s, want %s", kind, got, want)
+		}
+	}
+	for _, kind := range []string{"title", "don_item"} {
+		var data string
+		if err := pool.QueryRow(ctx, `SELECT data::text FROM net.rewards WHERE user_id=$1 AND kind=$2`, alice, kind).Scan(&data); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s: data %s", kind, data)
+	}
+	// Given by hand: no earned at all.
+	if _, err := pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) VALUES('h','H','wood','public')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH a AS (INSERT INTO net.awards(service,request_key,user_id,granted) VALUES('admin','hand',$1,'{"titles":["h"]}') RETURNING id)
+ INSERT INTO net.user_titles(user_id,title_id,award_id) SELECT $1,'h',id FROM a`, bob); err != nil {
+		t.Fatal(err)
+	}
+	var has bool
+	if err := pool.QueryRow(ctx, `SELECT data ? 'earned' FROM net.rewards WHERE user_id=$1 AND data->'title'->>'id'='h'`, bob).Scan(&has); err != nil || has {
+		t.Fatal("a reward by hand says it was earned", has, err)
+	}
 }

@@ -167,11 +167,11 @@ func (a *API) List(ctx context.Context, item string) ([]Listed, error) {
 //	PUT    /api/admin/rules/{id}                   the conditions of a rule changed (not its item)
 //	DELETE /api/admin/rules/{id}
 //
-// The first three take {kind, source, chartId, danId, category, course, clear, count} and answer
-// {rule, granted}: the rule and how many players got its item at once. Each of the two that make
-// a rule has a …/rules/preview beside it, which takes the same and answers {meeting, giving}: how
-// many players meet those conditions now and how many of them making the rule would give the
-// item (Preview), without making it.
+// The first three take {kind, source, chartId, danId, category, course, clear, count, series,
+// stage} and answer {rule, granted}: the rule and how many players got its item at once. Each of
+// the two that make a rule has a …/rules/preview beside it, which takes the same and answers
+// {meeting, giving}: how many players meet those conditions now and how many of them making the
+// rule would give the item (Preview), without making it.
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/titles/{id}/rules", a.createTitleRule)
 	mux.HandleFunc("POST /api/admin/don/items/{part}/{id}/rules", a.createDonItemRule)
@@ -191,6 +191,8 @@ type Condition struct {
 	Course   *string `json:"course"`
 	Clear    *int    `json:"clear"`
 	Count    *int    `json:"count"`
+	Series   *string `json:"series"`
+	Stage    *int    `json:"stage"`
 }
 
 // problem is a problem to answer: a status and a code.
@@ -294,7 +296,8 @@ func (a *API) preview(w http.ResponseWriter, r *http.Request, item Rule, check i
 // (Meeting).
 func (a *API) With(item Rule, c Condition) (Rule, bool) {
 	rule := Rule{ID: item.ID, Item: item.Item, TitleID: item.TitleID, DonPart: item.DonPart, DonItem: item.DonItem,
-		Kind: c.Kind, Source: c.Source, ChartID: c.ChartID, DanID: c.DanID, Course: c.Course, Clear: c.Clear, Count: c.Count}
+		Kind: c.Kind, Source: c.Source, ChartID: c.ChartID, DanID: c.DanID, Course: c.Course, Clear: c.Clear, Count: c.Count,
+		Series: c.Series, Stage: c.Stage}
 	if c.Category != nil {
 		if c.Source == nil {
 			return rule, false
@@ -337,9 +340,9 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, item Rule, check it
 	}
 	a.save(w, r, 201, check, func(ctx context.Context, tx pgx.Tx) (int64, error) {
 		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-			rule.Item, rule.TitleID, rule.DonPart, rule.DonItem, rule.Kind, rule.Source, rule.ChartID, rule.DanID, rule.CategoryFlag, rule.Course, rule.Clear, rule.Count, user).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count,series,stage,created_by)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+			rule.Item, rule.TitleID, rule.DonPart, rule.DonItem, rule.Kind, rule.Source, rule.ChartID, rule.DanID, rule.CategoryFlag, rule.Course, rule.Clear, rule.Count, rule.Series, rule.Stage, user).Scan(&id)
 		return id, err
 	}, rule)
 }
@@ -370,8 +373,8 @@ func (a *API) updateRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.save(w, r, 200, nil, func(ctx context.Context, tx pgx.Tx) (int64, error) {
-		tag, err := tx.Exec(ctx, `UPDATE net.reward_rules SET kind=$2,source=$3,chart_id=$4,dan_id=$5,category_flag=$6,course=$7,clear=$8,count=$9 WHERE id=$1`,
-			id, rule.Kind, rule.Source, rule.ChartID, rule.DanID, rule.CategoryFlag, rule.Course, rule.Clear, rule.Count)
+		tag, err := tx.Exec(ctx, `UPDATE net.reward_rules SET kind=$2,source=$3,chart_id=$4,dan_id=$5,category_flag=$6,course=$7,clear=$8,count=$9,series=$10,stage=$11 WHERE id=$1`,
+			id, rule.Kind, rule.Source, rule.ChartID, rule.DanID, rule.CategoryFlag, rule.Course, rule.Clear, rule.Count, rule.Series, rule.Stage)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = pgx.ErrNoRows
 		}

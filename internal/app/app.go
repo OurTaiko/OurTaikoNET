@@ -24,6 +24,7 @@ import (
 	apiv1 "ourtaiko.dev/net/internal/api/v1"
 	apiv2 "ourtaiko.dev/net/internal/api/v2"
 	"ourtaiko.dev/net/internal/awards"
+	"ourtaiko.dev/net/internal/battle"
 	"ourtaiko.dev/net/internal/edit"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/groups"
@@ -36,6 +37,7 @@ import (
 	"ourtaiko.dev/net/internal/netdb"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web"
@@ -315,7 +317,7 @@ func (a *App) Handler() http.Handler {
 	routes.Handle("/readyz", ready)
 	// The website and new clients use version 2; released games, version 1. The old hosts
 	// (a.legacy) only ever had version 1.
-	api := a.withRewards(current)
+	api := a.withRewards(a.withBattle(current))
 	v1 := apiv1.Handler(api, a.v1)
 	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
 	// Every answer, the old domains' too, says how many rewards its player has not seen.
@@ -356,6 +358,22 @@ func (a *App) withRewards(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	a.rewards.Routes(mux, "/api/me/rewards", a.Players.Require)
 	a.rewards.Routes(mux, "/api/game/rewards", a.Fanmade.Require)
+	mux.Handle("/", next)
+	return mux
+}
+
+// withBattle serves the game's 演奏バトル save (package battle) in front of an API: the game asks
+// with its token, which either source knows. A kept save judges the series' boss rules for the
+// player before it is answered, so the answer's count of rewards has what it gave; a failure to
+// judge is only logged, and the rules are judged again with the next save.
+func (a *App) withBattle(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	store := battle.Store{DB: a.shared, Saved: func(ctx context.Context, user, series string) {
+		if _, err := rules.BattleSaved(context.WithoutCancel(ctx), a.shared, user, series); err != nil {
+			log.Printf("rules after a battle save: %v", err)
+		}
+	}}
+	store.Routes(mux, "/api/game/battle", a.Fanmade.Require)
 	mux.Handle("/", next)
 	return mux
 }

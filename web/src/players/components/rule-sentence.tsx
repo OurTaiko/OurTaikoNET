@@ -10,9 +10,12 @@ import { api } from '@players/api/client'
 import type { RewardRule, RuleCategories, RuleCondition } from '@players/api/types'
 import { sourceApi } from '@players/components/song-tile'
 import {
+  battleStageOf,
   categoryName,
   chartIdOf,
   danVerdicts,
+  defaultBattleSeries,
+  isBattleSeries,
   ruleCourses,
   ruleKinds,
   ruleSources,
@@ -39,6 +42,9 @@ export type RuleForm = {
   course: string
   clear: string
   count: string
+  /** A battle_boss rule's 演奏バトル series and stage, as typed. */
+  series: string
+  stage: string
 }
 
 export const blankRule: RuleForm = {
@@ -50,6 +56,8 @@ export const blankRule: RuleForm = {
   course: '',
   clear: '1',
   count: '',
+  series: defaultBattleSeries,
+  stage: '',
 }
 
 /** The form filled in with a rule, to change it. */
@@ -69,18 +77,26 @@ export const ruleFormOf = (rule: RewardRule, language: string): RuleForm => ({
   course: rule.course ?? '',
   clear: String(rule.clear ?? 1),
   count: rule.count === null ? '' : String(rule.count),
+  series: rule.series ?? defaultBattleSeries,
+  stage: rule.stage === null ? '' : String(rule.stage),
 })
 
 /**
  * The conditions a form stands for, as the backend takes them, or what is still missing: a song,
- * a course, a count.
+ * a course, a count, a series, a stage.
  */
 export function conditionOf(
   form: RuleForm,
   categories: RuleCategories,
 ):
   | { condition: RuleCondition; missing: null }
-  | { condition: null; missing: 'chart' | 'dan' | 'count' | 'category' } {
+  | { condition: null; missing: 'chart' | 'dan' | 'count' | 'category' | 'series' | 'stage' } {
+  if (form.kind === 'battle_boss') {
+    const stage = battleStageOf(form.stage)
+    if (!isBattleSeries(form.series)) return { condition: null, missing: 'series' }
+    if (stage === null) return { condition: null, missing: 'stage' }
+    return { condition: { kind: form.kind, series: form.series, stage }, missing: null }
+  }
   const plays = form.kind === 'chart_clear' || form.kind === 'category_clear'
   const condition: RuleCondition = { kind: form.kind }
   if (plays || form.kind === 'dan_clear') condition.source = form.source
@@ -170,6 +186,36 @@ function Count({
       value={value}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+    />
+  )
+}
+
+/** A 演奏バトル series' id typed in the sentence: only what an id may have is taken. */
+function SeriesId({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <input
+      aria-label={label}
+      className={cn(slot, 'w-48 text-center font-mono')}
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      value={value}
+      onChange={(e) =>
+        onChange(
+          e.target.value
+            .toLowerCase()
+            .replace(/[^a-z0-9_]/g, '')
+            .slice(0, 32),
+        )
+      }
     />
   )
 }
@@ -477,6 +523,21 @@ export function RuleSentence({
         value={form.count}
         onChange={(count) => set({ count })}
         placeholder={form.kind === 'category_clear' ? t('rules.countEvery') : t('rules.countAsk')}
+      />
+    ),
+    series: (
+      <SeriesId
+        label={t('rules.series')}
+        value={form.series}
+        onChange={(series) => set({ series })}
+      />
+    ),
+    stage: (
+      <Count
+        label={t('rules.stage')}
+        value={form.stage}
+        onChange={(stage) => set({ stage: stage.slice(0, 2) })}
+        placeholder={t('rules.stageAsk')}
       />
     ),
     chart: (
