@@ -8,6 +8,7 @@ export const ruleKinds = [
   'chart_clear',
   'category_clear',
   'dan_clear',
+  'battle_boss',
   'charts_uploaded',
   'site_login',
   'game_login',
@@ -17,6 +18,18 @@ export const ruleCourses: Course[] = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit']
 
 /** The verdicts a dan_clear rule may take: 1–3 red, 4–6 gold. */
 export const danVerdicts = ['1', '2', '3', '4', '5', '6'] as const
+
+/** The 演奏バトル series a battle_boss rule names unless another is typed: the game's first. */
+export const defaultBattleSeries = 'enso_battle'
+
+/** A series' id as the backend takes it (net.battle_progress): 1–32 of a-z, 0-9 and _. */
+export const isBattleSeries = (series: string) => /^[a-z0-9_]{1,32}$/.test(series)
+
+/** The stage a battle_boss rule may name, 1–99, of what is typed; null when it is none. */
+export function battleStageOf(text: string): number | null {
+  const stage = Number(text)
+  return text.trim() !== '' && Number.isInteger(stage) && stage >= 1 && stage <= 99 ? stage : null
+}
 
 /** A pasted chart or 段位 page address or a bare ID: the chart's or the course's ID. */
 export const chartIdOf = (text: string) =>
@@ -37,6 +50,8 @@ export function ruleText(rule: RewardRule, t: TFunction, language: string): stri
   // Of the fanmade source, the only one players upload to; it names none.
   if (rule.kind === 'charts_uploaded')
     return t('rules.text.charts_uploaded', { count: rule.count ?? 0 })
+  if (rule.kind === 'battle_boss')
+    return t('rules.text.battle_boss', { series: rule.series ?? '', stage: rule.stage ?? 0 })
   const source = rule.source ? t(`shell.${rule.source}`) : ''
   if (rule.kind === 'dan_clear') {
     const dan = rule.dan

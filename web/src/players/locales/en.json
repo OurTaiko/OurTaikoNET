@@ -483,6 +483,7 @@
       "chart_clear": "Clear a song",
       "category_clear": "Clear songs of a category",
       "dan_clear": "Pass a Dan course",
+      "battle_boss": "Beat an Enso Battle boss",
       "site_login": "Sign in on the website",
       "game_login": "Sign in in the game",
       "charts_uploaded": "Charts authored"
@@ -500,7 +501,8 @@
       "category_all": "{{clear}}: every song in {{category}} ({{source}}{{course}})",
       "category_count": "{{clear}}: {{count}} songs in {{category}} ({{source}}{{course}})",
       "charts_uploaded": "Be an author of {{count}} charts",
-      "dan_clear": "Reach {{verdict}} in the {{source}} Dan course \"{{title}}\""
+      "dan_clear": "Reach {{verdict}} in the {{source}} Dan course \"{{title}}\"",
+      "battle_boss": "Beat the boss of stage {{stage}} in the Enso Battle series {{series}}"
     },
     "categories": {
       "fanmade": {
@@ -549,6 +551,7 @@
       "chart_clear": "Clear, full combo or all good on one chosen song",
       "category_clear": "Every song of a category, or some number of them",
       "dan_clear": "A chosen result on a Dan course",
+      "battle_boss": "Beat the boss of a stage in the game's Enso Battle; given when the game saves",
       "charts_uploaded": "Taking part in enough charts",
       "site_login": "Given on first sign-in: for what everyone should have",
       "game_login": "Given on first sign-in from the game"
@@ -558,6 +561,7 @@
         "chart_clear": "When a player gets[clear]on[chart]of the[source]source, at[course], they get[item].",
         "category_clear": "When a player gets[clear]on[count]songs of the[source]category[category], at[course], they get[item].",
         "dan_clear": "When a player reaches[verdict]on the[source]Dan course[dan], they get[item].",
+        "battle_boss": "When a player beats the boss of stage[stage]in the Enso Battle series[series], they get[item].",
         "charts_uploaded": "When a player has taken part in[count]charts, they get[item].",
         "site_login": "Every player gets[item]on their first sign-in on the website.",
         "game_login": "Every player gets[item]on their first sign-in from the game."
@@ -566,6 +570,7 @@
         "chart_clear": "Players who got[clear]on[chart]of the[source]source, at[course]",
         "category_clear": "Players who got[clear]on[count]songs of the[source]category[category], at[course]",
         "dan_clear": "Players who reached[verdict]on the[source]Dan course[dan]",
+        "battle_boss": "Players who beat the boss of stage[stage]in the Enso Battle series[series]",
         "charts_uploaded": "Players who have taken part in[count]charts",
         "site_login": "Players who have signed in on the website",
         "game_login": "Players who have signed in from the game"
@@ -574,6 +579,9 @@
     "courseUp": "{{course}} or higher",
     "countEvery": "all",
     "countAsk": "how many",
+    "series": "Series ID",
+    "stage": "Stage",
+    "stageAsk": "1–99",
     "chooseChart": "choose a song",
     "chooseDan": "choose a course",
     "chartNamed": "\"{{title}}\"",
@@ -591,7 +599,9 @@
       "chart": "choose a song.",
       "dan": "choose a Dan course.",
       "count": "enter a number from 1 to 100000.",
-      "category": "this source has no category to choose."
+      "category": "this source has no category to choose.",
+      "series": "enter a series ID: 1 to 32 of a–z, 0–9 and _.",
+      "stage": "enter a stage from 1 to 99."
     }
   },
   "donItems": {

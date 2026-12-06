@@ -199,3 +199,51 @@ func TestARuleNamesAFixedDanCourse(t *testing.T) {
 		t.Fatal(made)
 	}
 }
+
+// A rule names a 演奏バトル series and the stage whose boss is to be beaten; making it gives to the
+// players whose save there has that boss beaten already.
+func TestARuleNamesABossOfABattleSeries(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	app := New(pool, Config{Origin: origin, DevUserID: player, Sources: []Source{{ID: "fanmade"}}})
+	c := &client{t: t, handler: app.Handler()}
+	c.signIn()
+	c.json("PUT", "/api/admin/titles/first", `{"name":"はじめまして",`+c.look("lumen-title-wood", "", "", false)+`}`, 200, nil)
+	if _, err := pool.Exec(ctx, `INSERT INTO net.battle_progress(user_id,series,state) VALUES($1,'enso_battle','{"beaten":4}')`, player); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		`{"kind":"battle_boss","series":"enso_battle"}`,
+		`{"kind":"battle_boss","stage":2}`,
+		`{"kind":"battle_boss","series":"enso_battle","stage":0}`,
+		`{"kind":"battle_boss","series":"enso_battle","stage":100}`,
+		`{"kind":"battle_boss","series":"Enso Battle","stage":2}`,
+		`{"kind":"battle_boss","series":"enso_battle","stage":2,"source":"fanmade"}`,
+		`{"kind":"site_login","series":"enso_battle"}`,
+	} {
+		c.json("POST", "/api/admin/titles/first/rules", body, 422, nil)
+	}
+	var preview struct{ Meeting, Giving int }
+	c.json("POST", "/api/admin/titles/first/rules/preview", `{"kind":"battle_boss","series":"enso_battle","stage":2}`, 200, &preview)
+	if preview.Meeting != 1 || preview.Giving != 1 {
+		t.Fatal(preview)
+	}
+	var made struct {
+		Rule    rules.Listed
+		Granted int
+	}
+	c.json("POST", "/api/admin/titles/first/rules", `{"kind":"battle_boss","series":"enso_battle","stage":3}`, 201, &made)
+	if made.Granted != 0 || made.Rule.Kind != rules.BattleBoss || *made.Rule.Series != "enso_battle" || *made.Rule.Stage != 3 {
+		t.Fatal(made)
+	}
+	c.json("PUT", fmt.Sprintf("/api/admin/rules/%d", made.Rule.ID), `{"kind":"battle_boss","series":"enso_battle","stage":2}`, 200, &made)
+	if made.Granted != 1 || *made.Rule.Stage != 2 {
+		t.Fatal(made)
+	}
+	c.json("POST", "/api/admin/titles/first/rules", `{"kind":"battle_boss","series":"enso_battle","stage":2}`, 409, nil)
+	// Another kind leaves no series or stage behind.
+	c.json("PUT", fmt.Sprintf("/api/admin/rules/%d", made.Rule.ID), `{"kind":"game_login"}`, 200, &made)
+	if made.Rule.Series != nil || made.Rule.Stage != nil {
+		t.Fatal(made)
+	}
+}

@@ -292,6 +292,68 @@ func TestASeriesThatCannotBeIsNotFound(t *testing.T) {
 	}
 }
 
+// Saved is told of a save that was kept, before the answer, and of nothing else: not a write
+// refused for its revision, nor one out of shape.
+func TestSavedIsToldOfAKeptSave(t *testing.T) {
+	pool := netdbtest.NewShared(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO net.users(id) VALUES ($1)`, alice); err != nil {
+		t.Fatal(err)
+	}
+	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) { return alice, true }
+	var told []string
+	answered := false
+	mux := http.NewServeMux()
+	Store{DB: pool, Saved: func(ctx context.Context, user, series string) {
+		if answered {
+			t.Error("told after the answer")
+		}
+		told = append(told, user+" "+series)
+	}}.Routes(mux, "/api/game/battle", auth)
+	put := func(path, body string) int {
+		t.Helper()
+		answered = false
+		r := httptest.NewRequest("PUT", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := &watched{ResponseRecorder: httptest.NewRecorder(), answered: &answered}
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := put(enso, `{"revision":0,"state":`+first+`}`); code != 200 {
+		t.Fatal(code)
+	}
+	if code := put(little, `{"revision":0,"state":`+first+`}`); code != 200 {
+		t.Fatal(code)
+	}
+	if code := put(enso, `{"revision":0,"state":`+first+`}`); code != 409 {
+		t.Fatal("conflict", code)
+	}
+	if code := put(enso, `{"revision":1,"state":`+with(t, "stage", "0")+`}`); code != 400 {
+		t.Fatal("invalid", code)
+	}
+	if code := put(enso, `{"revision":1}`); code != 400 {
+		t.Fatal("no state", code)
+	}
+	if want := []string{alice + " enso_battle", alice + " little"}; strings.Join(told, ",") != strings.Join(want, ",") {
+		t.Fatal(told)
+	}
+}
+
+// watched is a recorder that marks when an answer starts.
+type watched struct {
+	*httptest.ResponseRecorder
+	answered *bool
+}
+
+func (w *watched) WriteHeader(status int) {
+	*w.answered = true
+	w.ResponseRecorder.WriteHeader(status)
+}
+
+func (w *watched) Write(b []byte) (int, error) {
+	*w.answered = true
+	return w.ResponseRecorder.Write(b)
+}
+
 func jsonInt(n int) string {
 	text, _ := json.Marshal(n)
 	return string(text)

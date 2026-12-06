@@ -1,7 +1,8 @@
 // Package rules gives items by rule (net.reward_rules): a player who clears a certain chart,
 // clears enough charts of a category, passes a fixed 段位 course, is seen signed in on the website
-// or in the game, or has uploaded enough charts gets the item the rule names. An item is a title or a part of the 3D
-// Don (Rule.Item); each kind of item says how it is given and how it is held (target), and
+// or in the game, has uploaded enough charts, or has beaten the boss of a stage in a series of the
+// game's 演奏バトル (as their save says, net.battle_progress) gets the item the rule names. An
+// item is a title or a part of the 3D Don (Rule.Item); each kind of item says how it is given and how it is held (target), and
 // nothing else here knows it. What a player is given is then told to them as a reward by the
 // database's triggers (package rewards); this package does not tell anyone.
 //
@@ -15,8 +16,8 @@
 // when a rule is changed or deleted. Only a manager does, by hand (the grants routes), or by
 // deleting the title.
 //
-// Rules are judged when something a player does can meet them (Played, DanAttempted, Seen), when charts change
-// (ChartsChanged), and when a rule is made or changed (Backfill). Nothing goes over them on a
+// Rules are judged when something a player does can meet them (Played, DanAttempted, Seen,
+// BattleSaved), when charts change (ChartsChanged), and when a rule is made or changed (Backfill). Nothing goes over them on a
 // clock: what meets a rule without the program seeing it (a change made in the database's
 // console) is given when one of these next judges that rule.
 //
@@ -31,6 +32,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/battle"
 )
 
 // The kinds of rule.
@@ -41,6 +43,7 @@ const (
 	SiteLogin      = "site_login"
 	GameLogin      = "game_login"
 	ChartsUploaded = "charts_uploaded"
+	BattleBoss     = "battle_boss"
 )
 
 // The kinds of item a rule gives (net.reward_rules.item).
@@ -81,15 +84,19 @@ type Rule struct {
 	Course       *string `json:"course"`
 	Clear        *int    `json:"clear"`
 	Count        *int    `json:"count"`
+	// Series and Stage are a BattleBoss rule's: the 演奏バトル series (as package battle names it)
+	// and the stage whose boss is to be beaten.
+	Series *string `json:"series"`
+	Stage  *int    `json:"stage"`
 }
 
 // Columns are a rule's columns as Scan reads them, of a table named r.
-const Columns = `r.id,r.item,r.title_id,r.don_part,r.don_item,r.kind,r.source,r.chart_id,r.dan_id,r.category_flag,r.course,r.clear,r.count`
+const Columns = `r.id,r.item,r.title_id,r.don_part,r.don_item,r.kind,r.source,r.chart_id,r.dan_id,r.category_flag,r.course,r.clear,r.count,r.series,r.stage`
 
 // Scan reads a rule selected by Columns; more receives what was selected after them.
 func Scan(row interface{ Scan(...any) error }, more ...any) (Rule, error) {
 	var r Rule
-	err := row.Scan(append([]any{&r.ID, &r.Item, &r.TitleID, &r.DonPart, &r.DonItem, &r.Kind, &r.Source, &r.ChartID, &r.DanID, &r.CategoryFlag, &r.Course, &r.Clear, &r.Count}, more...)...)
+	err := row.Scan(append([]any{&r.ID, &r.Item, &r.TitleID, &r.DonPart, &r.DonItem, &r.Kind, &r.Source, &r.ChartID, &r.DanID, &r.CategoryFlag, &r.Course, &r.Clear, &r.Count, &r.Series, &r.Stage}, more...)...)
 	return r, err
 }
 
@@ -181,6 +188,9 @@ func (r Rule) conditionsValid() bool {
 	if r.Kind != DanClear && r.DanID != nil {
 		return false
 	}
+	if r.Kind != BattleBoss && (r.Series != nil || r.Stage != nil) {
+		return false
+	}
 	switch r.Kind {
 	case ChartClear:
 		return source && r.ChartID != nil && *r.ChartID != "" && r.CategoryFlag == nil && course && clear && r.Count == nil
@@ -193,6 +203,10 @@ func (r Rule) conditionsValid() bool {
 		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && count
 	case SiteLogin, GameLogin:
 		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && r.Count == nil
+	case BattleBoss:
+		stage := r.Stage != nil && *r.Stage >= 1 && *r.Stage <= battle.MaxStage
+		series := r.Series != nil && battle.Series.MatchString(*r.Series)
+		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && r.Count == nil && series && stage
 	}
 	return false
 }
@@ -218,7 +232,9 @@ func (r Rule) lowestCourse() int {
 // An attempt at a 段位 course counts while the course is published and fixed, if it was made
 // since the course was fixed: before, its maker could change its songs at will. A change the
 // managers approved since leaves the time of fixing, and the attempts before it, as they are. The sign-in rules go by
-// where a player was seen (net.users, signin.RecordActivity).
+// where a player was seen (net.users, signin.RecordActivity). A boss is beaten as the player's
+// last save in the series says (net.battle_progress, state.beaten: bit n is stage n's boss); a
+// stage past the mask's 63 bits is never met.
 func (r Rule) met() (string, []any, error) {
 	if !r.conditionsValid() {
 		return "", nil, errors.New("rules: invalid rule " + strconv.FormatInt(r.ID, 10))
@@ -229,6 +245,9 @@ func (r Rule) met() (string, []any, error) {
 		return `SELECT u.id AS user_id FROM net.users u WHERE u.seen_on_site_at IS NOT NULL AND ($1='' OR u.id=$1)`, args, nil
 	case GameLogin:
 		return `SELECT u.id AS user_id FROM net.users u WHERE u.seen_in_game_at IS NOT NULL AND ($1='' OR u.id=$1)`, args, nil
+	case BattleBoss:
+		return `SELECT p.user_id FROM net.battle_progress p WHERE p.series=$2 AND ($1='' OR p.user_id=$1)
+ AND CASE WHEN $3::int<63 THEN ((p.state->>'beaten')::bigint>>$3::int)&1=1 ELSE false END`, append(args, *r.Series, *r.Stage), nil
 	case ChartsUploaded:
 		// A chart counts for each of its owners (its collaborators too), but the built-in account.
 		return `SELECT o.user_id FROM ` + UploadSource + `.charts c CROSS JOIN LATERAL unnest(c.owner_ids) AS o(user_id)
@@ -267,13 +286,15 @@ func (r Rule) give(ctx context.Context, db DB, set string, user string, args []a
 	rule, kind, item := n+1, n+2, n+3
 	title, titleArgs := r.courseTitle(item + len(t.args))
 	all = append(all, titleArgs...)
+	earned, earnedArgs := r.earned(item + len(t.args) + len(titleArgs))
+	all = append(all, earnedArgs...)
 	rows, err := db.Query(ctx, fmt.Sprintf(`WITH met AS (%s),
  a AS (INSERT INTO net.awards(service,request_key,user_id,granted,course_title)
-  SELECT '`+Service+`',$%d::bigint||':'||m.user_id,m.user_id,%s||jsonb_build_object('rule',$%d::bigint,'kind',$%d::text),%s
+  SELECT '`+Service+`',$%d::bigint||':'||m.user_id,m.user_id,%s||jsonb_build_object('rule',$%d::bigint,'kind',$%d::text)%s,%s
   FROM met m JOIN net.users u ON u.id=m.user_id WHERE NOT %s
   ON CONFLICT(service,request_key) DO NOTHING RETURNING id,user_id),
  t AS (%s ON CONFLICT DO NOTHING RETURNING user_id)
- SELECT user_id FROM t ORDER BY user_id`, set, rule, t.granted(item), rule, kind, title, t.holds(item), t.insert(item)), all...)
+ SELECT user_id FROM t ORDER BY user_id`, set, rule, t.granted(item), rule, kind, earned, title, t.holds(item), t.insert(item)), all...)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +310,16 @@ func (r Rule) courseTitle(first int) (string, []any) {
 	}
 	s, _ := schema(*r.Source)
 	return fmt.Sprintf(`COALESCE((SELECT COALESCE(d.title->>'ja',d.title->>'zh',d.title->>'en',d.title->>'ko',d.title->>'zh_tw') FROM %s.dan_courses d WHERE d.id=$%d::text),'')`, s, first), []any{*r.DanID}
+}
+
+// earned is SQL to add to what the award of r says it granted, with its arguments from $first:
+// what earned it beyond the rule and its kind, which a reward then shows (data.earned). A
+// BattleBoss rule's series and stage; nothing for the other kinds, whose rule says it.
+func (r Rule) earned(first int) (string, []any) {
+	if r.Kind != BattleBoss {
+		return "", nil
+	}
+	return fmt.Sprintf(`||jsonb_build_object('series',$%d::text,'stage',$%d::int)`, first, first+1), []any{*r.Series, *r.Stage}
 }
 
 // Backfill gives r's item to every player who meets it and returns how many got it.
@@ -424,6 +455,19 @@ func Seen(ctx context.Context, db DB, kind, user string) ([]string, error) {
 	}
 	rules, err := read(ctx, db, `r.kind=$2`+unused, user, kind)
 	if err != nil {
+		return nil, err
+	}
+	return judge(ctx, db, user, rules)
+}
+
+// BattleSaved judges the BattleBoss rules of a 演奏バトル series for a player whose save there was
+// just kept (package battle). It returns the items the player got.
+func BattleSaved(ctx context.Context, db DB, user, series string) ([]string, error) {
+	if !battle.Series.MatchString(series) || user == "" {
+		return nil, errors.New("rules: not a series or no player")
+	}
+	rules, err := read(ctx, db, `r.kind='`+BattleBoss+`' AND r.series=$2`+unused, user, series)
+	if err != nil || len(rules) == 0 {
 		return nil, err
 	}
 	return judge(ctx, db, user, rules)

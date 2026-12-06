@@ -483,6 +483,7 @@
       "chart_clear": "특정 곡 클리어",
       "category_clear": "분류의 곡 클리어",
       "dan_clear": "단위 합격",
+      "battle_boss": "연주 배틀 보스 처치",
       "site_login": "웹사이트 로그인",
       "game_login": "게임 로그인",
       "charts_uploaded": "참여한 채보 수"
@@ -500,7 +501,8 @@
       "category_all": "{{source}} 「{{category}}」의 모든 곡 {{clear}}{{course}}",
       "category_count": "{{source}} 「{{category}}」 {{count}}곡 {{clear}}{{course}}",
       "charts_uploaded": "채보 {{count}}개 제작에 참여",
-      "dan_clear": "{{source}} 단위 \"{{title}}\"에서 {{verdict}}"
+      "dan_clear": "{{source}} 단위 \"{{title}}\"에서 {{verdict}}",
+      "battle_boss": "연주 배틀 시리즈 {{series}}에서 스테이지 {{stage}}의 보스 처치"
     },
     "categories": {
       "fanmade": {
@@ -549,6 +551,7 @@
       "chart_clear": "지정한 한 곡을 클리어, 풀콤보 또는 올 굿",
       "category_clear": "한 장르의 전곡, 또는 그중 몇 곡",
       "dan_clear": "단위 코스에서 지정한 성적 달성",
+      "battle_boss": "게임의 연주 배틀에서 지정한 스테이지의 보스를 처치. 게임이 저장할 때 받음",
       "charts_uploaded": "제작에 참여한 채보가 일정 수에 도달",
       "site_login": "첫 로그인 때 받음. 「모두에게 주고 싶은」 것에",
       "game_login": "게임에서 처음 로그인할 때 받음"
@@ -558,6 +561,7 @@
         "chart_clear": "플레이어가[source]의[chart]을(를) 난이도[course](으)로[clear]하면[item]을(를) 받습니다.",
         "category_clear": "플레이어가[source]장르 「[category]」에서[clear]한 곡이[count]에 이르면 (난이도[course])[item]을(를) 받습니다.",
         "dan_clear": "플레이어가[source]의 단위[dan]에서[verdict]을(를) 얻으면[item]을(를) 받습니다.",
+        "battle_boss": "플레이어가 연주 배틀 시리즈[series]에서 스테이지[stage]의 보스를 처치하면[item]을(를) 받습니다.",
         "charts_uploaded": "플레이어가 제작에 참여한 채보가[count]장에 이르면[item]을(를) 받습니다.",
         "site_login": "플레이어는 사이트에 처음 로그인할 때[item]을(를) 받습니다.",
         "game_login": "플레이어는 게임에서 처음 로그인할 때[item]을(를) 받습니다."
@@ -566,6 +570,7 @@
         "chart_clear": "[source]의[chart]을(를) 난이도[course](으)로[clear]한 플레이어",
         "category_clear": "[source]장르 「[category]」에서[clear]한 곡이[count]에 이른 플레이어 (난이도[course])",
         "dan_clear": "[source]의 단위[dan]에서[verdict]을(를) 얻은 플레이어",
+        "battle_boss": "연주 배틀 시리즈[series]에서 스테이지[stage]의 보스를 처치한 플레이어",
         "charts_uploaded": "제작에 참여한 채보가[count]장에 이른 플레이어",
         "site_login": "사이트에 로그인한 적이 있는 플레이어",
         "game_login": "게임에서 로그인한 적이 있는 플레이어"
@@ -574,6 +579,9 @@
     "courseUp": "{{course}} 이상",
     "countEvery": "전곡",
     "countAsk": "수",
+    "series": "시리즈 ID",
+    "stage": "스테이지",
+    "stageAsk": "1–99",
     "chooseChart": "곡 고르기",
     "chooseDan": "단위 고르기",
     "chartNamed": "「{{title}}」",
@@ -591,7 +599,9 @@
       "chart": "곡을 고르세요.",
       "dan": "단위를 고르세요.",
       "count": "1부터 100000 사이의 수를 입력하세요.",
-      "category": "이 곡 소스에는 고를 장르가 없습니다."
+      "category": "이 곡 소스에는 고를 장르가 없습니다.",
+      "series": "시리즈 ID(a–z, 0–9, _ 1~32자)를 입력하세요.",
+      "stage": "1부터 99 사이의 스테이지를 입력하세요."
     }
   },
   "donItems": {

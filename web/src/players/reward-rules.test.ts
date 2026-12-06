@@ -5,7 +5,7 @@ import zh from './locales/zh-Hans.json'
 import en from './locales/en.json'
 import ja from './locales/ja.json'
 import ko from './locales/ko.json'
-import { chartIdOf, ruleKinds, ruleText } from './reward-rules'
+import { battleStageOf, chartIdOf, isBattleSeries, ruleKinds, ruleText } from './reward-rules'
 
 // A translator over the players' own words (and the two source names of the shared ones).
 const translator = (words: object) =>
@@ -32,6 +32,8 @@ const rule = (fields: Partial<RewardRule>): RewardRule => ({
   course: null,
   clear: null,
   count: null,
+  series: null,
+  stage: null,
   ...fields,
 })
 
@@ -96,6 +98,23 @@ describe('reward rules in words', () => {
       '在自制曲源的段位《十段位》取得金合格・全连以上（段位已删除）',
     )
   })
+  it('names the series and the stage of a boss', () => {
+    const boss = rule({ kind: 'battle_boss', series: 'enso_battle', stage: 2 })
+    expect(ruleText(boss, t, 'zh-Hans')).toBe('在演奏バトル系列 enso_battle 打倒第 2 关的 Boss')
+    expect(ruleText(boss, translator(en), 'en')).toBe(
+      'Beat the boss of stage 2 in the Enso Battle series enso_battle',
+    )
+  })
+  it('takes a series and a stage as the backend does', () => {
+    for (const series of ['enso_battle', 'a', 'x'.repeat(32), 'little2'])
+      expect(isBattleSeries(series)).toBe(true)
+    for (const series of ['', 'Enso', 'enso-battle', 'enso battle', 'x'.repeat(33), '演奏'])
+      expect(isBattleSeries(series)).toBe(false)
+    expect(battleStageOf('1')).toBe(1)
+    expect(battleStageOf('99')).toBe(99)
+    for (const stage of ['', ' ', '0', '100', '1.5', '-1', 'two'])
+      expect(battleStageOf(stage)).toBe(null)
+  })
   it('marks a chart that is gone, and keeps a category it has no word for', () => {
     const gone = rule({
       kind: 'chart_clear',
@@ -115,7 +134,16 @@ describe('reward rules in words', () => {
   })
   it('has every word in every language', () => {
     for (const words of [zh, en, ja, ko]) {
-      for (const kind of ruleKinds) expect(words.rules.kinds[kind]).toBeTruthy()
+      for (const kind of ruleKinds) {
+        expect(words.rules.kinds[kind]).toBeTruthy()
+        expect(words.rules.kindHints[kind]).toBeTruthy()
+        expect(words.rules.sentence.gives[kind]).toBeTruthy()
+        expect(words.rules.sentence.who[kind]).toBeTruthy()
+      }
+      expect(words.rules.text.battle_boss).toContain('{{series}}')
+      expect(words.rules.text.battle_boss).toContain('{{stage}}')
+      for (const missing of ['series', 'stage'] as const)
+        expect(words.rules.missing[missing]).toBeTruthy()
       for (const verdict of ['1', '2', '3', '4', '5', '6'] as const)
         expect(words.rules.verdicts[verdict]).toBeTruthy()
       // The categories are the backend's; every language names the same ones.

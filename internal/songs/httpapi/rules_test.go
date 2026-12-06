@@ -115,13 +115,13 @@ func TestRulesGiveTitles(t *testing.T) {
 	var rule rules.Rule
 	insert := func(sql string) rules.Rule {
 		t.Helper()
-		r, err := rules.Scan(pool.QueryRow(ctx, sql+` RETURNING id,item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count`))
+		r, err := rules.Scan(pool.QueryRow(ctx, sql+` RETURNING `+rules.Columns))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return r
 	}
-	rule = insert(`INSERT INTO net.reward_rules(item,title_id,kind,count) VALUES('title','uploader','charts_uploaded',3)`)
+	rule = insert(`INSERT INTO net.reward_rules AS r(item,title_id,kind,count) VALUES('title','uploader','charts_uploaded',3)`)
 	if n, err := rules.Backfill(ctx, pool, rule); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -136,7 +136,7 @@ func TestRulesGiveTitles(t *testing.T) {
 	s.rulesAfterChartChange(ctx)
 	expect(owner, "uploader")
 	// A rule for the game, made later, finds those who have played.
-	rule = insert(`INSERT INTO net.reward_rules(item,title_id,kind) VALUES('title','uploader','game_login')`)
+	rule = insert(`INSERT INTO net.reward_rules AS r(item,title_id,kind) VALUES('title','uploader','game_login')`)
 	if n, err := rules.Backfill(ctx, pool, rule); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -147,7 +147,7 @@ func TestRulesGiveTitles(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) VALUES('classic','classic','wood','public')`); err != nil {
 		t.Fatal(err)
 	}
-	rule = insert(`INSERT INTO net.reward_rules(item,title_id,kind,source,category_flag,clear) VALUES('title','classic','category_clear','fanmade',8,1)`)
+	rule = insert(`INSERT INTO net.reward_rules AS r(item,title_id,kind,source,category_flag,clear) VALUES('title','classic','category_clear','fanmade',8,1)`)
 	if n, err := rules.Backfill(ctx, pool, rule); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
@@ -162,7 +162,7 @@ func TestRulesGiveTitles(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) VALUES('collab','collab','wood','public')`); err != nil {
 		t.Fatal(err)
 	}
-	rule = insert(`INSERT INTO net.reward_rules(item,title_id,kind,count) VALUES('title','collab','charts_uploaded',1)`)
+	rule = insert(`INSERT INTO net.reward_rules AS r(item,title_id,kind,count) VALUES('title','collab','charts_uploaded',1)`)
 	if n, err := rules.Backfill(ctx, pool, rule); err != nil || n != 1 {
 		t.Fatal("the owner has charts", n, err)
 	}

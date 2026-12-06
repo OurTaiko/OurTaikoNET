@@ -37,6 +37,7 @@ import (
 	"ourtaiko.dev/net/internal/netdb"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/story"
@@ -375,10 +376,17 @@ func (a *App) withRewards(next http.Handler) http.Handler {
 }
 
 // withBattle serves the game's 演奏バトル save (package battle) in front of an API: the game asks
-// with its token, which either source knows.
+// with its token, which either source knows. A kept save judges the series' boss rules for the
+// player before it is answered, so the answer's count of rewards has what it gave; a failure to
+// judge is only logged, and the rules are judged again with the next save.
 func (a *App) withBattle(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	battle.Store{DB: a.shared}.Routes(mux, "/api/game/battle", a.Fanmade.Require)
+	store := battle.Store{DB: a.shared, Saved: func(ctx context.Context, user, series string) {
+		if _, err := rules.BattleSaved(context.WithoutCancel(ctx), a.shared, user, series); err != nil {
+			log.Printf("rules after a battle save: %v", err)
+		}
+	}}
+	store.Routes(mux, "/api/game/battle", a.Fanmade.Require)
 	mux.Handle("/", next)
 	return mux
 }

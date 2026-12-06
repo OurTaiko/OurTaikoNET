@@ -134,6 +134,10 @@ type DB interface {
 // Store reads and writes net.battle_progress.
 type Store struct {
 	DB DB
+	// Saved, when set, is told of each save the PUT route kept, before it answers: what a save
+	// can earn (a boss beaten) is judged there, which this package does not know. It fails
+	// nothing: what it cannot do it logs itself.
+	Saved func(ctx context.Context, user, series string)
 }
 
 // Load is the player's progress in series as it is kept.
@@ -187,7 +191,8 @@ var answers = web.Problems{}
 //	                     another revision, with "revision" and "state" as GET gives them; 400
 //	                     BATTLE_INVALID for a state out of shape or range.
 //
-// A series whose id is not one (Series) is 404 NOT_FOUND: there is no such save to have.
+// A series whose id is not one (Series) is 404 NOT_FOUND: there is no such save to have. A kept
+// save is told to Saved before the answer, which says nothing of what it earned.
 func (s Store) Routes(mux *http.ServeMux, path string, auth Auth) {
 	path += "/{series}"
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -253,6 +258,9 @@ func (s Store) Routes(mux *http.ServeMux, path string, auth Auth) {
 		if err != nil {
 			answers.Internal(w, err)
 			return
+		}
+		if s.Saved != nil {
+			s.Saved(r.Context(), user, series)
 		}
 		web.Respond(w, 200, map[string]int64{"revision": revision})
 	})
