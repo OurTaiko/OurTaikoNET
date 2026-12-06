@@ -882,3 +882,51 @@ func TestTheGameAsksForItsStories(t *testing.T) {
 		t.Fatal("multiplay", w.Code, w.Body.String())
 	}
 }
+
+// The 演奏バトル save is part of the site: the game reads and writes it with the token the
+// sources take, under the API's version.
+func TestTheGameKeepsItsBattleProgress(t *testing.T) {
+	_, url := netdbtest.NewURL(t, "fanmade")
+	dev := strings.Repeat("d", 32)
+	a, err := New(context.Background(), Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), DevUserID: dev})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	h := a.Handler()
+	sum := sha256.Sum256([]byte("ourtaiko-dev-game:" + dev))
+	token := hex.EncodeToString(sum[:])
+	send := func(method, token, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/api/v2/game/battle", strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const state = `{"stage":2,"bond":5,"exp":120,"bestPower":900,"bossHp":40,"stones":1,"moves":2,"orbs":0,"orbRewards":0,"beaten":0,"skills":[1,0,0]}`
+	for _, token := range []string{"", strings.Repeat("0", 64)} {
+		if w := send("GET", token, ""); w.Code != 401 || !strings.Contains(w.Body.String(), "UNAUTHORIZED") {
+			t.Fatal("guest read", w.Code, w.Body.String())
+		}
+		if w := send("PUT", token, `{"revision":0,"state":`+state+`}`); w.Code != 401 {
+			t.Fatal("guest write", w.Code, w.Body.String())
+		}
+	}
+	if w := send("GET", token, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"revision":0,"state":null}` {
+		t.Fatal("first read", w.Code, w.Body.String())
+	}
+	if w := send("PUT", token, `{"revision":0,"state":`+state+`}`); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"revision":1}` {
+		t.Fatal("write", w.Code, w.Body.String())
+	}
+	if w := send("GET", token, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"revision":1,"state":`+state+`}` {
+		t.Fatal("read back", w.Code, w.Body.String())
+	}
+	if w := send("PUT", token, `{"revision":0,"state":`+state+`}`); w.Code != 409 || !strings.Contains(w.Body.String(), `"revision":1`) {
+		t.Fatal("conflict", w.Code, w.Body.String())
+	}
+}
