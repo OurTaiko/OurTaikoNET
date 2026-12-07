@@ -37,7 +37,7 @@ type Row = {
 }
 
 /** Codes after which the same request is sent again once the server has room. */
-const busy = new Set(['UPLOAD_BUSY', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE'])
+const busy = new Set(['UPLOAD_BUSY', 'STAGED_UPLOADS_FULL', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE'])
 
 function requestKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))

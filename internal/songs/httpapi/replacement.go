@@ -80,7 +80,7 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 			os.RemoveAll(dir)
 		}
 	}()
-	files, fields, ok := receiveUploadForm(w, r, dir, replacementFields)
+	files, fields, ok := s.receiveUploadForm(w, r, u.User.ID, dir, replacementFields)
 	if !ok {
 		return
 	}

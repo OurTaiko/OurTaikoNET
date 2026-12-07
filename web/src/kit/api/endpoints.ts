@@ -58,6 +58,8 @@ const build = () =>
     /** The account center's page where social accounts (bilibili) are bound. */
     accountConnections: `${SITE_API_ROOT}/auth/account/connections`,
     charts: `${API_ROOT}/charts`,
+    /** One file of a chart to be submitted, staged ahead of it (uploadChart). */
+    uploads: `${API_ROOT}/uploads`,
     chartList: (query: ChartQuery, mine = false) =>
       withQuery(
         `${API_ROOT}${mine ? '/me/charts' : '/charts'}`,

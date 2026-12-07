@@ -69,6 +69,10 @@ type Server struct {
 	worker  sync.Once
 	mu      sync.Mutex
 	limits  map[string]window
+	// Staged uploads still arriving, by player, and when expired ones were last swept
+	// (staged_uploads.go); both under mu.
+	staging     map[string]int
+	stagedSwept time.Time
 }
 type window struct {
 	since time.Time
@@ -79,7 +83,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Server {
 	if cfg.Objects == nil {
 		cfg.Objects = objectstore.Local{Root: cfg.Storage}
 	}
-	return &Server{DB: pool, Config: cfg, uploads: make(chan struct{}, 2), pending: make(chan struct{}, maxPendingUploads), jobs: make(chan *uploadJob, maxPendingUploads), limits: map[string]window{}}
+	return &Server{DB: pool, Config: cfg, uploads: make(chan struct{}, 2), pending: make(chan struct{}, maxPendingUploads), jobs: make(chan *uploadJob, maxPendingUploads), limits: map[string]window{}, staging: map[string]int{}}
 }
 
 // answers is how a song source answers a request it cannot serve (web.Problems): every such
@@ -144,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("GET /api/me/charts", s.mine)
 	mux.HandleFunc("GET /api/charts", s.list)
+	mux.HandleFunc("POST /api/uploads", s.storing(s.stageUpload))
 	mux.HandleFunc("POST /api/charts", s.storing(s.upload))
 	mux.HandleFunc("GET /api/charts/{id}", s.detail)
 	mux.HandleFunc("PATCH /api/charts/{id}", s.editMetadata)
@@ -248,7 +253,9 @@ func (s *Server) Handler() http.Handler {
 			problem(w, 403, "ORIGIN_INVALID", "请求来源无效，请从本站页面操作")
 			return
 		}
-		if (r.Method != "GET" && r.Method != "HEAD") || r.URL.Path == "/api/auth/sso/login" {
+		// A chart's files are staged one request each (POST /api/uploads), bounded per player
+		// instead (reserveStaged), so they do not count here.
+		if (r.Method != "GET" && r.Method != "HEAD" && r.URL.Path != "/api/uploads") || r.URL.Path == "/api/auth/sso/login" {
 			host := web.ClientIP(r, s.Config.TrustedProxies)
 			s.mu.Lock()
 			now := time.Now()

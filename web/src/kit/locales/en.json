@@ -468,6 +468,8 @@
     "COVER_INVALID": "Invalid cover. Choose a JPG/JPEG, PNG or WebP within the size limits.",
     "FILE_TOO_LARGE": "File is empty or exceeds the upload size limit.",
     "UPLOAD_BUSY": "Upload service is busy. Please try again later.",
+    "STAGED_FILE_MISSING": "The staged file expired. Upload it again.",
+    "STAGED_UPLOADS_FULL": "Too many files are uploading at once. Wait for the current uploads to finish.",
     "EVENT_INVALID": "That event does not exist or does not take this kind of entry.",
     "EVENT_CLOSED": "The event is not open for entries now.",
     "EVENT_REQUIREMENTS_UNMET": "You do not meet this event's requirements yet.",

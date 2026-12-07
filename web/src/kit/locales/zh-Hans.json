@@ -466,6 +466,8 @@
     "COVER_INVALID": "封面无效，请选择符合限制的 JPG/JPEG、PNG 或 WebP 图片。",
     "FILE_TOO_LARGE": "文件为空或超过上传大小限制。",
     "UPLOAD_BUSY": "上传服务繁忙，请稍后重试。",
+    "STAGED_FILE_MISSING": "暂存的文件已过期，请重新上传。",
+    "STAGED_UPLOADS_FULL": "同时上传的文件过多，请等待当前上传完成。",
     "EVENT_INVALID": "活动不存在，或不接受这样的投稿。",
     "EVENT_CLOSED": "活动不在投稿时间内。",
     "EVENT_REQUIREMENTS_UNMET": "你还不满足这个活动的参与要求。",
