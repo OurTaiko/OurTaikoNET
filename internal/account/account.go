@@ -9,6 +9,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
@@ -46,6 +46,11 @@ type Client struct {
 	provider *oidc.Provider
 	// kept is where the copy of players' profiles is (KeepProfiles); nil: no copy is kept.
 	kept *pgxpool.Pool
+	// identities are the account center's recent answers to who a token belongs to (Identity),
+	// by tokenKey; now is the clock they are judged by (time.Now when nil).
+	identityMu sync.Mutex
+	identities map[[sha256.Size]byte]identity
+	now        func() time.Time
 }
 
 // errUnreachable is the account center not answering at all, as opposed to answering no.
@@ -213,24 +218,6 @@ func (c *Client) Call(ctx context.Context, path string, in, out any) error {
 		return errors.New("invalid SSO response")
 	}
 	return nil
-}
-func (c *Client) Identity(ctx context.Context, kind, token string) (User, error) {
-	var result struct {
-		User User `json:"user"`
-	}
-	e := c.callAgain(ctx, kind+"/introspect", map[string]string{"accessToken": token}, &result)
-	var remote *Error
-	if errors.As(e, &remote) && remote.Status == 401 {
-		return User{}, pgx.ErrNoRows
-	}
-	if e == nil && !ValidSubject(result.User.ID) {
-		return User{}, errors.New("invalid SSO subject")
-	}
-	result.User.AvatarURL = c.AvatarURL(result.User)
-	if e == nil {
-		c.remember(ctx, result.User)
-	}
-	return result.User, e
 }
 
 // Accept only this user's content-addressed avatar on the issuer or configured CDN.

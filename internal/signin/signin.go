@@ -301,6 +301,7 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	revoke := func() {
+		s.SSO.Forget("web", token.AccessToken)
 		_ = s.SSO.Call(ctx, "web/revoke", map[string]string{"accessToken": token.AccessToken, "refreshToken": token.RefreshToken}, nil)
 	}
 	raw, _ := token.Extra("id_token").(string)
@@ -377,6 +378,8 @@ func (s *Sessions) Logout(w http.ResponseWriter, r *http.Request) {
 			if len(refresh) > 0 {
 				v.RefreshToken, _ = s.SSO.Unseal(refresh, "refresh:"+web.Hash(c.Value))
 			}
+			// The account center's answer about the token is not reused past signing out.
+			s.SSO.Forget("web", v.Token)
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
 			defer cancel()
 			_ = s.SSO.Call(ctx, "web/revoke", map[string]string{"accessToken": v.Token, "refreshToken": v.RefreshToken}, nil)
