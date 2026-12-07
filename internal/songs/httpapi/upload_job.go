@@ -509,6 +509,8 @@ func (s *Server) acceptUpload(w http.ResponseWriter, r *http.Request, j *uploadJ
 		internal(w, err)
 		return false
 	}
+	// The job owns its files now; staged ones they came from are used up.
+	dropStaged(j.tja, j.audio, j.cover, j.movie, j.background)
 	s.enqueue(j)
 	if j.async {
 		web.Respond(w, 202, map[string]string{"status": "processing"})

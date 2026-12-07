@@ -43,6 +43,7 @@ func (s *Server) replaceMovie(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "UPLOAD_BUSY", "当前正在处理其他上传，请稍后重试")
 		return
 	}
+	web.IdleBody(w, r)
 	r.Body = http.MaxBytesReader(w, r.Body, video.MaxBytes+64*1024)
 	mr, err := r.MultipartReader()
 	if err != nil {

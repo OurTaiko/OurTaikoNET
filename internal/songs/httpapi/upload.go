@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,11 +24,6 @@ import (
 	"ourtaiko.dev/net/internal/kit/video"
 	"ourtaiko.dev/net/internal/web"
 )
-
-type stagedFile struct {
-	name, path, sha string
-	size            int64
-}
 
 var keyPattern = regexp.MustCompile(`^[a-zA-Z0-9-]{16,80}$`)
 
@@ -94,10 +90,78 @@ var uploadFields = []string{"difficultyMakers", "description", "categoryIds", "n
 // page, and the event it is entered in (events.go), which only a new chart can be.
 var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds", "eventId")
 
-// receiveUploadForm stages the multipart files tja, audio and cover of a
-// submission in dir and collects the text fields named in allowed. On a bad
-// request it has answered and returns false.
-func receiveUploadForm(w http.ResponseWriter, r *http.Request, dir string, allowed []string) (map[string]*stagedFile, map[string]string, bool) {
+// uploadFileFields are the files a chart submission may carry, each at most once.
+var uploadFileFields = []string{"tja", "audio", "cover", "bgimage", "movie"}
+
+type stagedFile struct {
+	name, path, sha string
+	size            int64
+	// staged is the entry of POST /api/uploads the file came from (staged_uploads.go), which
+	// goes once the submission is accepted.
+	staged string
+}
+
+// receiveFile keeps one file part of an upload, field among uploadFileFields and name its
+// file name, at path after the checks every such file passes: a safe name, the extension
+// and the size its field allows. It reports false after answering.
+func receiveFile(w http.ResponseWriter, part io.Reader, field, name, path string) (*stagedFile, bool) {
+	validExtension := strings.EqualFold(filepath.Ext(name), ".tja")
+	maxBytes := int64(tja.MaxTJA)
+	switch field {
+	case "audio":
+		validExtension = audio.MediaType(name) != ""
+		maxBytes = tja.MaxAudio
+	case "cover", "bgimage":
+		validExtension = cover.ValidExtension(name)
+		maxBytes = cover.MaxBytes
+	case "movie":
+		validExtension = video.ValidExtension(name)
+		maxBytes = video.MaxBytes
+	}
+	if !tja.SafeFilename(name) || !validExtension {
+		problem(w, 400, "UPLOAD_FILES_INVALID", "文件类型、数量或文件名无效；封面与背景图片仅支持 JPG / PNG / WebP，视频仅支持 MP4 / WebM / MOV，文件名不能包含路径")
+		return nil, false
+	}
+	out, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		internal(w, e)
+		return nil, false
+	}
+	h := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(out, h), io.LimitReader(part, maxBytes+1))
+	closeErr := out.Close()
+	if copyErr != nil {
+		uploadReadError(w, copyErr)
+		return nil, false
+	}
+	if closeErr != nil {
+		internal(w, closeErr)
+		return nil, false
+	}
+	if n == 0 || n > maxBytes {
+		problem(w, 413, "FILE_TOO_LARGE", "文件为空或超过上传大小限制")
+		return nil, false
+	}
+	return &stagedFile{name: name, path: path, size: n, sha: hex.EncodeToString(h.Sum(nil))}, true
+}
+
+// formPart names a multipart part: its field and, for a file, its file name. It reports false
+// for a part that is not form data.
+func formPart(part *multipart.Part) (field, name string, ok bool) {
+	disposition, params, e := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+	if e != nil || disposition != "form-data" {
+		return "", "", false
+	}
+	return params["name"], params["filename"], true
+}
+
+// receiveUploadForm stages the files of a submission in dir and collects the text fields
+// named in allowed. A file comes either as a part of its own or, sent beforehand with POST
+// /api/uploads, by its staged ID in the field stagedFiles ({"audio": id, ...}); that is how
+// the website sends a chart's files side by side. The body may take as long as it keeps
+// arriving (web.IdleBody). On a bad request it has answered and returns false.
+func (s *Server) receiveUploadForm(w http.ResponseWriter, r *http.Request, user, dir string, allowed []string) (map[string]*stagedFile, map[string]string, bool) {
+	web.IdleBody(w, r)
 	r.Body = http.MaxBytesReader(w, r.Body, 112*1024*1024)
 	mr, e := r.MultipartReader()
 	if e != nil {
@@ -115,56 +179,23 @@ func receiveUploadForm(w http.ResponseWriter, r *http.Request, dir string, allow
 			uploadReadError(w, e)
 			return nil, nil, false
 		}
-		disposition, params, e := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
-		if e != nil || disposition != "form-data" {
+		field, name, ok := formPart(part)
+		if !ok {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段格式错误")
 			return nil, nil, false
 		}
-		field, name := params["name"], params["filename"]
 		switch {
-		case field == "tja" || field == "audio" || field == "cover" || field == "bgimage" || field == "movie":
-			validExtension := strings.EqualFold(filepath.Ext(name), ".tja")
-			maxBytes := int64(tja.MaxTJA)
-			if field == "audio" {
-				validExtension = audio.MediaType(name) != ""
-				maxBytes = tja.MaxAudio
-			}
-			if field == "cover" || field == "bgimage" {
-				validExtension = cover.ValidExtension(name)
-				maxBytes = cover.MaxBytes
-			}
-			if field == "movie" {
-				validExtension = video.ValidExtension(name)
-				maxBytes = video.MaxBytes
-			}
-			if files[field] != nil || !tja.SafeFilename(name) || !validExtension {
+		case slices.Contains(uploadFileFields, field):
+			if files[field] != nil {
 				problem(w, 400, "UPLOAD_FILES_INVALID", "文件类型、数量或文件名无效；封面与背景图片仅支持 JPG / PNG / WebP，视频仅支持 MP4 / WebM / MOV，文件名不能包含路径")
 				return nil, nil, false
 			}
-			f := &stagedFile{name: name, path: filepath.Join(dir, field)}
-			out, e := os.OpenFile(f.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-			if e != nil {
-				internal(w, e)
+			f, ok := receiveFile(w, part, field, name, filepath.Join(dir, field))
+			if !ok {
 				return nil, nil, false
 			}
-			h := sha256.New()
-			n, copyErr := io.Copy(io.MultiWriter(out, h), io.LimitReader(part, maxBytes+1))
-			closeErr := out.Close()
-			if copyErr != nil {
-				uploadReadError(w, copyErr)
-				return nil, nil, false
-			}
-			if closeErr != nil {
-				internal(w, closeErr)
-				return nil, nil, false
-			}
-			if n == 0 || n > maxBytes {
-				problem(w, 413, "FILE_TOO_LARGE", "文件为空或超过上传大小限制")
-				return nil, nil, false
-			}
-			f.size, f.sha = n, hex.EncodeToString(h.Sum(nil))
 			files[field] = f
-		case slices.Contains(allowed, field):
+		case field == "stagedFiles" || slices.Contains(allowed, field):
 			if _, exists := fields[field]; exists || name != "" {
 				problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段重复或格式错误")
 				return nil, nil, false
@@ -192,6 +223,12 @@ func receiveUploadForm(w http.ResponseWriter, r *http.Request, dir string, allow
 			return nil, nil, false
 		}
 		part.Close()
+	}
+	if raw, ok := fields["stagedFiles"]; ok {
+		delete(fields, "stagedFiles")
+		if !s.claimStagedFiles(w, user, raw, dir, files) {
+			return nil, nil, false
+		}
 	}
 	return files, fields, true
 }
@@ -229,7 +266,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			os.RemoveAll(dir)
 		}
 	}()
-	files, fields, ok := receiveUploadForm(w, r, dir, newUploadFields)
+	files, fields, ok := s.receiveUploadForm(w, r, u.User.ID, dir, newUploadFields)
 	if !ok {
 		return
 	}
