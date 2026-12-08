@@ -47,8 +47,10 @@ export function CategoryLabels({ ids = [], children }: { ids?: string[]; childre
   if (ids.length === 0 && !children) return null
   const uniqueIds = [...new Set(ids)]
   return (
+    // Each item is a flex box of its own: as a block it would put its badge on a text line,
+    // where a badge led by a dot or plain text sits lower than one led by an icon.
     <ul
-      className="flex min-w-0 flex-wrap items-center gap-2"
+      className="flex min-w-0 flex-wrap items-center gap-2 [&>li]:flex"
       aria-label={children ? t('messages.chartInformation') : t('messages.categories')}
     >
       {children}
