@@ -874,7 +874,7 @@
     "code": "Course code",
     "codePlaceholder": "Leave empty for a random one",
     "codeHint": "Six capital letters or digits; left empty, one is drawn for you. Players enter it at the 外伝 entry of the game's 段位道場 to challenge the course.",
-    "codeFixed": "The code cannot be changed after creation.",
+    "codeChange": "Six capital letters or digits; left empty, the code stays. Once changed, the old code no longer finds this course and players need the new one; another course may take the old code.",
     "colorNamed": "{{name}} ({{number}})",
     "colors": {
       "wood": "Wood",

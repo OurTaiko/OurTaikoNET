@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/web"
 )
 
@@ -96,7 +97,7 @@ type danRewards struct {
 type danInput struct {
 	Title map[string]string `json:"title"`
 	Color int               `json:"color"`
-	// Optional on creation; ignored on an update.
+	// Optional: left empty, creation draws one and an update keeps the course's.
 	Code    string          `json:"code"`
 	Songs   []danSongInput  `json:"songs"`
 	Exams   json.RawMessage `json:"exams"`
@@ -453,33 +454,13 @@ func (s *Server) createDan(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "DAN_LIMIT_REACHED", "每人最多发布 10 个非官方段位")
 		return
 	}
-	var id string
-	code := strings.ToUpper(strings.TrimSpace(in.Code))
-	if code != "" && !danCodePattern.MatchString(code) {
-		problem(w, 422, "DAN_CODE_INVALID", "段位码需为 6 位大写字母或数字")
+	code, ok := claimDanCode(ctx, w, tx, in.Code, "")
+	if !ok {
 		return
 	}
-	// A chosen code must be free; a random one is drawn until it is. Two makers drawing the
-	// same code at once would trip the unique index, which is as unlikely as it sounds.
-	for taken := true; taken; {
-		if code == "" {
-			code = randomDanCode()
-		}
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dan_courses WHERE code=$1)`, code).Scan(&taken); err != nil {
-			internal(w, err)
-			return
-		}
-		if taken && in.Code != "" {
-			problem(w, 409, "DAN_CODE_TAKEN", "这个段位码已被使用")
-			return
-		}
-		if taken {
-			code = ""
-		}
-	}
-	id = web.NewID()
+	id := web.NewID()
 	if _, err = tx.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,color,code,exams,rewards) VALUES($7,$1,$2,$3,$4,$5,$6)`, u.User.ID, titleJSON, in.Color, code, exams, rewards, id); err != nil {
-		internal(w, err)
+		danCodeFailed(w, err)
 		return
 	}
 	if err = s.saveDanSongs(ctx, tx, id, songs); err != nil {
@@ -526,7 +507,7 @@ func (s *Server) ownDan(w http.ResponseWriter, r *http.Request) (session, string
 }
 
 // updateDan is PUT /api/dans/{id}: the course as its maker or a manager edits it. A fixed course
-// takes its name, colour, rewards and which songs are hidden; its songs and conditions must be
+// takes its name, colour, code, rewards and which songs are hidden; its songs and conditions must be
 // sent as they are (a change of them is a request, dan_changes.go).
 func (s *Server) updateDan(w http.ResponseWriter, r *http.Request) {
 	_, id, ok := s.ownDan(w, r)
@@ -546,9 +527,14 @@ func (s *Server) updateDan(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var fixed bool
 	var stored []byte
+	var current string
 	// The row is held so that a change approved meanwhile is not undone.
-	if err = tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL,exams FROM dan_courses WHERE id=$1 FOR UPDATE`, id).Scan(&fixed, &stored); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL,exams,code FROM dan_courses WHERE id=$1 FOR UPDATE`, id).Scan(&fixed, &stored, &current); err != nil {
 		internal(w, err)
+		return
+	}
+	code, ok := claimDanCode(ctx, w, tx, in.Code, current)
+	if !ok {
 		return
 	}
 	var title map[string]string
@@ -583,8 +569,8 @@ func (s *Server) updateDan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	titleJSON, _ := json.Marshal(title)
-	if _, err = tx.Exec(ctx, `UPDATE dan_courses SET title=$2,color=$3,exams=$4,rewards=$5,updated_at=now() WHERE id=$1`, id, titleJSON, in.Color, exams, rewards); err != nil {
-		internal(w, err)
+	if _, err = tx.Exec(ctx, `UPDATE dan_courses SET title=$2,color=$3,exams=$4,rewards=$5,code=$6,updated_at=now() WHERE id=$1`, id, titleJSON, in.Color, exams, rewards, code); err != nil {
+		danCodeFailed(w, err)
 		return
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -727,6 +713,52 @@ func danPlayable(c DanCourse) bool {
 var danCodePattern = regexp.MustCompile(`^[A-Z0-9]{6}$`)
 
 const danCodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+// claimDanCode is the code a course is saved with: the one asked for, which must be free, or
+// with none asked, current (a course's own) or else a random free one. Every code ever given
+// stays taken while its course is deleted (the unique index covers them), so a code reaches
+// one course only; a course that changes its code frees the old one, which another course may
+// then take: players who kept the old code reach that one.
+func claimDanCode(ctx context.Context, w http.ResponseWriter, tx pgx.Tx, asked, current string) (string, bool) {
+	code := strings.ToUpper(strings.TrimSpace(asked))
+	if current != "" && (code == "" || code == current) {
+		return current, true
+	}
+	if code != "" && !danCodePattern.MatchString(code) {
+		problem(w, 422, "DAN_CODE_INVALID", "段位码需为 6 位大写字母或数字")
+		return "", false
+	}
+	// A random one is drawn until it is free. Two makers taking the same code at once trip the
+	// unique index, which danCodeFailed answers.
+	for {
+		chosen := code != ""
+		if !chosen {
+			code = randomDanCode()
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dan_courses WHERE code=$1)`, code).Scan(&taken); err != nil {
+			internal(w, err)
+			return "", false
+		}
+		if !taken {
+			return code, true
+		}
+		if chosen {
+			problem(w, 409, "DAN_CODE_TAKEN", "这个段位码已被使用")
+			return "", false
+		}
+	}
+}
+
+// danCodeFailed answers a failed save of a course: its code taken meanwhile is a conflict.
+func danCodeFailed(w http.ResponseWriter, err error) {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "dan_courses_code" {
+		problem(w, 409, "DAN_CODE_TAKEN", "这个段位码已被使用")
+		return
+	}
+	internal(w, err)
+}
 
 // randomDanCode draws six characters evenly from the alphabet.
 func randomDanCode() string {

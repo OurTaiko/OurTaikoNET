@@ -186,6 +186,38 @@ func TestDanCourses(t *testing.T) {
 	// A deleted course keeps its code.
 	expect(call("POST", "/api/dans", strings.Replace(course, `"color":3`, `"color":3,"code":"AB12CD"`, 1), alice), 409, nil)
 
+	// The maker changes a course's code to a free one; sent empty, the code stays. The old code
+	// is then free for another course.
+	var recoded DanCourse
+	expect(call("POST", "/api/dans", course, alice), 201, &recoded)
+	oldCode := recoded.Code
+	expect(call("PUT", "/api/dans/"+recoded.ID, strings.Replace(course, `"color":3`, `"color":3,"code":"zz9999"`, 1), carol), 403, nil)
+	expect(call("PUT", "/api/dans/"+recoded.ID, strings.Replace(course, `"color":3`, `"color":3,"code":"zz9999"`, 1), alice), 200, &recoded)
+	if recoded.Code != "ZZ9999" {
+		t.Fatal("changed code", recoded.Code)
+	}
+	expect(call("PUT", "/api/dans/"+recoded.ID, course, alice), 200, &recoded)
+	if recoded.Code != "ZZ9999" {
+		t.Fatal("kept code", recoded.Code)
+	}
+	expect(call("PUT", "/api/dans/"+recoded.ID, strings.Replace(course, `"color":3`, `"color":3,"code":"ZZ9999"`, 1), alice), 200, nil)
+	for _, taken := range []string{"AB12CD", created.Code} {
+		expect(call("PUT", "/api/dans/"+recoded.ID, strings.Replace(course, `"color":3`, `"color":3,"code":"`+taken+`"`, 1), alice), 409, &problemBody)
+		if problemBody.Code != "DAN_CODE_TAKEN" {
+			t.Fatal(taken, problemBody)
+		}
+	}
+	expect(call("PUT", "/api/dans/"+recoded.ID, strings.Replace(course, `"color":3`, `"color":3,"code":"ZZ99"`, 1), alice), 422, &problemBody)
+	if problemBody.Code != "DAN_CODE_INVALID" {
+		t.Fatal(problemBody)
+	}
+	expect(call("GET", "/api/game/dans/ZZ9999", "", ""), 200, nil)
+	expect(call("GET", "/api/game/dans/"+oldCode, "", ""), 404, nil)
+	var reused DanCourse
+	expect(call("POST", "/api/dans", strings.Replace(course, `"color":3`, `"color":3,"code":"`+oldCode+`"`, 1), alice), 201, &reused)
+	expect(call("DELETE", "/api/dans/"+reused.ID, "", alice), 200, nil)
+	expect(call("DELETE", "/api/dans/"+recoded.ID, "", alice), 200, nil)
+
 	// The game's list carries official courses only; any course answers to its code.
 	var list struct {
 		Dans       []DanCourse

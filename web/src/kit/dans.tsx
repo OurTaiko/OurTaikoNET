@@ -1351,7 +1351,8 @@ function DanEditor({ id }: { id?: string }) {
     const body: DanInput = {
       title: Object.fromEntries(Object.entries(titles).filter(([, v]) => v.trim())),
       color,
-      ...(!id && code.trim() ? { code: code.trim().toUpperCase() } : {}),
+      // Left empty, a new course draws a code and an edited one keeps its own.
+      ...(code.trim() ? { code: code.trim().toUpperCase() } : {}),
       // A fixed course whose songs or conditions are asked to change keeps them as they are, with
       // the hidden songs as they were, until the request is approved.
       songs: changed && fixed ? fixed.songs : asked,
@@ -1433,7 +1434,6 @@ function DanEditor({ id }: { id?: string }) {
             <Input
               id="dan-code"
               value={code}
-              readOnly={!!id}
               maxLength={6}
               autoCapitalize="characters"
               autoComplete="off"
@@ -1444,7 +1444,7 @@ function DanEditor({ id }: { id?: string }) {
               onChange={(e) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())}
             />
             <p className="text-xs text-muted-foreground">
-              {id ? t('dans.codeFixed') : t('dans.codeHint')}
+              {id ? t('dans.codeChange') : t('dans.codeHint')}
             </p>
           </div>
         </CardContent>
