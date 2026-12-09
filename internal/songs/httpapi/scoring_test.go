@@ -160,7 +160,7 @@ func testChartScoring(t *testing.T, w interactionWorld) {
 		t.Fatal(err)
 	}
 	// Song and Other on Fanmade point at files the store does not hold; they fail and stay.
-	_ = s.backfillScoring(ctx)
+	_ = s.backfillScoring(ctx, false)
 	var wrong, unranked int
 	var after time.Time
 	if err = s.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE score<>net.shinuchi_score(sc.good,sc.ok,sc.drumroll,sc.adlib,d.good_points,d.ok_points,d.long_hit_points)),
@@ -195,5 +195,56 @@ func testChartScoring(t *testing.T, w interactionWorld) {
 	}
 	if v := submit(played, 201); v.Score != 2*250000+125000+3000 || rank(v.ScoreRank) != 2 {
 		t.Fatalf("after the replacement: score %d rank %d", v.Score, rank(v.ScoreRank))
+	}
+
+	// A block read under an older rule is read again at startup, and its scores follow. Rule 1
+	// budgeted the 150 hits of a 1.5-second balloon (良 328340, 可 164170, line 1000020); rule 2
+	// only the 25 a roll of that length reserves (良 332500, 可 166250, line 1000000).
+	balloonChart := send("POST", "/api/charts", "1110,\r\n7[150]008,\r\n")
+	balloon := balloonChart.Difficulties[0].ID
+	if v := read(balloon); *v.good != 332500 || *v.ok != 166250 || *v.kiwami != 1000000 || *v.version != tja.ScoringVersion {
+		t.Fatalf("balloon scoring: %+v", v)
+	}
+	if _, err = s.DB.Exec(ctx, `UPDATE chart_difficulties SET good_points=328340,ok_points=164170,kiwami_threshold=1000020,scoring_version=1 WHERE id=$1`, balloon); err != nil {
+		t.Fatal(err)
+	}
+	popped := fmt.Sprintf(`{"difficultyId":%d,"good":2,"ok":1,"bad":0,"score":1,"drumroll":150,"max_combo":3,"ClearStatus":1}`, balloon)
+	if v := submit(popped, 201); v.Score != 2*328340+164170+15000 {
+		t.Fatalf("under rule 1: score %d", v.Score)
+	}
+	// It does not hold the site back (only blocks never read do): the first backfill leaves it to
+	// the second, which runs while the site serves.
+	if unread, err := s.ScoringPending(ctx, true); err != nil || unread {
+		t.Fatalf("a block read under rule 1 counts as unread: %v", err)
+	}
+	if outdated, err := s.ScoringPending(ctx, false); err != nil || !outdated {
+		t.Fatalf("a block read under rule 1 is not pending: %v", err)
+	}
+	_ = s.backfillScoring(ctx, true)
+	if v := read(balloon); *v.version != 1 {
+		t.Fatalf("the unread-only backfill read it: %+v", v)
+	}
+	// A chart a score is being sent to is locked: the backfill leaves it and ends; a later one
+	// reads it.
+	lock, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = lock.Exec(ctx, `SELECT 1 FROM charts WHERE id=$1 FOR SHARE`, balloonChart.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.backfillScoring(ctx, false)
+	_ = lock.Rollback(ctx)
+	if v := read(balloon); *v.version != 1 {
+		t.Fatalf("a locked chart was read: %+v", v)
+	}
+	_ = s.backfillScoring(ctx, false)
+	var rescored int64
+	var rescoredRank *int
+	if err = s.DB.QueryRow(ctx, `SELECT score,score_rank FROM scores WHERE difficulty_id=$1`, balloon).Scan(&rescored, &rescoredRank); err != nil {
+		t.Fatal(err)
+	}
+	if v := read(balloon); *v.good != 332500 || *v.version != tja.ScoringVersion || rescored != 2*332500+166250+15000 || rank(rescoredRank) != 4 {
+		t.Fatalf("read again: %+v, score %d rank %d", v, rescored, rank(rescoredRank))
 	}
 }

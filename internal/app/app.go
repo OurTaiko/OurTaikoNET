@@ -100,8 +100,8 @@ type Config struct {
 type App struct {
 	Fanmade  *songs.Server
 	Official *songs.Server
-	// scoring is set while Start reads the charts' 真打 scoring (RunScoringBackfill): until
-	// then a score could not be worked out, so the site serves only its health checks.
+	// scoring is set while Start reads the 真打 scoring of blocks never read (RunScoringBackfill):
+	// until then their scores could not be worked out, so the site serves only its health checks.
 	scoring atomic.Bool
 	// Players is what belongs to no source: titles, nameplates, awards, a player's scores
 	// across sources. It is OurTaikoProfile's code.
@@ -327,8 +327,17 @@ func (a *App) Handler() http.Handler {
 	return a.afterScoring(a.origins.Handler(a.rewards.Announce(legacy.Handler(a.legacy, page))))
 }
 
-// afterScoring answers 503 with Retry-After while the charts' scoring is being read at start
-// (Start), on every host and path but the health checks, so a release goes ahead and the game
+// scoringPending reports whether either source has blocks to read (songs.Server.ScoringPending).
+func (a *App) scoringPending(ctx context.Context, unread bool) (bool, error) {
+	pending, err := a.Fanmade.ScoringPending(ctx, unread)
+	if err == nil && !pending {
+		pending, err = a.Official.ScoringPending(ctx, unread)
+	}
+	return pending, err
+}
+
+// afterScoring answers 503 with Retry-After while the scoring of blocks never read is being read
+// at start (Start), on every host and path but the health checks, so a release goes ahead and the game
 // sends its queued scores again later.
 func (a *App) afterScoring(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -387,23 +396,34 @@ func (a *App) Start(ctx context.Context) error {
 	if err := a.startRooms(); err != nil {
 		return err
 	}
-	// Blocks without their scoring (stored before it was kept, or under an older rule) are read
-	// before the site serves again; with none it serves at once.
-	pending, err := a.Fanmade.ScoringPending(ctx)
-	if err == nil && !pending {
-		pending, err = a.Official.ScoringPending(ctx)
-	}
+	// Blocks without their scoring (stored before it was kept) are read before the site serves
+	// again: no score can be worked out for them until then. Blocks read under an older rule are
+	// read again while it serves; their scores go by the old points until then, and are
+	// rescored when their block is read.
+	unread, err := a.scoringPending(ctx, true)
 	if err != nil {
 		return err
 	}
-	if pending {
+	outdated := unread
+	if !outdated {
+		if outdated, err = a.scoringPending(ctx, false); err != nil {
+			return err
+		}
+	}
+	if unread {
 		a.scoring.Store(true)
 		log.Print("reading the charts' scoring: answering 503 until done")
+	}
+	if outdated {
 		go func() {
-			a.Fanmade.RunScoringBackfill(ctx)
-			a.Official.RunScoringBackfill(ctx)
-			a.scoring.Store(false)
-			log.Print("charts' scoring read: serving")
+			if unread {
+				a.Fanmade.RunScoringBackfill(ctx, true)
+				a.Official.RunScoringBackfill(ctx, true)
+				a.scoring.Store(false)
+				log.Print("charts' scoring read: serving")
+			}
+			a.Fanmade.RunScoringBackfill(ctx, false)
+			a.Official.RunScoringBackfill(ctx, false)
 		}()
 	}
 	// Deleting replaced files, renaming them and writing missing preview clips is the work of

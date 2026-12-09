@@ -29,9 +29,10 @@ import (
 const Version = "tja-v13"
 
 // ScoringVersion is the scoring rule TJAParser's scoring is read under
-// (chart_difficulties.scoring_version): 1 is ShinuchiScoring of v0.17.0. A newer rule bumps
-// it, and blocks read under an older one are read again at startup (RunContentHashBackfill).
-const ScoringVersion = 1
+// (chart_difficulties.scoring_version): 1 is ShinuchiScoring of v0.17.0; 2 that of v0.22.0, where
+// a balloon counts at most the hits a drumroll of its length reserves. A newer rule bumps it,
+// and blocks read under an older one are read again at startup (RunScoringBackfill).
+const ScoringVersion = 2
 const MaxTJA = 2 * 1024 * 1024
 const MaxAudio = 100 * 1024 * 1024
 

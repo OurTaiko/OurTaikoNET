@@ -209,63 +209,77 @@ func (s *Server) backfillScenePreset(parent context.Context, id string) (reporte
 }
 
 // scoringPendingCharts selects the charts with a block whose scoring has not been read under
-// tja.ScoringVersion.
+// tja.ScoringVersion ($1); with $2, only those with a block never read at all.
 const scoringPendingCharts = `SELECT DISTINCT c.id FROM charts c JOIN chart_difficulties d ON d.chart_id=c.id
- WHERE c.status<>'deleted' AND c.tja_file IS NOT NULL AND d.scoring_version IS DISTINCT FROM $1`
+ WHERE c.status<>'deleted' AND c.tja_file IS NOT NULL AND d.scoring_version IS DISTINCT FROM $1
+ AND (NOT $2 OR d.scoring_version IS NULL)`
 
-// ScoringPending reports whether a chart has blocks to read for their scoring (backfillScoring).
-func (s *Server) ScoringPending(ctx context.Context) (bool, error) {
+// ScoringPending reports whether a chart has blocks to read for their scoring (backfillScoring):
+// with unread, blocks never read, whose scores the site cannot work out until they are;
+// without, also those read under an older rule, which score by their old points meanwhile.
+func (s *Server) ScoringPending(ctx context.Context, unread bool) (bool, error) {
 	var pending bool
-	err := s.DB.QueryRow(ctx, `SELECT EXISTS(`+scoringPendingCharts+`)`, tja.ScoringVersion).Scan(&pending)
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS(`+scoringPendingCharts+`)`, tja.ScoringVersion, unread).Scan(&pending)
 	return pending, err
 }
 
-// RunScoringBackfill reads the scoring of the blocks that need it (backfillScoring), when the
-// site has TJAParser's command-line tool; failures are logged, and tried again on the next start.
-func (s *Server) RunScoringBackfill(ctx context.Context) {
+// RunScoringBackfill reads the scoring of the blocks that need it (backfillScoring, unread as in
+// ScoringPending), when the site has TJAParser's command-line tool; failures are logged, and
+// tried again on the next start.
+func (s *Server) RunScoringBackfill(ctx context.Context, unread bool) {
 	if _, ok := tja.Inspector.(charthash.CLI); !ok {
 		return
 	}
-	if err := s.backfillScoring(ctx); err != nil && ctx.Err() == nil {
+	if err := s.backfillScoring(ctx, unread); err != nil && ctx.Err() == nil {
 		log.Printf("scoring backfill: %v", err)
 	}
 }
 
-// backfillScoring reads the 真打 scoring of blocks stored before it was kept, or read under an
-// older rule than tja.ScoringVersion, from their charts' files. Storing it rescores each block's
-// current scores from their counts, rank included (trigger chart_difficulties_rescore). Scores of
-// replaced content (not is_latest) keep their values: the file they were played on is gone. A
-// block the tool cannot play is marked read, with no points: its scores keep their values, and
-// new ones are refused (submitScore).
-func (s *Server) backfillScoring(ctx context.Context) error {
-	rows, err := s.DB.Query(ctx, scoringPendingCharts+` ORDER BY c.id`, tja.ScoringVersion)
-	if err != nil {
-		return err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	log.Printf("scoring backfill: %d charts", len(ids))
+// backfillScoring reads the 真打 scoring of blocks stored before it was kept (with unread, only
+// those), or read under an older rule than tja.ScoringVersion, from their charts' files. Storing
+// it rescores each block's current scores from their counts, rank included (trigger
+// chart_difficulties_rescore). Scores of replaced content (not is_latest) keep their values: the
+// file they were played on is gone. A block the tool cannot play is marked read, with no points:
+// its scores keep their values, and new ones are refused (submitScore).
+//
+// A chart a score is being sent to is locked and skipped (inspectStored); while the site serves,
+// one pass can skip some, so passes go on while each leaves fewer charts to read.
+func (s *Server) backfillScoring(ctx context.Context, unread bool) error {
 	var failures []error
-	done := 0
-	for _, id := range ids {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		reported, err := s.backfillChartScoring(ctx, id)
+	left := -1
+	for {
+		rows, err := s.DB.Query(ctx, scoringPendingCharts+` ORDER BY c.id`, tja.ScoringVersion, unread)
 		if err != nil {
-			log.Printf("scoring backfill for %s failed: %v", id, err)
-			failures = append(failures, err)
-			continue
+			return err
 		}
-		if !reported {
-			return errors.New("this tjaparser does not report scoring (v0.18.0 or newer does)")
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
 		}
-		done++
+		if len(ids) == 0 || (left >= 0 && len(ids) >= left) {
+			return errors.Join(failures...)
+		}
+		left = len(ids)
+		log.Printf("scoring backfill: %d charts", len(ids))
+		failures = nil
+		done := 0
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			reported, err := s.backfillChartScoring(ctx, id)
+			if err != nil {
+				log.Printf("scoring backfill for %s failed: %v", id, err)
+				failures = append(failures, err)
+				continue
+			}
+			if !reported {
+				return errors.New("this tjaparser does not report scoring (v0.18.0 or newer does)")
+			}
+			done++
+		}
+		log.Printf("scoring backfill: %d charts done, %d failed", done, len(failures))
 	}
-	log.Printf("scoring backfill: %d charts done, %d failed", done, len(failures))
-	return errors.Join(failures...)
 }
 
 // backfillChartScoring reads one chart; reported is false when the tool does not say the scoring.
