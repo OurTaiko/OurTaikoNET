@@ -201,24 +201,124 @@ function SongLevel({ song }: { song: Dan['songs'][number] }) {
 
 // The course's 段位 as a dojo hangs it: a name tag of the course's colour in the game, the rank
 // written down it. A course that stands for no rank hangs a blank tag.
-function DanPlaque({ dan }: { dan: Pick<Dan, 'color' | 'rewards'> }) {
+const plaqueSizes = {
+  // Beside a card of the list.
+  sm: { tag: 'w-11 gap-2 rounded-[10px] pt-2 pb-3 sm:w-12', hole: 'size-2', rank: 'text-xl' },
+  // Beside the course's own heading.
+  lg: {
+    tag: 'min-h-28 w-14 gap-2.5 rounded-[12px] pt-2.5 pb-4 sm:w-16',
+    hole: 'size-2.5',
+    rank: 'text-2xl sm:text-3xl',
+  },
+}
+
+function DanPlaque({
+  dan,
+  size = 'sm',
+}: {
+  dan: Pick<Dan, 'color' | 'rewards'>
+  size?: keyof typeof plaqueSizes
+}) {
   const { t } = useTranslation()
   const rank = dan.rewards.dan === undefined ? undefined : danNames[dan.rewards.dan]
+  const sizes = plaqueSizes[size]
   return (
     <span
-      className="flex w-11 shrink-0 flex-col items-center gap-2 self-stretch rounded-[10px] pt-2 pb-3 text-[#2a1c10] shadow-[inset_0_-3px_0_rgb(0_0_0/0.14)] sm:w-12"
+      className={cn(
+        'flex shrink-0 flex-col items-center self-stretch text-[#2a1c10] shadow-[inset_0_-3px_0_rgb(0_0_0/0.14)]',
+        sizes.tag,
+      )}
       style={{ background: (danColors.find((c) => c.value === dan.color) ?? danColors[0]).hex }}
     >
       {/* The hole the tag hangs by. */}
-      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-card" />
+      <span aria-hidden="true" className={cn('shrink-0 rounded-full bg-background', sizes.hole)} />
       {rank && (
         <span
-          className="text-xl leading-none font-black tracking-[0.12em] [writing-mode:vertical-rl]"
+          className={cn(
+            'leading-none font-black tracking-[0.12em] [writing-mode:vertical-rl]',
+            sizes.rank,
+          )}
           aria-label={t('dans.rewardDan', { dan: rank })}
         >
           <span aria-hidden="true">{rank}</span>
         </span>
       )}
+    </span>
+  )
+}
+
+const codeSizes = {
+  sm: { button: 'h-8 gap-1.5 pr-3 pl-2.5 text-sm tracking-[0.18em]', icon: 'size-3.5' },
+  lg: {
+    button: 'h-14 w-full justify-center gap-2.5 px-4 text-2xl tracking-[0.3em]',
+    icon: 'size-5',
+  },
+}
+
+// The code is what a player types into the game to play the course: pressing it copies it.
+function DanCode({ code, size = 'sm' }: { code: string; size?: keyof typeof codeSizes }) {
+  const { t } = useTranslation()
+  const { notify } = useNotification()
+  const sizes = codeSizes[size]
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigator.clipboard?.writeText(code).then(
+          () => notify(t('dans.codeCopied', { code }), 'success'),
+          () => notify(code, 'info', t('dans.code')),
+        )
+      }
+      title={t('dans.copyCode')}
+      aria-label={t('dans.copyCodeNamed', { code })}
+      className={cn(
+        'relative z-10 inline-flex shrink-0 items-center rounded-full bg-muted font-mono font-bold outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring',
+        sizes.button,
+      )}
+    >
+      <CopyIcon className={cn('shrink-0 text-muted-foreground', sizes.icon)} aria-hidden="true" />
+      {code}
+    </button>
+  )
+}
+
+/** The conditions of the whole course, and those with a line for each song. */
+function splitExams(exams: DanExam[]) {
+  return {
+    whole: exams.filter((exam) => !isPerSong(exam)) as (DanExam & { value: number[] })[],
+    bySong: exams.filter(isPerSong) as (DanExam & { value: (number[] | null)[] })[],
+  }
+}
+
+// A condition in full: what is counted, then the lines a red and a gold pass take.
+function PassLine({ exam, line }: { exam: DanExam; line: number[] }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <span className="text-muted-foreground">{t(`dans.examTypes.${exam.type}`)}</span>{' '}
+      <span className="font-bold" title={t(`dans.ranges.${exam.range}`)}>
+        {exam.range === 'more' ? '≥' : '<'} <Line value={line} />
+      </span>
+    </>
+  )
+}
+
+// Which colour is which line, said once where lines are shown.
+function PassLegend() {
+  const { t } = useTranslation()
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-3 text-xs text-muted-foreground"
+      aria-hidden="true"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2 rounded-full bg-red-600 dark:bg-red-400" />
+        {t('dans.redPass')}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2 rounded-full bg-amber-600 dark:bg-amber-400" />
+        {t('dans.goldPass')}
+      </span>
     </span>
   )
 }
@@ -244,17 +344,9 @@ function ExamLine({ exam, line }: { exam: DanExam; line: number[] }) {
 function DanCard({ dan }: { dan: Dan }) {
   const { t, i18n } = useTranslation()
   const session = useSession()
-  const { notify } = useNotification()
   const isOwner = session.user?.id === dan.ownerId
   const unavailable = dan.songs.some((s) => !s.available)
-  // The conditions of the whole course, and those with a line for each song.
-  const wholeExams = dan.exams.filter((exam) => !isPerSong(exam))
-  const songExams = dan.exams.filter(isPerSong) as (DanExam & { value: (number[] | null)[] })[]
-  const copyCode = () =>
-    navigator.clipboard?.writeText(dan.code).then(
-      () => notify(t('dans.codeCopied', { code: dan.code }), 'success'),
-      () => notify(dan.code, 'info', t('dans.code')),
-    )
+  const { whole: wholeExams, bySong: songExams } = splitExams(dan.exams)
   return (
     // The whole card opens the course (the heading's link is stretched over it); the code is a
     // button of its own above that.
@@ -347,7 +439,7 @@ function DanCard({ dan }: { dan: Dan }) {
                 key={i}
                 className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"
               >
-                <ExamLine exam={exam} line={exam.value as number[]} />
+                <ExamLine exam={exam} line={exam.value} />
               </li>
             ))}
           </ul>
@@ -366,17 +458,7 @@ function DanCard({ dan }: { dan: Dan }) {
               <span aria-hidden="true">{dan.commentCount}</span>
             </span>
           </span>
-          {/* What a player types into the game to play this course. */}
-          <button
-            type="button"
-            onClick={copyCode}
-            title={t('dans.copyCode')}
-            aria-label={t('dans.copyCodeNamed', { code: dan.code })}
-            className="relative z-10 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-3 pl-2.5 font-mono text-sm font-bold tracking-[0.18em] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring"
-          >
-            <CopyIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            {dan.code}
-          </button>
+          <DanCode code={dan.code} />
         </footer>
       </div>
     </article>
@@ -584,6 +666,7 @@ function DanView({ id }: { id: string }) {
     )
   if (!dan) return <p role="status">{t('dans.loading')}</p>
   const canEdit = session.user && (session.user.id === dan.ownerId || session.user.isAdmin)
+  const { whole: wholeExams, bySong: songExams } = splitExams(dan.exams)
   const isOwner = session.user?.id === dan.ownerId
   // What passing it gives by rule: the catalog's rules that name this course.
   const given = (catalogRules ?? []).filter(
@@ -604,38 +687,44 @@ function DanView({ id }: { id: string }) {
     <div className="space-y-6">
       {/* A failed action is told over the course, which stays on show. */}
       {actionError && <Notice>{actionError}</Notice>}
-      <header className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SourceTag source={SOURCE} />
-          {dan.official ? (
-            <Badge>
-              <SealCheckIcon aria-hidden="true" />
-              {t('dans.official')}
-            </Badge>
-          ) : (
-            <Badge variant="secondary">{t('dans.community')}</Badge>
-          )}
-          {dan.fixedAt && (
-            <Badge variant="outline" title={t('dans.fixedExplained')}>
-              <LockSimpleIcon aria-hidden="true" />
-              {t('dans.fixed')}
-            </Badge>
-          )}
+      <header className="flex gap-4 sm:gap-5">
+        <DanPlaque dan={dan} size="lg" />
+        <div className="min-w-0 flex-1 space-y-2.5 self-center">
+          <div className="flex flex-wrap items-center gap-2">
+            <SourceTag source={SOURCE} />
+            {dan.official ? (
+              <Badge>
+                <SealCheckIcon aria-hidden="true" />
+                {t('dans.official')}
+              </Badge>
+            ) : (
+              <Badge variant="secondary">{t('dans.community')}</Badge>
+            )}
+            {dan.fixedAt && (
+              <Badge variant="outline" title={t('dans.fixedExplained')}>
+                <LockSimpleIcon aria-hidden="true" />
+                {t('dans.fixed')}
+              </Badge>
+            )}
+          </div>
+          <h1 className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl">
+            {danTitle(dan.title, i18n.resolvedLanguage)}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t('dans.by', { owner: dan.owner || t('dans.unknownOwner') })}
+          </p>
         </div>
-        <h1 className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl">
-          {danTitle(dan.title, i18n.resolvedLanguage)}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {t('dans.by', { owner: dan.owner || t('dans.unknownOwner') })}
-        </p>
       </header>
       {dan.songs.some((s) => !s.available) && <Notice>{t('dans.unavailableExplained')}</Notice>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 flex-col gap-5">
-          <section className={panelClassName} aria-labelledby="dan-songs-heading">
-            <h2 id="dan-songs-heading" className="text-lg font-extrabold">
-              {t('dans.songs')}
-            </h2>
+          <section className={cn(panelClassName, 'space-y-2')} aria-labelledby="dan-songs-heading">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <h2 id="dan-songs-heading" className="text-lg font-extrabold">
+                {t('dans.songs')}
+              </h2>
+              {songExams.length > 0 && <PassLegend />}
+            </div>
             <ol className="divide-y">
               {dan.songs.map((song, i) => {
                 const text = chartText(song, i18n.resolvedLanguage)
@@ -643,53 +732,92 @@ function DanView({ id }: { id: string }) {
                   <li
                     key={i}
                     className={cn(
-                      'flex flex-wrap items-center gap-3 py-3',
+                      'flex items-center gap-3 py-3.5',
                       !song.available && 'opacity-60',
                     )}
                   >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground tabular-nums">
+                    <span className="w-5 shrink-0 text-center text-lg font-extrabold text-muted-foreground tabular-nums">
                       {i + 1}
                     </span>
-                    {song.hidden && !isOwner ? (
-                      <HiddenTitle />
-                    ) : (
-                      <Link
-                        to={`/charts/${song.chart.id}`}
-                        className="min-w-0 font-medium hover:underline"
-                      >
-                        {text.title}
-                        {text.subtitle && (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {text.subtitle}
-                          </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {song.hidden && !isOwner ? (
+                          <HiddenTitle />
+                        ) : (
+                          <Link
+                            to={`/charts/${song.chart.id}`}
+                            className="min-w-0 font-bold wrap-anywhere hover:underline"
+                          >
+                            {text.title}
+                          </Link>
                         )}
-                      </Link>
-                    )}
+                        {song.hidden && <Badge variant="outline">{t('dans.hiddenTitle')}</Badge>}
+                        {!song.available && (
+                          <Badge variant="destructive">{t('dans.changed')}</Badge>
+                        )}
+                      </div>
+                      {text.subtitle && !(song.hidden && !isOwner) && (
+                        <p className="text-xs wrap-anywhere text-muted-foreground">
+                          {text.subtitle}
+                        </p>
+                      )}
+                      {/* What is asked of this song alone stands under it. */}
+                      {songExams.some((exam) => exam.value[i]) && (
+                        <ul
+                          className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm"
+                          aria-label={t('dans.exams')}
+                        >
+                          {songExams.map((exam, n) => {
+                            const line = exam.value[i]
+                            return (
+                              line && (
+                                <li key={n}>
+                                  <PassLine exam={exam} line={line} />
+                                </li>
+                              )
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </div>
                     <SongLevel song={song} />
-                    {song.hidden && <Badge variant="outline">{t('dans.hiddenTitle')}</Badge>}
-                    {!song.available && <Badge variant="destructive">{t('dans.changed')}</Badge>}
                   </li>
                 )
               })}
             </ol>
           </section>
-          <section className={cn(panelClassName, 'space-y-3')} aria-labelledby="dan-exams-heading">
-            <h2 id="dan-exams-heading" className="text-lg font-extrabold">
-              {t('dans.exams')}
-            </h2>
-            <div className="overflow-x-auto">
-              <ExamTable dan={dan} />
-            </div>
-          </section>
+          {wholeExams.length > 0 && (
+            <section
+              className={cn(panelClassName, 'space-y-2')}
+              aria-labelledby="dan-exams-heading"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h2 id="dan-exams-heading" className="text-lg font-extrabold">
+                  {t('dans.wholeExams')}
+                </h2>
+                <PassLegend />
+              </div>
+              <ul className="grid gap-x-8 sm:grid-cols-2">
+                {wholeExams.map((exam, i) => (
+                  <li
+                    key={i}
+                    className="flex items-baseline justify-between gap-3 border-b py-2.5 text-sm [&>span:last-child]:text-base"
+                  >
+                    <PassLine exam={exam} line={exam.value} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         <aside className="flex min-w-0 flex-col gap-5">
-          {/* The code is what a player types into the game to play this course. */}
-          <section className={cn(panelClassName, 'space-y-4')}>
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-muted-foreground">{t('dans.code')}</h2>
-              <code className="block rounded-[14px] bg-muted px-3 py-2 text-center font-mono text-2xl font-bold tracking-[0.3em]">
-                {dan.code}
-              </code>
+          <section className={cn(panelClassName, 'space-y-4')} aria-labelledby="dan-code-heading">
+            <div className="space-y-2">
+              <h2 id="dan-code-heading" className="text-sm font-semibold text-muted-foreground">
+                {t('dans.code')}
+              </h2>
+              <DanCode code={dan.code} size="lg" />
+              <p className="text-xs text-muted-foreground">{t('dans.codeUse')}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <VoteControl
@@ -725,9 +853,9 @@ function DanView({ id }: { id: string }) {
             </h2>
             <ul className="space-y-1 text-sm">
               {dan.rewards.dan !== undefined && (
-                <li className="flex items-center gap-2">
+                <li className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <MedalIcon className="size-4 shrink-0" aria-hidden="true" />
-                  {t('dans.rewardDan', { dan: danNames[dan.rewards.dan] })}
+                  <span>{t('dans.rewardDan', { dan: danNames[dan.rewards.dan] })}</span>
                   {!dan.official && (
                     <span className="text-muted-foreground">
                       {t('dans.rewardDanNeedsOfficial')}

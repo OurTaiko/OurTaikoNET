@@ -825,6 +825,10 @@
     "red": "赤",
     "gold": "金",
     "redGold": "赤 / 金",
+    "wholeExams": "全程合格条件",
+    "redPass": "赤合格",
+    "goldPass": "金合格",
+    "codeUse": "在游戏「段位道場」的外传入口输入这个码即可挑战。",
     "examTypes": {
       "gauge": "魂槽 %",
       "good": "良",

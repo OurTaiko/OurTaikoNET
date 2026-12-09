@@ -837,6 +837,10 @@
     "red": "Red",
     "gold": "Gold",
     "redGold": "Red / gold",
+    "wholeExams": "Whole-course conditions",
+    "redPass": "Red pass",
+    "goldPass": "Gold pass",
+    "codeUse": "Enter it at the 外伝 entry of the game's 段位道場 to challenge the course.",
     "examTypes": {
       "gauge": "Soul gauge %",
       "good": "Good",

@@ -825,6 +825,10 @@
     "red": "적",
     "gold": "금",
     "redGold": "적 / 금",
+    "wholeExams": "전체 합격 조건",
+    "redPass": "적합격",
+    "goldPass": "금합격",
+    "codeUse": "게임 단위도장의 「외전」에서 이 코드를 입력하면 도전할 수 있습니다.",
     "examTypes": {
       "gauge": "혼 게이지 %",
       "good": "양",
