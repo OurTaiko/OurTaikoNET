@@ -91,7 +91,9 @@ var uploadFields = []string{"difficultyMakers", "description", "categoryIds", "n
 var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds", "eventId")
 
 // uploadFileFields are the files a chart submission may carry, each at most once.
-var uploadFileFields = []string{"tja", "audio", "cover", "bgimage", "movie"}
+var uploadFileFields = []string{"tja", "audio", "cover", "bgimage", "movie", "lyrics"}
+
+const invalidFilesMessage = "文件类型、数量或文件名无效；封面与背景图片仅支持 JPG / PNG / WebP，视频仅支持 MP4 / WebM / MOV，歌词仅支持 LRC / SRT / VTT / ASS / SSA，文件名不能包含路径"
 
 type stagedFile struct {
 	name, path, sha string
@@ -117,9 +119,12 @@ func receiveFile(w http.ResponseWriter, part io.Reader, field, name, path string
 	case "movie":
 		validExtension = video.ValidExtension(name)
 		maxBytes = video.MaxBytes
+	case "lyrics":
+		validExtension = tja.LyricExtension(name) != ""
+		maxBytes = tja.MaxLyrics
 	}
 	if !tja.SafeFilename(name) || !validExtension {
-		problem(w, 400, "UPLOAD_FILES_INVALID", "文件类型、数量或文件名无效；封面与背景图片仅支持 JPG / PNG / WebP，视频仅支持 MP4 / WebM / MOV，文件名不能包含路径")
+		problem(w, 400, "UPLOAD_FILES_INVALID", invalidFilesMessage)
 		return nil, false
 	}
 	out, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -187,7 +192,7 @@ func (s *Server) receiveUploadForm(w http.ResponseWriter, r *http.Request, user,
 		switch {
 		case slices.Contains(uploadFileFields, field):
 			if files[field] != nil {
-				problem(w, 400, "UPLOAD_FILES_INVALID", "文件类型、数量或文件名无效；封面与背景图片仅支持 JPG / PNG / WebP，视频仅支持 MP4 / WebM / MOV，文件名不能包含路径")
+				problem(w, 400, "UPLOAD_FILES_INVALID", invalidFilesMessage)
 				return nil, nil, false
 			}
 			f, ok := receiveFile(w, part, field, name, filepath.Join(dir, field))
@@ -300,8 +305,8 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	tf, af, cf, mv, bg := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"]
-	if s.source().Official && tf == nil && af == nil && mv == nil && bg == nil {
+	tf, af, cf, mv, bg, lf := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"], files["lyrics"]
+	if s.source().Official && tf == nil && af == nil && mv == nil && bg == nil && lf == nil {
 		if event != "" {
 			problem(w, 422, "EVENT_INVALID", "没有谱面文件的乐曲不能参加活动")
 			return
@@ -337,6 +342,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	lyrics, _, ok := checkLyrics(w, data, lf, nil)
+	if !ok {
+		return
+	}
 	if !reservePending(w, s) {
 		return
 	}
@@ -355,6 +364,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			parts = append(parts, f.name, f.sha)
 		}
 	}
+	// So do requests without lyrics.
+	if lf != nil {
+		parts = append(parts, "lyrics", lf.name, lf.sha)
+	}
 	// Requests without co-creators keep the digest they always had.
 	if len(collaborators) > 0 {
 		parts = append(parts, "collaborators", strings.Join(collaborators, ","))
@@ -365,7 +378,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	job := &uploadJob{
 		event: event, eventAccounts: eventAccounts,
-		user: u.User.ID, key: key, dir: dir, tja: tf, audio: af, cover: cf, background: bg, movie: mv, normalized: data, meta: meta,
+		user: u.User.ID, key: key, dir: dir, tja: tf, audio: af, cover: cf, background: bg, movie: mv, lyricFile: lf, lyrics: lyrics, normalized: data, meta: meta,
 		description: description, flags: flags, nijiiroID: nijiiroID, officialID: officialID, fields: fields, keepMovie: keepMovie, keepBackground: keepBackground, collaborators: collaborators,
 		// RFC 7240: the client asks not to wait for processing.
 		async: strings.Contains(strings.ToLower(r.Header.Get("Prefer")), "respond-async"), done: make(chan uploadResult, 1),
@@ -452,6 +465,44 @@ func checkImages(w http.ResponseWriter, data []byte, cf, bg *stagedFile, existin
 		return existing != nil && existing.BackgroundHash != "", true
 	}
 	return false, true
+}
+
+// checkLyrics matches the lyric file sent with the one the TJA names with LYRICS (or
+// LYRICFILE), which it must declare, and reads it as UTF-8 text: the stored file is that
+// text. A chart keeps one lyric file, so a TJA sent with one may name only that. A
+// replacement still declaring lyrics without a new file keeps the chart's stored file (keep
+// reports that). It reports false after answering.
+func checkLyrics(w http.ResponseWriter, data []byte, lf *stagedFile, existing *Chart) (text []byte, keep, ok bool) {
+	declared := tja.LyricFiles(data)
+	switch {
+	case len(declared) == 0 && lf != nil:
+		problem(w, 400, "UPLOAD_FILES_INVALID", "TJA 没有声明 LYRICS，不能上传歌词文件")
+		return nil, false, false
+	case len(declared) == 0:
+		return nil, false, true
+	case lf == nil:
+		// Declared without a file: a replacement keeps the stored lyrics, and a chart without
+		// any is published without (LYRICS is cleared).
+		return nil, existing != nil && existing.LyricsHash != "", true
+	case len(declared) > 1:
+		invalidTJA(w, &tja.Issue{Code: "TJA_LYRICS_MULTIPLE", Message: fmt.Sprintf("LYRICS 引用了 %d 个文件，网站的谱面只能带一个歌词文件。请让 LYRICS 只写「%s」后重新选择。", len(declared), lf.name), Expected: lf.name, Actual: strings.Join(declared, ",")})
+		return nil, false, false
+	}
+	if named := tja.HeaderFile(declared[0]); norm.NFC.String(named) != norm.NFC.String(lf.name) {
+		invalidTJA(w, &tja.Issue{Code: "TJA_LYRICS_MISMATCH", Message: fmt.Sprintf("LYRICS 引用了「%s」，但你选择的歌词文件是「%s」。请选择对应文件，或修改 TJA 的 LYRICS 后重新选择。", named, lf.name), Expected: named, Actual: lf.name})
+		return nil, false, false
+	}
+	raw, e := os.ReadFile(lf.path)
+	if e != nil {
+		internal(w, e)
+		return nil, false, false
+	}
+	text, ok = tja.NormalizeLyrics(raw)
+	if !ok {
+		problem(w, 422, "LYRICS_INVALID", "歌词文件不是有效的 UTF-8 文本，或为空、超过 1 MiB")
+		return nil, false, false
+	}
+	return text, false, true
 }
 
 // reservePending takes a place in the bounded queue of accepted uploads.

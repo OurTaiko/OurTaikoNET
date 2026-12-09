@@ -13,7 +13,7 @@ type PackageFile = {
 }
 
 /** Stored files that make up a chart package, in archive order. */
-const packaged = ['tja', 'audio', 'movie', 'cover', 'bgimage'] as const
+const packaged = ['tja', 'audio', 'movie', 'cover', 'bgimage', 'lyrics'] as const
 
 /** Characters that Windows, macOS or Linux reject in a file name. */
 const unsafe = /[\\/:*?"<>|\p{Cc}]/gu

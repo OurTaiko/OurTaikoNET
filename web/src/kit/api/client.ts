@@ -56,7 +56,7 @@ export function previewReplacement(
   })
 }
 /** The files a chart submission carries; uploadChart stages each of them first. */
-const uploadFileFields = new Set(['tja', 'audio', 'cover', 'bgimage', 'movie'])
+const uploadFileFields = new Set(['tja', 'audio', 'cover', 'bgimage', 'movie', 'lyrics'])
 
 // Files already staged, by file and field: a submission sent again (after a busy server, or
 // with a corrected TJA) names them instead of sending them again. The server keeps a staged

@@ -21,7 +21,7 @@ import { t as translate } from './i18n'
 import { validateFiles, validateMovie } from './tja'
 import type { PreparedTja } from './tja'
 import type { ChartBase } from './api/types'
-import { validateImages } from './folder-upload'
+import { validateImages, validateLyrics } from './folder-upload'
 import type { FolderChart } from './folder-upload'
 
 type State = 'checking' | 'ready' | 'invalid' | 'uploading' | 'waiting' | 'sent' | 'failed'
@@ -111,6 +111,7 @@ export function BatchUpload({
           const prepared = await validateFiles(chart.tja, chart.audio)
           validateMovie(prepared, chart.movie)
           await validateImages(prepared, chart.cover, chart.background)
+          await validateLyrics(prepared, chart.lyrics)
           if (active) update(index, { state: 'ready', prepared, warning, include: true })
         } catch (e) {
           if (active) update(index, { state: 'invalid', message: (e as Error).message, warning })
@@ -149,6 +150,7 @@ export function BatchUpload({
       if (chart.movie) form.append('movie', chart.movie)
       if (chart.cover) form.append('cover', chart.cover)
       if (chart.background) form.append('bgimage', chart.background)
+      if (chart.lyrics) form.append('lyrics', chart.lyrics)
       for (const [name, value] of Object.entries(fields)) form.append(name, value)
       form.append('description', '')
       form.append('categoryIds', JSON.stringify(categoryIds))

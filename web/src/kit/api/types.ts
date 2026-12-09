@@ -164,6 +164,13 @@ export type ChartBase = {
   /** Background image (BGIMAGE) as stored WebP; absent when the chart has none. */
   bgimageHash?: string
   /**
+   * Lyric file (LYRICS) as stored UTF-8, and its format (lrc, srt, vtt, ass or ssa); absent when
+   * the chart has none.
+   */
+  lyricsHash?: string
+  lyricsSize?: number
+  lyricsFormat?: string
+  /**
    * The play backdrop the game uses for this chart (scene-presets.ts): the TJA's SCENEPRESET,
    * which the site rewrites. "" for none.
    */

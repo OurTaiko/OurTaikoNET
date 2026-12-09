@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { headerFile, scanFolder, songHeaders, validateImages } from './folder-upload'
+import {
+  headerFile,
+  scanFolder,
+  songHeaders,
+  validateImages,
+  validateLyrics,
+} from './folder-upload'
 import type { FolderFile } from './folder-upload'
 
 const file = (path: string, content: BlobPart = 'x'): FolderFile => ({
@@ -107,5 +113,47 @@ describe('scanning a folder', () => {
     const [chart] = await scanFolder([file('jp/song.tja', data), file('jp/曲.ogg')])
     expect(chart.audio?.name).toBe('曲.ogg')
     expect(chart.missing).toEqual([])
+  })
+})
+
+describe('lyrics', () => {
+  it('takes the file LYRICS names from the folder, as UTF-8', async () => {
+    // 「歌」 in Shift-JIS, then a line of ASCII.
+    const shiftJis = new Uint8Array([
+      0x5b, 0x30, 0x30, 0x3a, 0x30, 0x31, 0x2e, 0x30, 0x30, 0x5d, 0x89, 0xcc, 0x0a,
+    ])
+    const [a, b, c] = await scanFolder([
+      file('a/a.tja', tja('WAVE:a.ogg\nLYRICFILE:lyrics\\Song.LRC , other.lrc\n')),
+      file('a/a.ogg'),
+      file('a/lyrics/song.lrc', shiftJis),
+      file('b/b.tja', tja('WAVE:b.ogg\nLYRICS:gone.srt\n')),
+      file('b/b.ogg'),
+      file('c/c.tja', tja('WAVE:c.ogg\n')),
+      file('c/c.ogg'),
+      file('c/c.lrc'),
+    ])
+    expect(a.lyrics?.name).toBe('Song.LRC')
+    expect(await a.lyrics?.text()).toBe('[00:01.00]歌\n')
+    expect(a.missing).toEqual([])
+    expect(b.lyrics).toBeNull()
+    expect(b.missing).toEqual([{ header: 'LYRICS', value: 'gone.srt' }])
+    // A chart takes no lyrics its headers do not name.
+    expect(c.lyrics).toBeNull()
+  })
+
+  it('checks a chosen lyric file against LYRICS', async () => {
+    const prepared = (headers: string) => ({ file: new File([tja(headers)], 'a.tja') })
+    const lyrics = new File(['x'], 'a.ass')
+    await expect(validateLyrics(prepared('LYRICS:sub/a.ass\n'), lyrics)).resolves.toBeUndefined()
+    await expect(validateLyrics(prepared(''), null)).resolves.toBeUndefined()
+    await expect(validateLyrics(prepared(''), lyrics)).rejects.toMatchObject({
+      code: 'UPLOAD_FILES_INVALID',
+    })
+    await expect(validateLyrics(prepared('LYRICS:b.ass\n'), lyrics)).rejects.toMatchObject({
+      code: 'TJA_LYRICS_MISMATCH',
+    })
+    await expect(validateLyrics(prepared('LYRICS:a.ass,b.ass\n'), lyrics)).rejects.toMatchObject({
+      code: 'TJA_LYRICS_MULTIPLE',
+    })
   })
 })

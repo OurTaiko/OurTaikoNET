@@ -18,6 +18,9 @@ type resourceLink struct {
 	SHA256      string `json:"sha256"`
 	Size        int64  `json:"size"`
 	ContentType string `json:"contentType"`
+	// Format is how a lyric file is read: lrc, srt, vtt, ass or ssa (Path ends in it too, but
+	// an address a client is given may not).
+	Format string `json:"format,omitempty"`
 }
 
 // filePath is the file stored at key as clients name it (package files): its path under the
@@ -90,6 +93,13 @@ func (s *Server) resourceLinks(w http.ResponseWriter, r *http.Request) {
 	}
 	if e == nil && c.MovieKey != "" {
 		e = add("movie", c.MovieKey, c.MovieHash+"."+video.Extension, video.MediaType, c.MovieHash, c.MovieSize)
+	}
+	// The game reads a lyric file by its format.
+	if e == nil && c.LyricsKey != "" {
+		e = add("lyrics", c.LyricsKey, c.LyricsHash+"."+c.LyricsFormat, lyricsMediaType, c.LyricsHash, c.LyricsSize)
+		lyrics := resources["lyrics"]
+		lyrics.Format = c.LyricsFormat
+		resources["lyrics"] = lyrics
 	}
 	if e == nil {
 		e = tx.Commit(r.Context())

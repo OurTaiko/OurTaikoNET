@@ -84,7 +84,7 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	tf, af, cf, mv, bg := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"]
+	tf, af, cf, mv, bg, lf := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"], files["lyrics"]
 	if tf == nil || (!c.HasFiles && af == nil) {
 		if c.HasFiles {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "必须选择新的 TJA，音频可沿用当前文件")
@@ -104,6 +104,10 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 		if f != nil {
 			parts = append(parts, f.name, f.sha)
 		}
+	}
+	// Requests without lyrics keep the digest they had.
+	if lf != nil {
+		parts = append(parts, "lyrics", lf.name, lf.sha)
 	}
 	digest := web.Hash(strings.Join(parts, "\n"))
 	if s.answeredUpload(w, r, u.User.ID, key, digest, &c) {
@@ -171,13 +175,18 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	lyrics, keepLyrics, ok := checkLyrics(w, data, lf, &c)
+	if !ok {
+		return
+	}
 	if !reservePending(w, s) {
 		return
 	}
 	job := &uploadJob{
 		user: u.User.ID, key: key, dir: dir, existingID: c.ID, audioHash: c.AudioHash, movieHash: c.MovieHash,
 		coverHash: c.CoverHash, backgroundHash: c.BackgroundHash, keepBackground: keepBackground,
-		tja: tf, audio: af, cover: cf, background: bg, movie: mv, normalized: data, meta: meta,
+		lyricsHash: c.LyricsHash, lyricsFormat: c.LyricsFormat, keepLyrics: keepLyrics,
+		tja: tf, audio: af, cover: cf, background: bg, movie: mv, lyricFile: lf, lyrics: lyrics, normalized: data, meta: meta,
 		description: description, flags: flags, nijiiroID: nijiiroID, officialID: officialID, fields: fields,
 		keepMovie: keepMovie, keepTitles: fields["keepTitles"] == "true",
 		async: strings.Contains(strings.ToLower(r.Header.Get("Prefer")), "respond-async"), done: make(chan uploadResult, 1),
