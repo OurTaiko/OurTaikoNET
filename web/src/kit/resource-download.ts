@@ -4,9 +4,16 @@ import { fetchWithFallback, fileUrls } from './distribution'
 import { chartKeys } from './queries/charts'
 
 /** One of a chart's stored files as its manifest lists it: a path under the distribution root. */
-export type ChartResource = { path: string; sha256: string; size: number; contentType: string }
+export type ChartResource = {
+  path: string
+  sha256: string
+  size: number
+  contentType: string
+  /** A lyric file's format: lrc, srt, vtt, ass or ssa. */
+  format?: string
+}
 export type ChartResources = Partial<
-  Record<'tja' | 'audio' | 'cover' | 'preview' | 'bgimage' | 'movie', ChartResource>
+  Record<'tja' | 'audio' | 'cover' | 'preview' | 'bgimage' | 'movie' | 'lyrics', ChartResource>
 >
 
 /**

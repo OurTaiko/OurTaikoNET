@@ -14,7 +14,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   WaveformIcon as AudioLines,
   FileAudioIcon as FileMusic,
-  CheckIcon as Check,
   CircleNotchIcon as LoaderCircle,
   UploadSimpleIcon as Upload,
   FolderOpenIcon as FolderOpen,
@@ -34,7 +33,16 @@ import { useSession } from '@sitekit/session'
 import { prepareTja, validateFiles, validateMovie } from '@sitekit/tja'
 import { BatchUpload } from '@sitekit/batch-upload'
 import { BackgroundPicker } from '@sitekit/components/background-picker'
-import { chosenFiles, droppedFiles, scanFolder, validateImages } from '@sitekit/folder-upload'
+import {
+  chosenFiles,
+  droppedFiles,
+  scanFolder,
+  validateImages,
+  validateLyrics,
+} from '@sitekit/folder-upload'
+import { LyricsPicker } from '@sitekit/components/lyrics-picker'
+import { FileSlot } from '@sitekit/components/file-slot'
+import { readLyrics } from '@sitekit/lyrics'
 import type { FolderChart, FolderFile } from '@sitekit/folder-upload'
 import type { PreparedTja } from '@sitekit/tja'
 import { blockName, slotKey } from '@sitekit/courses'
@@ -153,7 +161,9 @@ export function UploadPage({
   const [audioDuration, setAudioDuration] = useState<number | null>(null)
   // The background image, which the TJA must name with BGIMAGE.
   const [background, setBackground] = useState<File | null>(null)
-  // Chosen images that are not the ones the TJA names (PREIMAGE, BGIMAGE).
+  // The lyric file, which the TJA must name with LYRICS; kept as UTF-8 (readLyrics).
+  const [lyrics, setLyrics] = useState<File | null>(null)
+  // Chosen images and lyrics that are not the ones the TJA names (PREIMAGE, BGIMAGE, LYRICS).
   const [imageError, setImageError] = useState('')
   // A folder with several charts publishes them in a batch instead of this form.
   const [batch, setBatch] = useState<FolderChart[] | null>(null)
@@ -162,13 +172,15 @@ export function UploadPage({
     let active = true
     setImageError('')
     if (metadata)
-      validateImages(metadata, cover, background).catch((e: Error) => {
-        if (active) setImageError(e.message)
-      })
+      validateImages(metadata, cover, background)
+        .then(() => validateLyrics(metadata, lyrics))
+        .catch((e: Error) => {
+          if (active) setImageError(e.message)
+        })
     return () => {
       active = false
     }
-  }, [metadata, cover, background])
+  }, [metadata, cover, background, lyrics])
   useEffect(() => () => controller.current?.abort(), [])
   useEffect(() => {
     let active = true
@@ -251,6 +263,7 @@ export function UploadPage({
       setAudio(chart.audio ?? (retainedAudioName ? null : audio))
       setCover(chart.cover)
       setBackground(chart.background)
+      setLyrics(chart.lyrics)
       setMovie(chart.movie)
       for (const m of chart.missing)
         if (m.header !== 'WAVE')
@@ -393,6 +406,7 @@ export function UploadPage({
         if (audio) form.append('audio', audio)
         if (movie) form.append('movie', movie)
         if (background) form.append('bgimage', background)
+        if (lyrics) form.append('lyrics', lyrics)
       }
       if (cover) form.append('cover', cover)
       if (replacing) form.append('confirmReset', 'true')
@@ -444,36 +458,32 @@ export function UploadPage({
   }
   const fileTile = (kind: 'tja' | 'audio') => {
     const file = kind === 'tja' ? tja : audio
+    const keeps = kind === 'audio' && retainedAudioName
     return (
-      <Label className="flex min-w-0 flex-col items-start gap-3 rounded-[20px] border p-4 [&>span]:w-full [&_small]:mt-1 [&_small]:block [&_small]:truncate [&_small]:text-muted-foreground">
-        {kind === 'tja' ? <FileMusic size={24} /> : <AudioLines size={24} />}
-        <span>
-          <b>{kind === 'tja' ? t('messages.tjaChart') : t('messages.oggMp3Audio')}</b>
-          <small>
-            {file
-              ? file.name
-              : kind === 'tja'
-                ? t('messages.tjaUpTo2Mib')
-                : retainedAudioName
-                  ? t('messages.keepAudio', { filename: retainedAudioName })
-                  : t('messages.oggMp3UpTo100Mib')}
-          </small>
-        </span>
-        {file ? (
-          <Check size={18} />
-        ) : (
-          <span className="text-xs text-muted-foreground">{t('messages.choose')}</span>
-        )}
-        <Input
-          type="file"
-          aria-label={
-            kind === 'tja' ? t('messages.chooseTjaChart') : t('messages.chooseOggOrMp3Audio')
-          }
-          accept={kind === 'tja' ? '.tja' : '.ogg,.mp3'}
-          disabled={busy}
-          onChange={(e) => choose(kind, e.target.files?.[0] ?? null)}
-        />
-      </Label>
+      <FileSlot
+        icon={kind === 'tja' ? <FileMusic /> : <AudioLines />}
+        title={kind === 'tja' ? t('messages.tjaChart') : t('messages.oggMp3Audio')}
+        hint={
+          kind === 'tja'
+            ? t('messages.tjaUpTo2Mib')
+            : keeps
+              ? t('messages.keepAudio', { filename: retainedAudioName })
+              : t('messages.oggMp3UpTo100Mib')
+        }
+        file={file}
+        accept={kind === 'tja' ? '.tja' : '.ogg,.mp3'}
+        chooseLabel={
+          kind === 'tja' ? t('messages.chooseTjaChart') : t('messages.chooseOggOrMp3Audio')
+        }
+        removeLabel={
+          keeps
+            ? t('messages.currentAudio', { filename: retainedAudioName })
+            : t('messages.clearSelection')
+        }
+        disabled={busy}
+        onChoose={(chosen) => choose(kind, chosen)}
+        onRemove={() => choose(kind, null)}
+      />
     )
   }
   const existingTitle = existing ? chartText(existing, i18n.resolvedLanguage).title : ''
@@ -616,18 +626,6 @@ export function UploadPage({
                   {fileTile('tja')}
                   {fileTile('audio')}
                 </div>
-                {retainedAudioName && audio && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="default"
-                    className="self-start"
-                    disabled={busy}
-                    onClick={() => choose('audio', null)}
-                  >
-                    {t('messages.currentAudio', { filename: retainedAudioName })}
-                  </Button>
-                )}
                 <p className="text-sm text-muted-foreground">
                   {retainedAudioName && !audio ? t('db.replaceWaveHint') : t('db.uploadWaveHint')}
                 </p>
@@ -641,9 +639,11 @@ export function UploadPage({
                     {t('db.tjaConverted', { encoding: metadata.sourceEncoding })}
                   </p>
                 )}
-                <CoverPicker file={cover} onChange={setCover} disabled={busy} />
-                <div className="flex min-w-0 flex-col gap-3">
-                  <h3 className="text-sm font-extrabold">{t('messages.backgroundMovie')}</h3>
+                <h3 className="-mb-1 text-sm font-extrabold text-muted-foreground">
+                  {t('folderUpload.optionalFiles')}
+                </h3>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  <CoverPicker file={cover} onChange={setCover} disabled={busy} />
                   <MoviePicker
                     file={movie}
                     disabled={busy}
@@ -653,9 +653,6 @@ export function UploadPage({
                       setMovie(file)
                     }}
                   />
-                </div>
-                <div className="flex min-w-0 flex-col gap-3">
-                  <h3 className="text-sm font-extrabold">{t('folderUpload.backgroundTitle')}</h3>
                   <BackgroundPicker
                     file={background}
                     disabled={busy}
@@ -667,6 +664,23 @@ export function UploadPage({
                     onChange={(file) => {
                       requestKey.current = createRequestKey()
                       setBackground(file)
+                    }}
+                  />
+                  <LyricsPicker
+                    file={lyrics}
+                    disabled={busy}
+                    hint={
+                      replacing && existing?.lyricsHash
+                        ? t('folderUpload.keepLyrics')
+                        : t('folderUpload.lyricsHint')
+                    }
+                    onChange={(file) => {
+                      requestKey.current = createRequestKey()
+                      if (!file) return setLyrics(null)
+                      readLyrics(file).then(setLyrics, (e: Error) => {
+                        setLyrics(null)
+                        notify(e.message, 'error')
+                      })
                     }}
                   />
                 </div>

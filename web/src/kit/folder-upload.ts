@@ -1,13 +1,14 @@
 import { isAudioFilename, isMovieFilename, maxTja, ValidationError } from './tja'
 import { coverFileError } from './cover'
 import { normalizeTja } from './tja-encoding'
+import { isLyricsFilename, lyricFiles, readLyrics } from './lyrics'
 import { t } from './i18n'
 
 /** A file from a dropped or chosen folder, with its '/'-separated path inside it. */
 export type FolderFile = { file: File; path: string }
 
 /** The song headers whose files an upload carries, beside WAVE. */
-export type FileHeader = 'WAVE' | 'PREIMAGE' | 'BGIMAGE' | 'BGMOVIE'
+export type FileHeader = 'WAVE' | 'PREIMAGE' | 'BGIMAGE' | 'BGMOVIE' | 'LYRICS'
 
 /** One TJA of a folder with the files its headers name, ready for the upload form. */
 export type FolderChart = {
@@ -21,6 +22,8 @@ export type FolderChart = {
   /** BGIMAGE's image. */
   background: File | null
   movie: File | null
+  /** LYRICS's lyric file, converted to UTF-8 (readLyrics). */
+  lyrics: File | null
   /** Headers whose file is not in the folder (or is not a usable image). */
   missing: { header: FileHeader; value: string }[]
 }
@@ -78,6 +81,30 @@ export async function validateImages(
     fail('UPLOAD_FILES_INVALID', coverFileError(background))
   check('PREIMAGE', cover)
   check('BGIMAGE', background)
+}
+
+/**
+ * A chosen lyric file must be the one the TJA names with LYRICS (or LYRICFILE), as the server
+ * checks: the TJA must declare it, and name that file alone.
+ */
+export async function validateLyrics(prepared: { file: File }, lyrics: File | null) {
+  if (!lyrics) return
+  const declared = lyricFiles(await prepared.file.text())
+  if (!declared.length) fail('UPLOAD_FILES_INVALID', t('folderUpload.lyricsNotDeclared'))
+  if (declared.length > 1)
+    fail(
+      'TJA_LYRICS_MULTIPLE',
+      t('folderUpload.lyricsSeveral', { count: declared.length, name: lyrics.name }),
+    )
+  const expected = headerFile(declared[0])
+  if (expected.normalize('NFC') !== lyrics.name.normalize('NFC'))
+    throw new ValidationError(
+      'TJA_LYRICS_MISMATCH',
+      t('folderUpload.lyricsMismatch', { expected, actual: lyrics.name }),
+      0,
+      expected,
+      lyrics.name,
+    )
 }
 function fail(code: string, message: string): never {
   throw new ValidationError(code, message)
@@ -162,7 +189,8 @@ async function readTja(file: File, folderAudio: File[]) {
 
 /**
  * Finds every TJA of a folder and, from its own folder, the files its headers name: WAVE's
- * audio, PREIMAGE's cover, BGIMAGE's background image and BGMOVIE's movie. Names match ignoring
+ * audio, PREIMAGE's cover, BGIMAGE's background image, BGMOVIE's movie and LYRICS's lyric file
+ * (converted to UTF-8; one that cannot be read counts as missing). Names match ignoring
  * case, as on the systems these folders come from, and a matched file takes the name its header
  * gives, which the upload checks. A chart takes no image or movie its headers do not name, and
  * is published without one that is missing. A missing WAVE falls back to the folder's only
@@ -180,7 +208,8 @@ export async function scanFolder(files: FolderFile[]): Promise<FolderChart[]> {
   for (const chart of charts) {
     const dir = directory(chart.path)
     const audios = inFolder(dir, isAudioFilename)
-    const headers = songHeaders(await readTja(chart.file, audios))
+    const text = await readTja(chart.file, audios)
+    const headers = songHeaders(text)
     const missing: FolderChart['missing'] = []
     const find = (header: FileHeader, test: (name: string) => boolean) => {
       const value = headers[header] ?? ''
@@ -195,6 +224,15 @@ export async function scanFolder(files: FolderFile[]): Promise<FolderChart[]> {
       return null
     }
     const only = (list: File[]) => (list.length === 1 ? plain(list[0]) : null)
+    // LYRICS is read as the game reads it; a chart takes its first file only.
+    let lyrics: File | null = null
+    const [named] = lyricFiles(text)
+    if (named) {
+      const found = byPath.get(key(resolve(dir, named)))
+      if (found && isLyricsFilename(found.file.name))
+        lyrics = await readLyrics(plain(found.file, headerFile(named))).catch(() => null)
+      if (!lyrics) missing.push({ header: 'LYRICS', value: named })
+    }
     out.push({
       path: chart.path,
       tja: plain(chart.file),
@@ -203,6 +241,7 @@ export async function scanFolder(files: FolderFile[]): Promise<FolderChart[]> {
       cover: find('PREIMAGE', isImageFilename),
       background: find('BGIMAGE', isImageFilename),
       movie: find('BGMOVIE', isMovieFilename),
+      lyrics,
       missing,
     })
   }

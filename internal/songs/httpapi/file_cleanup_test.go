@@ -27,11 +27,15 @@ func TestQueuedFilesAreCleanedUp(t *testing.T) {
 	}
 	lone, loneKey := store("webp")
 	shared, sharedKey := store("webp")
+	lyrics, lyricsKey := store("lrc")
 	if _, e := s.DB.Exec(ctx, `UPDATE charts SET cover_file=CASE WHEN id=$3 THEN $1::bigint ELSE $2::bigint END,bgimage_file=$2 WHERE id IN ($3,$4)`, lone, shared, w.song, w.other); e != nil {
 		t.Fatal(e)
 	}
+	if _, e := s.DB.Exec(ctx, `UPDATE charts SET lyric_file=$1 WHERE id=$2`, lyrics, w.song); e != nil {
+		t.Fatal(e)
+	}
 	// As if the program stopped right after the change: nothing releases the files.
-	if _, e := s.DB.Exec(ctx, `UPDATE charts SET cover_file=NULL,bgimage_file=NULL WHERE id=$1`, w.song); e != nil {
+	if _, e := s.DB.Exec(ctx, `UPDATE charts SET cover_file=NULL,bgimage_file=NULL,lyric_file=NULL WHERE id=$1`, w.song); e != nil {
 		t.Fatal(e)
 	}
 	count := func(query string, args ...any) (n int) {
@@ -41,14 +45,14 @@ func TestQueuedFilesAreCleanedUp(t *testing.T) {
 		}
 		return n
 	}
-	if count(`SELECT count(*) FROM retired_files WHERE storage_key=ANY($1)`, []string{loneKey, sharedKey}) != 2 {
+	if count(`SELECT count(*) FROM retired_files WHERE storage_key=ANY($1)`, []string{loneKey, sharedKey, lyricsKey}) != 3 {
 		t.Fatal("the database did not queue the files")
 	}
 	s.cleanupReplacedFiles()
 	if count(`SELECT count(*) FROM retired_files`) != 0 {
 		t.Fatal("queue not drained")
 	}
-	if count(`SELECT count(*) FROM chart_resources WHERE id=$1`, lone) != 0 || count(`SELECT count(*) FROM chart_resources WHERE id=$1`, shared) != 1 {
+	if count(`SELECT count(*) FROM chart_resources WHERE id=ANY($1)`, []int64{lone, lyrics}) != 0 || count(`SELECT count(*) FROM chart_resources WHERE id=$1`, shared) != 1 {
 		t.Fatal("file records", count(`SELECT count(*) FROM chart_resources`))
 	}
 	if f, e := s.Config.Objects.Open(ctx, loneKey); e == nil {

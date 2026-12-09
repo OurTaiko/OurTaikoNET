@@ -162,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/charts/{id}/preview", s.streamPreview)
 	mux.HandleFunc("GET /api/charts/{id}/movie", s.streamMovie)
 	mux.HandleFunc("GET /api/charts/{id}/bgimage", s.streamBackground)
+	mux.HandleFunc("GET /api/charts/{id}/lyrics", s.streamLyrics)
 	mux.HandleFunc("GET /api/charts/{id}/download", s.downloadPackage)
 	mux.HandleFunc("GET /api/charts/{id}/resources", s.resourceLinks)
 	mux.HandleFunc("POST /api/game/login", s.gameLogin)

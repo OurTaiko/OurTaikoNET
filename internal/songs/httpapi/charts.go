@@ -94,6 +94,12 @@ type Chart struct {
 	BackgroundHash string `json:"bgimageHash,omitempty"`
 	BackgroundSize int64  `json:"bgimageSize,omitempty"`
 	BackgroundKey  string `json:"-"`
+	// Lyric file (LYRICS), stored as UTF-8; empty when the chart has none. LyricsFormat is its
+	// extension (lrc, srt, vtt, ass or ssa), which says how the game reads it.
+	LyricsHash   string `json:"lyricsHash,omitempty"`
+	LyricsSize   int64  `json:"lyricsSize,omitempty"`
+	LyricsFormat string `json:"lyricsFormat,omitempty"`
+	LyricsKey    string `json:"-"`
 	// Only in an upload's own response: optional files that were left out.
 	FailedFiles []fileFailure `json:"failedFiles,omitempty"`
 	tja.Metadata
@@ -167,12 +173,14 @@ const chartSelect = `SELECT c.id,c.number_id,c.nijiiro_id,c.official_id,c.owner_
  (SELECT count(*) FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id WHERE d.chart_id=c.id),
  c.movie_offset,COALESCE(mf.sha256,''),COALESCE(mf.byte_size,0),COALESCE(mf.storage_key,''),
  COALESCE(bf.sha256,''),COALESCE(bf.byte_size,0),COALESCE(bf.storage_key,''),COALESCE(cf.storage_key,''),COALESCE(c.scene_preset,''),
+ COALESCE(lf.sha256,''),COALESCE(lf.byte_size,0),COALESCE(lf.extension,''),COALESCE(lf.storage_key,''),
  ARRAY(SELECT v.tag_id FROM chart_tag_votes v JOIN tags g ON g.id=v.tag_id WHERE v.chart_id=c.id AND v.vote=1 AND g.status='official'
    GROUP BY v.tag_id,g.position ORDER BY count(*) DESC,g.position),
  COALESCE((SELECT ce.event_id FROM chart_events ce WHERE ce.chart_id=c.id),'')
  FROM charts c LEFT JOIN chart_resources tf ON tf.id=c.tja_file LEFT JOIN chart_resources af ON af.id=c.audio_file
  LEFT JOIN chart_resources cf ON cf.id=c.cover_file LEFT JOIN chart_resources pf ON pf.id=c.preview_file
- LEFT JOIN chart_resources mf ON mf.id=c.movie_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file `
+ LEFT JOIN chart_resources mf ON mf.id=c.movie_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file
+ LEFT JOIN chart_resources lf ON lf.id=c.lyric_file `
 
 // readChart reads a row of chartSelect.
 func (s *Server) readChart(row pgx.Row) (Chart, error) {
@@ -184,7 +192,8 @@ func (s *Server) readChart(row pgx.Row) (Chart, error) {
 		&c.TJAName, &c.AudioName, &c.TJAHash, &c.TJASize, &c.AudioHash, &c.AudioSize, &c.TJAKey, &c.AudioKey, &c.CoverHash, &c.PreviewPath,
 		&c.Title, &c.Subtitle, &c.BPM, &c.Offset, &c.DemoStart, &c.Wave, &c.TitleTranslations, &c.SubtitleTranslations, &difficulties,
 		&c.Upvotes, &c.Downvotes, &c.CommentCount, &c.PlayCount, &c.MovieOffset, &c.MovieHash, &c.MovieSize, &c.MovieKey,
-		&c.BackgroundHash, &c.BackgroundSize, &c.BackgroundKey, &coverKey, &c.ScenePreset, &c.Tags, &c.EventID)
+		&c.BackgroundHash, &c.BackgroundSize, &c.BackgroundKey, &coverKey, &c.ScenePreset,
+		&c.LyricsHash, &c.LyricsSize, &c.LyricsFormat, &c.LyricsKey, &c.Tags, &c.EventID)
 	if e == nil {
 		c.SongCoverPath = s.filePath(coverKey)
 		c.OwnerID = c.OwnerIDs[0]
@@ -595,7 +604,7 @@ func (s *Server) deleteChart(ctx context.Context, id string) ([]int64, error) {
 	defer tx.Rollback(ctx)
 	// Serialize with score submissions, which hold the chart row FOR SHARE.
 	var files []*int64
-	if e = tx.QueryRow(ctx, `SELECT ARRAY[tja_file,audio_file,cover_file,preview_file,movie_file,bgimage_file] FROM charts WHERE id=$1 FOR UPDATE`, id).Scan(&files); e != nil {
+	if e = tx.QueryRow(ctx, `SELECT ARRAY[tja_file,audio_file,cover_file,preview_file,movie_file,bgimage_file,lyric_file] FROM charts WHERE id=$1 FOR UPDATE`, id).Scan(&files); e != nil {
 		return nil, e
 	}
 	if _, e = tx.Exec(ctx, `DELETE FROM scores WHERE difficulty_id IN (SELECT id FROM chart_difficulties WHERE chart_id=$1)`, id); e != nil {

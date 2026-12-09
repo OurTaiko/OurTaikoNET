@@ -96,6 +96,17 @@ func (s *Server) streamBackground(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// lyricsMediaType is how a lyric file is sent: every format the game reads is UTF-8 text.
+const lyricsMediaType = "text/plain; charset=utf-8"
+
+// streamLyrics sends the chart's lyric file (LYRICS) under its stored name, whose extension
+// says its format.
+func (s *Server) streamLyrics(w http.ResponseWriter, r *http.Request) {
+	if key, name, digest, ok := s.publishedFile(w, r, "lyric_file"); ok {
+		s.serveObject(w, r, key, digest+filepath.Ext(name), digest, lyricsMediaType, "inline")
+	}
+}
+
 // streamPreview sends the game's song-select preview clip.
 func (s *Server) streamPreview(w http.ResponseWriter, r *http.Request) {
 	if key, _, digest, ok := s.publishedFile(w, r, "preview_file"); ok {
@@ -104,8 +115,8 @@ func (s *Server) streamPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // downloadPackage builds a ZIP per request from the stored TJA, with the site's title and
-// subtitle in its headers, the stored audio and the movie if there is one. Audio and movie go
-// in under the names the stored TJA declares; a file awaiting rekeying still declares its
+// subtitle in its headers, the stored audio, and the movie and lyric file if there are. They
+// go in under the names the stored TJA declares; a file awaiting rekeying still declares its
 // uploaded name.
 func (s *Server) downloadPackage(w http.ResponseWriter, r *http.Request) {
 	c, e := s.readChart(s.DB.QueryRow(r.Context(), chartSelect+` WHERE c.id=$1 AND `+publishedChart, r.PathValue("id")))
@@ -155,6 +166,18 @@ func (s *Server) downloadPackage(w http.ResponseWriter, r *http.Request) {
 			name string
 			file io.Reader
 		}{tja.MovieName(stored), mf})
+	}
+	if names := tja.LyricFiles(stored); c.LyricsKey != "" && len(names) > 0 {
+		lf, e := s.Config.Objects.Open(r.Context(), c.LyricsKey)
+		if e != nil {
+			internal(w, e)
+			return
+		}
+		defer lf.Close()
+		entries = append(entries, struct {
+			name string
+			file io.Reader
+		}{names[0], lf})
 	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": strings.TrimSuffix(c.TJAName, filepath.Ext(c.TJAName)) + ".zip"}))

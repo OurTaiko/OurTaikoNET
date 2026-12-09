@@ -29,6 +29,10 @@ type uploadJob struct {
 	tja, audio, cover, movie *stagedFile
 	background               *stagedFile // the BGIMAGE file
 	keepBackground           bool        // a replacement still declaring BGIMAGE keeps backgroundHash
+	lyricFile                *stagedFile // the LYRICS file as sent
+	lyrics                   []byte      // its text, as stored (checkLyrics)
+	lyricsHash, lyricsFormat string      // that chart's lyric file and its extension
+	keepLyrics               bool        // a replacement still declaring LYRICS keeps lyricsHash
 	normalized               []byte
 	meta                     tja.Metadata
 	description              string
@@ -118,7 +122,8 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 			return failed(err)
 		}
 		// Kept files must still be the ones the uploader saw.
-		if (af == nil && current.AudioHash != j.audioHash) || (j.keepMovie && current.MovieHash != j.movieHash) || (j.cover == nil && current.CoverHash != j.coverHash) || (j.keepBackground && current.BackgroundHash != j.backgroundHash) {
+		if (af == nil && current.AudioHash != j.audioHash) || (j.keepMovie && current.MovieHash != j.movieHash) || (j.cover == nil && current.CoverHash != j.coverHash) || (j.keepBackground && current.BackgroundHash != j.backgroundHash) ||
+			(j.keepLyrics && current.LyricsHash != j.lyricsHash) {
 			return rejected(409, "CHART_FILES_CHANGED", "该乐曲的文件已被其他更新替换，请重新打开谱面页面")
 		}
 		duration = current.Duration
@@ -218,6 +223,19 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	if ok {
 		stored, ok = tja.SetSongHeader(stored, "BGIMAGE", backgroundName)
 	}
+	// LYRICS names the stored lyric file in the same way; the lyrics are text, kept as sent.
+	lyricsName, lyricsSHA, lyricsFormat := "", "", ""
+	if j.lyrics != nil {
+		lyricsSHA, lyricsFormat = web.Hash(string(j.lyrics)), tja.LyricExtension(j.lyricFile.name)
+	} else if j.keepLyrics {
+		lyricsSHA, lyricsFormat = j.lyricsHash, j.lyricsFormat
+	}
+	if lyricsSHA != "" {
+		lyricsName = lyricsSHA + "." + lyricsFormat
+	}
+	if ok {
+		stored, ok = tja.SetLyrics(stored, lyricsName)
+	}
 	if !ok {
 		return failed(errors.New("validated TJA lost a rewritten header"))
 	}
@@ -236,24 +254,29 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 		return failed(err)
 	}
 	defer tx.Rollback(context.Background())
-	var previousTJA, previousAudio, previousCover, previousMovie, previousBackground *int64
+	var previousTJA, previousAudio, previousCover, previousMovie, previousBackground, previousLyrics *int64
 	if j.existingID != "" {
 		// Serialize with other replacements, deletion and score submissions, and confirm the
 		// kept files once more now that nothing can change them.
-		var audioSHA, movieHash, coverHash, backgroundHash string
-		err = tx.QueryRow(ctx, `SELECT c.tja_file,c.audio_file,c.cover_file,c.movie_file,c.bgimage_file,COALESCE(af.sha256,''),COALESCE(mf.sha256,''),COALESCE(cf.sha256,''),COALESCE(bf.sha256,'') FROM charts c
+		var audioSHA, movieHash, coverHash, backgroundHash, lyricsHash string
+		err = tx.QueryRow(ctx, `SELECT c.tja_file,c.audio_file,c.cover_file,c.movie_file,c.bgimage_file,c.lyric_file,
+ COALESCE(af.sha256,''),COALESCE(mf.sha256,''),COALESCE(cf.sha256,''),COALESCE(bf.sha256,''),COALESCE(lf.sha256,'') FROM charts c
  LEFT JOIN chart_resources af ON af.id=c.audio_file LEFT JOIN chart_resources mf ON mf.id=c.movie_file
- LEFT JOIN chart_resources cf ON cf.id=c.cover_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE OF c`,
-			j.existingID).Scan(&previousTJA, &previousAudio, &previousCover, &previousMovie, &previousBackground, &audioSHA, &movieHash, &coverHash, &backgroundHash)
+ LEFT JOIN chart_resources cf ON cf.id=c.cover_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file
+ LEFT JOIN chart_resources lf ON lf.id=c.lyric_file WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE OF c`,
+			j.existingID).Scan(&previousTJA, &previousAudio, &previousCover, &previousMovie, &previousBackground, &previousLyrics,
+			&audioSHA, &movieHash, &coverHash, &backgroundHash, &lyricsHash)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return rejected(404, "CHART_NOT_FOUND", "谱面不存在或已删除")
 		}
 		if err != nil {
 			return failed(err)
 		}
-		// A cover or background image changed meanwhile would leave the stored TJA naming the old.
+		// A cover, background image or lyric file changed meanwhile would leave the stored TJA
+		// naming the old.
 		if (af == nil && (previousAudio == nil || audioSHA != j.audioHash)) || (j.keepMovie && movieHash != j.movieHash) ||
-			(coverData == nil && coverHash != j.coverHash) || (j.keepBackground && backgroundHash != j.backgroundHash) {
+			(coverData == nil && coverHash != j.coverHash) || (j.keepBackground && backgroundHash != j.backgroundHash) ||
+			(j.keepLyrics && lyricsHash != j.lyricsHash) {
 			return rejected(409, "CHART_FILES_CHANGED", "该乐曲的文件已被其他更新替换，请重新打开谱面页面")
 		}
 	}
@@ -297,6 +320,20 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	} else if j.keepBackground {
 		backgroundFile = previousBackground
 	}
+	var lyricFile *int64
+	if j.lyrics != nil {
+		path := filepath.Join(j.dir, "lyrics.stored")
+		if err := os.WriteFile(path, j.lyrics, 0600); err != nil {
+			return failed(err)
+		}
+		id, err := s.storeFile(ctx, tx, path, "lyrics."+lyricsFormat, lyricsFormat, lyricsMediaType, lyricsSHA, int64(len(j.lyrics)))
+		if err != nil {
+			return failed(err)
+		}
+		lyricFile = &id
+	} else if j.keepLyrics {
+		lyricFile = previousLyrics
+	}
 	titles, _ := json.Marshal(j.meta.TitleTranslations)
 	subtitles, _ := json.Marshal(j.meta.SubtitleTranslations)
 	id := j.existingID
@@ -305,16 +342,16 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 		// chart's own. A new audio retires the scores of every block (trigger
 		// charts_retire_scores).
 		_, err = tx.Exec(ctx, `UPDATE charts SET tja_file=$2,audio_file=$3,cover_file=$4,description=$5,category_flags=$6,nijiiro_id=$7,official_id=$8,
- bpm=$11,offset_seconds=$12,demo_start=$13,demo_end=$14,duration=$15,movie_file=$19,movie_offset=$20,bgimage_file=$21,scene_preset=$22,
+ bpm=$11,offset_seconds=$12,demo_start=$13,demo_end=$14,duration=$15,movie_file=$19,movie_offset=$20,bgimage_file=$21,scene_preset=$22,lyric_file=$23,
  title=CASE WHEN $18 THEN title ELSE $9 END,subtitle=CASE WHEN $18 THEN subtitle ELSE $10 END,
  title_translations=CASE WHEN $18 THEN title_translations ELSE $16 END,subtitle_translations=CASE WHEN $18 THEN subtitle_translations ELSE $17 END WHERE id=$1`,
 			id, tjaFile, audioFile, coverFile, j.description, j.flags, j.nijiiroID, j.officialID,
-			j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, demoEnd, duration, titles, subtitles, j.keepTitles, movieFile, j.meta.MovieOffset, backgroundFile, j.meta.ScenePreset)
+			j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, demoEnd, duration, titles, subtitles, j.keepTitles, movieFile, j.meta.MovieOffset, backgroundFile, j.meta.ScenePreset, lyricFile)
 	} else {
 		id = web.NewID()
-		_, err = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,tja_file,audio_file,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end,movie_file,movie_offset,bgimage_file,scene_preset)
- VALUES($20,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$21,$22)`,
-			j.nijiiroID, j.officialID, s.newChartOwner(j.user), tjaFile, audioFile, coverFile, j.description, j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, duration, titles, subtitles, j.flags, demoEnd, movieFile, j.meta.MovieOffset, id, backgroundFile, j.meta.ScenePreset)
+		_, err = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,tja_file,audio_file,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end,movie_file,movie_offset,bgimage_file,scene_preset,lyric_file)
+ VALUES($20,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$21,$22,$23)`,
+			j.nijiiroID, j.officialID, s.newChartOwner(j.user), tjaFile, audioFile, coverFile, j.description, j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, duration, titles, subtitles, j.flags, demoEnd, movieFile, j.meta.MovieOffset, id, backgroundFile, j.meta.ScenePreset, lyricFile)
 	}
 	if nijiiroConflict(err) {
 		return rejected(409, "NIJIIRO_ID_TAKEN", nijiiroTakenMessage)
@@ -347,7 +384,7 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	for _, change := range []struct {
 		before *int64
 		after  *int64
-	}{{previousTJA, &tjaFile}, {previousAudio, &audioFile}, {previousCover, coverFile}, {previousMovie, movieFile}, {previousBackground, backgroundFile}} {
+	}{{previousTJA, &tjaFile}, {previousAudio, &audioFile}, {previousCover, coverFile}, {previousMovie, movieFile}, {previousBackground, backgroundFile}, {previousLyrics, lyricFile}} {
 		if change.before != nil && (change.after == nil || *change.after != *change.before) {
 			retired = append(retired, *change.before)
 		}
@@ -510,7 +547,7 @@ func (s *Server) acceptUpload(w http.ResponseWriter, r *http.Request, j *uploadJ
 		return false
 	}
 	// The job owns its files now; staged ones they came from are used up.
-	dropStaged(j.tja, j.audio, j.cover, j.movie, j.background)
+	dropStaged(j.tja, j.audio, j.cover, j.movie, j.background, j.lyricFile)
 	s.enqueue(j)
 	if j.async {
 		web.Respond(w, 202, map[string]string{"status": "processing"})
