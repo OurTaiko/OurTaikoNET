@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { slotFromKey, slotKey } from './courses'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { CommentSection, danSubject } from './comments'
 import { danTitle } from './dan-title'
@@ -10,6 +10,8 @@ export { danTitle }
 import { VoteControl, VoteCounts } from './components/vote-control'
 import {
   ChatCircleIcon,
+  CopyIcon,
+  EyeSlashIcon,
   LockSimpleIcon,
   LockSimpleOpenIcon,
   MedalIcon,
@@ -37,7 +39,10 @@ import { ReadProblem } from './components/page-problem'
 import { isMissing } from './api/missing'
 import { useNotification } from './notification-context'
 import { TitleBand, profileTitlesPage, useProfileTitles } from './profile-titles'
+import { Skeleton } from './components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
 import { Textarea } from './components/ui/textarea'
+import { EmptyState } from './components/empty-state'
 import { useSession } from './session'
 import { cn } from './lib/utils'
 import { PageHero } from './components/page-hero'
@@ -144,7 +149,7 @@ export function ExamTable({ dan }: { dan: Pick<Dan, 'songs' | 'exams'> }) {
       </thead>
       <tbody>
         {dan.exams.map((exam, i) => {
-          const perSong = Array.isArray(exam.value[0]) || exam.value[0] === null
+          const perSong = isPerSong(exam)
           return (
             <tr key={i} className="border-t">
               <td className="py-2">
@@ -194,79 +199,223 @@ function SongLevel({ song }: { song: Dan['songs'][number] }) {
   )
 }
 
+// The course's 段位 as a dojo hangs it: a name tag of the course's colour in the game, the rank
+// written down it. A course that stands for no rank hangs a blank tag.
+function DanPlaque({ dan }: { dan: Pick<Dan, 'color' | 'rewards'> }) {
+  const { t } = useTranslation()
+  const rank = dan.rewards.dan === undefined ? undefined : danNames[dan.rewards.dan]
+  return (
+    <span
+      className="flex w-11 shrink-0 flex-col items-center gap-2 self-stretch rounded-[10px] pt-2 pb-3 text-[#2a1c10] shadow-[inset_0_-3px_0_rgb(0_0_0/0.14)] sm:w-12"
+      style={{ background: (danColors.find((c) => c.value === dan.color) ?? danColors[0]).hex }}
+    >
+      {/* The hole the tag hangs by. */}
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-card" />
+      {rank && (
+        <span
+          className="text-xl leading-none font-black tracking-[0.12em] [writing-mode:vertical-rl]"
+          aria-label={t('dans.rewardDan', { dan: rank })}
+        >
+          <span aria-hidden="true">{rank}</span>
+        </span>
+      )}
+    </span>
+  )
+}
+
+const isPerSong = (exam: DanExam) => Array.isArray(exam.value[0]) || exam.value[0] === null
+
+// A condition in a few words: what is counted and the line a red pass takes.
+function ExamLine({ exam, line }: { exam: DanExam; line: number[] }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {t(`dans.examTypes.${exam.type}`)}{' '}
+      <span
+        className="font-bold text-foreground tabular-nums"
+        title={t(`dans.ranges.${exam.range}`)}
+      >
+        {exam.range === 'more' ? '≥' : '<'} {line[0]}
+      </span>
+    </>
+  )
+}
+
 function DanCard({ dan }: { dan: Dan }) {
   const { t, i18n } = useTranslation()
   const session = useSession()
+  const { notify } = useNotification()
   const isOwner = session.user?.id === dan.ownerId
   const unavailable = dan.songs.some((s) => !s.available)
+  // The conditions of the whole course, and those with a line for each song.
+  const wholeExams = dan.exams.filter((exam) => !isPerSong(exam))
+  const songExams = dan.exams.filter(isPerSong) as (DanExam & { value: (number[] | null)[] })[]
+  const copyCode = () =>
+    navigator.clipboard?.writeText(dan.code).then(
+      () => notify(t('dans.codeCopied', { code: dan.code }), 'success'),
+      () => notify(dan.code, 'info', t('dans.code')),
+    )
   return (
-    <Link
-      to={`/dans/${dan.id}`}
-      className="flex flex-col gap-4 rounded-[20px] bg-card p-5 shadow-elev-1 transition-[translate,box-shadow] duration-200 ease-emphasized outline-none hover:-translate-y-0.5 hover:shadow-elev-2 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none"
-    >
-      <div className="flex items-start gap-3">
-        {/* The colour of the course's box in the game. */}
-        <span
-          aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-[14px] text-black/60"
-          style={{ background: (danColors.find((c) => c.value === dan.color) ?? danColors[0]).hex }}
-        >
-          <MedalIcon className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-extrabold tracking-tight">
-            {danTitle(dan.title, i18n.resolvedLanguage)}
-          </h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {dan.owner || t('dans.unknownOwner')}
-            <span aria-hidden="true"> · </span>
-            <span className="inline-flex gap-2 align-middle tabular-nums">
-              <VoteCounts upvotes={dan.upvotes} downvotes={dan.downvotes} />
-            </span>
-            <span aria-hidden="true"> · </span>
-            {t('interactions.commentCount', { count: dan.commentCount })}
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-1">
-          {dan.official && (
-            <Badge>
-              <SealCheckIcon aria-hidden="true" />
-              {t('dans.official')}
-            </Badge>
-          )}
-          {unavailable && (
-            <Badge variant="destructive">
-              <WarningIcon aria-hidden="true" />
-              {t('dans.unavailable')}
-            </Badge>
-          )}
-        </div>
-      </div>
-      <ol className="space-y-1.5 text-sm">
-        {dan.songs.map((song, i) => (
-          <li key={i} className="flex min-w-0 items-center gap-2">
-            <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
-            {song.hidden && !isOwner ? (
-              <span className="truncate">
-                <HiddenTitle />
-              </span>
-            ) : (
-              <span className="truncate font-medium">
-                {chartText(song, i18n.resolvedLanguage).title}
-              </span>
-            )}
-            {song.hidden && (
-              <Badge variant="outline" className="shrink-0">
-                {t('dans.hiddenTitle')}
+    // The whole card opens the course (the heading's link is stretched over it); the code is a
+    // button of its own above that.
+    <article className="relative flex gap-4 rounded-[20px] bg-card p-4 shadow-elev-1 transition-[translate,box-shadow] duration-200 ease-emphasized hover:-translate-y-0.5 hover:shadow-elev-2 has-[h2_a:focus-visible]:ring-3 has-[h2_a:focus-visible]:ring-ring has-[h2_a:focus-visible]:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none sm:p-5">
+      <DanPlaque dan={dan} />
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+        <header className="space-y-1">
+          <div className="flex items-start gap-2">
+            <h2 className="min-w-0 flex-1 text-lg leading-snug font-extrabold tracking-tight wrap-anywhere">
+              <Link
+                to={`/dans/${dan.id}`}
+                className="outline-none after:absolute after:inset-0 after:rounded-[20px]"
+              >
+                {danTitle(dan.title, i18n.resolvedLanguage)}
+              </Link>
+            </h2>
+            {dan.official && (
+              <Badge className="shrink-0">
+                <SealCheckIcon aria-hidden="true" />
+                {t('dans.official')}
               </Badge>
             )}
-            <SongLevel song={song} />
-          </li>
-        ))}
-      </ol>
-    </Link>
+          </div>
+          <p className="truncate text-xs text-muted-foreground">
+            {dan.owner || t('dans.unknownOwner')}
+          </p>
+        </header>
+        {unavailable && (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+            <WarningIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            {t('dans.unavailable')}
+          </p>
+        )}
+        <ol className="space-y-1.5 text-sm">
+          {dan.songs.map((song, i) => (
+            <li
+              key={i}
+              className={cn('flex min-w-0 items-center gap-2', !song.available && 'opacity-60')}
+            >
+              <span className="w-4 shrink-0 text-xs text-muted-foreground tabular-nums">
+                {i + 1}
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  {song.hidden && !isOwner ? (
+                    <HiddenTitle />
+                  ) : (
+                    <span className="truncate font-medium">
+                      {chartText(song, i18n.resolvedLanguage).title}
+                    </span>
+                  )}
+                  {/* Only the maker reads a hidden song's name, so only they need telling. */}
+                  {song.hidden && isOwner && (
+                    <span className="inline-flex shrink-0" title={t('dans.hiddenTitle')}>
+                      <EyeSlashIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                      <span className="sr-only">{t('dans.hiddenTitle')}</span>
+                    </span>
+                  )}
+                </div>
+                {/* What is asked of this song alone stands under it. */}
+                {songExams.some((exam) => exam.value[i]) && (
+                  <ul
+                    className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"
+                    aria-label={t('dans.exams')}
+                  >
+                    {songExams.map((exam, n) => {
+                      const line = exam.value[i]
+                      return (
+                        line && (
+                          <li key={n}>
+                            <ExamLine exam={exam} line={line} />
+                          </li>
+                        )
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+              <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                {song.chart.side !== 'single' && t(`dans.sides.${song.chart.side}`)}
+                <LevelBox course={song.chart.course} level={song.level} />
+              </span>
+            </li>
+          ))}
+        </ol>
+        {wholeExams.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5" aria-label={t('dans.exams')}>
+            {wholeExams.map((exam, i) => (
+              <li
+                key={i}
+                className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"
+              >
+                <ExamLine exam={exam} line={exam.value as number[]} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <footer className="mt-auto flex items-center justify-between gap-3 border-t pt-3">
+          <span className="inline-flex min-w-0 items-center gap-3 text-xs text-muted-foreground tabular-nums">
+            <VoteCounts upvotes={dan.upvotes} downvotes={dan.downvotes} />
+            <span
+              className="inline-flex items-center gap-1"
+              title={t('interactions.commentCount', { count: dan.commentCount })}
+            >
+              <ChatCircleIcon className="size-3" aria-hidden="true" />
+              <span className="sr-only">
+                {t('interactions.commentCount', { count: dan.commentCount })}
+              </span>
+              <span aria-hidden="true">{dan.commentCount}</span>
+            </span>
+          </span>
+          {/* What a player types into the game to play this course. */}
+          <button
+            type="button"
+            onClick={copyCode}
+            title={t('dans.copyCode')}
+            aria-label={t('dans.copyCodeNamed', { code: dan.code })}
+            className="relative z-10 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-3 pl-2.5 font-mono text-sm font-bold tracking-[0.18em] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring"
+          >
+            <CopyIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {dan.code}
+          </button>
+        </footer>
+      </div>
+    </article>
   )
 }
+
+const danFilters = ['all', 'official', 'community'] as const
+const danSorts = ['top', 'rank', 'new'] as const
+type DanSort = (typeof danSorts)[number]
+
+// Official courses first, then by score, the newer first among equals.
+const byTop = (a: Dan, b: Dan) =>
+  Number(b.official) - Number(a.official) || b.score - a.score || byNew(a, b)
+const byNew = (a: Dan, b: Dan) => b.createdAt.localeCompare(a.createdAt)
+// From the lowest rank up; courses that stand for no rank come after them all.
+const byRank = (a: Dan, b: Dan) =>
+  (a.rewards.dan ?? danNames.length) - (b.rewards.dan ?? danNames.length) || byTop(a, b)
+const danOrders: Record<DanSort, (a: Dan, b: Dan) => number> = {
+  top: byTop,
+  rank: byRank,
+  new: byNew,
+}
+
+/** Whether a course answers a search: by its name in any language, maker, code, rank or songs. */
+function danMatches(dan: Dan, query: string, readsHidden: boolean) {
+  const words = [
+    ...Object.values(dan.title),
+    dan.owner,
+    dan.code,
+    dan.rewards.dan === undefined ? '' : danNames[dan.rewards.dan],
+    // A hidden song is not found by a name the visitor is not shown.
+    ...dan.songs
+      .filter((song) => !song.hidden || readsHidden)
+      .flatMap((song) => [song.title, ...Object.values(song.titleTranslations ?? {})]),
+  ]
+  return words.some((word) => word?.toLowerCase().includes(query))
+}
+
+const noPending = () => {}
 
 export function DansPage() {
   const { t } = useTranslation()
@@ -276,32 +425,110 @@ export function DansPage() {
   // What was read before stays on show when reading it again fails.
   const error = dans ? '' : (list.error?.message ?? '')
   usePageMeta({ title: t('dans.heading'), description: t('meta.dans') })
+  // What is searched and shown is in the address, so coming back from a course keeps it.
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const filter = danFilters.find((f) => f === params.get('show')) ?? 'all'
+  const sort = danSorts.find((s) => s === params.get('sort')) ?? 'top'
+  const change = useCallback(
+    (name: string, value: string, standard: string) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          if (value === standard) next.delete(name)
+          else next.set(name, value)
+          return next
+        },
+        { replace: true },
+      ),
+    [setParams],
+  )
+  const search = useCallback((value: string) => change('q', value.trim(), ''), [change])
+  const needle = query.toLowerCase()
+  const shown = (dans ?? [])
+    .filter((dan) => filter === 'all' || dan.official === (filter === 'official'))
+    .filter((dan) => !needle || danMatches(dan, needle, session.user?.id === dan.ownerId))
+    .sort(danOrders[sort])
+  // Choosing between official and community courses means something once there are both.
+  const mixed = !!dans?.some((d) => d.official) && !!dans?.some((d) => !d.official)
+  const narrowed = !!needle || filter !== 'all'
+  const create = session.user && (
+    <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
+      <PlusIcon aria-hidden="true" />
+      {t('dans.create')}
+    </Link>
+  )
   return (
-    <div className="space-y-6">
+    <section className="space-y-6" aria-labelledby="dans-heading">
       <PageHero
+        id="dans-heading"
         title={t('dans.heading')}
-        actions={
-          session.user && (
-            <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
-              <PlusIcon aria-hidden="true" />
-              {t('dans.create')}
-            </Link>
+        note={
+          !!dans?.length && (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {narrowed
+                ? t('dans.countOf', { shown: shown.length, count: dans.length })
+                : t('dans.count', { count: dans.length })}
+            </span>
           )
         }
-      />
+        actions={create}
+      >
+        {!!dans?.length && (
+          <div className="flex flex-wrap items-center gap-3">
+            {/* A row of its own on a phone, where the choices beside it would squeeze it. */}
+            <div className="flex min-w-0 basis-full sm:flex-1 sm:basis-64">
+              <SearchInput
+                value={query}
+                onSearch={search}
+                onPendingChange={noPending}
+                label={t('dans.search')}
+                placeholder={t('dans.searchPlaceholder')}
+              />
+            </div>
+            {mixed && (
+              <Tabs value={filter} onValueChange={(value) => change('show', String(value), 'all')}>
+                <TabsList aria-label={t('dans.show')}>
+                  {danFilters.map((id) => (
+                    <TabsTrigger key={id} value={id}>
+                      {t(`dans.filters.${id}`)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
+            <ChoiceSelect
+              label={t('dans.sort')}
+              value={sort}
+              onValueChange={(value) => change('sort', value, 'top')}
+              items={danSorts.map((id) => ({ value: id, label: t(`dans.sorts.${id}`) }))}
+            />
+          </div>
+        )}
+      </PageHero>
       {error && <Notice>{error}</Notice>}
-      {!dans && !error && <p role="status">{t('dans.loading')}</p>}
-      {dans?.length === 0 && (
-        <p className="rounded-[28px] bg-muted py-12 text-center text-muted-foreground">
-          {t('dans.empty')}
-        </p>
+      {!dans && !error && (
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status">
+          <span className="sr-only">{t('dans.loading')}</span>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-56 rounded-[20px]" />
+          ))}
+        </div>
+      )}
+      {dans?.length === 0 && <EmptyState title={t('dans.empty')}>{create}</EmptyState>}
+      {!!dans?.length && shown.length === 0 && (
+        <EmptyState title={t('dans.noMatch')}>
+          <Button variant="outline" onClick={() => setParams({}, { replace: true })}>
+            {t('dans.showAll')}
+          </Button>
+        </EmptyState>
       )}
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        {dans?.map((dan) => (
+        {shown.map((dan) => (
           <DanCard key={dan.id} dan={dan} />
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 

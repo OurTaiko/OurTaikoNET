@@ -762,6 +762,27 @@
     "editHeading": "修改段位",
     "loading": "加载中…",
     "empty": "还没有段位。",
+    "count_other": "共 {{count}} 个",
+    "countOf": "{{shown}} / {{count}}",
+    "search": "搜索段位",
+    "searchPlaceholder": "段位、歌曲、制作者或段位码",
+    "show": "显示哪些段位",
+    "filters": {
+      "all": "全部",
+      "official": "官方",
+      "community": "社区"
+    },
+    "sort": "排序",
+    "sorts": {
+      "top": "最多赞",
+      "rank": "段位从低到高",
+      "new": "最新"
+    },
+    "noMatch": "没有符合条件的段位。",
+    "showAll": "显示全部段位",
+    "copyCode": "复制段位码",
+    "copyCodeNamed": "复制段位码 {{code}}",
+    "codeCopied": "已复制段位码 {{code}}",
     "unknownOwner": "未知用户",
     "by": "由 {{owner}} 制作",
     "official": "官方",

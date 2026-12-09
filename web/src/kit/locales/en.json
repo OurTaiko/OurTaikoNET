@@ -773,6 +773,28 @@
     "editHeading": "Change the course",
     "loading": "Loading…",
     "empty": "No courses yet.",
+    "count_one": "{{count}} course",
+    "count_other": "{{count}} courses",
+    "countOf": "{{shown}} of {{count}}",
+    "search": "Search courses",
+    "searchPlaceholder": "Course, song, maker or code",
+    "show": "Which courses to show",
+    "filters": {
+      "all": "All",
+      "official": "Official",
+      "community": "Community"
+    },
+    "sort": "Sort",
+    "sorts": {
+      "top": "Most upvoted",
+      "rank": "Lowest rank first",
+      "new": "Newest"
+    },
+    "noMatch": "No courses match.",
+    "showAll": "Show all courses",
+    "copyCode": "Copy the course code",
+    "copyCodeNamed": "Copy the course code {{code}}",
+    "codeCopied": "Copied the course code {{code}}",
     "unknownOwner": "Unknown user",
     "by": "Made by {{owner}}",
     "official": "Official",

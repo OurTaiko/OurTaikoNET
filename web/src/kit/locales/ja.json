@@ -762,6 +762,27 @@
     "editHeading": "段位を変更",
     "loading": "読み込み中…",
     "empty": "まだ段位がありません。",
+    "count_other": "全 {{count}} 件",
+    "countOf": "{{shown}} / {{count}}",
+    "search": "段位を検索",
+    "searchPlaceholder": "段位・曲・作成者・段位コード",
+    "show": "表示する段位",
+    "filters": {
+      "all": "すべて",
+      "official": "公式",
+      "community": "コミュニティ"
+    },
+    "sort": "並び替え",
+    "sorts": {
+      "top": "高評価順",
+      "rank": "段位の低い順",
+      "new": "新着順"
+    },
+    "noMatch": "条件に合う段位はありません。",
+    "showAll": "すべての段位を表示",
+    "copyCode": "段位コードをコピー",
+    "copyCodeNamed": "段位コード {{code}} をコピー",
+    "codeCopied": "段位コード {{code}} をコピーしました",
     "unknownOwner": "不明なユーザー",
     "by": "作成：{{owner}}",
     "official": "公式",
