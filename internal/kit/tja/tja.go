@@ -95,6 +95,11 @@ type Metadata struct {
 	// empty when it names none or a name ScenePresetName does not take, nil when the tool
 	// does not report it.
 	ScenePreset *string `json:"-"`
+	// PreImage is the cover picture the chart names (PREIMAGE), as TJAParser reads it: as
+	// written, empty when it names none, nil when the tool does not report it.
+	PreImage *string `json:"-"`
+	// BgImage is the background picture the chart names (BGIMAGE), the same way.
+	BgImage *string `json:"-"`
 }
 
 func SafeFilename(s string) bool {
@@ -205,6 +210,8 @@ func Parse(data []byte, audioName string) (Metadata, *Issue) {
 		}
 	}
 	m.ScenePreset = ScenePresetName(result.ScenePreset)
+	m.PreImage = result.PreImage
+	m.BgImage = result.BgImage
 	m.TitleTranslations = result.Titles
 	m.SubtitleTranslations = result.Subtitles
 	if title, ok := result.Titles["origin"]; ok {
@@ -528,7 +535,7 @@ func ScenePresetName(read *string) *string {
 
 // SongHeader returns a song header (key in capitals, matched in any case) before the first
 // #START as written; with several declarations, the last, as the game reads them. It reads
-// headers Parse ignores, such as PREIMAGE and BGIMAGE, whose value may be any text.
+// back what SetSongHeader wrote; what a chart declares comes from TJAParser (Parse).
 func SongHeader(data []byte, key string) string {
 	value := ""
 	for _, raw := range strings.Split(string(data), "\n") {

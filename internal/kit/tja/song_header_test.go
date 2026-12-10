@@ -54,3 +54,26 @@ func TestHeaderFile(t *testing.T) {
 		t.Errorf("BGIMAGE: %q", got)
 	}
 }
+
+// PREIMAGE and BGIMAGE are what TJAParser read, as the game reads them: as written, the last
+// declaration; empty, not nil, for a chart that names none.
+func TestImagesAreTheParsers(t *testing.T) {
+	const chart = "BPM:120\nWAVE:a.ogg\nCOURSE:Oni\nLEVEL:5\n#START\n1000,\n#END\n"
+	m, issue := Parse([]byte("TITLE:A\nPREIMAGE:a.png\npreimage:img\\Jacket.PNG // art\nBGIMAGE:x.png\nBGIMAGE:../A/bg.jpg\n"+chart), "a.ogg")
+	if issue != nil {
+		t.Fatal(issue)
+	}
+	if m.PreImage == nil || HeaderFile(*m.PreImage) != "Jacket.PNG" {
+		t.Fatalf("PREIMAGE read as %v", m.PreImage)
+	}
+	if m.BgImage == nil || HeaderFile(*m.BgImage) != "bg.jpg" {
+		t.Fatalf("BGIMAGE read as %v", m.BgImage)
+	}
+	m, issue = Parse([]byte("TITLE:A\n"+chart), "a.ogg")
+	if issue != nil {
+		t.Fatal(issue)
+	}
+	if m.PreImage == nil || *m.PreImage != "" || m.BgImage == nil || *m.BgImage != "" {
+		t.Fatalf("a chart naming no pictures: %v, %v", m.PreImage, m.BgImage)
+	}
+}

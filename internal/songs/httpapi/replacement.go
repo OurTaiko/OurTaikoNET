@@ -171,7 +171,7 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	keepBackground, ok := checkImages(w, data, cf, bg, &c)
+	keepBackground, ok := checkImages(w, meta, cf, bg, &c)
 	if !ok {
 		return
 	}

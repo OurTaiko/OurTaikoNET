@@ -42,7 +42,13 @@ type Inspection struct {
 	// ScenePreset is SCENEPRESET as the game reads it, empty when the chart names none; nil
 	// from a tool older than v0.16.0, which does not say.
 	ScenePreset *string `json:"scenePreset"`
-	Blocks      []Block `json:"blocks"`
+	// PreImage is PREIMAGE (the song's jacket picture) as the game reads it, empty when the
+	// chart names none; nil from a tool older than v0.23.0, which does not say.
+	PreImage *string `json:"preImage"`
+	// BgImage is BGIMAGE (the picture behind the play) the same way; nil from a tool older
+	// than v0.24.0.
+	BgImage *string `json:"bgImage"`
+	Blocks  []Block `json:"blocks"`
 }
 
 // Block is one #START block in file order.

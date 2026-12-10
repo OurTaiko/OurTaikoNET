@@ -338,7 +338,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	keepBackground, ok := checkImages(w, data, cf, bg, nil)
+	keepBackground, ok := checkImages(w, meta, cf, bg, nil)
 	if !ok {
 		return
 	}
@@ -444,17 +444,25 @@ func checkMovie(w http.ResponseWriter, meta tja.Metadata, mv *stagedFile, existi
 
 // checkImages matches the images sent with the ones the TJA names: a cover
 // must be PREIMAGE's when it declares one, and a background image BGIMAGE's, which it must
-// declare. A replacement still declaring BGIMAGE without a new file keeps the chart's stored
-// image (keep reports that). It reports false after answering.
-func checkImages(w http.ResponseWriter, data []byte, cf, bg *stagedFile, existing *Chart) (keep, ok bool) {
+// declare. Both are what TJAParser read (meta.PreImage, meta.BgImage), as the game reads
+// them; a tool that does not report one counts as a chart that does not declare it. A
+// replacement still declaring BGIMAGE without a new file keeps the chart's stored image (keep
+// reports that). It reports false after answering.
+func checkImages(w http.ResponseWriter, meta tja.Metadata, cf, bg *stagedFile, existing *Chart) (keep, ok bool) {
 	invalid := func(code, message, expected, actual string) {
 		invalidTJA(w, &tja.Issue{Code: code, Message: message, Expected: expected, Actual: actual})
 	}
-	if declared := tja.HeaderFile(tja.SongHeader(data, "PREIMAGE")); cf != nil && declared != "" && norm.NFC.String(declared) != norm.NFC.String(cf.name) {
+	named := func(header *string) string {
+		if header == nil {
+			return ""
+		}
+		return tja.HeaderFile(*header)
+	}
+	if declared := named(meta.PreImage); cf != nil && declared != "" && norm.NFC.String(declared) != norm.NFC.String(cf.name) {
 		invalid("TJA_PREIMAGE_MISMATCH", fmt.Sprintf("PREIMAGE 引用了「%s」，但你选择的封面是「%s」。请选择对应图片，或修改 TJA 的 PREIMAGE 后重新选择。", declared, cf.name), declared, cf.name)
 		return false, false
 	}
-	switch declared := tja.HeaderFile(tja.SongHeader(data, "BGIMAGE")); {
+	switch declared := named(meta.BgImage); {
 	case declared == "" && bg != nil:
 		problem(w, 400, "UPLOAD_FILES_INVALID", "TJA 没有声明 BGIMAGE，不能上传背景图片")
 		return false, false
