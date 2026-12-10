@@ -81,7 +81,8 @@ func (s *Server) visitCountry(host string) string {
 
 // countVisit is POST /api/visits with {"path": "/fanmade/charts/…"}: the website shows that
 // page. No session is needed and nothing is answered (204), also when the view is not counted:
-// a program's, one too many, or an address that is none of the site's.
+// a program's, one from a network not counted (visits.Excluded), one too many, or an address
+// that is none of the site's.
 func (s *Server) countVisit(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Path string `json:"path"`
@@ -92,7 +93,7 @@ func (s *Server) countVisit(w http.ResponseWriter, r *http.Request) {
 	page, ok := visits.Page(body.Path)
 	host := web.ClientIP(r, s.Config.TrustedProxies)
 	agent := r.UserAgent()
-	if ok && !visits.Robot(agent) && s.visitAllowed(host) {
+	if ok && !visits.Robot(agent) && !visits.Excluded(host) && s.visitAllowed(host) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		// A count that could not be written is the site's trouble, not the visitor's.

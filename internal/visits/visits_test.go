@@ -44,9 +44,19 @@ func TestProgramsAreNotVisitors(t *testing.T) {
 		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)": true,
 		"curl/8.7.1":           true,
 		"python-requests/2.32": true,
-		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36":         true,
-		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15": false,
-		"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36": false,
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36": true,
+		// Programs that run the page and got past the words of the trade (seen in production).
+		"Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.8103.78 Mobile Safari/537.36 (compatible; GoogleOther)":                                             true,
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GoogleOther) Chrome/157.0.8103.78 Safari/537.36":                                                                                                   true,
+		"Mozilla/5.0 (Linux; Android 7.0; Moto G (4)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36 (compatible; Google-Read-Aloud; +https://support.google.com/webmasters/answer/1061943)": true,
+		"Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)": true,
+		"android":        true,
+		"Lightpanda/1.0": true,
+		// Browsers inside other programs, which people read the site in.
+		"Mozilla/5.0 (Tablet; OpenHarmony 6.1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36  ArkWeb/6.1.0.121 HuaweiBrowser/6.11.2.300": false,
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/5.11492.5 Chrome/156.0.8078.75 Safari/537.36":             false,
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15":                                  false,
+		"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36":                                  false,
 	} {
 		if got := Robot(agent); got != want {
 			t.Errorf("Robot(%q) = %v", agent, got)
@@ -257,5 +267,30 @@ func TestViewsAreCountedBySite(t *testing.T) {
 	now = now.Add(48 * time.Hour)
 	if r, err = store.Report(ctx, time.UTC, 1, 10); err != nil || len(r.Sites) != 0 {
 		t.Fatalf("two days later %v %v", r.Sites, err)
+	}
+}
+
+// The networks that programs under a browser's name came from are not counted; the addresses
+// beside them are.
+func TestExcludedNetworksAreNotCounted(t *testing.T) {
+	for host, want := range map[string]bool{
+		"66.249.79.1":         true,
+		"43.153.2.9":          true,
+		"::ffff:43.153.2.9":   true,
+		"142.86.127.255":      true,
+		"142.86.128.0":        false,
+		"190.92.219.255":      true,
+		"190.92.220.0":        false,
+		"43.154.0.1":          false,
+		"203.0.113.5":         false,
+		"2001:db8::1":         false,
+		"fe80::1%en0":         false,
+		"":                    false,
+		"not an address":      false,
+		"66.249.79.1, 10.0.0": false,
+	} {
+		if got := Excluded(host); got != want {
+			t.Errorf("Excluded(%q) = %v", host, got)
+		}
 	}
 }

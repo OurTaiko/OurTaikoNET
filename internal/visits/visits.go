@@ -3,7 +3,10 @@
 // migration 0008; the first count's daily totals, 0005, were dropped by 0017). Whoever reads the count sees days and hours of their own time zone.
 //
 // The website says which page it shows; nothing is counted from the requests themselves, so
-// programs that read the API or fetch a page without running it are not visitors. No cookie
+// programs that read the API or fetch a page without running it are not visitors. Those that do
+// run it are kept out twice: the website tells of a page only once somebody has touched it, and
+// Robot refuses the browsers that name themselves as programs; and the networks such programs
+// are known to come from are not counted at all (Excluded). No cookie
 // is set. A visitor is told from another by a hash of who they are (their address and browser)
 // with a salt that lives for two UTC days; when they are over, the salt is deleted. Since a day
 // of any time zone lies within one such span, the visitors of a day are told apart by that
@@ -45,8 +48,10 @@ const (
 var (
 	// A part of an address that names a kind of page (charts, playlists, me).
 	word = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
-	// A browser that says it is a program, not a person.
-	robot = regexp.MustCompile(`(?i)bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|scrapy|http-?client`)
+	// A browser that says it is a program, not a person: by a word of its trade, or by naming
+	// itself after the browser it is "compatible" with (GoogleOther, Google-Read-Aloud, Yeti),
+	// which no browser of today does.
+	robot = regexp.MustCompile(`(?i)bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|wget|python|scrapy|http-?client|compatible;`)
 	// A country as the views keep it: its two capital letters (ISO 3166-1 alpha-2).
 	countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 	// A site's address as the views keep it: its host name, lower case, with a port if it has one.
@@ -101,9 +106,65 @@ func Page(path string) (string, bool) {
 	return "/" + strings.Join(parts, "/"), true
 }
 
-// Robot reports whether a browser's name (User-Agent) is a program's, or missing.
+// Robot reports whether a browser's name (User-Agent) is a program's, or missing. Every browser
+// that can show the website begins its name with "Mozilla/"; a name that does not (android,
+// Lightpanda/1.0) is a program's own. A program that takes a browser's name whole is not told
+// here: the website does not count a page nobody has touched (web/src/kit/shell/visits.ts).
 func Robot(userAgent string) bool {
-	return strings.TrimSpace(userAgent) == "" || robot.MatchString(userAgent)
+	agent := strings.TrimSpace(userAgent)
+	return !strings.HasPrefix(agent, "Mozilla/") || robot.MatchString(agent)
+}
+
+// excluded is the networks whose views are not counted: those of hosting companies that
+// programs under a browser's name came from, which nothing they send tells from a reader's
+// browser. The bounds are those of the addresses seen in production, not of the companies'
+// whole networks, so that their customers elsewhere stay counted. Migration 0045 deleted the
+// views kept from these before they were listed; a network added later stops being counted from
+// that release on, and its views already kept need a migration of their own to go.
+var excluded = []netip.Prefix{
+	// Google's crawlers (Googlebot, GoogleOther).
+	netip.MustParsePrefix("66.249.64.0/19"),
+	// A crawler under browser names, 2026-11.
+	netip.MustParsePrefix("142.86.0.0/17"),
+	// Tencent Cloud: the same crawler.
+	netip.MustParsePrefix("43.130.0.0/18"),
+	netip.MustParsePrefix("43.135.128.0/18"),
+	netip.MustParsePrefix("43.153.0.0/17"),
+	netip.MustParsePrefix("43.159.128.0/18"),
+	netip.MustParsePrefix("43.172.64.0/18"),
+	netip.MustParsePrefix("43.173.64.0/18"),
+	netip.MustParsePrefix("49.51.0.0/16"),
+	netip.MustParsePrefix("170.106.0.0/16"),
+	// Huawei Cloud: the same crawler.
+	netip.MustParsePrefix("49.0.200.0/21"),
+	netip.MustParsePrefix("94.74.80.0/20"),
+	netip.MustParsePrefix("101.44.160.0/22"),
+	netip.MustParsePrefix("110.238.104.0/21"),
+	netip.MustParsePrefix("111.119.192.0/18"),
+	netip.MustParsePrefix("114.119.184.0/21"),
+	netip.MustParsePrefix("119.8.160.0/19"),
+	netip.MustParsePrefix("119.13.104.0/21"),
+	netip.MustParsePrefix("124.243.128.0/18"),
+	netip.MustParsePrefix("159.138.64.0/18"),
+	netip.MustParsePrefix("166.108.192.0/20"),
+	netip.MustParsePrefix("188.239.8.0/21"),
+	netip.MustParsePrefix("190.92.216.0/22"),
+}
+
+// Excluded reports whether host (as web.ClientIP gives it) is in a network whose views are not
+// counted. What is no address is in none.
+func Excluded(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	for _, network := range excluded {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // Store counts in ourtaiko_net. Now is the clock (nil: time.Now).

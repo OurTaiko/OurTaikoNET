@@ -223,6 +223,35 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	}
 }
 
+// 0045 deletes the views kept from the networks that programs passing for browsers came from
+// (visits.Excluded lists the same); the views beside those networks, and those without an
+// address, stay.
+func TestViewsOfExcludedNetworksAreDeleted(t *testing.T) {
+	ctx := context.Background()
+	pool, url := netdbtest.NewURL(t, "fanmade")
+	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>=45`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO net.visit_views (at, page, visitor_even, visitor_odd, address) VALUES
+ (now(), '/google', sha256('a'), sha256('b'), '66.249.79.1'),
+ (now(), '/tencent', sha256('a'), sha256('b'), '43.153.2.9'),
+ (now(), '/huawei', sha256('a'), sha256('b'), '190.92.219.255'),
+ (now(), '/beside', sha256('a'), sha256('b'), '190.92.220.0'),
+ (now(), '/reader', sha256('a'), sha256('b'), '203.0.113.5'),
+ (now(), '/unknown', sha256('a'), sha256('b'), NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	var pages string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(page, ' ' ORDER BY page) FROM net.visit_views`).Scan(&pages); err != nil || pages != "/beside /reader /unknown" {
+		t.Fatalf("kept %q %v", pages, err)
+	}
+}
+
 // 0018 keeps which of the site's addresses a view was seen at: the views made before the second
 // address opened were all seen at net.ourtaiko.org; of the later ones it is not known.
 func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
