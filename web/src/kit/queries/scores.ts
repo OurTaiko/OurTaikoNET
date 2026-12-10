@@ -1,0 +1,45 @@
+// What the song source being shown says of single plays: a play with where it stands, its
+// recording, and the player's other plays of the same block. The keys sit under the charts', so
+// a change to a chart (its files replaced, the chart deleted) makes them stale with it.
+import { queryOptions } from '@tanstack/react-query'
+import { api } from '../api/client'
+import { endpoints } from '../api/endpoints'
+import type { ScoreDetail, ScoreReplay, UserScores } from '../api/types'
+import { chartKeys } from './charts'
+
+export const scoreKeys = {
+  all: () => [...chartKeys.all(), 'score'] as const,
+  detail: (id: string) => [...scoreKeys.all(), id] as const,
+  replay: (id: string) => [...scoreKeys.all(), id, 'replay'] as const,
+  ofBlock: (userId: string, difficultyId: number) =>
+    [...scoreKeys.all(), 'block', userId, difficultyId] as const,
+}
+
+export const scoreQueries = {
+  detail: (id: string) => {
+    const address = endpoints.score(id)
+    return queryOptions({
+      queryKey: scoreKeys.detail(id),
+      queryFn: ({ signal }) => api<ScoreDetail>(address, { signal }),
+      // A rank moves as others play.
+      refetchOnMount: 'always',
+    })
+  },
+  /** The recording: large, and the same for as long as the play is there. */
+  replay: (id: string) => {
+    const address = endpoints.scoreReplay(id)
+    return queryOptions({
+      queryKey: scoreKeys.replay(id),
+      queryFn: ({ signal }) => api<ScoreReplay>(address, { signal }),
+      staleTime: Infinity,
+    })
+  },
+  /** Every play of one player on one block, newest first (the first 50). */
+  ofBlock: (userId: string, difficultyId: number) => {
+    const address = endpoints.userScores(userId, { view: 'all', difficultyId })
+    return queryOptions({
+      queryKey: scoreKeys.ofBlock(userId, difficultyId),
+      queryFn: ({ signal }) => api<UserScores>(address, { signal }),
+    })
+  },
+}

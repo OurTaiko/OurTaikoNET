@@ -15,7 +15,7 @@ import type { Activity } from '@players/api/types'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
 import { prefersStill, useDrift } from './carousel'
-import { SourceTag, songPage } from './song-tile'
+import { SourceTag, scorePage, songPage } from './song-tile'
 
 // The crown's colours, as on a player's scores: cleared, full combo, all good.
 const crownColors = ['text-zinc-400', 'text-amber-500', 'text-fuchsia-500']
@@ -63,7 +63,7 @@ function Row({ item, copy = false }: { item: Activity; copy?: boolean }) {
         </Link>
       )}
       <a
-        href={songPage(source, item.chart.id)}
+        href={play ? scorePage(source, play.id) : songPage(source, item.chart.id)}
         tabIndex={copy ? -1 : undefined}
         className="flex-1 space-y-0.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring min-w-0"
       >

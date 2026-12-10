@@ -148,8 +148,10 @@ export type ScoreRow = {
   playCount?: number
   source: string
   chartUrl: string
-  /** The play's recording on the chart's page of its service; absent when there is none to show. */
-  replayUrl?: string
+  /** The play's own page on its source. */
+  scoreUrl: string
+  /** The play's recording is kept; it fits the chart only while `isLatest`. */
+  hasReplay: boolean
 }
 /** Something a player just did: a play they cleared, or a chart they uploaded. */
 export type Activity = {

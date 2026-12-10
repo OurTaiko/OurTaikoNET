@@ -134,10 +134,7 @@
     "previous": "Previous page",
     "next": "Next page",
     "crown": {
-      "title": "Crown",
-      "clear": "Clear",
-      "fullCombo": "Full combo",
-      "allGood": "All good"
+      "title": "Crown"
     }
   },
   "courses": {

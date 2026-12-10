@@ -267,6 +267,12 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 			"id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "title": map[string]string{"en": "Tenth", "ko": "십단"}, "owner": "Ka",
 			"songs": []map[string]any{{"title": "A"}, {"title": "", "hidden": true}, {"title": "C"}},
 		},
+		"/api/v2/sources/fanmade/scores/5c0re": map[string]any{
+			"score":  map[string]any{"id": "5c0re", "course": "Edit", "side": "p2", "score": 1004320},
+			"player": map[string]any{"id": "de000000000000000000000000000001", "nickname": "Wada"},
+			"chart": map[string]any{"id": "0123456789abcdef0123456789abcdef", "title": "Senbonzakura", "titleTranslations": map[string]string{"zh": "千本樱"},
+				"songCoverPath": "fanmade/c0ffee.webp", "level": 10},
+		},
 		"/api/v2/users/de000000000000000000000000000001/nameplate": map[string]any{
 			"userId": "de000000000000000000000000000001", "nickname": "Wada", "avatarPath": "sso/avatars/1.webp",
 		},
@@ -282,6 +288,15 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 			"description":  "Kirisame 制作的「千本樱」太鼓谱面（魔王 ★9 / 里谱 1P ★10）。在 OurTaikoNET 试听、下载，查看排行榜与评论。",
 			"canonical":    "https://net.ourtaiko.org/fanmade/charts/123",
 			"og:type":      "music.song",
+			"og:image":     "https://distrib.ourtaiko.org/fanmade/c0ffee.webp",
+			"twitter:card": "summary_large_image",
+		},
+		"/fanmade/scores/5c0re?play=1": {
+			"title":        "Wada 的成绩 · 千本樱 | OurTaikoNET · 自制",
+			"description":  "Wada 在「千本樱」（里谱 2P ★10）取得 1,004,320 分。在 OurTaikoNET 查看判定、排行榜名次与回放。",
+			"canonical":    "https://net.ourtaiko.org/fanmade/scores/5c0re",
+			"robots":       "noindex, nofollow",
+			"og:type":      "article",
 			"og:image":     "https://distrib.ourtaiko.org/fanmade/c0ffee.webp",
 			"twitter:card": "summary_large_image",
 		},

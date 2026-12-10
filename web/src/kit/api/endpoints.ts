@@ -97,7 +97,11 @@ const build = () =>
     cover: (id: string) => `${chartPath(id)}/cover`,
     leaderboard: (id: string, query: { difficultyId?: number; page: number }) =>
       withQuery(`${chartPath(id)}/leaderboard`, query),
+    score: (id: string) => `${API_ROOT}/scores/${encodeURIComponent(id)}`,
     scoreReplay: (id: string) => `${API_ROOT}/scores/${encodeURIComponent(id)}/replay`,
+    /** A player's plays on this source; `difficultyId` narrows them to one block. */
+    userScores: (id: string, query: { view: 'best' | 'all'; difficultyId: number }) =>
+      withQuery(`${API_ROOT}/users/${encodeURIComponent(id)}/scores`, query),
     chartVote: (id: string) => `${chartPath(id)}/vote`,
     newComment: (chartId: string) => `${chartPath(chartId)}/comments`,
     comment: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}`,

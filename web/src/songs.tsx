@@ -12,6 +12,7 @@ import { PageMeta } from '@sitekit/head'
 import { PageProblem } from '@sitekit/components/page-problem'
 import { NotificationProvider } from '@sitekit/notifications'
 import { Auth, ChartManagerPage, Detail, Library } from '@sitekit/pages'
+import { ScorePage } from '@sitekit/score-page'
 import { MyPlaylistsPage, PlaylistPage, PlaylistsPage } from '@sitekit/playlists'
 import { ProfilePage } from '@sitekit/profile'
 import { RequireSignIn } from '@sitekit/require-sign-in'
@@ -109,6 +110,7 @@ function App({
                     </>
                   }
                 />
+                <Route path="scores/:id" element={<ScorePage />} />
                 <Route path="charts/:id" element={<Detail />} />
                 <Route path="charts/:id/comments/:commentId" element={<Detail />} />
                 <Route path="notifications" element={<LeaveTo address="/chats/system" />} />

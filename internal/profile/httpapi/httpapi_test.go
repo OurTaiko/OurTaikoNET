@@ -705,10 +705,10 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	if merged.Items[1].ChartURL != "https://database.test/charts/"+d1 || merged.Items[0].ChartURL != "https://fanmade.test/charts/"+f2 {
 		t.Fatal("chart links", merged.Items[0].ChartURL, merged.Items[1].ChartURL)
 	}
-	// A play with a recording links to it on its chart's page; one of replaced files does not.
-	if merged.Items[0].ReplayURL != "https://fanmade.test/charts/"+f2+"?replay=f2" || merged.Items[1].ReplayURL != "https://database.test/charts/"+d1+"?replay=d1" ||
-		merged.Items[2].ReplayURL != "" || merged.Items[3].ReplayURL != "" || !merged.Items[3].HasReplay {
-		t.Fatal("replay links", merged.Items[0].ReplayURL, merged.Items[1].ReplayURL, merged.Items[2].ReplayURL, merged.Items[3].ReplayURL)
+	// Every play links to its own page on its source; whether its recording is kept is told apart.
+	if merged.Items[0].ScoreURL != "https://fanmade.test/scores/f2" || merged.Items[1].ScoreURL != "https://database.test/scores/d1" ||
+		merged.Items[3].ScoreURL != "https://fanmade.test/scores/f3" || !merged.Items[3].HasReplay {
+		t.Fatal("score links", merged.Items[0].ScoreURL, merged.Items[1].ScoreURL, merged.Items[3].ScoreURL)
 	}
 	if merged.Sources[2].Error == "" || merged.Sources[0].Count != 3 || merged.Sources[1].Count != 1 {
 		t.Fatalf("a source that cannot be read is reported %+v", merged.Sources)

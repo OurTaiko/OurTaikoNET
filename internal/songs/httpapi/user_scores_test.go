@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"testing"
 )
@@ -126,5 +127,137 @@ func TestUserScores(t *testing.T) {
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/users/0000000000000000000000000000ffff/scores", nil))
 	if w.Code != 200 || w.Body.String() == "" {
 		t.Fatal("a player without scores has an empty list", w.Code)
+	}
+}
+
+func TestScoreDetail(t *testing.T) {
+	pool := testDB(t, Fanmade)
+	ctx := context.Background()
+	const chart, hidden = "11111111111111111111111111111111", "33333333333333333333333333333333"
+	users := []string{}
+	for i := 1; i <= 6; i++ {
+		users = append(users, fmt.Sprintf("%032x", 0xa0+i))
+	}
+	_, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash,nickname) SELECT u,'user'||n,'unused','Player '||n FROM unnest($1::text[]) WITH ORDINALITY AS x(u,n)`, users)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(ctx, `INSERT INTO charts(id,owner_ids,title,subtitle,title_translations,bpm,duration,tja_file,audio_file,cover_file,status) VALUES
+  ('11111111111111111111111111111111',ARRAY[$1],'Alpha','--Sub','{"ja":"アルファ"}',120,10,test_file('tja','tja',repeat('a',64),1),test_file('audio','audio',repeat('a',64),1),test_file('cover.webp','cover.webp',repeat('c',64),1),'published'),
+  ('33333333333333333333333333333333',ARRAY[$1],'Hidden','','{}',120,10,test_file('tja','tja',repeat('a',64),1),test_file('audio','audio',repeat('a',64),1),NULL,'hidden')`, users[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `SELECT test_slot('11111111111111111111111111111111','Oni',8),test_slot('33333333333333333333333333333333','Oni')`); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, user, song string, good int64, latest bool, date, replay string) {
+		t.Helper()
+		var recording any
+		if replay != "" {
+			recording = replay
+		}
+		_, err := pool.Exec(ctx, `INSERT INTO scores(id,user_id,difficulty_id,good,ok,bad,drumroll,max_combo,payload_digest,clear_status,is_latest,submitted_at,replay_data)
+ VALUES($1,$2,test_slot($3,'Oni'),$4,0,0,0,$4,repeat('a',64),1,$5,$6::timestamptz,$7::jsonb)`, id, user, song, good, latest, date, recording)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Six players' best plays: 990, 950, 950 (later), 900, 800, 700.
+	add("p1", users[0], chart, 990, true, "2026-01-01T00:00:00Z", "")
+	add("p2", users[1], chart, 950, true, "2026-01-02T00:00:00Z", testReplayV2)
+	add("p3", users[2], chart, 950, true, "2026-01-03T00:00:00Z", testReplay)
+	add("p4", users[3], chart, 900, true, "2026-01-04T00:00:00Z", "")
+	add("p5", users[4], chart, 800, true, "2026-01-05T00:00:00Z", "")
+	add("p6", users[5], chart, 700, true, "2026-01-06T00:00:00Z", "")
+	// The fourth player's other plays: a lower one, and one of replaced files.
+	add("p4low", users[3], chart, 600, true, "2026-01-07T00:00:00Z", "")
+	add("p4old", users[3], chart, 999, false, "2025-12-01T00:00:00Z", "")
+	add("h1", users[0], hidden, 999, true, "2026-01-08T00:00:00Z", "")
+	handler := testServer(t, pool, Config{}).Handler()
+	get := func(id string, status int) scoreDetail {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/scores/"+id, nil))
+		if w.Code != status {
+			t.Fatalf("%s: %d %s", id, w.Code, w.Body.String())
+		}
+		var v scoreDetail
+		if status == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return v
+	}
+	around := func(v scoreDetail) string {
+		out := ""
+		for _, n := range v.Neighbors {
+			out += fmt.Sprintf("%s#%d ", n.ID, n.Rank)
+		}
+		return out
+	}
+
+	// A best play: its rank, the rows around it, the song and the player.
+	v := get("p4", 200)
+	if v.Rank == nil || *v.Rank != 4 || v.Players != 6 || !v.PersonalBest || *v.BestScoreID != "p4" || v.PlayCount != 3 {
+		t.Fatalf("best play %+v", v)
+	}
+	if around(v) != "p2#2 p3#2 p4#4 p5#5 p6#6 " {
+		t.Fatal("neighbours", around(v))
+	}
+	if v.Neighbors[0].Nickname != "Player 2" || v.Player.ID != users[3] || v.Player.Nickname != "Player 4" {
+		t.Fatalf("names %+v %+v", v.Neighbors[0], v.Player)
+	}
+	if v.Chart.ID != chart || v.Chart.Title != "Alpha" || v.Chart.Subtitle != "--Sub" || string(v.Chart.TitleTranslations) != `{"ja":"アルファ"}` || v.Chart.Level != 8 || v.Chart.SongCoverPath == "" {
+		t.Fatalf("chart %+v", v.Chart)
+	}
+	if v.Score.Score != 900000 || v.Score.Course != "Oni" || v.Score.ScoreRank == nil || *v.Score.ScoreRank != 5 || string(v.Options) != "null" {
+		t.Fatalf("score %+v %s", v.Score, v.Options)
+	}
+	// The first has nobody above; a tie shares its rank.
+	if first := get("p1", 200); *first.Rank != 1 || around(first) != "p1#1 p2#2 p3#2 " {
+		t.Fatal("first", around(first))
+	}
+	tied := get("p3", 200)
+	if *tied.Rank != 2 || around(tied) != "p1#1 p2#2 p3#2 p4#4 p5#5 " {
+		t.Fatal("tie", around(tied))
+	}
+	// The play options of a version 2 recording, without the flipped notes; version 1 has none.
+	var options map[string]any
+	if err := json.Unmarshal(get("p2", 200).Options, &options); err != nil || len(options) != 4 || options["speed"] != float64(25) || options["inverse"] != true || options["random"] != float64(2) {
+		t.Fatalf("options %v %v", options, err)
+	}
+	if string(tied.Options) != "null" || !tied.Score.HasReplay {
+		t.Fatalf("version 1 %s", tied.Options)
+	}
+	// A play that is not the player's best, and one of replaced files, are on no leaderboard.
+	for _, id := range []string{"p4low", "p4old"} {
+		if v := get(id, 200); v.Rank != nil || v.PersonalBest || *v.BestScoreID != "p4" || len(v.Neighbors) != 0 || v.Players != 6 || v.PlayCount != 3 {
+			t.Fatalf("%s %+v", id, v)
+		}
+	}
+	// A play on a hidden chart, and no play at all.
+	get("h1", 404)
+	get("nothing", 404)
+
+	// The player's plays of the one block, for the play's page.
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest("GET", fmt.Sprintf("/api/users/%s/scores?view=all&difficultyId=%d", users[3], v.Score.DifficultyID), nil))
+	var list struct{ Items []UserScore }
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || w.Code != 200 || len(list.Items) != 3 || list.Items[0].ID != "p4low" || list.Items[1].ScoreRank == nil || *list.Items[1].ScoreRank != 5 {
+		t.Fatalf("block plays %d %s", w.Code, w.Body.String())
+	}
+	for _, query := range []string{"difficultyId=0", "difficultyId=x"} {
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/users/"+users[3]+"/scores?"+query, nil))
+		if w.Code != 400 {
+			t.Fatal(query, w.Code)
+		}
+	}
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/users/"+users[3]+"/scores?difficultyId=999999", nil))
+	if w.Code != 200 {
+		t.Fatal("a block without plays", w.Code)
 	}
 }

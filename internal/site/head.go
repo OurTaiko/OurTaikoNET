@@ -24,7 +24,7 @@ import (
 // What a page says about itself to the readers that do not run the website's script: the
 // link-card makers of QQ, WeChat, Discord, X, Telegram. The website writes the same tags in
 // the browser (web/src/kit/head.tsx, usePageMeta); here the server writes them into index.html
-// before sending it, for a song, a playlist, a 段位 course and a player. The values are the
+// before sending it, for a song, a playlist, a 段位 course, a player and a play. The values are the
 // ones the website writes for a visitor whose language is the site's own, Chinese (an address
 // says no language), with the languages their browser asks for (Accept-Language) as their
 // system's: a song is named as chartText names it, which looks there for a name the chart has
@@ -63,6 +63,8 @@ var headWords = map[string]string{
 	"meta.playlistBy":                        "{{owner}} 整理的歌单「{{name}}」：{{songs}}。在 OurTaikoNET 试听与游玩。",
 	"meta.dan":                               "段位道场「{{title}}」，由 {{owner}} 制作：{{songs}}。",
 	"meta.player":                            "{{name}} 在 OurTaikoNET 的玩家主页：成绩、作品、歌单、段位与称号。",
+	"meta.scoreTitle":                        "{{player}} 的成绩 · {{title}}",
+	"meta.score":                             "{{player}} 在「{{title}}」（{{course}}）取得 {{score}} 分。在 OurTaikoNET 查看判定、排行榜名次与回放。",
 	"messages.easy":                          "简单",
 	"messages.normal":                        "普通",
 	"messages.hard":                          "困难",
@@ -95,6 +97,8 @@ func word(key string, values ...string) string {
 // pageMeta is head.tsx's PageMetaProps.
 type pageMeta struct {
 	title, description, image, kind string
+	// noindex keeps the page out of search results; its link card is drawn all the same.
+	noindex bool
 }
 
 // pageHead is what head.tsx's headFor makes of a page: the tags' values.
@@ -119,6 +123,10 @@ func headFor(meta pageMeta, area headArea, origin, escapedPath string) pageHead 
 	if kind == "" {
 		kind = "website"
 	}
+	robots := "index, follow"
+	if meta.noindex {
+		robots = "noindex, nofollow"
+	}
 	card := "summary"
 	// A wide card for a cover; a player's square avatar sits better small.
 	if meta.image != "" && kind != "profile" {
@@ -131,7 +139,7 @@ func headFor(meta pageMeta, area headArea, origin, escapedPath string) pageHead 
 		// The page itself, without what a visitor chose on it (?tab, ?page, a search).
 		canonical: absolute(origin, escapedPath),
 		kind:      kind,
-		robots:    "index, follow",
+		robots:    robots,
 		locale:    "zh_CN",
 		card:      card,
 		siteName:  area.name,
@@ -216,6 +224,8 @@ func lookupFor(p string) (pageLookup, bool) {
 		return pageLookup{source, api, danMeta}, true
 	case kind == "playlists" && len(parts) == 3:
 		return pageLookup{source, api, func(b []byte, _ []string) (pageMeta, bool) { return playlistMeta(source, b) }}, true
+	case kind == "scores" && len(parts) == 3:
+		return pageLookup{source, api, scoreMeta}, true
 	}
 	return pageLookup{}, false
 }
@@ -240,17 +250,7 @@ func chartMeta(source string, body []byte, languages []string) (pageMeta, bool) 
 	title, _ := chartText(c.localizedChart, "", languages)
 	courses := make([]string, len(c.Difficulties))
 	for i, d := range c.Difficulties {
-		name := d.Course
-		if key, ok := courseWords[d.Course]; ok {
-			name = word(key)
-		}
-		switch d.Side {
-		case "p1":
-			name += " 1P"
-		case "p2":
-			name += " 2P"
-		}
-		courses[i] = name + " ★" + strconv.Itoa(d.Level)
+		courses[i] = blockWords(d.Course, d.Side, d.Level)
 	}
 	all := strings.Join(courses, " / ")
 	description := jsTrim(c.Description)
@@ -265,6 +265,71 @@ func chartMeta(source string, body []byte, languages []string) (pageMeta, bool) 
 	// The cover's address in the public bucket; there is no API route for it.
 	if c.SongCoverPath != "" {
 		meta.image = files.URL("", c.SongCoverPath)
+	}
+	return meta, true
+}
+
+// blockWords names a chart block as the website does: courses.ts's blockName, a star and the
+// level.
+func blockWords(course, side string, level int) string {
+	name := course
+	if key, ok := courseWords[course]; ok {
+		name = word(key)
+	}
+	switch side {
+	case "p1":
+		name += " 1P"
+	case "p2":
+		name += " 2P"
+	}
+	return name + " ★" + strconv.Itoa(level)
+}
+
+// grouped is JavaScript's n.toLocaleString('en-US') for a whole number: 1,234,567.
+func grouped(n int64) string {
+	digits := strconv.FormatInt(n, 10)
+	sign := ""
+	if n < 0 {
+		sign, digits = "-", digits[1:]
+	}
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return sign + digits
+}
+
+// scoreMeta is score-page.tsx's scoreMeta. A play's page is one of very many alike, so it is
+// kept out of search results; a link to it still draws its card.
+func scoreMeta(body []byte, languages []string) (pageMeta, bool) {
+	var d struct {
+		Score struct {
+			ID     string `json:"id"`
+			Course string `json:"course"`
+			Side   string `json:"side"`
+			Score  int64  `json:"score"`
+		} `json:"score"`
+		Player struct {
+			Nickname string `json:"nickname"`
+		} `json:"player"`
+		Chart struct {
+			localizedChart
+			SongCoverPath string `json:"songCoverPath"`
+			Level         int    `json:"level"`
+		} `json:"chart"`
+	}
+	if json.Unmarshal(body, &d) != nil || d.Score.ID == "" {
+		return pageMeta{}, false
+	}
+	title, _ := chartText(d.Chart.localizedChart, "", languages)
+	meta := pageMeta{
+		title: word("meta.scoreTitle", "player", d.Player.Nickname, "title", title),
+		description: word("meta.score", "player", d.Player.Nickname, "title", title,
+			"course", blockWords(d.Score.Course, d.Score.Side, d.Chart.Level), "score", grouped(d.Score.Score)),
+		kind:    "article",
+		noindex: true,
+	}
+	if d.Chart.SongCoverPath != "" {
+		meta.image = files.URL("", d.Chart.SongCoverPath)
 	}
 	return meta, true
 }

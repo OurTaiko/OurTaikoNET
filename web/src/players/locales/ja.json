@@ -134,10 +134,7 @@
     "previous": "前のページ",
     "next": "次のページ",
     "crown": {
-      "title": "王冠",
-      "clear": "クリア",
-      "fullCombo": "フルコンボ",
-      "allGood": "全良"
+      "title": "王冠"
     }
   },
   "courses": {

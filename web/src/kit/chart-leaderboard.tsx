@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { PlayerLink } from './components/player-link'
 import { useTranslation } from 'react-i18next'
 import { PlayIcon } from '@phosphor-icons/react'
@@ -9,7 +10,9 @@ import type { ChartBase, Leaderboard } from './api/types'
 import { formatLocale } from './i18n'
 import { cn } from './lib/utils'
 import { chartKeys } from './queries/charts'
-import { Button } from './components/ui/button'
+import { Button, buttonVariants } from './components/ui/button'
+import { accuracy, Crown, ScoreRankBadge } from './components/score-marks'
+import { scorePage } from './score-page'
 import { UserAvatar } from './components/user-avatar'
 import { ProfilePlate } from './components/profile-plate'
 import {
@@ -39,18 +42,9 @@ function leaderboardQuery(id: string, difficultyId: number | undefined, page: nu
   })
 }
 
-// One block's leaderboard: every player once, with their
-// best play on the chart's current files.
-// `onReplay` adds a button to each play whose recording is kept.
-export function ChartLeaderboard({
-  chart,
-  course,
-  onReplay,
-}: {
-  chart: ChartBase
-  course: string
-  onReplay?: (scoreId: string) => void
-}) {
+// One block's leaderboard: every player once, with their best play on the chart's current
+// files. Each play links to its own page, and one whose recording is kept to the recording there.
+export function ChartLeaderboard({ chart, course }: { chart: ChartBase; course: string }) {
   const { t, i18n } = useTranslation()
   const [page, setPage] = useState(1)
   const { user } = useSession()
@@ -116,82 +110,95 @@ export function ChartLeaderboard({
                 {[
                   t('messages.rank'),
                   t('messages.player'),
+                  t('plays.rank'),
                   t('messages.score'),
-                  t('messages.good'),
-                  t('messages.ok'),
-                  t('messages.bad'),
-                  t('messages.drumroll'),
+                  t('plays.accuracy'),
+                  t('plays.crownColumn'),
+                  t('plays.maxCombo'),
                   t('messages.submitted'),
                 ].map((label) => (
                   <TableHead scope="col" key={label}>
                     {label}
                   </TableHead>
                 ))}
-                {onReplay && (
-                  <TableHead scope="col">
-                    <span className="sr-only">{t('messages.replay')}</span>
-                  </TableHead>
-                )}
+                <TableHead scope="col">
+                  <span className="sr-only">{t('messages.replay')}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map((entry) => (
-                <TableRow
-                  key={entry.id}
-                  className={entry.userId === user?.id ? 'bg-accent/50' : ''}
-                >
-                  <TableCell>
-                    <span className="font-medium tabular-nums">#{entry.rank}</span>
-                  </TableCell>
-                  <TableHead scope="row">
-                    <PlayerLink
-                      className="inline-flex max-w-full items-center gap-2 align-middle text-link hover:underline"
-                      id={entry.userId}
-                    >
-                      <UserAvatar
-                        nickname={entry.nickname}
-                        avatarPath={entry.avatarPath}
-                        className="size-6"
-                        fallbackClassName="text-xs"
-                      />
-                      <span className="truncate">{entry.nickname}</span>
-                    </PlayerLink>
-                    <ProfilePlate userId={entry.userId} className="ml-2" />
-                    {entry.userId === user?.id && (
-                      <span className="ml-2 rounded-md bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
-                        {t('messages.you')}
-                      </span>
-                    )}
-                  </TableHead>
-                  <TableCell className="font-semibold tabular-nums">
-                    {entry.score.toLocaleString(locale)}
-                  </TableCell>
-                  <TableCell>{entry.good.toLocaleString(locale)}</TableCell>
-                  <TableCell>{entry.ok.toLocaleString(locale)}</TableCell>
-                  <TableCell>{entry.bad.toLocaleString(locale)}</TableCell>
-                  <TableCell>{entry.drumroll.toLocaleString(locale)}</TableCell>
-                  <TableCell>
-                    <time dateTime={entry.submittedAt}>
-                      {new Date(entry.submittedAt).toLocaleString(locale)}
-                    </time>
-                  </TableCell>
-                  {onReplay && (
+              {data.items.map((entry) => {
+                const percent = accuracy(entry)
+                return (
+                  <TableRow
+                    key={entry.id}
+                    className={entry.userId === user?.id ? 'bg-accent/50' : ''}
+                  >
+                    <TableCell>
+                      <span className="font-medium tabular-nums">#{entry.rank}</span>
+                    </TableCell>
+                    <TableHead scope="row">
+                      <PlayerLink
+                        className="inline-flex max-w-full items-center gap-2 align-middle text-link hover:underline"
+                        id={entry.userId}
+                      >
+                        <UserAvatar
+                          nickname={entry.nickname}
+                          avatarPath={entry.avatarPath}
+                          className="size-6"
+                          fallbackClassName="text-xs"
+                        />
+                        <span className="truncate">{entry.nickname}</span>
+                      </PlayerLink>
+                      <ProfilePlate userId={entry.userId} className="ml-2" />
+                      {entry.userId === user?.id && (
+                        <span className="ml-2 rounded-md bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
+                          {t('messages.you')}
+                        </span>
+                      )}
+                    </TableHead>
+                    <TableCell>
+                      <ScoreRankBadge rank={entry.scoreRank} />
+                    </TableCell>
+                    {/* The play's own page has the rest: its judgements, its recording. */}
+                    <TableCell className="font-semibold tabular-nums">
+                      <Link
+                        to={scorePage(entry.id)}
+                        className="text-link hover:underline"
+                        aria-label={t('plays.open', { player: entry.nickname })}
+                      >
+                        {entry.score.toLocaleString(locale)}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {percent === null ? '—' : `${percent.toFixed(2)}%`}
+                    </TableCell>
+                    <TableCell>
+                      <Crown status={entry.ClearStatus} />
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {entry.max_combo.toLocaleString(locale)}
+                    </TableCell>
+                    <TableCell>
+                      <time dateTime={entry.submittedAt}>
+                        {new Date(entry.submittedAt).toLocaleDateString(locale)}
+                      </time>
+                    </TableCell>
                     <TableCell>
                       {entry.hasReplay && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onReplay(entry.id)}
+                        <Link
+                          to={`${scorePage(entry.id)}?play=1`}
+                          className={buttonVariants({ variant: 'outline', size: 'sm' })}
                           aria-label={t('messages.watchReplayOf', { player: entry.nickname })}
                         >
                           <PlayIcon size={14} aria-hidden="true" />
                           {t('messages.watchReplay')}
-                        </Button>
+                        </Link>
                       )}
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </div>
