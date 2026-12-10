@@ -134,10 +134,7 @@
     "previous": "이전 페이지",
     "next": "다음 페이지",
     "crown": {
-      "title": "왕관",
-      "clear": "클리어",
-      "fullCombo": "풀콤보",
-      "allGood": "전량"
+      "title": "왕관"
     }
   },
   "courses": {

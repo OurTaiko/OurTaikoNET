@@ -35,13 +35,14 @@ import {
   PlayIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
-import type { ChartBase, ScoreReplay, Vote, VoteResult } from './api/types'
+import type { ChartBase, Vote, VoteResult } from './api/types'
 import { SiteChartCard, formatDuration } from './components/chart-card'
 import { blockName, isSupportedCourse, sideName, slotKey, supportsChart } from './courses'
 import { defaultDifficulty, hasConstants } from './chart-difficulty'
 import { DifficultyConstants, formatConstant } from './difficulty-constants'
 import { useSession } from './session'
 import { useSite } from './site'
+import { scorePage } from './score-page'
 import { ChartActivity } from './chart-activity'
 import type { ActivityTab } from './chart-activity'
 import { Modal, Notice } from './notifications'
@@ -349,14 +350,11 @@ export function Detail() {
   const [activityTab, setActivityTab] = useState<ActivityTab>('image')
   // The block the chart area shows (slot key); empty for the default one.
   const [chosenCourse, setChosenCourse] = useState('')
-  // A recorded play shown in the player: opened from the leaderboard, or by ?replay=<score id>
-  // (a link from a player's score list).
-  const [replay, setReplay] = useState<ScoreReplay | null>(null)
   // The play button beside the cover, counted by press: each opens the player on practice and
   // brings it on screen. Choosing a tab by hand is no such request.
   const [playRequest, setPlayRequest] = useState(0)
   const activity = useRef<HTMLDivElement>(null)
-  const [query, setQuery] = useSearchParams()
+  const [query] = useSearchParams()
   const replayParam = query.get('replay') ?? ''
   // /charts/{id}?by=number|nijiiro|id: links from other sites name a chart by what they know of
   // it. Everything after the read goes by chart.id.
@@ -370,39 +368,21 @@ export function Detail() {
     void invalidateChartLists()
   }
   const loadedId = chart?.id ?? ''
-  const showReplay = useCallback(
-    (scoreId: string | null) => {
-      if (!scoreId) {
-        setReplay(null)
-        setQuery(
-          (current) => {
-            current.delete('replay')
-            return current
-          },
-          { replace: true },
-        )
-        return
-      }
-      api<ScoreReplay>(endpoints.scoreReplay(scoreId))
-        .then((data) => {
-          // A recording fits only the files it was played on.
-          if (data.score.songId !== loadedId || !data.score.isLatest)
-            throw new Error(t('messages.replayUnavailable'))
-          setChosenCourse(slotKey(data.score))
-          setSection('activity')
-          setActivityTab('preview')
-          setReplay(data)
-        })
-        .catch((e) => notify((e as Error).message || t('messages.replayUnavailable'), 'error'))
-    },
-    [loadedId, notify, setQuery, t],
-  )
+  // ?replay=<score id>: where a recording was before plays had pages of their own.
   useEffect(() => {
-    if (loadedId && replayParam) showReplay(replayParam)
-  }, [loadedId, replayParam, showReplay])
+    if (replayParam) navigate(`${scorePage(replayParam)}?play=1`, { replace: true })
+  }, [replayParam, navigate])
+  // ?board=<block>: the leaderboard of that block, as a play's page links to it.
+  const boardParam = query.get('board') ?? ''
+  const [boardRequest, setBoardRequest] = useState(0)
+  useEffect(() => {
+    if (!loadedId || !boardParam) return
+    setChosenCourse(boardParam)
+    setSection('activity')
+    setActivityTab('leaderboard')
+    setBoardRequest((n) => n + 1)
+  }, [loadedId, boardParam])
   const play = () => {
-    // Practice takes the place of a recording on show.
-    if (replay) showReplay(null)
     setSection('activity')
     setActivityTab('preview')
     setPlayRequest((n) => n + 1)
@@ -413,8 +393,8 @@ export function Detail() {
   }
   // After the render that put the player's section on show (below lg it was hidden).
   useEffect(() => {
-    if (playRequest) activity.current?.scrollIntoView({ block: 'start' })
-  }, [playRequest])
+    if (playRequest || boardRequest) activity.current?.scrollIntoView({ block: 'start' })
+  }, [playRequest, boardRequest])
   useEffect(() => {
     setError('')
     setEditing(false)
@@ -425,7 +405,6 @@ export function Detail() {
     setLeaving(false)
     setActivityTab('image')
     setChosenCourse('')
-    setReplay(null)
     setPlayRequest(0)
   }, [id, by])
   useEffect(() => {
@@ -996,8 +975,6 @@ export function Detail() {
               onTabChange={chooseActivityTab}
               course={course}
               onCourseChange={setChosenCourse}
-              replay={replay}
-              onReplay={showReplay}
               playRequest={playRequest}
             />
           </div>

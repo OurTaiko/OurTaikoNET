@@ -286,43 +286,85 @@ export type NotificationPage = {
 }
 export type NotificationSetting = { kind: NotificationKind | (string & {}); enabled: boolean }
 
-export type LeaderboardEntry = {
+/** One play, as every list and page of plays gives it. */
+export type Score = {
   id: string
   userId: string
-  nickname: string
-  avatarPath?: string
-  rank: number
-  score: number
+  songId: string
+  /** The block that was played; `course` and `side` describe it. */
+  difficultyId: number
+  course: string
+  side: Side
   good: number
   ok: number
   bad: number
+  score: number
   drumroll: number
+  max_combo: number
+  /** The crown: 0 none, 1 cleared, 2 full combo, 3 all good. */
+  ClearStatus: number
+  /** [良, 可] of the Ad-Libs hit, and the mines hit; zero for plays from before they were kept. */
+  adlib: [number, number]
+  mines: number
+  /** False once the song's files were replaced after the play: it is ranked nowhere. */
+  isLatest: boolean
   submittedAt: string
   /** The play's recording is kept and can be watched. */
-  hasReplay?: boolean
+  hasReplay: boolean
+  /**
+   * The rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a play
+   * the site did not work out.
+   */
+  scoreRank: number | null
+}
+export type LeaderboardEntry = Score & {
+  nickname: string
+  avatarPath?: string
+  rank: number
 }
 /** A play with its recording (GET /scores/{id}/replay). `replay` goes to the player as it is. */
 export type ScoreReplay = {
-  score: {
-    id: string
-    userId: string
-    songId: string
-    difficultyId: number
-    course: string
-    side: string
-    good: number
-    ok: number
-    bad: number
-    score: number
-    drumroll: number
-    max_combo: number
-    /** False once the song's files were replaced after the play: the recording no longer fits. */
-    isLatest: boolean
-    submittedAt: string
-  }
+  score: Score
   nickname: string
   avatarPath?: string
   replay: unknown
+}
+/** The play options a version 2 recording keeps: the speed in tenths, あべこべ, ドロン, ランダム. */
+export type PlayOptions = {
+  speed: number
+  inverse: boolean
+  display: boolean
+  /** 0 off, 1 きまぐれ, 2 でたらめ. */
+  random: number
+}
+/** A play with where it stands (GET /scores/{id}): what the play's own page shows. */
+export type ScoreDetail = {
+  score: Score
+  player: { id: string; nickname: string; avatarPath: string }
+  /** The song, as much as names it; `level` is the played block's. */
+  chart: Pick<
+    ChartBase,
+    'id' | 'title' | 'subtitle' | 'titleTranslations' | 'subtitleTranslations' | 'songCoverPath'
+  > & { level: number }
+  options: PlayOptions | null
+  /** The play's place on its block's leaderboard; null for a play that is not on it. */
+  rank: number | null
+  /** How many players the block's leaderboard has. */
+  players: number
+  /** This is the play the leaderboard shows of the player; `bestScoreId` is that play. */
+  personalBest: boolean
+  bestScoreId: string | null
+  /** The player's plays of the block, those of replaced files too. */
+  playCount: number
+  /** The leaderboard's rows around the play, itself among them; empty when `rank` is null. */
+  neighbors: LeaderboardEntry[]
+}
+/** A player's plays on the source (GET /users/{id}/scores), each with its song and level. */
+export type UserScores = {
+  items: (Score & { title: string; titleTranslations: TitleTexts; level: number })[]
+  total: number
+  page: number
+  pageSize: number
 }
 export type Leaderboard = {
   songId: string

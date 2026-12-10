@@ -9,7 +9,7 @@ import { chartText } from '@sitekit/chart-language'
 import { cn } from '@sitekit/lib/utils'
 import type { SourceId } from '@sitekit/source'
 import type { Nameplate as Plate } from '@players/api/types'
-import { Crown } from '@players/components/crown'
+import { Crown } from '@sitekit/components/score-marks'
 import { TitleBand } from '@players/components/nameplate'
 import { SongTile, SourceTag, sources } from '@players/components/song-tile'
 import { chartSources } from '@players/pages/user-works'
@@ -104,16 +104,12 @@ function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
               <li key={row.source + row.id} className="flex items-center gap-3 py-2.5 min-w-0">
                 {isSource(row.source) && <SourceTag source={row.source} />}
                 <div className="flex-1 space-y-0.5 min-w-0">
-                  {row.chartUrl ? (
-                    <a
-                      href={row.chartUrl}
-                      className="block font-semibold text-sm hover:underline truncate"
-                    >
-                      {title}
-                    </a>
-                  ) : (
-                    <span className="block font-semibold text-sm truncate">{title}</span>
-                  )}
+                  <a
+                    href={row.scoreUrl}
+                    className="block font-semibold text-sm hover:underline truncate"
+                  >
+                    {title}
+                  </a>
                   <p className="text-muted-foreground text-xs truncate">
                     {t(`courses.${row.course}`)}
                     {row.side !== 'single' && ` · ${row.side.toUpperCase()}`}

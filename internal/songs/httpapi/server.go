@@ -172,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users/{id}/scores", s.userScores)
 	mux.HandleFunc("GET /api/users/{id}/comments", s.comments().ByAuthor)
 	mux.HandleFunc("GET /api/charts/{id}/leaderboard", s.leaderboard)
+	mux.HandleFunc("GET /api/scores/{id}", s.scoreDetailOf)
 	mux.HandleFunc("GET /api/scores/{id}/replay", s.scoreReplay)
 	mux.HandleFunc("GET /api/replays", s.replayList)
 	mux.HandleFunc("PUT /api/charts/{id}/vote", s.voteChart)

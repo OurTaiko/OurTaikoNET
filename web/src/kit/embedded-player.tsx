@@ -51,6 +51,7 @@ export default function EmbeddedPlayer({
   course,
   replay,
   onReplayClose,
+  replayOnly = false,
   playRequest = 0,
 }: {
   chart: ChartBase
@@ -58,6 +59,8 @@ export default function EmbeddedPlayer({
   course: string
   replay?: ScoreReplay | null
   onReplayClose?: () => void
+  // The recording is all this player is for (a play's own page): no practice, no chart alone.
+  replayOnly?: boolean
   // Counts the presses of the page's own play button: each opens practice, unless the player
   // is already open on practice or the chart alone.
   playRequest?: number
@@ -265,21 +268,26 @@ export default function EmbeddedPlayer({
   return (
     <section className="space-y-4" aria-label={t('messages.playerTab')}>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant={mode === 'practice' ? 'default' : 'outline'}
-          disabled={!source || status === 'loading'}
-          onClick={() => choose('practice')}
-        >
-          {t('messages.playerPractice')}
-        </Button>
-        <Button
-          variant={mode === 'auto' ? 'default' : 'outline'}
-          disabled={!source || status === 'loading'}
-          onClick={() => choose('auto')}
-        >
-          {t('messages.playerWatch')}
-        </Button>
-        {mode && (
+        {!replayOnly && (
+          <>
+            <Button
+              variant={mode === 'practice' ? 'default' : 'outline'}
+              disabled={!source || status === 'loading'}
+              onClick={() => choose('practice')}
+            >
+              {t('messages.playerPractice')}
+            </Button>
+            <Button
+              variant={mode === 'auto' ? 'default' : 'outline'}
+              disabled={!source || status === 'loading'}
+              onClick={() => choose('auto')}
+            >
+              {t('messages.playerWatch')}
+            </Button>
+          </>
+        )}
+        {/* A play's page closes the recording itself. */}
+        {mode && !replayOnly && (
           <Button
             variant="ghost"
             onClick={() => {

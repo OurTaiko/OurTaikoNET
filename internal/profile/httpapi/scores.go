@@ -56,10 +56,10 @@ type SourceScore struct {
 	PlayCount         *int            `json:"playCount,omitempty"`
 	Source            string          `json:"source"`
 	ChartURL          string          `json:"chartUrl"`
-	// The service kept the play's recording; ReplayURL opens it on the chart's page there. A
-	// recording of files replaced since does not fit the chart any more and has no address.
+	// ScoreURL is the play's own page on its source: its judgements, its place on the
+	// leaderboard and, when HasReplay, its recording.
+	ScoreURL  string `json:"scoreUrl"`
 	HasReplay bool   `json:"hasReplay"`
-	ReplayURL string `json:"replayUrl,omitempty"`
 }
 
 const scorePageSize = 50
@@ -116,9 +116,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course st
 		row.TitleTranslations = translations
 		row.Source = source.ID
 		row.ChartURL = source.Site + "/charts/" + chart
-		if row.HasReplay && row.IsLatest {
-			row.ReplayURL = row.ChartURL + "?replay=" + url.QueryEscape(row.ID)
-		}
+		row.ScoreURL = source.Site + "/scores/" + url.PathEscape(row.ID)
 		list.rows = append(list.rows, row)
 	}
 	if err == nil {

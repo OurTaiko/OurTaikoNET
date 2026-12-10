@@ -19,7 +19,7 @@ const uploading = ['/me/charts', '/me/charts/publish']
  * The page of the other source that matches `pathname` (an address after the source, as the
  * source's router has it). The same page where both sources have it. One song, playlist or
  * dan course belongs to its own source and has no counterpart, so those give the list of
- * their kind. mayUpload: whether the player may upload to the other source.
+ * their kind. A play belongs to its source's song: the songs. mayUpload: whether the player may upload to the other source.
  */
 export function twinPath(pathname: string, mayUpload: boolean): string {
   const path = pathname.replace(/\/+$/, '') || '/'

@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowSquareOutIcon, CaretLeftIcon, CaretRightIcon, PlayIcon } from '@phosphor-icons/react'
+import { CaretLeftIcon, CaretRightIcon, PlayIcon } from '@phosphor-icons/react'
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type {
@@ -14,7 +14,7 @@ import type {
 } from '@players/api/types'
 import { Nameplate, TitleBand } from '@players/components/nameplate'
 import { VisibilityMark } from '@players/components/title-form'
-import { Crown } from '@players/components/crown'
+import { Crown } from '@sitekit/components/score-marks'
 import { ChoiceSelect } from '@players/components/choice-select'
 import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { UserAvatar } from '@sitekit/components/user-avatar'
@@ -295,37 +295,20 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
                   <TableRow key={row.source + row.id}>
                     <TableCell className="max-w-72">
                       <div className="flex min-w-0 items-center gap-2">
-                        {row.chartUrl ? (
-                          <a
-                            href={row.chartUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="truncate font-medium hover:underline"
-                          >
-                            {chartText(row, i18n.resolvedLanguage).title}
-                          </a>
-                        ) : (
-                          <span className="truncate font-medium">
-                            {chartText(row, i18n.resolvedLanguage).title}
-                          </span>
-                        )}
-                        {row.chartUrl && (
-                          <ArrowSquareOutIcon
-                            className="size-3.5 shrink-0 opacity-50"
-                            aria-hidden="true"
-                          />
-                        )}
+                        {/* The play's own page: its judgements, its place, its recording. */}
+                        <a href={row.scoreUrl} className="truncate font-medium hover:underline">
+                          {chartText(row, i18n.resolvedLanguage).title}
+                        </a>
                       </div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <Badge variant="outline">{sourceName(row.source)}</Badge>
                         {!row.isLatest && (
                           <Badge variant="secondary">{t('scores.oldVersion')}</Badge>
                         )}
-                        {row.replayUrl && (
+                        {/* A recording fits only the files it was played on. */}
+                        {row.hasReplay && row.isLatest && (
                           <a
-                            href={row.replayUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            href={`${row.scoreUrl}?play=1`}
                             className="inline-flex items-center gap-1 rounded-md border px-1.5 text-xs font-medium hover:bg-muted"
                           >
                             <PlayIcon className="size-3" aria-hidden="true" />

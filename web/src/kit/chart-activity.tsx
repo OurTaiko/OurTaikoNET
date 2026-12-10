@@ -1,10 +1,8 @@
-import { fetchChartFile } from './resource-download'
-import { i18n } from './i18n'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { cn } from './lib/utils'
 import { Button } from './components/ui/button'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import {
   FileAudioIcon as FileMusic,
   GitBranchIcon,
@@ -13,12 +11,11 @@ import {
   StarIcon,
   ArrowCounterClockwiseIcon as RotateCcw,
 } from '@phosphor-icons/react'
-import type { ChartBase, ScoreReplay } from './api/types'
+import type { ChartBase } from './api/types'
 import { baseCourse, slotKey, sideName, groupCourses, groupLevel, groupName } from './courses'
 import { Notice } from './notifications'
-import { maxTja } from './tja'
+import { useChartTja } from './chart-tja'
 import { ChartLeaderboard } from './chart-leaderboard'
-import { withChartTitles } from './tja-titles'
 
 export type ActivityTab = 'image' | 'preview' | 'leaderboard'
 
@@ -50,8 +47,6 @@ export function ChartActivity({
   onTabChange: setTab,
   course,
   onCourseChange: setCourse,
-  replay,
-  onReplay,
   playRequest,
 }: {
   chart: ChartBase
@@ -59,52 +54,13 @@ export function ChartActivity({
   onTabChange: (tab: ActivityTab) => void
   course: string
   onCourseChange: (course: string) => void
-  // The recorded play the player shows, and the request to show one (a score id) or none (null).
-  replay?: ScoreReplay | null
-  onReplay?: (scoreId: string | null) => void
   // The page's play button, counted by press: the player opens practice on each.
   playRequest?: number
 }) {
   const { t } = useTranslation()
-  const [source, setSource] = useState('')
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
   const groups = groupCourses(chart.difficulties)
   const group = groups.find((g) => g.base === baseCourse(course))
-  const { id } = chart
-  // Reload the text when any block changed (the file behind it did).
-  const blockHashes = chart.difficulties.map((d) => d.chartHash ?? '').join(',')
-  // The image and the player name the chart as the site does, not as the stored TJA's
-  // headers may.
-  const titled = useMemo(() => (source ? withChartTitles(source, chart) : ''), [source, chart])
-  useEffect(() => {
-    const controller = new AbortController()
-    setSource('')
-    setError('')
-    async function load() {
-      try {
-        const response = await fetchChartFile(id, 'tja', {
-          signal: controller.signal,
-          credentials: 'omit',
-        })
-        if (!response.ok)
-          throw new Error(i18n.t('messages.chartHttpError', { status: response.status }))
-        if (Number(response.headers.get('Content-Length')) > maxTja)
-          throw new Error(i18n.t('messages.chartExceedsThePreviewSizeLimit'))
-        const bytes = await response.arrayBuffer()
-        if (bytes.byteLength > maxTja)
-          throw new Error(i18n.t('messages.chartExceedsThePreviewSizeLimit'))
-        // Stored TJA files are always UTF-8.
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-        if (!controller.signal.aborted) setSource(text)
-      } catch (e) {
-        if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : i18n.t('messages.failedToLoadChart'))
-      }
-    }
-    void load()
-    return () => controller.abort()
-  }, [id, blockHashes, attempt])
+  const { source, titled, error, reload } = useChartTja(chart)
   const status =
     'flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center text-sm text-muted-foreground'
   return (
@@ -219,17 +175,12 @@ export function ChartActivity({
         {/* The leaderboard does not need the TJA. */}
         {tab === 'leaderboard' ? (
           <TabsContent value="leaderboard">
-            <ChartLeaderboard
-              key={course}
-              chart={chart}
-              course={course}
-              onReplay={onReplay ? (scoreId) => onReplay(scoreId) : undefined}
-            />
+            <ChartLeaderboard key={course} chart={chart} course={course} />
           </TabsContent>
         ) : error ? (
           <div className="flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center">
             <Notice>{error}</Notice>
-            <Button variant="outline" size="default" onClick={() => setAttempt((n) => n + 1)}>
+            <Button variant="outline" size="default" onClick={reload}>
               <RotateCcw size={16} />
               {t('messages.reload')}
             </Button>
@@ -266,8 +217,6 @@ export function ChartActivity({
                     chart={chart}
                     source={titled}
                     course={course}
-                    replay={replay && slotKey(replay.score) === course ? replay : null}
-                    onReplayClose={() => onReplay?.(null)}
                     playRequest={playRequest}
                   />
                 </Suspense>

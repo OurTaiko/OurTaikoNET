@@ -25,7 +25,7 @@ type UserScore struct {
 const userScorePageSize = 50
 
 // The plays of one user on published charts, with the block and title; $1 is the user.
-const userPlays = `SELECT sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL AS has_replay,
+const userPlays = `SELECT sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL AS has_replay,sc.score_rank,
  c.title,c.title_translations,d.level
  FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
  WHERE sc.user_id=$1 AND ` + publishedChart
@@ -43,7 +43,8 @@ var userScoreOrders = map[string]string{
 // current files, or of replaced files while the block has none of the current ones, with the
 // best clear status of those plays and their count. view=all gives every play. sort is
 // recent, score or level (default level for best, recent for all); course narrows to one
-// course; 50 rows a page.
+// course and difficultyId to one block (a play's page lists the player's others of it); 50
+// rows a page.
 func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !account.ValidSubject(id) {
@@ -74,13 +75,26 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "QUERY_INVALID", "查询参数无效")
 		return
 	}
+	var difficulty int64
+	if raw := query.Get("difficultyId"); raw != "" {
+		var err error
+		difficulty, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || difficulty < 1 {
+			problem(w, 400, "QUERY_INVALID", "查询参数无效")
+			return
+		}
+	}
 	args := []any{id}
 	plays := userPlays
 	if course != "" {
 		args = append(args, course)
-		plays += ` AND d.course=$2`
+		plays += fmt.Sprintf(` AND d.course=$%d`, len(args))
 	}
-	columns := `id,user_id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,adlib,mines,has_replay,title,title_translations,level`
+	if difficulty != 0 {
+		args = append(args, difficulty)
+		plays += fmt.Sprintf(` AND d.id=$%d`, len(args))
+	}
+	columns := `id,user_id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,adlib,mines,has_replay,score_rank,title,title_translations,level`
 	var sql string
 	if view == "all" {
 		sql = `SELECT ` + columns + `,NULL::int,NULL::int,count(*) OVER() FROM (` + plays + `) p`
@@ -103,7 +117,7 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var v UserScore
 		var translations []byte
-		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay,
+		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank,
 			&v.Title, &translations, &v.Level, &v.BestClearStatus, &v.PlayCount, &total); err != nil {
 			internal(w, err)
 			return
