@@ -28,14 +28,8 @@ func isGameRequest(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/api/game/")
 }
 
-func (s *Server) gameLogin(w http.ResponseWriter, r *http.Request) {
-	var c struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if !decode(w, r, &c) {
-		return
-	}
+func (s *Server) gameLogin(ctx context.Context, in *loginGameInput) (*operations.Answer[loginGameResponse], error) {
+	c := in.Body
 	var result struct {
 		User    User   `json:"user"`
 		Token   string `json:"accessToken"`
@@ -43,47 +37,48 @@ func (s *Server) gameLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Config.SSO == nil {
 		if s.Config.DevUserID == "" {
-			problem(w, 503, "LOGIN_UNAVAILABLE", "此服务器未接入账号中心")
-			return
+			return nil, web.NewProblem(503, "LOGIN_UNAVAILABLE", "此服务器未接入账号中心")
 		}
 		result.User, result.Token, result.Expires = devUser(s.Config.DevUserID), s.devGameToken(), 86400
 	} else {
-		e := s.Config.SSO.Call(r.Context(), "game/login", c, &result)
+		e := s.Config.SSO.Call(ctx, "game/login", c, &result)
 		var remote *account.Error
 		if errors.As(e, &remote) {
 			switch remote.Status {
 			case 401:
-				problem(w, 401, "LOGIN_INVALID", "用户名或密码不正确")
-				return
+				return nil, web.NewProblem(401, "LOGIN_INVALID", "用户名或密码不正确")
 			case 429:
-				w.Header().Set("Retry-After", "600")
-				problem(w, 429, "RATE_LIMITED", "尝试次数过多，请稍后重试")
-				return
+				operations.Header(ctx).Set("Retry-After", "600")
+				return nil, web.NewProblem(429, "RATE_LIMITED", "尝试次数过多，请稍后重试")
 			case 400:
-				problem(w, 400, "REQUEST_INVALID", "登录信息格式不正确")
-				return
+				return nil, web.NewProblem(400, "REQUEST_INVALID", "登录信息格式不正确")
 			}
 		}
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if !account.ValidSubject(result.User.ID) || len(result.Token) != 64 {
-			internal(w, errors.New("invalid SSO login response"))
-			return
+			return nil, errors.New("invalid SSO login response")
 		}
 		result.User.AvatarURL = s.Config.SSO.AvatarURL(result.User)
 	}
-	shown := struct {
-		User    account.Shown `json:"user"`
-		Token   string        `json:"accessToken"`
-		Expires int           `json:"expiresIn"`
-	}{account.Show(result.User), result.Token, result.Expires}
-	if e := signin.RecordActivity(r.Context(), s.DB, result.User.ID, true, rules.GameLogin); e != nil {
-		internal(w, e)
-		return
+	if e := signin.RecordActivity(ctx, s.DB, result.User.ID, true, rules.GameLogin); e != nil {
+		return nil, e
 	}
-	web.Respond(w, 200, shown)
+	return operations.With(loginGameResponse{account.Show(result.User), result.Token, result.Expires}), nil
+}
+
+type loginGameInput struct {
+	Body struct {
+		Username string `json:"username" doc:"The account's user name at the account center."`
+		Password string `json:"password"`
+	}
+}
+
+type loginGameResponse struct {
+	User    account.Shown `json:"user"`
+	Token   string        "json:\"accessToken\" minLength:\"64\" maxLength:\"64\" doc:\"The game token, 64 characters. Sent as `Authorization: Bearer <accessToken>` to `/game/` routes.\""
+	Expires int           `json:"expiresIn" doc:"Seconds until the token ends, as the account center says."`
 }
 
 // gameCatalog is the complete song list for a game client: the categories, every published
@@ -207,6 +202,73 @@ func (s *Server) devGameToken() string {
 // gameOperations declares the routes the game reads with.
 func (s *Server) gameOperations(api huma.API) {
 	operations.Register(api, huma.Operation{
+		OperationID: "loginGame",
+		Method:      http.MethodPost,
+		Path:        "/game/login",
+		Tags:        []string{"Game"},
+		Summary:     "Sign a game in with a password",
+		Description: "Trades an OurTaiko account's user name and password for a game token of this site. The\ntoken is then sent as `Authorization: Bearer <accessToken>` to every `/game/` route, of\neither source and of the site (`/game/sources`, `/game/rewards`, `/game/battle/…`): one\ntoken is good for all of them. It is the account center's game session; this API has no\nroute to refresh or revoke it. `expiresIn` says how long it lives; after that, or once the\naccount center withdraws it, `/game/` routes answer 401 `UNAUTHORIZED` and the game signs\nin again. A withdrawn token may still be accepted for up to 30 seconds.\n\nA game that would rather not send a password here trades the account for a token at the\naccount center itself: see `sso` in the catalog (`GET /sources/{source}/game/catalog`).\n\nLike every game request that is not a GET, it must be sent without an `Origin` header.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Signed in."},
+			"401": operations.Problem("`LOGIN_INVALID` wrong user name or password"),
+			"429": retryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`")),
+			"503": operations.Problem("`LOGIN_UNAVAILABLE` this server has no account center"),
+		},
+	}, s.gameLogin)
+	operations.Register(api, huma.Operation{
+		OperationID:  "submitGameDanResult",
+		Method:       http.MethodPost,
+		Path:         "/game/dan-results",
+		Tags:         []string{"Game"},
+		MaxBodyBytes: maxDanAttemptBytes,
+		Summary:      "Submit a dan attempt with its scores",
+		Description:  "Records one attempt at a 段位 course by the signed-in player, together with the scores of\nthe songs played: the scores and the attempt are kept in one step, both or neither. The\nbadge an official course earns is recorded with it (`profile`); titles and items are given\nby rule and are told through `X-Pending-Rewards` and `GET /game/rewards`. The result is\ntrusted as single scores are.\n\n**Body.** JSON, at most 3 × (8 MiB + 8192) + 8192 bytes, no unknown fields. `scores` is\nrequired (an empty array for an attempt that played nothing) and holds one entry per song\nplayed, in the course's song order, at most 3; an entry is `null` for a song without a\nscore. `songsPlayed` (the deprecated `dan-attempts` form) must not be sent.\n\n**Scores.** Each is a score as `POST /sources/{source}/game/scores` takes it, with the\nhashes of the chart block and audio it was played on. A score that is not valid refuses\nthe whole attempt (422 `SCORE_INVALID`). A score whose block is gone, whose chart is not\npublished, that the site cannot score, or whose `chartHash`/`audioHash` is no longer the\nchart's, is left out: the attempt is kept and that entry of `scores` and `scoreIds` in\nthe answer is `null`. A recording that is not valid is dropped, as for single scores.\n\n**Retries.** `Idempotency-Key` is required. The same request under the same key answers\nthe attempt first kept (200, nothing recorded twice); a different request under a used\nkey is 409 `IDEMPOTENCY_CONFLICT`. A request that failed is sent again with the same key.\n\nMust be sent without an `Origin` header.",
+		Security:     operations.GameToken,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The attempt as kept, new or from an earlier request with this key."},
+			"400": operations.Problem("`IDEMPOTENCY_KEY_INVALID` header missing or not 8–128 printable ASCII characters"),
+			"401": {Ref: "#/components/responses/Unauthorized"},
+			"404": operations.Problem("`DAN_NOT_FOUND` no published course with this ID"),
+			"409": operations.Problem("`IDEMPOTENCY_CONFLICT` the key was used for a different attempt"),
+			"422": operations.Problem("`DAN_ATTEMPT_INVALID` scores missing, songsPlayed sent, courseId not an ID, verdict not 0–6 or more than 3 scores; `SCORE_INVALID` one of the scores is not valid"),
+		},
+	}, s.submitDanResult)
+	operations.Register(api, huma.Operation{
+		OperationID:   "submitGameScore",
+		Method:        http.MethodPost,
+		Path:          "/game/scores",
+		Tags:          []string{"Game"},
+		DefaultStatus: http.StatusCreated,
+		MaxBodyBytes:  maxScoreRequestBytes,
+		Summary:       "Submit a score",
+		Description:   "Records one play of one block (`difficultyId`, from the chart's blocks in the catalog) for\nthe signed-in player. The site works the score and its rank out from the counts; a `score`\nsent by the game is ignored. The answer is the score as kept. It does not say what the\nplay earned: the answer's `X-Pending-Rewards` header counts the rewards to fetch at\n`GET /game/rewards`.\n\n**Body.** `Content-Type: application/json`; one JSON object and nothing after it, at most\n8 MiB + 8192 bytes, with no field this schema does not name. `good`, `ok`, `bad`,\n`drumroll` and `max_combo` must all be present, zero included.\n\n**Recording.** `replay_data` is optional. One that is not valid (see `ScoreReplay`), or is\nover 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never\nrefuses a score.\n\n**Retries.** With an `Idempotency-Key`, sending the same score again under the same key\nanswers 200 with the score first kept instead of making another; a different score under\na used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's\nfiles were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up\nbefore the block is, so a retry of a kept score succeeds even if the chart has gone since.\nWithout the header every request makes a new score.\n\nMust be sent without an `Origin` header.",
+		Security:      operations.GameToken,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "A retry; the score kept the first time under this `Idempotency-Key`.",
+				Content: map[string]*huma.MediaType{"application/json": {Schema: operations.Ref("Score")}}},
+			"201": {Description: "The score was recorded."},
+			"400": operations.Problem("`REQUEST_INVALID` not one JSON object, an unknown field or a value of the wrong type, `IDEMPOTENCY_KEY_INVALID`"),
+			"401": {Ref: "#/components/responses/Unauthorized"},
+			"404": operations.Problem("`DIFFICULTY_NOT_FOUND` no such block, `CHART_NOT_FOUND` its chart is not published"),
+			"409": operations.Problem("`SCORE_REMOVED` the song's files were replaced and this score cleared, `IDEMPOTENCY_CONFLICT` the key was used for a different score"),
+			"413": operations.Problem("`REQUEST_TOO_LARGE` body over 8 MiB + 8192 bytes"),
+			"422": operations.Problem("`SCORE_INVALID` a count missing, negative or over 2147483647, difficultyId not positive, ClearStatus not 0–3, adlib not two counts; `DIFFICULTY_NOT_SCORABLE` the site cannot score this block"),
+		},
+	}, s.submitScore)
+	// What only the Fanmade site's older clients still send: its score route from before the
+	// game routes, with a website session.
+	if !s.source().Official {
+		operations.Register(api, huma.Operation{
+			OperationID:   "submitScoreBeforeGameRoutes",
+			Method:        http.MethodPost,
+			Path:          "/scores",
+			Hidden:        true,
+			DefaultStatus: http.StatusCreated,
+			MaxBodyBytes:  maxScoreRequestBytes,
+		}, s.submitScore)
+	}
+	operations.Register(api, huma.Operation{
 		OperationID: "getGameCatalog",
 		Method:      http.MethodGet,
 		Path:        "/game/catalog",
@@ -302,4 +364,13 @@ func init() {
 	operations.Describe(GameCatalog{}, "A source's song list for the game (`GET /sources/{source}/game/catalog`).")
 	operations.Describe(GamePlaylist{}, "A folder of the game's song select, as IDs of charts in the catalog.")
 	operations.Describe(GameTag{}, "A tag as the game's catalog names it.")
+}
+
+// retryAfter is answer with its Retry-After header described.
+func retryAfter(answer *huma.Response) *huma.Response {
+	answer.Headers = map[string]*huma.Header{"Retry-After": {
+		Description: "Seconds to wait before trying again (600).",
+		Schema:      &huma.Schema{Type: "integer"},
+	}}
+	return answer
 }

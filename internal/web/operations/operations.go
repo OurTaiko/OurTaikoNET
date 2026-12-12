@@ -31,6 +31,9 @@
 //     holds an object; schema:"<name>" names the document's schema for a field (tagged).
 //   - A route that decides who may call it before what the body says takes its body as
 //     Late[T] and reads it after the check.
+//   - A parameter whose refusal has its own code (IDEMPOTENCY_KEY_INVALID) is checked by its
+//     input's Resolve (huma.Resolver), which returns that *web.Problem: it answers instead of
+//     QUERY_INVALID.
 package operations
 
 import (
@@ -38,6 +41,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -71,7 +75,14 @@ var jsonFormat = huma.Format{
 func strictJSON(data []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	return d.Decode(v)
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	// One JSON value, nothing after it.
+	if _, err := d.Token(); err != io.EOF {
+		return errors.New("more than one JSON value")
+	}
+	return nil
 }
 
 // New is the API of the routes a part of the site declares on mux. The routes' paths are
@@ -148,7 +159,8 @@ func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Co
 
 // hiddenEmbedding is the first struct reachable from types that embeds an unexported struct
 // type, "" when none does. encoding/json reads and writes the fields of such a struct as its
-// embedder's own; huma does not see them.
+// embedder's own; huma does not see them. A type that describes itself (huma.SchemaProvider)
+// is not looked into: huma does not read its fields.
 func hiddenEmbedding(types ...reflect.Type) string {
 	seen := map[reflect.Type]bool{}
 	var walk func(reflect.Type) string
@@ -156,7 +168,7 @@ func hiddenEmbedding(types ...reflect.Type) string {
 		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
 			t = t.Elem()
 		}
-		if t.Kind() != reflect.Struct || seen[t] {
+		if t.Kind() != reflect.Struct || seen[t] || describesItself(t) {
 			return ""
 		}
 		seen[t] = true
@@ -179,6 +191,12 @@ func hiddenEmbedding(types ...reflect.Type) string {
 		}
 	}
 	return ""
+}
+
+// describesItself says whether t, or a pointer to it, gives its own schema.
+func describesItself(t reflect.Type) bool {
+	provider := reflect.TypeFor[huma.SchemaProvider]()
+	return t.Implements(provider) || reflect.PointerTo(t).Implements(provider)
 }
 
 // Problem describes an answer of problems in an operation's Responses: description names
@@ -429,6 +447,13 @@ func init() {
 // problem is what huma answers with when it refuses a request itself, given as web.Problems
 // gives it for the same reason.
 func problem(status int, msg string, errs ...error) huma.StatusError {
+	// An input's own check (a huma.Resolver) answers with its own problem.
+	for _, err := range errs {
+		var own *web.Problem
+		if errors.As(err, &own) {
+			return own
+		}
+	}
 	switch status {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		if inBody(errs) {

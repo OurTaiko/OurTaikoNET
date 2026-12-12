@@ -1,10 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"time"
 
@@ -115,142 +114,120 @@ func (v *Score) fields() []any {
 	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank}
 }
 
-func (s *Server) submitScore(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*submitGameScoreOutput, error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		problem(w, 415, "CONTENT_TYPE_INVALID", "请使用 JSON 请求")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxScoreRequestBytes)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	var input scoreSubmission
-	if err = decoder.Decode(&input); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			problem(w, 413, "REQUEST_TOO_LARGE", "成绩请求超过大小限制")
-			return
-		}
-		problem(w, 400, "REQUEST_INVALID", "成绩需要完整的 JSON 对象，计数与分数必须为整数")
-		return
-	}
-	if err = decoder.Decode(new(any)); err != io.EOF {
-		problem(w, 400, "REQUEST_INVALID", "请求只能包含一个 JSON 对象")
-		return
-	}
+	input, key := in.Body, in.Key
 	if !input.valid() {
-		problem(w, 422, "SCORE_INVALID", "需要有效的谱面块 ID 和全部五项计数（good、ok、bad、drumroll、max_combo），均为非负整数，上限 2147483647；ClearStatus 必须为 0–3；adlib 若有须为两个非负整数，mines 须为非负整数")
-		return
-	}
-	key := r.Header.Get("Idempotency-Key")
-	if key != "" && !keyPattern.MatchString(key) {
-		problem(w, 400, "IDEMPOTENCY_KEY_INVALID", "成绩请求标识需要 16–80 位字母、数字或短横线")
-		return
+		return nil, web.NewProblem(422, "SCORE_INVALID", "需要有效的谱面块 ID 和全部五项计数（good、ok、bad、drumroll、max_combo），均为非负整数，上限 2147483647；ClearStatus 必须为 0–3；adlib 若有须为两个非负整数，mines 须为非负整数")
 	}
 	input.ReplayData = normalizeScoreReplay(input.ReplayData)
 	input.normalize()
 	payload, _ := json.Marshal(input)
 	digest := web.Hash(string(payload))
-	tx, err := s.DB.Begin(r.Context())
+	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback(ctx)
 	// Serialize submissions against resource replacement on the same song.
 	// A replacement may have removed the block together with this very score.
 	var published, scorable bool
-	err = tx.QueryRow(r.Context(), `SELECT `+publishedChart+`,d.good_points IS NOT NULL FROM chart_difficulties d JOIN charts c ON c.id=d.chart_id WHERE d.id=$1 FOR SHARE OF c`, input.DifficultyID).Scan(&published, &scorable)
+	err = tx.QueryRow(ctx, `SELECT `+publishedChart+`,d.good_points IS NOT NULL FROM chart_difficulties d JOIN charts c ON c.id=d.chart_id WHERE d.id=$1 FOR SHARE OF c`, input.DifficultyID).Scan(&published, &scorable)
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if key != "" {
-		if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "score:"+u.User.ID+":"+key); err != nil {
-			internal(w, err)
-			return
+		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "score:"+u.User.ID+":"+key); err != nil {
+			return nil, err
 		}
 		var retired bool
-		if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM retired_score_requests WHERE user_id=$1 AND idempotency_key=$2)`, u.User.ID, key).Scan(&retired); err != nil {
-			internal(w, err)
-			return
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM retired_score_requests WHERE user_id=$1 AND idempotency_key=$2)`, u.User.ID, key).Scan(&retired); err != nil {
+			return nil, err
 		}
 		if retired {
-			problem(w, 409, "SCORE_REMOVED", "歌曲文件已替换，此成绩已清除")
-			return
+			return nil, web.NewProblem(409, "SCORE_REMOVED", "歌曲文件已替换，此成绩已清除")
 		}
 		var oldDigest string
-		err = tx.QueryRow(r.Context(), `SELECT payload_digest FROM scores WHERE user_id=$1 AND idempotency_key=$2`, u.User.ID, key).Scan(&oldDigest)
+		err = tx.QueryRow(ctx, `SELECT payload_digest FROM scores WHERE user_id=$1 AND idempotency_key=$2`, u.User.ID, key).Scan(&oldDigest)
 		if err == nil {
 			if oldDigest != digest {
 				// Requests digested before the score was dropped (normalize) differ only by it.
 				var same bool
-				err = tx.QueryRow(r.Context(), `SELECT jsonb_strip_nulls(jsonb_build_object('difficultyId',difficulty_id,'good',good,'ok',ok,'bad',bad,'drumroll',drumroll,'max_combo',max_combo,'replay_data',replay_data,'ClearStatus',NULLIF(clear_status,0),'adlib',CASE WHEN adlib='{0,0}' THEN NULL ELSE to_jsonb(adlib) END,'mines',NULLIF(mines,0)))=$3::jsonb FROM scores WHERE user_id=$1 AND idempotency_key=$2`, u.User.ID, key, string(payload)).Scan(&same)
+				err = tx.QueryRow(ctx, `SELECT jsonb_strip_nulls(jsonb_build_object('difficultyId',difficulty_id,'good',good,'ok',ok,'bad',bad,'drumroll',drumroll,'max_combo',max_combo,'replay_data',replay_data,'ClearStatus',NULLIF(clear_status,0),'adlib',CASE WHEN adlib='{0,0}' THEN NULL ELSE to_jsonb(adlib) END,'mines',NULLIF(mines,0)))=$3::jsonb FROM scores WHERE user_id=$1 AND idempotency_key=$2`, u.User.ID, key, string(payload)).Scan(&same)
 				if err != nil {
-					internal(w, err)
-					return
+					return nil, err
 				}
 				if !same {
-					problem(w, 409, "IDEMPOTENCY_CONFLICT", "此请求标识已用于不同成绩")
-					return
+					return nil, web.NewProblem(409, "IDEMPOTENCY_CONFLICT", "此请求标识已用于不同成绩")
 				}
 			}
-			result, err := readScore(tx.QueryRow(r.Context(), scoreSelect+` WHERE sc.user_id=$1 AND sc.idempotency_key=$2`, u.User.ID, key))
+			result, err := readScore(tx.QueryRow(ctx, scoreSelect+` WHERE sc.user_id=$1 AND sc.idempotency_key=$2`, u.User.ID, key))
 			if err != nil {
-				internal(w, err)
-				return
+				return nil, err
 			}
-			web.Respond(w, 200, result)
-			return
+			return &submitGameScoreOutput{http.StatusOK, result}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			internal(w, err)
-			return
+			return nil, err
 		}
 	}
 	if !found {
-		problem(w, 404, "DIFFICULTY_NOT_FOUND", "谱面块不存在")
-		return
+		return nil, web.NewProblem(404, "DIFFICULTY_NOT_FOUND", "谱面块不存在")
 	}
 	if !published {
-		problem(w, 404, "CHART_NOT_FOUND", "歌曲不存在或已下架")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "歌曲不存在或已下架")
 	}
 	// The site works the score out by the block's scoring; a block TJAParser cannot score (its
 	// file no longer reads) takes no new scores.
 	if !scorable {
-		problem(w, 422, "DIFFICULTY_NOT_SCORABLE", "这个谱面块无法计分，请重新上传谱面")
-		return
+		return nil, web.NewProblem(422, "DIFFICULTY_NOT_SCORABLE", "这个谱面块无法计分，请重新上传谱面")
 	}
 	// score and score_rank are worked out by the trigger scores_shinuchi.
-	result, err := readScore(tx.QueryRow(r.Context(), `WITH sc AS (INSERT INTO scores
+	result, err := readScore(tx.QueryRow(ctx, `WITH sc AS (INSERT INTO scores
 	 (id,user_id,difficulty_id,good,ok,bad,drumroll,max_combo,idempotency_key,payload_digest,replay_data,clear_status,adlib,mines)
 	 VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14) RETURNING *)
 	 SELECT `+scoreColumns+` FROM sc JOIN chart_difficulties d ON d.id=sc.difficulty_id`,
 		web.NewID(), u.User.ID, input.DifficultyID, *input.Good, *input.OK, *input.Bad, *input.Drumroll, *input.MaxCombo, key, digest, input.ReplayData, input.ClearStatus, input.adLibValue(), input.Mines))
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	// A 段位 attempt of a game that uploads its songs' scores on their own comes between them:
 	// one that is still missing a score looks again now (dan_attempt_scores reaches half a
 	// minute past the attempt).
-	if _, err = tx.Exec(r.Context(), `UPDATE dan_attempts a SET songs_played=dan_attempt_scores(a.id)
+	if _, err = tx.Exec(ctx, `UPDATE dan_attempts a SET songs_played=dan_attempt_scores(a.id)
 	 WHERE a.user_id=$1 AND a.submitted_at>now()-interval '30 seconds' AND array_position(a.songs_played,NULL) IS NOT NULL`, u.User.ID); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	s.rulesAfterScore(r.Context(), tx, u.User.ID, result)
-	if err = tx.Commit(r.Context()); err != nil {
-		internal(w, err)
-		return
+	s.rulesAfterScore(ctx, tx, u.User.ID, result)
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
 	}
-	web.Respond(w, 201, result)
+	return &submitGameScoreOutput{http.StatusCreated, result}, nil
+}
+
+// Schema describes a submission as the document does (ScoreSubmission).
+func (scoreSubmission) Schema(huma.Registry) *huma.Schema { return operations.Ref("ScoreSubmission") }
+
+type submitGameScoreInput struct {
+	Key  string `header:"Idempotency-Key" pattern:"^[a-zA-Z0-9-]{16,80}$" doc:"The game's own name for this play, kept per player. 16–80 letters, digits or hyphens."`
+	Body scoreSubmission
+}
+
+// Resolve refuses a key that is not one with its own code.
+func (in *submitGameScoreInput) Resolve(huma.Context) []error {
+	if in.Key != "" && !keyPattern.MatchString(in.Key) {
+		return []error{web.NewProblem(400, "IDEMPOTENCY_KEY_INVALID", "成绩请求标识需要 16–80 位字母、数字或短横线")}
+	}
+	return nil
+}
+
+type submitGameScoreOutput struct {
+	Status int
+	Body   Score
 }
 
 func init() {

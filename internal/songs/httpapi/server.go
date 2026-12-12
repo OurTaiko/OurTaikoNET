@@ -135,21 +135,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/charts/{id}/bgimage", s.streamBackground)
 	mux.HandleFunc("GET /api/charts/{id}/lyrics", s.streamLyrics)
 	mux.HandleFunc("GET /api/charts/{id}/download", s.downloadPackage)
-	mux.HandleFunc("POST /api/game/login", s.gameLogin)
-	mux.HandleFunc("POST /api/game/dan-results", s.submitDanResult)
 	// Deprecated 2026-11-10: games before dan-results.
 	mux.HandleFunc("POST /api/game/dan-attempts", s.submitDanAttempt)
-	mux.HandleFunc("POST /api/game/scores", s.submitScore)
 	mux.HandleFunc("PUT /api/playlists/{id}/cover", s.storing(s.replacePlaylistCover))
 	// What only the Fanmade site's older clients still ask for: the account routes it gave up
-	// when accounts moved to the account center, and its score route from before the game
-	// routes.
+	// when accounts moved to the account center (and its score route from before the game
+	// routes, gameOperations).
 	if !s.source().Official {
 		mux.HandleFunc("POST /api/auth/email-code", s.retiredAccountAPI)
 		mux.HandleFunc("POST /api/auth/register", s.retiredAccountAPI)
 		mux.HandleFunc("POST /api/auth/login", s.retiredAccountAPI)
 		mux.HandleFunc("PATCH /api/me", s.retiredAccountAPI)
-		mux.HandleFunc("POST /api/scores", s.submitScore)
 	}
 	mux.HandleFunc("/", s.site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

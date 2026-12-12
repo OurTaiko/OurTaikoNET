@@ -509,23 +509,6 @@ components:
           $ref: "#/components/schemas/ListGameScoresResponse"
         playlists:
           $ref: "#/components/schemas/ListGamePlaylistsResponse"
-    LoginGameResponse:
-      type: object
-      required:
-        - user
-        - accessToken
-        - expiresIn
-      properties:
-        user:
-          $ref: "#/components/schemas/AccountUser"
-        accessToken:
-          type: string
-          minLength: 64
-          maxLength: 64
-          description: "The game token, 64 characters. Sent as `Authorization: Bearer <accessToken>` to `/game/` routes."
-        expiresIn:
-          type: integer
-          description: Seconds until the token ends, as the account center says.
     Multiplay:
       type: object
       description: Where the game finds the online rooms.
@@ -6059,6 +6042,37 @@ components:
         - view
         - sort
       type: object
+    LoginGameInputBody:
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+        username:
+          description: The account's user name at the account center.
+          type: string
+      required:
+        - username
+        - password
+      type: object
+    LoginGameResponse:
+      additionalProperties: false
+      properties:
+        accessToken:
+          description: 'The game token, 64 characters. Sent as `Authorization: Bearer <accessToken>` to `/game/` routes.'
+          maxLength: 64
+          minLength: 64
+          type: string
+        expiresIn:
+          description: Seconds until the token ends, as the account center says.
+          format: int64
+          type: integer
+        user:
+          $ref: '#/components/schemas/AccountUser'
+      required:
+        - user
+        - accessToken
+        - expiresIn
+      type: object
     MarkNotificationInputBody:
       additionalProperties: false
       properties:
@@ -8678,268 +8692,6 @@ paths:
       summary: Remove a playlist's cover
       tags:
         - Playlists
-  /sources/{source}/game/login:
-    post:
-      operationId: loginGame
-      tags:
-        - Game
-      summary: Sign a game in with a password
-      description: |
-        Trades an OurTaiko account's user name and password for a game token of this site. The
-        token is then sent as `Authorization: Bearer <accessToken>` to every `/game/` route, of
-        either source and of the site (`/game/sources`, `/game/rewards`, `/game/battle/…`): one
-        token is good for all of them. It is the account center's game session; this API has no
-        route to refresh or revoke it. `expiresIn` says how long it lives; after that, or once the
-        account center withdraws it, `/game/` routes answer 401 `UNAUTHORIZED` and the game signs
-        in again. A withdrawn token may still be accepted for up to 30 seconds.
-
-        A game that would rather not send a password here trades the account for a token at the
-        account center itself: see `sso` in the catalog (`GET /sources/{source}/game/catalog`).
-
-        Like every game request that is not a GET, it must be sent without an `Origin` header.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - username
-                - password
-              properties:
-                username:
-                  type: string
-                  description: The account's user name at the account center.
-                password:
-                  type: string
-      responses:
-        "200":
-          description: Signed in.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LoginGameResponse"
-        "401":
-          description: "`LOGIN_INVALID` wrong user name or password"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "429":
-          description: "`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`"
-          headers:
-            Retry-After:
-              description: Seconds to wait before trying again (600).
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "503":
-          description: "`LOGIN_UNAVAILABLE` this server has no account center"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/game/scores:
-    post:
-      operationId: submitGameScore
-      tags:
-        - Game
-      summary: Submit a score
-      description: |
-        Records one play of one block (`difficultyId`, from the chart's blocks in the catalog) for
-        the signed-in player. The site works the score and its rank out from the counts; a `score`
-        sent by the game is ignored. The answer is the score as kept. It does not say what the
-        play earned: the answer's `X-Pending-Rewards` header counts the rewards to fetch at
-        `GET /game/rewards`.
-
-        **Body.** `Content-Type: application/json`; one JSON object and nothing after it, at most
-        8 MiB + 8192 bytes, with no field this schema does not name. `good`, `ok`, `bad`,
-        `drumroll` and `max_combo` must all be present, zero included.
-
-        **Recording.** `replay_data` is optional. One that is not valid (see `ScoreReplay`), or is
-        over 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never
-        refuses a score.
-
-        **Retries.** With an `Idempotency-Key`, sending the same score again under the same key
-        answers 200 with the score first kept instead of making another; a different score under
-        a used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's
-        files were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up
-        before the block is, so a retry of a kept score succeeds even if the chart has gone since.
-        Without the header every request makes a new score.
-
-        Must be sent without an `Origin` header.
-      security:
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: Idempotency-Key
-          in: header
-          required: false
-          description: The game's own name for this play, kept per player. 16–80 letters, digits or hyphens.
-          schema:
-            type: string
-            pattern: ^[a-zA-Z0-9-]{16,80}$
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ScoreSubmission"
-      responses:
-        "200":
-          description: A retry; the score kept the first time under this `Idempotency-Key`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Score"
-        "201":
-          description: The score was recorded.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Score"
-        "400":
-          description: "`REQUEST_INVALID` not one JSON object, an unknown field or a value of the wrong type, `IDEMPOTENCY_KEY_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: "`DIFFICULTY_NOT_FOUND` no such block, `CHART_NOT_FOUND` its chart is not published"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`SCORE_REMOVED` the song's files were replaced and this score cleared, `IDEMPOTENCY_CONFLICT` the key was used for a different score"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "413":
-          description: "`REQUEST_TOO_LARGE` body over 8 MiB + 8192 bytes"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`SCORE_INVALID` a count missing, negative or over 2147483647, difficultyId not positive, ClearStatus not 0–3, adlib not two counts; `DIFFICULTY_NOT_SCORABLE` the site cannot score this block"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: |-
-        Every score of the signed-in player on published charts of the source, oldest first, not
-        paginated. Scores made on files that were since replaced are included (`isLatest` false);
-        a client prefers the current ones.
-      operationId: listGameScores
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListGameScoresResponse'
-          description: The player's scores.
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-      security:
-        - gameToken: []
-      summary: List the player's scores in a source
-      tags:
-        - Game
-      parameters:
-        - $ref: '#/components/parameters/Source'
-  /sources/{source}/game/dan-results:
-    post:
-      operationId: submitGameDanResult
-      tags:
-        - Game
-      summary: Submit a dan attempt with its scores
-      description: |
-        Records one attempt at a 段位 course by the signed-in player, together with the scores of
-        the songs played: the scores and the attempt are kept in one step, both or neither. The
-        badge an official course earns is recorded with it (`profile`); titles and items are given
-        by rule and are told through `X-Pending-Rewards` and `GET /game/rewards`. The result is
-        trusted as single scores are.
-
-        **Body.** JSON, at most 3 × (8 MiB + 8192) + 8192 bytes, no unknown fields. `scores` is
-        required (an empty array for an attempt that played nothing) and holds one entry per song
-        played, in the course's song order, at most 3; an entry is `null` for a song without a
-        score. `songsPlayed` (the deprecated `dan-attempts` form) must not be sent.
-
-        **Scores.** Each is a score as `POST /sources/{source}/game/scores` takes it, with the
-        hashes of the chart block and audio it was played on. A score that is not valid refuses
-        the whole attempt (422 `SCORE_INVALID`). A score whose block is gone, whose chart is not
-        published, that the site cannot score, or whose `chartHash`/`audioHash` is no longer the
-        chart's, is left out: the attempt is kept and that entry of `scores` and `scoreIds` in
-        the answer is `null`. A recording that is not valid is dropped, as for single scores.
-
-        **Retries.** `Idempotency-Key` is required. The same request under the same key answers
-        the attempt first kept (200, nothing recorded twice); a different request under a used
-        key is 409 `IDEMPOTENCY_CONFLICT`. A request that failed is sent again with the same key.
-
-        Must be sent without an `Origin` header.
-      security:
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: Idempotency-Key
-          in: header
-          required: true
-          description: The game's own name for this attempt, kept per player. 8–128 printable ASCII characters without spaces.
-          schema:
-            type: string
-            minLength: 8
-            maxLength: 128
-            pattern: ^[\x21-\x7e]{8,128}$
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SubmitGameDanResultRequest"
-      responses:
-        "200":
-          description: The attempt as kept, new or from an earlier request with this key.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmitGameDanResultResponse"
-        "400":
-          description: "`IDEMPOTENCY_KEY_INVALID` header missing or not 8–128 printable ASCII characters"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: "`DAN_NOT_FOUND` no published course with this ID"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`IDEMPOTENCY_CONFLICT` the key was used for a different attempt"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`DAN_ATTEMPT_INVALID` scores missing, songsPlayed sent, courseId not an ID, verdict not 0–6 or more than 3 scores; `SCORE_INVALID` one of the scores is not valid"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /game/sources:
     get:
       operationId: getGameSources
@@ -13240,6 +12992,89 @@ paths:
       summary: Vote on a chart from the game
       tags:
         - Game
+  /sources/{source}/game/dan-results:
+    post:
+      description: |-
+        Records one attempt at a 段位 course by the signed-in player, together with the scores of
+        the songs played: the scores and the attempt are kept in one step, both or neither. The
+        badge an official course earns is recorded with it (`profile`); titles and items are given
+        by rule and are told through `X-Pending-Rewards` and `GET /game/rewards`. The result is
+        trusted as single scores are.
+
+        **Body.** JSON, at most 3 × (8 MiB + 8192) + 8192 bytes, no unknown fields. `scores` is
+        required (an empty array for an attempt that played nothing) and holds one entry per song
+        played, in the course's song order, at most 3; an entry is `null` for a song without a
+        score. `songsPlayed` (the deprecated `dan-attempts` form) must not be sent.
+
+        **Scores.** Each is a score as `POST /sources/{source}/game/scores` takes it, with the
+        hashes of the chart block and audio it was played on. A score that is not valid refuses
+        the whole attempt (422 `SCORE_INVALID`). A score whose block is gone, whose chart is not
+        published, that the site cannot score, or whose `chartHash`/`audioHash` is no longer the
+        chart's, is left out: the attempt is kept and that entry of `scores` and `scoreIds` in
+        the answer is `null`. A recording that is not valid is dropped, as for single scores.
+
+        **Retries.** `Idempotency-Key` is required. The same request under the same key answers
+        the attempt first kept (200, nothing recorded twice); a different request under a used
+        key is 409 `IDEMPOTENCY_CONFLICT`. A request that failed is sent again with the same key.
+
+        Must be sent without an `Origin` header.
+      operationId: submitGameDanResult
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The game's own name for this attempt, kept per player. 8–128 printable ASCII characters without spaces.
+          in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            description: The game's own name for this attempt, kept per player. 8–128 printable ASCII characters without spaces.
+            maxLength: 128
+            minLength: 8
+            pattern: ^[\x21-\x7e]{8,128}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitGameDanResultRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitGameDanResultResponse'
+          description: The attempt as kept, new or from an earlier request with this key.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`IDEMPOTENCY_KEY_INVALID` header missing or not 8–128 printable ASCII characters'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND` no published course with this ID'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`IDEMPOTENCY_CONFLICT` the key was used for a different attempt'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_ATTEMPT_INVALID` scores missing, songsPlayed sent, courseId not an ID, verdict not 0–6 or more than 3 scores; `SCORE_INVALID` one of the scores is not valid'
+      security:
+        - gameToken: []
+      summary: Submit a dan attempt with its scores
+      tags:
+        - Game
   /sources/{source}/game/dans:
     get:
       description: |-
@@ -13295,6 +13130,64 @@ paths:
       summary: Get a dan course by its code
       tags:
         - Game
+  /sources/{source}/game/login:
+    post:
+      description: |-
+        Trades an OurTaiko account's user name and password for a game token of this site. The
+        token is then sent as `Authorization: Bearer <accessToken>` to every `/game/` route, of
+        either source and of the site (`/game/sources`, `/game/rewards`, `/game/battle/…`): one
+        token is good for all of them. It is the account center's game session; this API has no
+        route to refresh or revoke it. `expiresIn` says how long it lives; after that, or once the
+        account center withdraws it, `/game/` routes answer 401 `UNAUTHORIZED` and the game signs
+        in again. A withdrawn token may still be accepted for up to 30 seconds.
+
+        A game that would rather not send a password here trades the account for a token at the
+        account center itself: see `sso` in the catalog (`GET /sources/{source}/game/catalog`).
+
+        Like every game request that is not a GET, it must be sent without an `Origin` header.
+      operationId: loginGame
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginGameInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginGameResponse'
+          description: Signed in.
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`LOGIN_INVALID` wrong user name or password'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`'
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again (600).
+              schema:
+                type: integer
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`LOGIN_UNAVAILABLE` this server has no account center'
+      security: []
+      summary: Sign a game in with a password
+      tags:
+        - Game
+      parameters:
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/game/playlists:
     get:
       description: |-
@@ -13319,6 +13212,119 @@ paths:
         - Game
       parameters:
         - $ref: '#/components/parameters/Source'
+  /sources/{source}/game/scores:
+    get:
+      description: |-
+        Every score of the signed-in player on published charts of the source, oldest first, not
+        paginated. Scores made on files that were since replaced are included (`isLatest` false);
+        a client prefers the current ones.
+      operationId: listGameScores
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListGameScoresResponse'
+          description: The player's scores.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: List the player's scores in a source
+      tags:
+        - Game
+      parameters:
+        - $ref: '#/components/parameters/Source'
+    post:
+      description: |-
+        Records one play of one block (`difficultyId`, from the chart's blocks in the catalog) for
+        the signed-in player. The site works the score and its rank out from the counts; a `score`
+        sent by the game is ignored. The answer is the score as kept. It does not say what the
+        play earned: the answer's `X-Pending-Rewards` header counts the rewards to fetch at
+        `GET /game/rewards`.
+
+        **Body.** `Content-Type: application/json`; one JSON object and nothing after it, at most
+        8 MiB + 8192 bytes, with no field this schema does not name. `good`, `ok`, `bad`,
+        `drumroll` and `max_combo` must all be present, zero included.
+
+        **Recording.** `replay_data` is optional. One that is not valid (see `ScoreReplay`), or is
+        over 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never
+        refuses a score.
+
+        **Retries.** With an `Idempotency-Key`, sending the same score again under the same key
+        answers 200 with the score first kept instead of making another; a different score under
+        a used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's
+        files were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up
+        before the block is, so a retry of a kept score succeeds even if the chart has gone since.
+        Without the header every request makes a new score.
+
+        Must be sent without an `Origin` header.
+      operationId: submitGameScore
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The game's own name for this play, kept per player. 16–80 letters, digits or hyphens.
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: The game's own name for this play, kept per player. 16–80 letters, digits or hyphens.
+            pattern: ^[a-zA-Z0-9-]{16,80}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreSubmission'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Score'
+          description: A retry; the score kept the first time under this `Idempotency-Key`.
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Score'
+          description: The score was recorded.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_INVALID` not one JSON object, an unknown field or a value of the wrong type, `IDEMPOTENCY_KEY_INVALID`'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DIFFICULTY_NOT_FOUND` no such block, `CHART_NOT_FOUND` its chart is not published'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`SCORE_REMOVED` the song''s files were replaced and this score cleared, `IDEMPOTENCY_CONFLICT` the key was used for a different score'
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_TOO_LARGE` body over 8 MiB + 8192 bytes'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`SCORE_INVALID` a count missing, negative or over 2147483647, difficultyId not positive, ClearStatus not 0–3, adlib not two counts; `DIFFICULTY_NOT_SCORABLE` the site cannot score this block'
+      security:
+        - gameToken: []
+      summary: Submit a score
+      tags:
+        - Game
   /sources/{source}/game/search:
     get:
       description: |-

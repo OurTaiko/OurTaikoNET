@@ -294,3 +294,45 @@ func TestLateBody(t *testing.T) {
 		t.Errorf("body described as %+v", body)
 	}
 }
+
+type keyedInput struct {
+	Key  string `header:"Idempotency-Key" pattern:"^[a-z]{4}$"`
+	Body item
+}
+
+func (in *keyedInput) Resolve(huma.Context) []error {
+	if in.Key != "" && len(in.Key) != 4 {
+		return []error{web.NewProblem(http.StatusBadRequest, "IDEMPOTENCY_KEY_INVALID", "需要 Idempotency-Key")}
+	}
+	return nil
+}
+
+// An input's own check answers with its own problem, not huma's QUERY_INVALID; a body is one
+// JSON value.
+func TestOwnProblemsAndOneValue(t *testing.T) {
+	mux := http.NewServeMux()
+	api := New(mux, Config{})
+	Register(api, huma.Operation{OperationID: "postKeyed", Method: http.MethodPost, Path: "/keyed"},
+		func(_ context.Context, in *keyedInput) (*struct{ Body item }, error) {
+			return &struct{ Body item }{in.Body}, nil
+		})
+	for _, c := range []struct {
+		key, body string
+		status    int
+		code      string
+	}{
+		{"toolong", `{"name":"x","tags":[],"score":1}`, 400, "IDEMPOTENCY_KEY_INVALID"},
+		{"abcd", `{"name":"x","tags":[],"score":1} {}`, 400, "REQUEST_INVALID"},
+		{"abcd", `{"name":"x","tags":[],"score":1}`, 200, ""},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/keyed", strings.NewReader(c.body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Idempotency-Key", c.key)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		p, _ := decodeProblem(w.Body.Bytes())
+		if w.Code != c.status || (c.code != "" && p["code"] != c.code) {
+			t.Errorf("%s %s: %d %s", c.key, c.body, w.Code, w.Body)
+		}
+	}
+}

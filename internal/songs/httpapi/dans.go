@@ -806,8 +806,65 @@ const maxDanAttemptBytes = 3*maxScoreRequestBytes + 8192
 // When OurTaikoProfile is configured it is asked for what the attempt earns; its reply is kept,
 // and a retry of an attempt it did not answer asks again (profileError: Profile could not be
 // reached or failed). profileRejected (Profile's error code) means it never will.
-func (s *Server) submitDanResult(w http.ResponseWriter, r *http.Request) {
-	s.saveDanAttempt(w, r, true)
+func (s *Server) submitDanResult(ctx context.Context, in *submitGameDanResultInput) (*operations.Answer[danAttemptReply], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	reply, err := s.saveDanAttempt(ctx, u, in.Key, in.Body, true)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(reply), nil
+}
+
+type submitGameDanResultInput struct {
+	Key  string `header:"Idempotency-Key" required:"true" minLength:"8" maxLength:"128" pattern:"^[\\x21-\\x7e]{8,128}$" doc:"The game's own name for this attempt, kept per player. 8–128 printable ASCII characters without spaces."`
+	Body danAttemptBody
+}
+
+// Resolve refuses a missing or bad key with its own code.
+func (in *submitGameDanResultInput) Resolve(huma.Context) []error {
+	if !validDanAttemptKey(in.Key) {
+		return []error{errDanAttemptKey}
+	}
+	return nil
+}
+
+var errDanAttemptKey = web.NewProblem(400, "IDEMPOTENCY_KEY_INVALID", "需要 Idempotency-Key")
+
+// validDanAttemptKey: 8–128 printable ASCII characters without spaces.
+func validDanAttemptKey(key string) bool {
+	return len(key) >= 8 && len(key) <= 128 && !strings.ContainsFunc(key, func(c rune) bool { return c < 0x21 || c > 0x7e })
+}
+
+// danAttemptBody is an attempt as the game sends it: with its scores to dan-results, with the
+// number of songs played to dan-attempts.
+type danAttemptBody struct {
+	CourseID    string             `json:"courseId"`
+	Verdict     int                `json:"verdict"`
+	SongsPlayed *int               `json:"songsPlayed,omitempty"`
+	Scores      []*danAttemptScore `json:"scores,omitempty"`
+}
+
+// Schema describes the body as dan-results takes it (SubmitGameDanResultRequest).
+func (danAttemptBody) Schema(huma.Registry) *huma.Schema {
+	return operations.Ref("SubmitGameDanResultRequest")
+}
+
+// danAttemptReply is an attempt as kept, with its scores and what it earned.
+type danAttemptReply struct {
+	Attempt DanAttempt `json:"attempt"`
+	Scores  []*Score   `json:"scores"`
+	// What the attempt earned, as Profile answered; null when nothing was recorded.
+	Profile         json.RawMessage `json:"profile"`
+	ProfileRejected string          `json:"profileRejected,omitempty"`
+	ProfileError    string          `json:"profileError,omitempty"`
+}
+
+// Schema describes the reply as the document does (SubmitGameDanResultResponse).
+func (danAttemptReply) Schema(huma.Registry) *huma.Schema {
+	return operations.Ref("SubmitGameDanResultResponse")
 }
 
 // danAttemptsDeprecated is when POST /game/dan-attempts was deprecated (2026-11-10 UTC), as its
@@ -822,36 +879,41 @@ const danAttemptsDeprecated = "@1794268800"
 func (s *Server) submitDanAttempt(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Deprecation", danAttemptsDeprecated)
 	w.Header().Set("Link", `</api/game/dan-results>; rel="successor-version"`)
-	s.saveDanAttempt(w, r, false)
-}
-
-func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together bool) {
 	u, ok := s.required(w, r, false)
 	if !ok {
 		return
 	}
 	key := r.Header.Get("Idempotency-Key")
-	if len(key) < 8 || len(key) > 128 || strings.ContainsFunc(key, func(c rune) bool { return c < 0x21 || c > 0x7e }) {
-		problem(w, 400, "IDEMPOTENCY_KEY_INVALID", "需要 Idempotency-Key")
+	if !validDanAttemptKey(key) {
+		answered(w, errDanAttemptKey)
 		return
 	}
-	var body struct {
-		CourseID    string             `json:"courseId"`
-		Verdict     int                `json:"verdict"`
-		SongsPlayed *int               `json:"songsPlayed,omitempty"`
-		Scores      []*danAttemptScore `json:"scores,omitempty"`
-	}
-	if together {
-		if !decodeLimit(w, r, &body, maxDanAttemptBytes) {
-			return
-		}
-	} else if !decode(w, r, &body) {
+	var body danAttemptBody
+	if !decode(w, r, &body) {
 		return
 	}
+	reply, err := s.saveDanAttempt(r.Context(), u, key, body, false)
+	if answered(w, err) {
+		return
+	}
+	// The reply of before dan-results: no scores.
+	answer := map[string]any{"attempt": reply.Attempt, "profile": reply.Profile}
+	if reply.ProfileRejected != "" {
+		answer["profileRejected"] = reply.ProfileRejected
+	}
+	if reply.ProfileError != "" {
+		answer["profileError"] = reply.ProfileError
+	}
+	web.Respond(w, 200, answer)
+}
+
+// saveDanAttempt keeps an attempt of user's under key: with its scores (together, dan-results)
+// or with the number of songs played (dan-attempts).
+func (s *Server) saveDanAttempt(ctx context.Context, u session, key string, body danAttemptBody, together bool) (danAttemptReply, error) {
+	var none danAttemptReply
 	// Each address takes its own form: scores with dan-results, a count with dan-attempts.
 	if together != (body.Scores != nil) || together == (body.SongsPlayed != nil) {
-		problem(w, 422, "DAN_ATTEMPT_INVALID", "段位成绩无效")
-		return
+		return none, web.NewProblem(422, "DAN_ATTEMPT_INVALID", "段位成绩无效")
 	}
 	played := len(body.Scores)
 	if !together {
@@ -859,29 +921,24 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 	}
 	course := body.CourseID
 	if !validID(course) || body.Verdict < 0 || body.Verdict > 6 || played < 0 || played > danMaxSongs {
-		problem(w, 422, "DAN_ATTEMPT_INVALID", "段位成绩无效")
-		return
+		return none, web.NewProblem(422, "DAN_ATTEMPT_INVALID", "段位成绩无效")
 	}
 	for _, score := range body.Scores {
 		if score == nil {
 			continue
 		}
 		if !score.valid() {
-			problem(w, 422, "SCORE_INVALID", "段位里的成绩无效")
-			return
+			return none, web.NewProblem(422, "SCORE_INVALID", "段位里的成绩无效")
 		}
 		score.ReplayData = normalizeScoreReplay(score.ReplayData)
 		score.normalize()
 	}
-	ctx := r.Context()
 	courses, err := s.loadDans(ctx, `d.id=$1`, course)
 	if err != nil {
-		internal(w, err)
-		return
+		return none, err
 	}
 	if len(courses) == 0 {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return none, web.NewProblem(404, "DAN_NOT_FOUND", "段位不存在")
 	}
 	c := courses[0]
 	// An attempt without scores digests as before they were sent with it.
@@ -892,13 +949,11 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 	}
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return none, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dan:"+u.User.ID+":"+key); err != nil {
-		internal(w, err)
-		return
+		return none, err
 	}
 	var a DanAttempt
 	var stored string
@@ -907,8 +962,7 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 	err = tx.QueryRow(ctx, `SELECT id,course_id,verdict,songs_played,submitted_at,payload_digest,granted FROM dan_attempts WHERE user_id=$1 AND idempotency_key=$2`, u.User.ID, key).
 		Scan(&a.ID, &a.CourseID, &a.Verdict, &a.ScoreIDs, &a.SubmittedAt, &stored, &granted)
 	if err == nil && stored != digest {
-		problem(w, 409, "IDEMPOTENCY_CONFLICT", "同一个 Idempotency-Key 对应了不同的成绩")
-		return
+		return none, web.NewProblem(409, "IDEMPOTENCY_CONFLICT", "同一个 Idempotency-Key 对应了不同的成绩")
 	}
 	fresh := errors.Is(err, pgx.ErrNoRows)
 	if fresh {
@@ -920,8 +974,7 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 			}
 			id, err := s.saveDanAttemptScore(ctx, tx, u.User.ID, web.Hash("dan-score:"+key+":"+strconv.Itoa(i)), score)
 			if err != nil {
-				internal(w, err)
-				return
+				return none, err
 			}
 			ids[i] = id
 		}
@@ -932,8 +985,7 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 		}
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return none, err
 	}
 	if a.ScoreIDs == nil {
 		a.ScoreIDs = []*string{}
@@ -950,8 +1002,7 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 		}
 		score, err := readScore(tx.QueryRow(ctx, scoreSelect+` WHERE sc.id=$1`, *id))
 		if err != nil {
-			internal(w, err)
-			return
+			return none, err
 		}
 		saved = append(saved, &score)
 	}
@@ -968,43 +1019,37 @@ func (s *Server) saveDanAttempt(w http.ResponseWriter, r *http.Request, together
 			_, err = tx.Exec(ctx, `UPDATE dan_attempts SET granted=$2 WHERE id=$1`, a.ID, granted)
 		}
 		if err != nil {
-			internal(w, err)
-			return
+			return none, err
 		}
 	}
 	if fresh {
 		s.rulesAfterDanAttempt(ctx, tx, u.User.ID, a)
 	}
 	if err = tx.Commit(ctx); err != nil {
-		internal(w, err)
-		return
+		return none, err
 	}
-	reply := map[string]any{"attempt": a, "profile": nil}
-	if together {
-		reply["scores"] = saved
-	}
+	reply := danAttemptReply{Attempt: a, Scores: saved}
 	if granted != nil {
-		reply["profile"] = json.RawMessage(granted)
+		reply.Profile = json.RawMessage(granted)
 	} else if refused != nil {
 		// This attempt will never be taken; without profileError the game stops sending it.
-		reply["profileRejected"] = refused.Code
+		reply.ProfileRejected = refused.Code
 	} else if s.Config.Awards == nil && s.Config.Profile != nil {
 		answer, err := s.Config.Profile.Award(ctx, danAward(c, a, u.User.ID))
 		var rejected *ProfileRejection
 		if errors.As(err, &rejected) {
 			// Profile will never take this attempt; without profileError the game stops sending it.
-			reply["profileRejected"] = rejected.Code
+			reply.ProfileRejected = rejected.Code
 		} else if err != nil {
-			reply["profileError"] = err.Error()
+			reply.ProfileError = err.Error()
 		} else {
 			if _, err = s.DB.Exec(ctx, `UPDATE dan_attempts SET granted=$2 WHERE id=$1`, a.ID, []byte(answer)); err != nil {
-				internal(w, err)
-				return
+				return none, err
 			}
-			reply["profile"] = answer
+			reply.Profile = answer
 		}
 	}
-	web.Respond(w, 200, reply)
+	return reply, nil
 }
 
 // saveDanAttemptScore saves a score that came with its attempt, under the key the attempt gives
