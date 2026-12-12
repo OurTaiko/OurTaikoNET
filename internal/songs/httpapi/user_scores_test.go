@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 )
 
 func TestUserScores(t *testing.T) {

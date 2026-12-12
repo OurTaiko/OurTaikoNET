@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/web"
 )

@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/comments"

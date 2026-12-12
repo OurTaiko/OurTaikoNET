@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
 	"strconv"
+
+	"ourtaiko.dev/net/internal/files"
 
 	"ourtaiko.dev/net/internal/web"
 )

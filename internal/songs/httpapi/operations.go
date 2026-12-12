@@ -17,6 +17,10 @@ import (
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
 	s.commentOperations(api)
+	s.versionOperations(api)
+	s.tagOperations(api)
+	s.eventOperations(api)
+	s.categoryOperations(api)
 	s.chartOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "getUploadRules",

@@ -11,10 +11,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Events are what the site holds for a time and players take part in (migration 0038_events).
@@ -57,31 +60,31 @@ func platformAccount(u User, platform string) string {
 // EventRequirement is one thing an event asks, and whether the viewer meets it (false for a
 // visitor who is not signed in).
 type EventRequirement struct {
-	Kind string `json:"kind"`
-	Met  bool   `json:"met"`
+	Kind string "json:\"kind\" enum:\"bilibili_account\" doc:\"`bilibili_account`: a bilibili account bound to the player's account at the account center.\""
+	Met  bool   `json:"met" doc:"Whether the viewer meets it; false for a visitor."`
 }
 
 // Event is an event of this source as the viewer finds it.
 type Event struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	ID   string `json:"id" pattern:"^[a-z0-9][a-z0-9-]{0,31}$"`
+	Kind string "json:\"kind\" doc:\"The kind of event; the only one yet is `charting`.\""
+	Name string `json:"name" maxLength:"80"`
 	// Description is the holders' own words, Markdown as the website reads it.
-	Description string `json:"description"`
+	Description string `json:"description" maxLength:"4000" doc:"The holders' own words, in Markdown."`
 	// StartsAt and EndsAt bound when the event can be entered; null for no limit on that side.
-	StartsAt *time.Time `json:"startsAt"`
-	EndsAt   *time.Time `json:"endsAt"`
+	StartsAt *time.Time `json:"startsAt" nullable:"true" doc:"From when the event can be entered; null for no limit."`
+	EndsAt   *time.Time `json:"endsAt" nullable:"true" doc:"Until when (exclusive) the event can be entered; null for no limit."`
 	// Open is whether the event can be entered now.
-	Open         bool               `json:"open"`
+	Open         bool               `json:"open" doc:"Whether the event can be entered now."`
 	Requirements []EventRequirement `json:"requirements"`
 	// Eligible is whether the viewer meets every requirement. It says nothing of Open.
-	Eligible bool `json:"eligible"`
+	Eligible bool "json:\"eligible\" doc:\"Whether the viewer is signed in and meets every requirement. Says nothing of `open`.\""
 	// SingleEntry is whether the event takes one chart of each uploader and no more.
-	SingleEntry bool `json:"singleEntry"`
+	SingleEntry bool `json:"singleEntry" doc:"Whether the event takes one chart of each uploader and no more (a deleted chart no longer counts)."`
 	// Entered is whether the viewer has a chart entered in it.
-	Entered bool `json:"entered"`
+	Entered bool `json:"entered" doc:"Whether the viewer has a chart that is not deleted entered in it."`
 	// EntryCount is how many of the source's published charts are entered in it.
-	EntryCount int `json:"entryCount"`
+	EntryCount int `json:"entryCount" doc:"How many published charts are entered in it."`
 }
 
 // liveEntry selects the entries (chart_events ce) whose chart is not deleted.
@@ -118,49 +121,45 @@ func readEvent(row pgx.Row, u *User) (Event, error) {
 	return v, nil
 }
 
-// eventViewer is who asks about events, nil for a visitor. It reports false after answering.
-func (s *Server) eventViewer(w http.ResponseWriter, r *http.Request) (*User, bool) {
-	v, e := s.current(r)
+// eventViewer is who asks about events, nil for a visitor.
+func (s *Server) eventViewer(ctx context.Context) (*User, error) {
+	v, e := s.current(operations.Request(ctx))
 	switch {
 	case e == nil:
 		// What a viewer meets is theirs alone and changes as they bind an account.
-		w.Header().Set("Cache-Control", "private, no-store")
-		return &v.User, true
+		operations.Header(ctx).Set("Cache-Control", "private, no-store")
+		return &v.User, nil
 	case errors.Is(e, pgx.ErrNoRows):
-		w.Header().Set("Cache-Control", "private, no-store")
-		return nil, true
+		operations.Header(ctx).Set("Cache-Control", "private, no-store")
+		return nil, nil
 	}
-	internal(w, e)
-	return nil, false
+	return nil, e
 }
 
 // eventList answers GET /events: this source's events, the newest first, with what each asks
 // and whether the viewer meets it. Past events are listed too, since charts name theirs by ID.
-func (s *Server) eventList(w http.ResponseWriter, r *http.Request) {
-	viewer, ok := s.eventViewer(w, r)
-	if !ok {
-		return
-	}
-	rows, e := s.DB.Query(r.Context(), eventSelect+` WHERE v.source=$2 ORDER BY v.created_at DESC,v.id`, viewerID(viewer), s.source().schema())
+func (s *Server) eventList(ctx context.Context, _ *struct{}) (*operations.Answer[listEventsResponse], error) {
+	viewer, e := s.eventViewer(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
+	}
+	rows, e := s.DB.Query(ctx, eventSelect+` WHERE v.source=$2 ORDER BY v.created_at DESC,v.id`, viewerID(viewer), s.source().schema())
+	if e != nil {
+		return nil, e
 	}
 	defer rows.Close()
 	items := []Event{}
 	for rows.Next() {
 		item, e := readEvent(rows, viewer)
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		items = append(items, item)
 	}
 	if e = rows.Err(); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"items": items})
+	return operations.With(listEventsResponse{items}), nil
 }
 
 // eventOf reads this source's event of that ID as u finds it; pgx.ErrNoRows without one.
@@ -169,32 +168,51 @@ func (s *Server) eventOf(ctx context.Context, id string, u *User) (Event, error)
 }
 
 // eventDetail answers GET /events/{event}: one event of this source, as the list has it.
-func (s *Server) eventDetail(w http.ResponseWriter, r *http.Request) {
-	viewer, ok := s.eventViewer(w, r)
-	if !ok {
-		return
+func (s *Server) eventDetail(ctx context.Context, in *EventRef) (*operations.Answer[Event], error) {
+	viewer, e := s.eventViewer(ctx)
+	if e != nil {
+		return nil, e
 	}
-	event, e := s.eventOf(r.Context(), r.PathValue("event"), viewer)
+	event, e := s.eventOf(ctx, in.Event, viewer)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "EVENT_NOT_FOUND", "活动不存在")
-		return
+		return nil, errNoEvent
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, event)
+	return operations.With(event), nil
+}
+
+// EventRef is a route's event: path parameter event.
+type EventRef struct {
+	Event string `path:"event" doc:"The event's ID."`
+}
+
+var errNoEvent = web.NewProblem(http.StatusNotFound, "EVENT_NOT_FOUND", "活动不存在")
+
+type listEventsResponse struct {
+	Items []Event `json:"items"`
+}
+
+type listEventEntriesResponse struct {
+	Items []EventEntry `json:"items"`
 }
 
 // eventManager answers a request for the work of an event's holders with who it is from, or
 // answers it itself for anyone else. The holders are the source's managers.
 func (s *Server) eventManager(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, ok := s.required(w, r, csrf)
-	if ok && !v.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有曲库管理员可以管理活动")
-		return v, false
+	v, e := s.eventHolder(r, csrf)
+	return v, !answered(w, e)
+}
+
+// eventHolder is who a request for the work of an event's holders is from, as an operation's
+// error: 401 or 403 for anyone but the source's managers.
+func (s *Server) eventHolder(r *http.Request, csrf bool) (session, error) {
+	v, e := s.signedIn(r, csrf)
+	if e == nil && !v.User.IsAdmin {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有曲库管理员可以管理活动")
 	}
-	return v, ok
+	return v, e
 }
 
 // What the managers write of an event must keep to the table's checks.
@@ -335,46 +353,45 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// EventEntryChart is the chart of an event's entry.
+type EventEntryChart struct {
+	ID                string            `json:"id"`
+	Title             string            `json:"title"`
+	Subtitle          string            `json:"subtitle"`
+	TitleTranslations map[string]string `json:"titleTranslations" doc:"The title in other languages, by language code."`
+	Status            string            `json:"status" enum:"published,hidden"`
+}
+
 // EventEntry is one chart entered in an event, as the event's holders see it.
 type EventEntry struct {
-	Chart struct {
-		ID                string            `json:"id"`
-		Title             string            `json:"title"`
-		Subtitle          string            `json:"subtitle"`
-		TitleTranslations map[string]string `json:"titleTranslations"`
-		Status            string            `json:"status"`
-	} `json:"chart"`
+	Chart EventEntryChart `json:"chart"`
 	// Player is who entered it, nil when the account is gone.
-	Player *NotificationActor `json:"player"`
+	Player *NotificationActor `json:"player" null:"true" doc:"Who entered it; null when the account is gone."`
 	// Accounts is the platform accounts the event asked for, as the player had them bound when
 	// they entered: the platform's ID of each by platform ("bilibili": the UID).
-	Accounts  map[string]string `json:"accounts"`
+	Accounts  map[string]string "json:\"accounts\" doc:\"The platform accounts the event asked for, as the player had them bound when they entered: the platform's own ID of each, by platform (`bilibili`: the UID).\""
 	EnteredAt time.Time         `json:"enteredAt"`
 }
 
 // eventEntries answers GET /events/{event}/entries, for the source's managers: every chart
 // entered in the event, the first entered first, with who entered it and the platform accounts
 // the event asked of them. Deleted charts are left out; hidden ones are told as such.
-func (s *Server) eventEntries(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.eventManager(w, r, false); !ok {
-		return
+func (s *Server) eventEntries(ctx context.Context, in *EventRef) (*operations.Answer[listEventEntriesResponse], error) {
+	if _, e := s.eventHolder(operations.Request(ctx), false); e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
-	id := r.PathValue("event")
+	id := in.Event
 	known, e := knownEvent(ctx, s.DB, s.source().schema(), id)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !known {
-		problem(w, 404, "EVENT_NOT_FOUND", "活动不存在")
-		return
+		return nil, errNoEvent
 	}
 	rows, e := s.DB.Query(ctx, `SELECT c.id,c.title,c.subtitle,c.title_translations,c.status,COALESCE(ce.entered_by,''),ce.accounts,ce.entered_at
  FROM chart_events ce JOIN charts c ON c.id=ce.chart_id WHERE ce.event_id=$1 AND c.status<>'deleted' ORDER BY ce.entered_at,c.id`, id)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer rows.Close()
 	items := []EventEntry{}
@@ -385,12 +402,10 @@ func (s *Server) eventEntries(w http.ResponseWriter, r *http.Request) {
 		var player string
 		var accounts []byte
 		if e = rows.Scan(&item.Chart.ID, &item.Chart.Title, &item.Chart.Subtitle, &item.Chart.TitleTranslations, &item.Chart.Status, &player, &accounts, &item.EnteredAt); e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if e = json.Unmarshal(accounts, &item.Accounts); e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		items = append(items, item)
 		by = append(by, player)
@@ -399,8 +414,7 @@ func (s *Server) eventEntries(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if e = rows.Err(); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	rows.Close()
 	profiles := s.publicProfiles(ctx, players)
@@ -411,8 +425,8 @@ func (s *Server) eventEntries(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// The platform accounts are the players' own: for the holders, and kept nowhere on the way.
-	w.Header().Set("Cache-Control", "private, no-store")
-	web.Respond(w, 200, map[string]any{"items": items})
+	operations.Header(ctx).Set("Cache-Control", "private, no-store")
+	return operations.With(listEventEntriesResponse{items}), nil
 }
 
 // knownEvent says whether this source has an event of that ID.
@@ -503,4 +517,52 @@ func enterEvent(ctx context.Context, tx pgx.Tx, chart, event, user string, accou
 	}
 	_, e := tx.Exec(ctx, `INSERT INTO chart_events(chart_id,event_id,entered_by,accounts) VALUES($1,$2,$3,$4)`, chart, event, user, accounts)
 	return e
+}
+
+// eventOperations declares the source's events.
+func (s *Server) eventOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listEvents",
+		Method:      http.MethodGet,
+		Path:        "/events",
+		Tags:        []string{"Events"},
+		Summary:     "List events",
+		Description: "The source's events, the newest first, past ones included, each with what it asks of entrants. A signed-in viewer also learns which requirements they meet and whether they have a chart entered. The only kind of event yet is a charting event, entered with a new chart as it is uploaded (field `eventId` of the chart upload).",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The events"},
+		},
+	}, s.eventList)
+	operations.Register(api, huma.Operation{
+		OperationID: "getEvent",
+		Method:      http.MethodGet,
+		Path:        "/events/{event}",
+		Tags:        []string{"Events"},
+		Summary:     "Get an event",
+		Description: "One event of this source, as the list has it.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The event"},
+			"404": operations.Problem("`EVENT_NOT_FOUND`"),
+		},
+	}, s.eventDetail)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listEventEntries",
+		Method:      http.MethodGet,
+		Path:        "/events/{event}/entries",
+		Tags:        []string{"Events"},
+		Summary:     "List an event's entries",
+		Description: "Only a manager of the source. Every chart entered in the event, the first entered first, with who entered it and the platform accounts the event asked of them. Deleted charts are left out; hidden ones are listed with their status.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The entries"},
+			"403": operations.Problem("`FORBIDDEN` not a manager"),
+			"404": operations.Problem("`EVENT_NOT_FOUND`"),
+		},
+	}, false), s.eventEntries)
+}
+
+func init() {
+	operations.Describe(Event{}, "An event of the source as the viewer finds it.")
+	operations.Describe(EventRequirement{}, "One thing an event asks of whoever enters.")
+	operations.Describe(EventEntry{}, "One chart entered in an event, as the event's holders see it.")
 }

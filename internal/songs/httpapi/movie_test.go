@@ -14,11 +14,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/songs/teststore"

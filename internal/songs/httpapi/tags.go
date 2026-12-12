@@ -11,11 +11,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Tags say what a song is beside its categories (migration 0031_tag_votes). The catalog
@@ -52,18 +55,18 @@ var tagLanguages = []string{"en", "zh-Hans", "ja", "ko"}
 // charts of this source have it.
 type Tag struct {
 	ID         string            `json:"id"`
-	Names      map[string]string `json:"names"`
-	Status     string            `json:"status"`
-	ChartCount int               `json:"chartCount"`
+	Names      map[string]string "json:\"names\" doc:\"The tag's name by language (`en`, `zh-Hans`, `ja`, `ko`); a player-made tag has `en` only.\""
+	Status     string            `json:"status" enum:"pending,official" doc:"A pending tag was named by a player and becomes official once 3 different players have used it."`
+	ChartCount int               `json:"chartCount" doc:"How many published charts of this source have the tag."`
 }
 
 // ChartTag is a tag on a chart: how many players voted for it, and whether the viewer did.
 type ChartTag struct {
 	ID     string            `json:"id"`
-	Names  map[string]string `json:"names"`
-	Status string            `json:"status"`
-	Count  int               `json:"count"`
-	Mine   bool              `json:"mine"`
+	Names  map[string]string `json:"names" doc:"The tag's name by language."`
+	Status string            `json:"status" enum:"pending,official"`
+	Count  int               `json:"count" doc:"How many players' votes for the tag stand on the chart."`
+	Mine   bool              `json:"mine" doc:"Whether the viewer voted for it; false for a visitor."`
 }
 
 // tagTables locks the catalog for whoever adds to it or reshapes it, so that names stay apart and
@@ -82,23 +85,21 @@ var votesEverywhere = func() string {
 
 // tagList answers GET /tags: the official tags in the catalog's order, then the pending ones,
 // oldest first.
-func (s *Server) tagList(w http.ResponseWriter, r *http.Request) {
-	rows, e := s.DB.Query(r.Context(), `SELECT g.id,g.names,g.status,
+func (s *Server) tagList(ctx context.Context, _ *struct{}) (*operations.Answer[listTagsResponse], error) {
+	rows, e := s.DB.Query(ctx, `SELECT g.id,g.names,g.status,
  (SELECT count(DISTINCT v.chart_id) FROM chart_tag_votes v JOIN charts c ON c.id=v.chart_id WHERE v.tag_id=g.id AND v.vote=1 AND `+publishedChart+`)
  FROM tags g ORDER BY (g.status='official') DESC,g.position`)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	items, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Tag, error) {
 		var t Tag
 		return t, row.Scan(&t.ID, &t.Names, &t.Status, &t.ChartCount)
 	})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"items": items})
+	return operations.With(listTagsResponse{items}), nil
 }
 
 // tagQuerier is a pool or a transaction.
@@ -130,16 +131,14 @@ func tagsOf(ctx context.Context, db tagQuerier, chart, viewer string) ([]ChartTa
 
 // chartTags answers GET /charts/{id}/tags: the chart's tags with their votes, and for a signed-in
 // viewer which are theirs, which they have reported, and whether they decide reports.
-func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	subject, ok := subjectOf(w, r, chartSubject, s.DB, "")
-	if !ok {
-		return
+func (s *Server) chartTags(ctx context.Context, in *ChartRef) (*operations.Answer[listChartTagsResponse], error) {
+	subject, e := chartSubject(ctx, in.ID, s.DB, "")
+	if e != nil {
+		return nil, e
 	}
-	v, e := s.current(r)
+	v, e := s.current(operations.Request(ctx))
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	signedIn := e == nil
 	viewer := ""
@@ -148,8 +147,7 @@ func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
 	}
 	tags, e := tagsOf(ctx, s.DB, subject.chartID, viewer)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	reported := []string{}
 	if signedIn {
@@ -158,11 +156,10 @@ func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
 			reported, e = pgx.CollectRows(rows, pgx.RowTo[string])
 		}
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 	}
-	web.Respond(w, 200, map[string]any{"tags": tags, "reported": reported, "canReview": signedIn && v.User.IsAdmin})
+	return operations.With(listChartTagsResponse{tags, reported, signedIn && v.User.IsAdmin}), nil
 }
 
 // tagName cleans a name a tag is to have: no space at either end, 1 to maxTagName characters,
@@ -421,12 +418,18 @@ func (s *Server) reportTag(w http.ResponseWriter, r *http.Request) {
 // tagManager answers a request for a manager's work on tags with who it is from, or answers it
 // itself for anyone else.
 func (s *Server) tagManager(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, ok := s.required(w, r, csrf)
-	if ok && !v.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有曲库管理员可以管理标签")
-		return v, false
+	v, e := s.tagHolder(r, csrf)
+	return v, !answered(w, e)
+}
+
+// tagHolder is who a request for a manager's work on tags is from, as an operation's error: 401
+// or 403 for anyone but the source's managers.
+func (s *Server) tagHolder(r *http.Request, csrf bool) (session, error) {
+	v, e := s.signedIn(r, csrf)
+	if e == nil && !v.User.IsAdmin {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有曲库管理员可以管理标签")
 	}
-	return v, ok
+	return v, e
 }
 
 // The states of a report.
@@ -439,13 +442,13 @@ const (
 // ReportedChart is what the queue shows of a chart.
 type ReportedChart struct {
 	ID                   string            `json:"id"`
-	NumberID             int64             `json:"numberId"`
+	NumberID             int64             `json:"numberId" doc:"The chart's number."`
 	Title                string            `json:"title"`
 	Subtitle             string            `json:"subtitle"`
-	TitleTranslations    map[string]string `json:"titleTranslations"`
-	SubtitleTranslations map[string]string `json:"subtitleTranslations"`
-	SongCoverPath        string            `json:"songCoverPath,omitempty"`
-	CategoryIDs          []string          `json:"categoryIds"`
+	TitleTranslations    map[string]string `json:"titleTranslations" doc:"The title in other languages, by language code."`
+	SubtitleTranslations map[string]string `json:"subtitleTranslations" doc:"The subtitle in other languages, by language code."`
+	SongCoverPath        string            `json:"songCoverPath,omitempty" doc:"The cover's path under the distribution root, see GET /distribution/source; absent when the chart has no cover."`
+	CategoryIDs          []string          `json:"categoryIds" doc:"The chart's categories, as on the chart."`
 }
 
 const (
@@ -457,59 +460,62 @@ const (
 // TagReporter is a player who reported a tag, with what they said.
 type TagReporter struct {
 	NotificationActor
-	Reason string `json:"reason"`
+	Reason string `json:"reason" doc:"The reporter's reason; may be empty."`
 }
 
 // TagReportGroup is every report of one tag on one chart, as the managers see them.
 type TagReportGroup struct {
 	Chart     ReportedChart `json:"chart"`
-	Tag       Tag           `json:"tag"`
-	Status    string        `json:"status"`
-	Count     int           `json:"count"`
-	Reporters []TagReporter `json:"reporters"`
+	Tag       Tag           "json:\"tag\" doc:\"The reported tag; its `chartCount` is not filled here (always 0).\""
+	Status    string        `json:"status" enum:"pending,upheld,dismissed"`
+	Count     int           `json:"count" doc:"Number of reports in the group."`
+	Reporters []TagReporter "json:\"reporters\" maxItems:\"5\" doc:\"The first reporters, earliest first; at most 5 even when `count` is higher.\""
 	// Votes is how many players' votes for the tag stand on the chart.
-	Votes     int                `json:"votes"`
-	FirstAt   time.Time          `json:"firstAt"`
-	LastAt    time.Time          `json:"lastAt"`
-	DecidedAt *time.Time         `json:"decidedAt"`
-	DecidedBy *NotificationActor `json:"decidedBy"`
+	Votes     int                `json:"votes" doc:"How many players' votes for the tag stand on the chart."`
+	FirstAt   time.Time          `json:"firstAt" doc:"When the earliest report was made."`
+	LastAt    time.Time          `json:"lastAt" doc:"When the latest report was made."`
+	DecidedAt *time.Time         `json:"decidedAt" nullable:"true" doc:"When the group was last decided; null while pending."`
+	DecidedBy *NotificationActor `json:"decidedBy" null:"true" doc:"The manager who decided it; null while pending."`
+}
+
+type listTagsResponse struct {
+	Items []Tag `json:"items"`
+}
+
+type listChartTagsResponse struct {
+	Tags      []ChartTag `json:"tags"`
+	Reported  []string   `json:"reported" doc:"IDs of the tags the viewer has a pending report on; empty for a visitor."`
+	CanReview bool       `json:"canReview" doc:"Whether the viewer is a manager of the source, who decides tag reports."`
+}
+
+type listTagReportsInput struct {
+	Status string `query:"status" enum:"pending,upheld,dismissed" default:"pending" doc:"Which reports to list."`
+	operations.Page
+}
+
+type listTagReportsResponse struct {
+	Items    []TagReportGroup `json:"items"`
+	Total    int              `json:"total" doc:"Number of groups in that status."`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize" const:"30"`
 }
 
 // tagReports answers GET /tag-reports?status=pending|upheld|dismissed&page=n, for the source's
 // managers: the reports grouped by chart and tag, waiting ones oldest first, decided ones most
 // recently decided first.
-func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.tagManager(w, r, false); !ok {
-		return
+func (s *Server) tagReports(ctx context.Context, in *listTagReportsInput) (*operations.Answer[listTagReportsResponse], error) {
+	if _, e := s.tagHolder(operations.Request(ctx), false); e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
-	query := r.URL.Query()
-	status := query.Get("status")
-	if status == "" {
-		status = reportPending
-	}
+	status, page := in.Status, in.Page.Page
 	ordering := `min(p.created_at),p.chart_id,g.id`
-	switch status {
-	case reportPending:
-	case reportUpheld, reportDismissed:
+	if status != reportPending {
 		ordering = `max(p.decided_at) DESC,p.chart_id,g.id`
-	default:
-		problem(w, 400, "QUERY_INVALID", "status 必须为 pending / upheld / dismissed")
-		return
-	}
-	page, _ := strconv.Atoi(query.Get("page"))
-	if page < 1 {
-		page = 1
-	}
-	if page > 10000 {
-		problem(w, 400, "QUERY_INVALID", "页码超出范围")
-		return
 	}
 	from := ` FROM chart_tag_reports p JOIN charts c ON c.id=p.chart_id JOIN tags g ON g.id=p.tag_id WHERE p.status=$1 AND ` + publishedChart
 	var total int
 	if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1`+from+` GROUP BY p.chart_id,p.tag_id) x`, status).Scan(&total); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	// The decider of a group is whoever decided its latest decided report that names one.
 	rows, e := s.DB.Query(ctx, `SELECT p.chart_id,g.id,g.names,g.status,count(*),min(p.created_at),max(p.created_at),
@@ -518,8 +524,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
  (SELECT count(*) FROM chart_tag_votes v WHERE v.chart_id=p.chart_id AND v.tag_id=g.id AND v.vote=1)`+
 		from+` GROUP BY p.chart_id,g.id ORDER BY `+ordering+` LIMIT $2 OFFSET $3`, status, reportPageSize, (page-1)*reportPageSize)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	type row struct {
 		group     TagReportGroup
@@ -535,8 +540,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 			&x.reporters, &x.reasons, &x.group.DecidedAt, &x.decider, &x.group.Votes)
 	})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	ids, people := []string{}, []string{}
 	for _, x := range found {
@@ -550,8 +554,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 	}
 	charts, e := s.playlistCharts(ctx, ids)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	byID := map[string]ReportedChart{}
 	for _, c := range charts {
@@ -576,7 +579,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, x.group)
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": reportPageSize})
+	return operations.With(listTagReportsResponse{items, total, page, reportPageSize}), nil
 }
 
 // decideTagReport answers POST /tag-reports/decision {"chartId","tag","uphold"}, for the source's
@@ -934,4 +937,54 @@ func gameTags(ctx context.Context, db tagQuerier) ([]GameTag, error) {
 		var t GameTag
 		return t, row.Scan(&t.ID, &t.Names)
 	})
+}
+
+// tagOperations declares the tag catalog and what is read of tags.
+func (s *Server) tagOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listTags",
+		Method:      http.MethodGet,
+		Path:        "/tags",
+		Tags:        []string{"Tags"},
+		Summary:     "List the tag catalog",
+		Description: "Every tag of the catalog: the official ones in the catalog's order, then the pending ones, oldest first. The catalog is the same for both sources; `chartCount` counts this source's published charts.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The catalog"},
+		},
+	}, s.tagList)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listTagReports",
+		Method:      http.MethodGet,
+		Path:        "/tag-reports",
+		Tags:        []string{"Tags"},
+		Summary:     "List tag reports",
+		Description: "Only a manager of the source. Reports that a tag does not belong on a chart, grouped by chart and tag, 30 groups a page: pending ones oldest first, decided ones most recently decided first. Only reports on published charts are listed.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of report groups"},
+			"400": operations.Problem("`QUERY_INVALID` unknown status, or page above 10000"),
+			"403": operations.Problem("`FORBIDDEN` not a manager"),
+		},
+	}, false), s.tagReports)
+	operations.Register(api, huma.Operation{
+		OperationID: "listChartTags",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}/tags",
+		Tags:        []string{"Tags"},
+		Summary:     "List a chart's tags",
+		Description: "The tags players voted onto a published chart, the most voted first. A signed-in viewer also learns which votes are theirs (`mine`), which tags they have a pending report on, and whether they decide reports.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tags"},
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, s.chartTags)
+}
+
+func init() {
+	operations.Describe(Tag{}, "A tag of the site's catalog.")
+	operations.Describe(ChartTag{}, "A tag on a chart.")
+	operations.Describe(TagReportGroup{}, "Every report of one tag on one chart in one status.")
+	operations.Describe(TagReporter{}, "A player who reported a tag, with what they said.")
+	operations.Describe(ReportedChart{}, "What the report queue shows of a chart.")
 }

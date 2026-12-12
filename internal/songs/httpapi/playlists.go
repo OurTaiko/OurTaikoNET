@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"ourtaiko.dev/net/internal/files"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"

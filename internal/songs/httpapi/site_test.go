@@ -2,9 +2,10 @@ package httpapi
 
 import (
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 	"testing/fstest"
+
+	"ourtaiko.dev/net/internal/apidoc"
 )
 
 func TestEmbeddedSite(t *testing.T) {

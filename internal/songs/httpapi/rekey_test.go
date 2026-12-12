@@ -8,9 +8,10 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/kit/tjatitles"
 	"ourtaiko.dev/net/internal/songs/teststore"

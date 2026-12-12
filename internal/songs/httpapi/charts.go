@@ -233,6 +233,14 @@ func chartID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
+// ChartRef is a route's chart: path parameter id.
+type ChartRef struct {
+	ID string `path:"id" doc:"The chart's ID (32 lowercase hex digits)."`
+}
+
+// errChartGone is CHART_NOT_FOUND as the routes of a chart's own say it.
+var errChartGone = web.NewProblem(http.StatusNotFound, "CHART_NOT_FOUND", "谱面不存在或已删除")
+
 // validID reports whether id has the form of every random ID here (charts, courses,
 // playlists): 32 lowercase hex digits.
 func validID(id string) bool {

@@ -335,58 +335,6 @@ components:
           items:
             type: string
             pattern: ^[a-z0-9_]{1,64}$
-    Category:
-      type: object
-      required:
-        - id
-        - title
-        - genre
-        - scenePreset
-        - chartCount
-      properties:
-        id:
-          type: string
-          description: The category's ID, as used in `categoryIds` and the `category` filter.
-        title:
-          type: string
-          description: English display name.
-        genre:
-          type: string
-          description: The game's genre name for the category (box.def `#GENRE`).
-        scenePreset:
-          type: string
-          description: The stage preset the game uses for songs opened from the category; empty for none.
-        chartCount:
-          type: integer
-          description: Published charts in the category.
-    ChartTag:
-      type: object
-      description: A tag on a chart.
-      required:
-        - id
-        - names
-        - status
-        - count
-        - mine
-      properties:
-        id:
-          type: string
-        names:
-          type: object
-          additionalProperties:
-            type: string
-          description: The tag's name by language.
-        status:
-          type: string
-          enum:
-            - pending
-            - official
-        count:
-          type: integer
-          description: How many players' votes for the tag stand on the chart.
-        mine:
-          type: boolean
-          description: Whether the viewer voted for it; false for a visitor.
     ChartTagsResponse:
       type: object
       required:
@@ -397,29 +345,6 @@ components:
           items:
             $ref: "#/components/schemas/ChartTag"
           description: The chart's tags, the most voted first, with `mine` for the caller.
-    ChartVersion:
-      type: object
-      description: One update of a chart's files.
-      required:
-        - version
-        - note
-        - scoresReset
-        - createdAt
-      properties:
-        version:
-          type: integer
-          minimum: 2
-          description: The version the chart's files became with this update.
-        note:
-          type: string
-          description: What the owner wrote about the change (`changeNote`); may be empty.
-        scoresReset:
-          type: boolean
-          description: Whether plays stopped counting as of the latest files with this update (a block's notes
-            or the audio changed, or a block was removed).
-        createdAt:
-          type: string
-          format: date-time
     Collaboration:
       type: object
       description: A co-creator invitation as the chart's owners see it. An accepted recipient may have
@@ -1014,116 +939,6 @@ components:
         maker:
           type: string
           description: Trimmed; at most 500 bytes, no control characters; may be empty.
-    Event:
-      type: object
-      description: An event of the source as the viewer finds it.
-      required:
-        - id
-        - kind
-        - name
-        - description
-        - startsAt
-        - endsAt
-        - open
-        - requirements
-        - eligible
-        - singleEntry
-        - entered
-        - entryCount
-      properties:
-        id:
-          type: string
-          pattern: ^[a-z0-9][a-z0-9-]{0,31}$
-        kind:
-          type: string
-          description: The kind of event; the only one yet is `charting`.
-        name:
-          type: string
-          maxLength: 80
-        description:
-          type: string
-          maxLength: 4000
-          description: The holders' own words, in Markdown.
-        startsAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: From when the event can be entered; null for no limit.
-        endsAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: Until when (exclusive) the event can be entered; null for no limit.
-        open:
-          type: boolean
-          description: Whether the event can be entered now.
-        requirements:
-          type: array
-          items:
-            $ref: "#/components/schemas/EventRequirement"
-        eligible:
-          type: boolean
-          description: Whether the viewer is signed in and meets every requirement. Says nothing of `open`.
-        singleEntry:
-          type: boolean
-          description: Whether the event takes one chart of each uploader and no more (a deleted chart no
-            longer counts).
-        entered:
-          type: boolean
-          description: Whether the viewer has a chart that is not deleted entered in it.
-        entryCount:
-          type: integer
-          description: How many published charts are entered in it.
-    EventEntry:
-      type: object
-      description: One chart entered in an event, as the event's holders see it.
-      required:
-        - chart
-        - player
-        - accounts
-        - enteredAt
-      properties:
-        chart:
-          type: object
-          required:
-            - id
-            - title
-            - subtitle
-            - titleTranslations
-            - status
-          properties:
-            id:
-              type: string
-            title:
-              type: string
-            subtitle:
-              type: string
-            titleTranslations:
-              type: object
-              additionalProperties:
-                type: string
-              description: The title in other languages, by language code.
-            status:
-              type: string
-              enum:
-                - published
-                - hidden
-        player:
-          description: Who entered it; null when the account is gone.
-          oneOf:
-            - $ref: "#/components/schemas/NotificationActor"
-            - type: "null"
-        accounts:
-          type: object
-          additionalProperties:
-            type: string
-          description: "The platform accounts the event asked for, as the player had them bound when they
-            entered: the platform's own ID of each, by platform (`bilibili`: the UID)."
-        enteredAt:
-          type: string
-          format: date-time
     EventInput:
       type: object
       description: What a manager says of an event.
@@ -1163,22 +978,6 @@ components:
           type: boolean
           default: false
           description: Take one chart of each uploader and no more.
-    EventRequirement:
-      type: object
-      description: One thing an event asks of whoever enters.
-      required:
-        - kind
-        - met
-      properties:
-        kind:
-          type: string
-          enum:
-            - bilibili_account
-          description: "`bilibili_account`: a bilibili account bound to the player's account at the account
-            center."
-        met:
-          type: boolean
-          description: Whether the viewer meets it; false for a visitor.
     GameCatalog:
       type: object
       description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
@@ -2228,47 +2027,6 @@ components:
             recording; left out of a score's `options`.
           items:
             type: integer
-    ReportedChart:
-      type: object
-      description: What the report queue shows of a chart.
-      required:
-        - id
-        - numberId
-        - title
-        - subtitle
-        - titleTranslations
-        - subtitleTranslations
-        - categoryIds
-      properties:
-        id:
-          type: string
-        numberId:
-          type: integer
-          format: int64
-          description: The chart's number.
-        title:
-          type: string
-        subtitle:
-          type: string
-        titleTranslations:
-          type: object
-          additionalProperties:
-            type: string
-          description: The title in other languages, by language code.
-        subtitleTranslations:
-          type: object
-          additionalProperties:
-            type: string
-          description: The subtitle in other languages, by language code.
-        songCoverPath:
-          type: string
-          description: The cover's path under the distribution root, see GET /distribution/source; absent when
-            the chart has no cover.
-        categoryIds:
-          type: array
-          items:
-            type: string
-          description: The chart's categories, as on the chart.
     ResourceLink:
       type: object
       description: One stored file a client downloads, and what it checks it by (Go `resourceLink`).
@@ -2826,33 +2584,6 @@ components:
           type: string
           description: Present only where badges are kept by a separate service that could not be reached; the
             game sends the attempt again with the same key.
-    Tag:
-      type: object
-      description: A tag of the site's catalog.
-      required:
-        - id
-        - names
-        - status
-        - chartCount
-      properties:
-        id:
-          type: string
-        names:
-          type: object
-          additionalProperties:
-            type: string
-          description: The tag's name by language (`en`, `zh-Hans`, `ja`, `ko`); a player-made tag has `en`
-            only.
-        status:
-          type: string
-          enum:
-            - pending
-            - official
-          description: A pending tag was named by a player and becomes official once 3 different players have
-            used it.
-        chartCount:
-          type: integer
-          description: How many published charts of this source have the tag.
     TagNames:
       type: object
       description: A tag's name by language. Keys from `en`, `zh-Hans`, `ja`, `ko`; `en` is required and
@@ -2874,75 +2605,6 @@ components:
           type: string
           maxLength: 24
       additionalProperties: false
-    TagReporter:
-      description: A player who reported a tag, with what they said.
-      allOf:
-        - $ref: "#/components/schemas/NotificationActor"
-        - type: object
-          required:
-            - reason
-          properties:
-            reason:
-              type: string
-              description: The reporter's reason; may be empty.
-    TagReportGroup:
-      type: object
-      description: Every report of one tag on one chart in one status.
-      required:
-        - chart
-        - tag
-        - status
-        - count
-        - reporters
-        - votes
-        - firstAt
-        - lastAt
-        - decidedAt
-        - decidedBy
-      properties:
-        chart:
-          $ref: "#/components/schemas/ReportedChart"
-        tag:
-          description: The reported tag; its `chartCount` is not filled here (always 0).
-          allOf:
-            - $ref: "#/components/schemas/Tag"
-        status:
-          type: string
-          enum:
-            - pending
-            - upheld
-            - dismissed
-        count:
-          type: integer
-          description: Number of reports in the group.
-        reporters:
-          type: array
-          maxItems: 5
-          items:
-            $ref: "#/components/schemas/TagReporter"
-          description: The first reporters, earliest first; at most 5 even when `count` is higher.
-        votes:
-          type: integer
-          description: How many players' votes for the tag stand on the chart.
-        firstAt:
-          type: string
-          format: date-time
-          description: When the earliest report was made.
-        lastAt:
-          type: string
-          format: date-time
-          description: When the latest report was made.
-        decidedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When the group was last decided; null while pending.
-        decidedBy:
-          description: The manager who decided it; null while pending.
-          oneOf:
-            - $ref: "#/components/schemas/NotificationActor"
-            - type: "null"
     TjaIssue:
       type: object
       description: One problem found in an uploaded TJA (Go `tja.Issue`).
@@ -3510,38 +3172,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/categories:
-    get:
-      operationId: listCategories
-      tags:
-        - Charts
-      summary: List the source's categories
-      description: "The source's fixed category catalog, in catalog order, each with the number of
-        published charts in it. A chart may be in several categories, so the counts can add up to
-        more than `chartCount`. The two sources have different catalogs: `fanmade` has `game`,
-        `vocaloid`, `pop`, `classics`, `variety`, `anime`, `rhythm-game`, `kids`; `official` has
-        `namco`, `pop`, `game`, `anime`, `vocaloid`, `variety`, `kids`, `classics`."
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The catalog
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - chartCount
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Category"
-                  chartCount:
-                    type: integer
-                    description: Number of published charts in the source (each counted once).
   /sources/{source}/charts:
     post:
       operationId: createChart
@@ -3863,48 +3493,6 @@ paths:
                   csrfToken:
                     type: string
                     description: The session's CSRF token; empty for a guest.
-  /sources/{source}/charts/{id}/versions:
-    get:
-      operationId: listChartVersions
-      tags:
-        - Charts
-      summary: List a chart's file updates
-      description: "The chart's update history, newest first: one entry each time its TJA or audio was
-        replaced by different files. A chart never updated is version 1 and has no entries."
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The chart's current version and its updates
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - version
-                  - items
-                properties:
-                  version:
-                    type: integer
-                    minimum: 1
-                    description: The version the chart is now; 1 as published, one more for each update.
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/ChartVersion"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /sources/{source}/charts/{id}/vote:
     put:
       operationId: voteChart
@@ -6944,31 +6532,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/tags:
-    get:
-      operationId: listTags
-      tags:
-        - Tags
-      summary: List the tag catalog
-      description: "Every tag of the catalog: the official ones in the catalog's order, then the pending
-        ones, oldest first. The catalog is the same for both sources; `chartCount` counts this
-        source's published charts."
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The catalog
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Tag"
     post:
       operationId: createTag
       tags:
@@ -7180,69 +6743,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/tag-reports:
-    get:
-      operationId: listTagReports
-      tags:
-        - Tags
-      summary: List tag reports
-      description: "Only a manager of the source. Reports that a tag does not belong on a chart, grouped
-        by chart and tag, 30 groups a page: pending ones oldest first, decided ones most recently
-        decided first. Only reports on published charts are listed."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: status
-          in: query
-          description: Which reports to list.
-          schema:
-            type: string
-            enum:
-              - pending
-              - upheld
-              - dismissed
-            default: pending
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of report groups
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - total
-                  - page
-                  - pageSize
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/TagReportGroup"
-                  total:
-                    type: integer
-                    description: Number of groups in that status.
-                  page:
-                    type: integer
-                  pageSize:
-                    type: integer
-                    const: 30
-        "400":
-          description: "`QUERY_INVALID` unknown status, or page above 10000"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /sources/{source}/tag-reports/decision:
     post:
       operationId: decideTagReport
@@ -7322,55 +6822,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/charts/{id}/tags:
-    get:
-      operationId: listChartTags
-      tags:
-        - Tags
-      summary: List a chart's tags
-      description: The tags players voted onto a published chart, the most voted first. A signed-in viewer
-        also learns which votes are theirs (`mine`), which tags they have a pending report on, and
-        whether they decide reports.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The chart's ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The chart's tags
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - tags
-                  - reported
-                  - canReview
-                properties:
-                  tags:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/ChartTag"
-                  reported:
-                    type: array
-                    items:
-                      type: string
-                    description: IDs of the tags the viewer has a pending report on; empty for a visitor.
-                  canReview:
-                    type: boolean
-                    description: Whether the viewer is a manager of the source, who decides tag reports.
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: addChartTag
       tags:
@@ -7575,34 +7026,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/events:
-    get:
-      operationId: listEvents
-      tags:
-        - Events
-      summary: List events
-      description: The source's events, the newest first, past ones included, each with what it asks of
-        entrants. A signed-in viewer also learns which requirements they meet and whether they have
-        a chart entered. The only kind of event yet is a charting event, entered with a new chart as
-        it is uploaded (field `eventId` of the chart upload).
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The events
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Event"
     post:
       operationId: createEvent
       tags:
@@ -7659,36 +7082,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/events/{event}:
-    get:
-      operationId: getEvent
-      tags:
-        - Events
-      summary: Get an event
-      description: One event of this source, as the list has it.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: event
-          in: path
-          required: true
-          description: The event's ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The event
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Event"
-        "404":
-          description: "`EVENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     put:
       operationId: updateEvent
       tags:
@@ -7777,53 +7170,6 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "409":
           description: "`EVENT_HAS_ENTRIES`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/events/{event}/entries:
-    get:
-      operationId: listEventEntries
-      tags:
-        - Events
-      summary: List an event's entries
-      description: Only a manager of the source. Every chart entered in the event, the first entered
-        first, with who entered it and the platform accounts the event asked of them. Deleted charts
-        are left out; hidden ones are listed with their status.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: event
-          in: path
-          required: true
-          description: The event's ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The entries
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/EventEntry"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`EVENT_NOT_FOUND`"
           content:
             application/json:
               schema:
