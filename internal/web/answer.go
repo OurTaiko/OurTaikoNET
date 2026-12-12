@@ -5,15 +5,22 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 )
 
+// ContentTypeJSON is the Content-Type of every JSON answer.
+const ContentTypeJSON = "application/json; charset=utf-8"
+
 // Respond answers a request with v as JSON.
 func Respond(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Type", ContentTypeJSON)
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	EncodeJSON(w, v)
 }
+
+// EncodeJSON writes v as every JSON answer is written.
+func EncodeJSON(w io.Writer, v any) error { return json.NewEncoder(w).Encode(v) }
 
 // NewID makes a random ID: 32 lowercase hex digits, the form of every ID the site gives out.
 func NewID() string {

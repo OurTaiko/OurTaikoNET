@@ -15,7 +15,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var documentPath = File()
+// documentPath is the hand-written part of the document, where the routes registered with
+// HandleFunc are described. The routes declared as typed operations are not registered with
+// a pattern this test reads; internal/apispec puts their descriptions in the document.
+var documentPath = filepath.Join(filepath.Dir(File()), "openapi.base.yaml")
 
 func TestDocumentIsValid(t *testing.T) {
 	if err := Valid(Document(t)); err != nil {
