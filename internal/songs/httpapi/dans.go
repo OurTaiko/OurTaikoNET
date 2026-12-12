@@ -107,6 +107,9 @@ type danInput struct {
 	Rewards json.RawMessage `json:"rewards"`
 }
 
+// Schema describes a course from the website as the document does (DanInput).
+func (danInput) Schema(huma.Registry) *huma.Schema { return operations.Ref("DanInput") }
+
 func validDanNumber(v json.RawMessage, gauge bool) (int64, bool) {
 	n, err := strconv.ParseInt(string(v), 10, 64)
 	return n, err == nil && n >= 0 && n <= 1_000_000_000 && (!gauge || n <= 100)
@@ -205,27 +208,26 @@ var danSides = map[string]bool{"single": true, "p1": true, "p2": true}
 
 // checkDan validates a course from the website: its name and look (checkDanLook), and its songs
 // and conditions (checkDanSongs).
-func (s *Server) checkDan(ctx context.Context, w http.ResponseWriter, in danInput) (map[string]string, []danSongRow, json.RawMessage, json.RawMessage, bool) {
-	title, rewards, ok := checkDanLook(w, in)
-	if !ok {
-		return nil, nil, nil, nil, false
+func (s *Server) checkDan(ctx context.Context, in danInput) (map[string]string, []danSongRow, json.RawMessage, json.RawMessage, error) {
+	title, rewards, err := checkDanLook(in)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
-	songs, exams, ok := s.checkDanSongs(ctx, w, in.Songs, in.Exams)
-	if !ok {
-		return nil, nil, nil, nil, false
+	songs, exams, err := s.checkDanSongs(ctx, in.Songs, in.Exams)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
-	return title, songs, exams, rewards, true
+	return title, songs, exams, rewards, nil
 }
 
 // checkDanLook validates what a course's maker changes even when it is fixed: its name, colour
 // and rewards, and that it has 1–3 songs.
-func checkDanLook(w http.ResponseWriter, in danInput) (map[string]string, json.RawMessage, bool) {
+func checkDanLook(in danInput) (map[string]string, json.RawMessage, error) {
 	title := map[string]string{}
 	for language, text := range in.Title {
 		text = strings.TrimSpace(text)
 		if !danLanguages[language] || utf8.RuneCountInString(text) > 40 {
-			problem(w, 422, "DAN_INVALID", "段位名称无效")
-			return nil, nil, false
+			return nil, nil, web.NewProblem(422, "DAN_INVALID", "段位名称无效")
 		}
 		if text != "" {
 			title[language] = text
@@ -233,67 +235,58 @@ func checkDanLook(w http.ResponseWriter, in danInput) (map[string]string, json.R
 	}
 	// color 0–6 is the Nijiiro skin's dan box; its 1 is the same wood as 0, so it is not offered.
 	if len(title) == 0 || in.Color < 0 || in.Color > 6 || in.Color == 1 || len(in.Songs) == 0 || len(in.Songs) > danMaxSongs {
-		problem(w, 422, "DAN_INVALID", "段位需要名称和 1–3 首歌曲")
-		return nil, nil, false
+		return nil, nil, web.NewProblem(422, "DAN_INVALID", "段位需要名称和 1–3 首歌曲")
 	}
 	rewards, ok := cleanDanRewards(in.Rewards)
 	if !ok {
-		problem(w, 422, "DAN_REWARDS_INVALID", "奖励设置无效")
-		return nil, nil, false
+		return nil, nil, web.NewProblem(422, "DAN_REWARDS_INVALID", "奖励设置无效")
 	}
-	return title, rewards, true
+	return title, rewards, nil
 }
 
 // danSongInput is a song of a course as the website sends it.
 type danSongInput struct {
-	ChartID string `json:"chartId"`
-	Course  string `json:"course"`
+	ChartID string `json:"chartId" pattern:"^[0-9a-f]{32}$" doc:"A published chart of this source."`
+	Course  string `json:"course" enum:"Easy,Normal,Hard,Oni,Edit" doc:"A course the chart has."`
 	// The block's side (single, p1, p2): the maker picks one of those the course has.
-	Side   string `json:"side"`
-	Hidden bool   `json:"hidden"`
+	Side   string `json:"side" enum:"single,p1,p2" doc:"A side that course has on the chart."`
+	Hidden bool   `json:"hidden" required:"false" default:"false" doc:"Keep secret which chart this is."`
 }
 
 // checkDanSongs validates a course's songs and conditions: 1–3 songs, each a block the chart
 // has now, by course and side, and conditions the game reads.
-func (s *Server) checkDanSongs(ctx context.Context, w http.ResponseWriter, in []danSongInput, rawExams json.RawMessage) ([]danSongRow, json.RawMessage, bool) {
+func (s *Server) checkDanSongs(ctx context.Context, in []danSongInput, rawExams json.RawMessage) ([]danSongRow, json.RawMessage, error) {
 	if len(in) == 0 || len(in) > danMaxSongs {
-		problem(w, 422, "DAN_INVALID", "段位需要名称和 1–3 首歌曲")
-		return nil, nil, false
+		return nil, nil, web.NewProblem(422, "DAN_INVALID", "段位需要名称和 1–3 首歌曲")
 	}
 	exams, ok := cleanDanExams(rawExams, len(in))
 	if !ok {
-		problem(w, 422, "DAN_EXAMS_INVALID", "合格条件无效")
-		return nil, nil, false
+		return nil, nil, web.NewProblem(422, "DAN_EXAMS_INVALID", "合格条件无效")
 	}
 	songs := []danSongRow{}
 	for _, song := range in {
 		chart := song.ChartID
 		if !danCourses[song.Course] || !validID(chart) {
-			problem(w, 422, "DAN_INVALID", "歌曲或难度无效")
-			return nil, nil, false
+			return nil, nil, web.NewProblem(422, "DAN_INVALID", "歌曲或难度无效")
 		}
 		if !danSides[song.Side] {
-			problem(w, 422, "DAN_SIDE_REQUIRED", "请为每首歌选择要挑战的谱面块（单人／1P／2P）")
-			return nil, nil, false
+			return nil, nil, web.NewProblem(422, "DAN_SIDE_REQUIRED", "请为每首歌选择要挑战的谱面块（单人／1P／2P）")
 		}
 		var hashed bool
 		err := s.DB.QueryRow(ctx, `SELECT d.content_hash IS NOT NULL FROM charts c JOIN chart_difficulties d ON d.chart_id=c.id
  WHERE c.id=$1 AND `+publishedChart+` AND d.course=$2 AND d.side=$3`, chart, song.Course, song.Side).Scan(&hashed)
 		if errors.Is(err, pgx.ErrNoRows) {
-			problem(w, 422, "DAN_SONG_NOT_FOUND", "找不到歌曲或该难度的这个谱面块："+song.ChartID)
-			return nil, nil, false
+			return nil, nil, web.NewProblem(422, "DAN_SONG_NOT_FOUND", "找不到歌曲或该难度的这个谱面块："+song.ChartID)
 		}
 		if err != nil {
-			internal(w, err)
-			return nil, nil, false
+			return nil, nil, err
 		}
 		if !hashed {
-			problem(w, 422, "DAN_SONG_NOT_FOUND", "这个谱面块还没有内容哈希，请稍后再试："+song.ChartID)
-			return nil, nil, false
+			return nil, nil, web.NewProblem(422, "DAN_SONG_NOT_FOUND", "这个谱面块还没有内容哈希，请稍后再试："+song.ChartID)
 		}
 		songs = append(songs, danSongRow{chartID: chart, course: song.Course, side: song.Side, hidden: song.Hidden})
 	}
-	return songs, exams, true
+	return songs, exams, nil
 }
 
 const danColumns = `d.id,d.owner_id,d.title,d.color,d.official,d.exams,d.rewards,d.created_at,d.updated_at,d.code,d.upvotes,d.downvotes,d.comment_count,d.fixed_at`
@@ -386,7 +379,7 @@ func (s *Server) listDans(ctx context.Context, _ *struct{}) (*operations.Answer[
 
 // DanRef is a route's 段位 course: path parameter id.
 type DanRef struct {
-	ID string `path:"id" doc:"The course's ID."`
+	ID string `path:"id" doc:"The course's ID (32 lowercase hex digits)."`
 }
 
 func (s *Server) danDetail(ctx context.Context, in *DanRef) (*operations.Answer[DanCourse], error) {
@@ -427,110 +420,109 @@ func (s *Server) saveDanSongs(ctx context.Context, tx pgx.Tx, course string, son
 }
 
 // createDan is POST /api/dans: any signed-in user publishes a course (not official).
-func (s *Server) createDan(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) createDan(ctx context.Context, in *createDanInput) (*operations.Answer[DanCourse], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var in danInput
-	if !decode(w, r, &in) {
-		return
-	}
-	title, songs, exams, rewards, ok := s.checkDan(r.Context(), w, in)
-	if !ok {
-		return
+	title, songs, exams, rewards, err := s.checkDan(ctx, in.Body)
+	if err != nil {
+		return nil, err
 	}
 	titleJSON, _ := json.Marshal(title)
-	ctx := r.Context()
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	// A player's courses one at a time, so two requests cannot both take the last place.
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('dan-courses:'||$1,0))`, u.User.ID); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	var count int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM dan_courses WHERE owner_id=$1 AND status='published' AND NOT official`, u.User.ID).Scan(&count); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if count >= danCommunityLimit {
-		problem(w, 409, "DAN_LIMIT_REACHED", "每人最多发布 10 个非官方段位")
-		return
+		return nil, web.NewProblem(409, "DAN_LIMIT_REACHED", "每人最多发布 10 个非官方段位")
 	}
-	code, ok := claimDanCode(ctx, w, tx, in.Code, "")
-	if !ok {
-		return
+	code, err := claimDanCode(ctx, tx, in.Body.Code, "")
+	if err != nil {
+		return nil, err
 	}
 	id := web.NewID()
-	if _, err = tx.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,color,code,exams,rewards) VALUES($7,$1,$2,$3,$4,$5,$6)`, u.User.ID, titleJSON, in.Color, code, exams, rewards, id); err != nil {
-		danCodeFailed(w, err)
-		return
+	if _, err = tx.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,color,code,exams,rewards) VALUES($7,$1,$2,$3,$4,$5,$6)`, u.User.ID, titleJSON, in.Body.Color, code, exams, rewards, id); err != nil {
+		return nil, danCodeFailed(err)
 	}
 	if err = s.saveDanSongs(ctx, tx, id, songs); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	courses, err := s.loadDans(ctx, `d.id=$1`, id)
-	if err != nil || len(courses) == 0 {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 201, courses[0])
+	return s.danAnswer(ctx, id)
 }
 
-// ownDan is the course for its owner or an administrator to change.
-func (s *Server) ownDan(w http.ResponseWriter, r *http.Request) (session, string, bool) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return u, "", false
-	}
-	id := r.PathValue("id")
-	var owner string
-	err := pgx.ErrNoRows
-	if validID(id) {
-		err = s.DB.QueryRow(r.Context(), `SELECT owner_id FROM dan_courses WHERE id=$1 AND status='published'`, id).Scan(&owner)
+type createDanInput struct {
+	Body danInput
+}
+
+// danAnswer is the course as it is now.
+func (s *Server) danAnswer(ctx context.Context, id string) (*operations.Answer[DanCourse], error) {
+	courses, err := s.loadDans(ctx, `d.id=$1`, id)
+	if err == nil && len(courses) == 0 {
+		err = errors.New("dan course " + id + " not found after saving it")
 	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		} else {
-			internal(w, err)
-		}
-		return u, "", false
+		return nil, err
+	}
+	return operations.With(courses[0]), nil
+}
+
+// ownDan is who asks for a course that only its owner or an administrator may reach: 404
+// unless it is published, 403 (refusal) for anyone else.
+func (s *Server) ownDan(ctx context.Context, id string, csrf bool, refusal string) (session, error) {
+	u, err := s.user(ctx, csrf)
+	if err != nil {
+		return u, err
+	}
+	var owner string
+	err = pgx.ErrNoRows
+	if validID(id) {
+		err = s.DB.QueryRow(ctx, `SELECT owner_id FROM dan_courses WHERE id=$1 AND status='published'`, id).Scan(&owner)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, errNoDan
+	}
+	if err != nil {
+		return u, err
 	}
 	if owner != u.User.ID && !u.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有创建者或管理员可以修改")
-		return u, "", false
+		return u, web.NewProblem(http.StatusForbidden, "FORBIDDEN", refusal)
 	}
-	return u, id, true
+	return u, nil
+}
+
+// ownDanChange is ownDan for a change of the course.
+func (s *Server) ownDanChange(ctx context.Context, id string) (session, error) {
+	return s.ownDan(ctx, id, true, "只有创建者或管理员可以修改")
 }
 
 // updateDan is PUT /api/dans/{id}: the course as its maker or a manager edits it. A fixed course
 // takes its name, colour, code, rewards and which songs are hidden; its songs and conditions must be
 // sent as they are (a change of them is a request, dan_changes.go).
-func (s *Server) updateDan(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDan(w, r)
-	if !ok {
-		return
+func (s *Server) updateDan(ctx context.Context, in *updateDanInput) (*operations.Answer[DanCourse], error) {
+	if _, err := s.ownDanChange(ctx, in.ID); err != nil {
+		return nil, err
 	}
-	var in danInput
-	if !decode(w, r, &in) {
-		return
+	id := in.ID
+	body, err := in.Body.Read()
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	var fixed bool
@@ -538,102 +530,101 @@ func (s *Server) updateDan(w http.ResponseWriter, r *http.Request) {
 	var current string
 	// The row is held so that a change approved meanwhile is not undone.
 	if err = tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL,exams,code FROM dan_courses WHERE id=$1 FOR UPDATE`, id).Scan(&fixed, &stored, &current); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	code, ok := claimDanCode(ctx, w, tx, in.Code, current)
-	if !ok {
-		return
+	code, err := claimDanCode(ctx, tx, body.Code, current)
+	if err != nil {
+		return nil, err
 	}
 	var title map[string]string
 	var songs []danSongRow
 	var exams, rewards json.RawMessage
 	if fixed {
-		if title, rewards, ok = checkDanLook(w, in); !ok {
-			return
+		if title, rewards, err = checkDanLook(body); err != nil {
+			return nil, err
 		}
-		same, err := sameDanSongs(ctx, tx, id, stored, in)
+		same, err := sameDanSongs(ctx, tx, id, stored, body)
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		if !same {
-			problem(w, 409, "DAN_FIXED", "段位已固定曲目，修改曲目或合格条件需要提交申请")
-			return
+			return nil, web.NewProblem(409, "DAN_FIXED", "段位已固定曲目，修改曲目或合格条件需要提交申请")
 		}
-		_, err = tx.Exec(ctx, `UPDATE dan_course_songs s SET hidden=COALESCE((($2::jsonb)->(s.position::int)->>'hidden')::boolean,false) WHERE s.course_id=$1`, id, danSongsJSON(in.Songs))
+		_, err = tx.Exec(ctx, `UPDATE dan_course_songs s SET hidden=COALESCE((($2::jsonb)->(s.position::int)->>'hidden')::boolean,false) WHERE s.course_id=$1`, id, danSongsJSON(body.Songs))
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		exams = stored
 	} else {
-		if title, songs, exams, rewards, ok = s.checkDan(ctx, w, in); !ok {
-			return
+		if title, songs, exams, rewards, err = s.checkDan(ctx, body); err != nil {
+			return nil, err
 		}
 		if err = s.saveDanSongs(ctx, tx, id, songs); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 	}
 	titleJSON, _ := json.Marshal(title)
-	if _, err = tx.Exec(ctx, `UPDATE dan_courses SET title=$2,color=$3,exams=$4,rewards=$5,code=$6,updated_at=now() WHERE id=$1`, id, titleJSON, in.Color, exams, rewards, code); err != nil {
-		danCodeFailed(w, err)
-		return
+	if _, err = tx.Exec(ctx, `UPDATE dan_courses SET title=$2,color=$3,exams=$4,rewards=$5,code=$6,updated_at=now() WHERE id=$1`, id, titleJSON, body.Color, exams, rewards, code); err != nil {
+		return nil, danCodeFailed(err)
 	}
 	if err = tx.Commit(ctx); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	courses, err := s.loadDans(ctx, `d.id=$1`, id)
-	if err != nil || len(courses) == 0 {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, courses[0])
+	return s.danAnswer(ctx, id)
+}
+
+type updateDanInput struct {
+	DanRef
+	Body operations.Late[danInput]
 }
 
 // deleteDan takes a course off the lists; its attempts stay recorded. A request to change it
 // that was waiting is withdrawn, and the rules that name it give nothing any more.
-func (s *Server) deleteDan(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDan(w, r)
-	if !ok {
-		return
+func (s *Server) deleteDan(ctx context.Context, in *DanRef) (*operations.Answer[operations.OK], error) {
+	if _, err := s.ownDanChange(ctx, in.ID); err != nil {
+		return nil, err
 	}
-	if _, err := s.DB.Exec(r.Context(), `WITH d AS (UPDATE dan_courses SET status='deleted',updated_at=now() WHERE id=$1 RETURNING id)
- UPDATE dan_changes SET status='withdrawn',decided_at=now() WHERE course_id IN (SELECT id FROM d) AND status='pending'`, id); err != nil {
-		internal(w, err)
-		return
+	if _, err := s.DB.Exec(ctx, `WITH d AS (UPDATE dan_courses SET status='deleted',updated_at=now() WHERE id=$1 RETURNING id)
+ UPDATE dan_changes SET status='withdrawn',decided_at=now() WHERE course_id IN (SELECT id FROM d) AND status='pending'`, in.ID); err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
 // markDanOfficial is PUT /api/dans/{id}/official {official}: administrators only.
-func (s *Server) markDanOfficial(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) markDanOfficial(ctx context.Context, in *setDanOfficialInput) (*operations.Answer[setDanOfficialResponse], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
 	if !u.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "需要管理员权限")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "需要管理员权限")
 	}
-	var body struct {
-		Official bool `json:"official"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	tag, err := s.DB.Exec(r.Context(), `UPDATE dan_courses SET official=$2,updated_at=now() WHERE id=$1 AND status='published'`, r.PathValue("id"), body.Official)
+	body, err := in.Body.Read()
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE dan_courses SET official=$2,updated_at=now() WHERE id=$1 AND status='published'`, in.ID, body.Official)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return nil, errNoDan
 	}
-	web.Respond(w, 200, map[string]bool{"official": body.Official})
+	return operations.With(setDanOfficialResponse{body.Official}), nil
+}
+
+type setDanOfficialRequest struct {
+	Official bool `json:"official" required:"false" default:"false"`
+}
+
+type setDanOfficialInput struct {
+	DanRef
+	Body operations.Late[setDanOfficialRequest]
+}
+
+type setDanOfficialResponse struct {
+	Official bool `json:"official"`
 }
 
 // hideSongs blanks which chart each hidden song is (its chart and names) on the website, for
@@ -727,14 +718,13 @@ const danCodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 // stays taken while its course is deleted (the unique index covers them), so a code reaches
 // one course only; a course that changes its code frees the old one, which another course may
 // then take: players who kept the old code reach that one.
-func claimDanCode(ctx context.Context, w http.ResponseWriter, tx pgx.Tx, asked, current string) (string, bool) {
+func claimDanCode(ctx context.Context, tx pgx.Tx, asked, current string) (string, error) {
 	code := strings.ToUpper(strings.TrimSpace(asked))
 	if current != "" && (code == "" || code == current) {
-		return current, true
+		return current, nil
 	}
 	if code != "" && !danCodePattern.MatchString(code) {
-		problem(w, 422, "DAN_CODE_INVALID", "段位码需为 6 位大写字母或数字")
-		return "", false
+		return "", web.NewProblem(422, "DAN_CODE_INVALID", "段位码需为 6 位大写字母或数字")
 	}
 	// A random one is drawn until it is free. Two makers taking the same code at once trip the
 	// unique index, which danCodeFailed answers.
@@ -745,27 +735,24 @@ func claimDanCode(ctx context.Context, w http.ResponseWriter, tx pgx.Tx, asked, 
 		}
 		var taken bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dan_courses WHERE code=$1)`, code).Scan(&taken); err != nil {
-			internal(w, err)
-			return "", false
+			return "", err
 		}
 		if !taken {
-			return code, true
+			return code, nil
 		}
 		if chosen {
-			problem(w, 409, "DAN_CODE_TAKEN", "这个段位码已被使用")
-			return "", false
+			return "", web.NewProblem(409, "DAN_CODE_TAKEN", "这个段位码已被使用")
 		}
 	}
 }
 
-// danCodeFailed answers a failed save of a course: its code taken meanwhile is a conflict.
-func danCodeFailed(w http.ResponseWriter, err error) {
+// danCodeFailed is a failed save of a course: its code taken meanwhile is a conflict.
+func danCodeFailed(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "dan_courses_code" {
-		problem(w, 409, "DAN_CODE_TAKEN", "这个段位码已被使用")
-		return
+		return web.NewProblem(409, "DAN_CODE_TAKEN", "这个段位码已被使用")
 	}
-	internal(w, err)
+	return err
 }
 
 // randomDanCode draws six characters evenly from the alphabet.
@@ -1067,10 +1054,137 @@ func init() {
 	operations.Describe(DanSongChart{}, "The block a course song plays, a chart's course and side.")
 	operations.Describe(DanChange{}, "A request to change a fixed course's songs and exams.")
 	operations.Describe(DanChangeReview{}, "A change request in the managers' queue, with its course as it is now.")
+	operations.Describe(danSongInput{}, "A song of a course as the website sends it.")
 }
 
 // danOperations declares the 段位 courses.
 func (s *Server) danOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "createDan",
+		Method:        http.MethodPost,
+		Path:          "/dans",
+		DefaultStatus: http.StatusCreated,
+		Tags:          []string{"Dans"},
+		Summary:       "Publish a dan course",
+		Description:   "Any signed-in player publishes a course; it starts neither official nor fixed. A player has at most 10 published courses that are not official. Every song must name a block (chart, course and side) that a published chart of this source has now. Without `code` a random free one is drawn.",
+		Responses: map[string]*huma.Response{
+			"201": {Description: "The course as published"},
+			"409": operations.Problem("`DAN_LIMIT_REACHED` 10 non-official courses already, `DAN_CODE_TAKEN`"),
+			"422": operations.Problem("`DAN_INVALID` title, colour, song count, chart ID or course, `DAN_REWARDS_INVALID`, `DAN_EXAMS_INVALID`, `DAN_SIDE_REQUIRED` a song without a valid side, `DAN_SONG_NOT_FOUND` no such block on a published chart or the block has no content hash yet, `DAN_CODE_INVALID`"),
+		},
+	}, true), s.createDan)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateDan",
+		Method:      http.MethodPut,
+		Path:        "/dans/{id}",
+		Tags:        []string{"Dans"},
+		Summary:     "Replace a dan course",
+		Description: "Only the course's owner or a manager of the source. Replaces the whole course. An empty `code` keeps the course's code; a new one must be free (the old one is released). A fixed course takes a new title, colour, code, rewards and which songs are hidden, but its songs (chart, course and side, in order) and exams must be sent exactly as they are, otherwise the answer is `DAN_FIXED`: changing them is a change request (`POST /sources/{source}/dans/{id}/changes`).",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The course as saved"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+			"409": operations.Problem("`DAN_FIXED` songs or exams differ on a fixed course, `DAN_CODE_TAKEN`"),
+			"422": operations.Problem("`DAN_INVALID`, `DAN_REWARDS_INVALID`, `DAN_EXAMS_INVALID`, `DAN_SIDE_REQUIRED`, `DAN_SONG_NOT_FOUND`, `DAN_CODE_INVALID` (as on creation)"),
+		},
+	}, true), s.updateDan)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "deleteDan",
+		Method:      http.MethodDelete,
+		Path:        "/dans/{id}",
+		Tags:        []string{"Dans"},
+		Summary:     "Delete a dan course",
+		Description: "Only the course's owner or a manager of the source. The course leaves the lists; recorded attempts stay, a pending change request is withdrawn, and its code stays taken.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Deleted"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, true), s.deleteDan)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "setDanOfficial",
+		Method:      http.MethodPut,
+		Path:        "/dans/{id}/official",
+		Tags:        []string{"Dans"},
+		Summary:     "Mark a dan course official",
+		Description: "Only a manager of the source. Sets or clears the course's official mark. Official courses are listed first, appear in the game's own list, do not count toward their owner's limit of 10, and award the 段位 named in `rewards.dan`.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The mark as saved"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, true), s.markDanOfficial)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "fixDan",
+		Method:      http.MethodPost,
+		Path:        "/dans/{id}/fix",
+		Tags:        []string{"Dans"},
+		Summary:     "Fix a dan course's songs",
+		Description: "Only the course's owner or a manager of the source. Fixes the course from now: its songs and exams then change only through a change request a manager approves. Every song must be available (`available` true). Only a fixed course can be named by a reward rule, and only attempts made since it was fixed count. No request body.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The course, now fixed"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+			"409": operations.Problem("`DAN_FIXED` already fixed, `DAN_CHANGED` the course was edited meanwhile; reload and retry"),
+			"422": operations.Problem("`DAN_NOT_PLAYABLE` a song is no longer available"),
+		},
+	}, true), s.fixDan)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "unfixDan",
+		Method:      http.MethodDelete,
+		Path:        "/dans/{id}/fix",
+		Tags:        []string{"Dans"},
+		Summary:     "Undo the fixing of a course",
+		Description: "Only a manager of the source. The course is no longer fixed and its owner edits it freely again. A pending change request is withdrawn. Fixing it again starts anew: only attempts after the new fixing count for reward rules.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The course, no longer fixed"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, true), s.unfixDan)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "requestDanChange",
+		Method:        http.MethodPost,
+		Path:          "/dans/{id}/changes",
+		DefaultStatus: http.StatusCreated,
+		Tags:          []string{"Dans"},
+		Summary:       "Request a change to a fixed course",
+		Description:   "Only the course's owner or a manager of the source. Asks for new songs and exams for a fixed course, with a reason; a manager then approves or returns it (`POST /sources/{source}/dan-changes/{change}/decision`). One request waits at a time, and it must differ from the course as it is.",
+		Responses: map[string]*huma.Response{
+			"201": {Description: "The request, now pending"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+			"409": operations.Problem("`DAN_NOT_FIXED` the course is not fixed, edit it directly, `DAN_CHANGE_PENDING` a request is already waiting"),
+			"422": operations.Problem("`DAN_CHANGE_INVALID` reason missing or over 500 characters, `DAN_INVALID`, `DAN_EXAMS_INVALID`, `DAN_SIDE_REQUIRED`, `DAN_SONG_NOT_FOUND`, `DAN_CHANGE_EMPTY` same songs and exams as now"),
+		},
+	}, true), s.requestDanChange)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "withdrawDanChange",
+		Method:      http.MethodDelete,
+		Path:        "/dans/{id}/changes/{change}",
+		Tags:        []string{"Dans"},
+		Summary:     "Withdraw a pending change request",
+		Description: "Only the course's owner or a manager of the source. Withdraws the course's request while it is still pending.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The request, now withdrawn"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_NOT_FOUND`, `DAN_CHANGE_NOT_FOUND` no pending request of that ID on this course"),
+		},
+	}, true), s.withdrawDanChange)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "decideDanChange",
+		Method:      http.MethodPost,
+		Path:        "/dan-changes/{change}/decision",
+		Tags:        []string{"Dans"},
+		Summary:     "Approve or return a change request",
+		Description: "Only a manager of the source. Approving gives the course the songs and exams asked for, which must still be blocks published charts have; the course stays fixed from when it was (`fixedAt` does not move), so earlier attempts still count. Returning leaves the course as it is and needs a reply. Either way the course's owner gets a `dan_change_result` notification.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The request as decided (`approved` or `returned`)"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`DAN_CHANGE_NOT_FOUND` no pending request of that ID on a published course"),
+			"422": operations.Problem("`DAN_CHANGE_REPLY_INVALID` reply over 500 characters, or missing when returning; when approving a request whose songs no longer hold: `DAN_INVALID`, `DAN_EXAMS_INVALID`, `DAN_SIDE_REQUIRED`, `DAN_SONG_NOT_FOUND`"),
+		},
+	}, true), s.decideDanChange)
 	operations.Register(api, huma.Operation{
 		OperationID: "listDans",
 		Method:      http.MethodGet,
