@@ -131,38 +131,6 @@ func unknownZone(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "22023"
 }
 
-// visitSummary is GET /api/visits?tz=Asia/Shanghai, public: {"total": {"views",
-// "visitors"}, "today": {…}, "since": "2026-11-16"}, today and since being of that time zone.
-// Kept for visitSummaryKept and given to everyone who asks for that zone meanwhile.
-func (s *Server) visitSummary(w http.ResponseWriter, r *http.Request) {
-	loc, ok := visitZone(w, r)
-	if !ok {
-		return
-	}
-	s.visitMu.Lock()
-	defer s.visitMu.Unlock()
-	kept, ok := s.visits[loc.String()]
-	if !ok || time.Since(kept.at) > visitSummaryKept {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		summary, err := s.visitStore().Summary(ctx, loc)
-		if unknownZone(err) {
-			problem(w, 400, "QUERY_INVALID", "tz 需要是时区名，例如 Asia/Shanghai")
-			return
-		}
-		if err != nil {
-			internal(w, err)
-			return
-		}
-		if len(s.visits) >= visitSummaryZones {
-			clear(s.visits)
-		}
-		kept = keptVisits{summary, time.Now()}
-		s.visits[loc.String()] = kept
-	}
-	web.Respond(w, 200, kept.summary)
-}
-
 // visitReport is GET /api/admin/visits?days=30&tz=Asia/Shanghai (days 1 to visits.MaxDays),
 // for the site's administrator: the summary, each of the last days of that time zone (oldest
 // first, today last), the views in each of its hours over them, the pages seen most, and the

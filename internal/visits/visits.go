@@ -271,8 +271,8 @@ func (s Store) RunClose(ctx context.Context, failed func(error)) {
 // Count is a number of page views and of visitors. Over more than one day, Visitors is the
 // sum of each day's: someone who came on three days is three.
 type Count struct {
-	Views    int64 `json:"views"`
-	Visitors int64 `json:"visitors"`
+	Views    int64 `json:"views" doc:"Pages shown."`
+	Visitors int64 `json:"visitors" doc:"Different visitors, counted by day (a visitor on two days counts twice in the total)."`
 }
 
 // Summary is what everyone may know, in the reader's time zone: all there has been, today's,
@@ -280,7 +280,7 @@ type Count struct {
 type Summary struct {
 	Total Count  `json:"total"`
 	Today Count  `json:"today"`
-	Since string `json:"since"`
+	Since string "json:\"since\" doc:\"The first day counted, `YYYY-MM-DD` in the time zone asked for; `\\\"\\\"` when nothing was counted yet.\""
 }
 
 // localViews is each view (v) with the day of the time zone $1 it was made on (day), and the

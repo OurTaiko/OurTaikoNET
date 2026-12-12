@@ -101,6 +101,7 @@ func TestProblemsAsProblems(t *testing.T) {
 		{"wrong type", "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":"1"}`, 400, "REQUEST_INVALID"},
 		{"missing field", "PUT", "/api/items", "application/json", `{"name":"a","tags":[]}`, 400, "REQUEST_INVALID"},
 		{"bad query", "PUT", "/api/items?page=0", "application/json", `{"name":"a","tags":[],"score":1}`, 400, "QUERY_INVALID"},
+		{"not a number", "PUT", "/api/items?page=x", "application/json", `{"name":"a","tags":[],"score":1}`, 400, "QUERY_INVALID"},
 		{"too large", "PUT", "/api/items", "application/json", big, 413, "REQUEST_TOO_LARGE"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,6 +125,9 @@ func TestProblemsAsProblems(t *testing.T) {
 	if w := do(h, "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":1}`); w.Code != 200 {
 		t.Fatalf("a good request: %d %s", w.Code, w.Body)
 	}
+	if w := do(h, "PUT", "/api/items?page=0", "application/json", `{"name":"a","tags":[],"score":1}`); message(t, w.Body.Bytes()) != "参数 page 不正确" {
+		t.Fatalf("the message does not name the parameter: %s", w.Body)
+	}
 	if w := do(h, "GET", "/api/plain", "", ""); w.Code != http.StatusTeapot || !bytes.Contains(w.Body.Bytes(), []byte(`"PLAIN"`)) {
 		t.Fatalf("the route registered with HandleFunc: %d %s", w.Code, w.Body)
 	}
@@ -141,20 +145,42 @@ func message(t *testing.T, body []byte) string {
 	return p["message"]
 }
 
-// The document describes problems once: no operation lists its own.
-func TestNoProblemsInOperations(t *testing.T) {
+// An operation lists only the problems it names, with the document's Problem schema; huma's
+// catch-all is not described, and huma's Errors are refused.
+func TestProblemsInOperations(t *testing.T) {
 	mux := http.NewServeMux()
 	api := New(mux, Config{})
-	Register(api, huma.Operation{OperationID: "putItem", Method: http.MethodPut, Path: "/items", Errors: []int{404}},
+	Register(api, huma.Operation{OperationID: "putItem", Method: http.MethodPut, Path: "/items",
+		Responses: map[string]*huma.Response{"404": Problem("`ITEM_NOT_FOUND`")}},
 		func(_ context.Context, in *itemInput) (*struct{ Body item }, error) { return nil, nil })
 	op := api.OpenAPI().Paths["/items"].Put
-	for status := range op.Responses {
-		if status != "200" {
-			t.Errorf("response %s is described on the operation", status)
-		}
+	if len(op.Responses) != 2 || op.Responses["200"] == nil || op.Responses["404"].Content["application/json"].Schema.Ref != "#/components/schemas/Problem" {
+		t.Errorf("responses: %v", op.Responses)
 	}
 	if s := api.OpenAPI().Components.Schemas.Map()["Item"]; s == nil || s.Properties["tags"].Nullable {
 		t.Errorf("a list is described as possibly null: %+v", s)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("Errors was accepted")
+		}
+	}()
+	Register(api, huma.Operation{OperationID: "getItems", Method: http.MethodGet, Path: "/items", Errors: []int{404}},
+		func(_ context.Context, in *struct{}) (*struct{ Body item }, error) { return nil, nil })
+}
+
+type renamed struct {
+	N int `json:"n"`
+}
+
+// A type of another package may carry the document's name for it.
+func TestNamed(t *testing.T) {
+	Named(renamed{}, "TheDocumentsName")
+	api := New(http.NewServeMux(), Config{})
+	Register(api, huma.Operation{OperationID: "getRenamed", Method: http.MethodGet, Path: "/renamed"},
+		func(context.Context, *struct{}) (*struct{ Body renamed }, error) { return nil, nil })
+	if api.OpenAPI().Components.Schemas.Map()["TheDocumentsName"] == nil {
+		t.Fatalf("%v", api.OpenAPI().Components.Schemas.Map())
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 type Config struct {
@@ -139,11 +140,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/titles", s.titleCatalog)
 	mux.HandleFunc("GET /api/title/items", s.titleItems)
 	mux.HandleFunc("GET /api/nameplate/set", s.nameplateSet)
-	mux.HandleFunc("GET /api/activity", s.activity)
-	mux.HandleFunc("GET /api/featured-playlists", s.featuredPlaylists)
 	mux.HandleFunc("PUT /api/admin/featured-playlists", s.setFeaturedPlaylists)
-	mux.HandleFunc("GET /api/announcements", s.announcements)
-	mux.HandleFunc("GET /api/announcements/{id}", s.announcement)
 	mux.HandleFunc("GET /api/announcements/{id}/comments", s.comments().List(announcementThread))
 	mux.HandleFunc("POST /api/announcements/{id}/comments", s.comments().Create(announcementThread))
 	mux.HandleFunc("GET /api/comments/{id}", s.comments().One)
@@ -181,7 +178,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/chats/{id}/read", s.readChat)
 	mux.HandleFunc("PUT /api/chats/{id}/block", s.blockChat)
 	mux.HandleFunc("POST /api/visits", s.countVisit)
-	mux.HandleFunc("GET /api/visits", s.visitSummary)
 	mux.HandleFunc("GET /api/admin/visits", s.visitReport)
 	mux.HandleFunc("GET /api/admin/titles", s.adminTitles)
 	mux.HandleFunc("GET /api/admin/title-reviews", s.listReviews)
@@ -202,6 +198,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /internal/v1/awards", s.award)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "NOT_FOUND", "接口不存在") })
 	mux.HandleFunc("/internal/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "NOT_FOUND", "接口不存在") })
+	s.Operations(operations.New(mux, operations.Config{}))
 	mux.HandleFunc("/", s.site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Request-ID", web.NewID())

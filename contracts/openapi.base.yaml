@@ -232,95 +232,6 @@ components:
           type: boolean
           description: Whether the player manages the part of the site that answered (a source's manager on a
             source's routes).
-    Activity:
-      type: object
-      required:
-        - kind
-        - at
-        - source
-        - user
-        - chart
-      properties:
-        kind:
-          type: string
-          enum:
-            - score
-            - upload
-          description: "`score`: a play the player cleared. `upload`: a chart the player published."
-        at:
-          type: string
-          format: date-time
-          description: When the play was submitted or the chart created.
-        source:
-          type: string
-          description: The song source it happened on (`fanmade`, `official`).
-        user:
-          $ref: "#/components/schemas/ActivityPlayer"
-        chart:
-          $ref: "#/components/schemas/ActivityChart"
-        play:
-          $ref: "#/components/schemas/ActivityPlay"
-          description: The play; present only when `kind` is `score`.
-    ActivityChart:
-      type: object
-      required:
-        - id
-        - title
-        - titleTranslations
-      properties:
-        id:
-          type: string
-          description: The chart's ID in its source.
-        title:
-          type: string
-        titleTranslations:
-          type: object
-          description: The title in other languages, by language code, as the chart stores it.
-          additionalProperties: true
-    ActivityPlay:
-      type: object
-      required:
-        - id
-        - course
-        - side
-        - level
-        - score
-        - clearStatus
-      properties:
-        id:
-          type: string
-          description: The score's ID.
-        course:
-          type: string
-          description: The course played, as the chart's difficulty names it in its source.
-        side:
-          type: string
-          description: The side of the chart difficulty played, as its source names it.
-        level:
-          type: integer
-          description: The difficulty's level (stars).
-        score:
-          type: integer
-          format: int64
-        clearStatus:
-          type: integer
-          description: The play's clear status as its source gives it; always above 0 here (cleared plays only).
-    ActivityPlayer:
-      type: object
-      description: Who did it. For an upload, the chart's first owner.
-      required:
-        - id
-        - nickname
-        - avatarPath
-      properties:
-        id:
-          type: string
-        nickname:
-          type: string
-          description: Empty while the site has no copy of the player's profile.
-        avatarPath:
-          type: string
-          description: Path under the distribution root (see GET /distribution/source); `""` for none.
     AddPlaylistItemResponse:
       type: object
       required:
@@ -333,53 +244,6 @@ components:
         itemCount:
           type: integer
           description: The playlist's published charts now.
-    Announcement:
-      type: object
-      required:
-        - id
-        - title
-        - body
-        - pinned
-        - publishedAt
-        - commentCount
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-          description: One line, 1–80 characters. Plain text.
-        body:
-          type: string
-          description: Markdown source, at most 4000 characters, lines ending in `\n`. Render it without
-            running HTML.
-        pinned:
-          type: boolean
-          description: Pinned announcements are listed first.
-        publishedAt:
-          type: string
-          format: date-time
-        commentCount:
-          type: integer
-          description: How many comments are under it, replies included.
-    AnnouncementPage:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Announcement"
-        total:
-          type: integer
-          description: How many announcements there are in all.
-        page:
-          type: integer
-        pageSize:
-          type: integer
     AudioPreview:
       type: object
       description: "Fanmade source only. The range of the chart's whole audio that stands for a preview,
@@ -2306,22 +2170,6 @@ components:
         met:
           type: boolean
           description: Whether the viewer meets it; false for a visitor.
-    FeaturedPlaylist:
-      type: object
-      required:
-        - source
-        - playlistId
-        - note
-      properties:
-        source:
-          type: string
-          description: The song source the playlist is in.
-        playlistId:
-          type: string
-          description: The playlist's ID in that source (32 hex digits).
-        note:
-          type: string
-          description: The administrator's line about it (at most 40 characters, one line); `""` for none.
     FileFailure:
       type: object
       description: An optional file that was left out of a published chart (Go `fileFailure`).
@@ -5491,35 +5339,6 @@ components:
             playCount:
               type: integer
               description: Only with `view=best`; how many plays the row stands for.
-    VisitCount:
-      type: object
-      required:
-        - views
-        - visitors
-      properties:
-        views:
-          type: integer
-          format: int64
-          description: Pages shown.
-        visitors:
-          type: integer
-          format: int64
-          description: Different visitors, counted by day (a visitor on two days counts twice in the total).
-    VisitSummary:
-      type: object
-      required:
-        - total
-        - today
-        - since
-      properties:
-        total:
-          $ref: "#/components/schemas/VisitCount"
-        today:
-          $ref: "#/components/schemas/VisitCount"
-        since:
-          type: string
-          description: The first day counted, `YYYY-MM-DD` in the time zone asked for; `""` when nothing was
-            counted yet.
     VoteResult:
       type: object
       description: A comment's tally after the viewer's vote was applied.
@@ -5788,63 +5607,7 @@ paths:
                         name:
                           type: string
                           description: Display name, such as `OurTaiko Fanmade`.
-  /activity:
-    get:
-      operationId: listActivity
-      tags:
-        - Site
-      summary: List recent site activity
-      description: "What the home page's community list shows, newest first: up to 20 of the latest
-        cleared plays on published charts (one per player and chart difficulty, at most 4 of one
-        player) and up to 10 of the latest published charts, of all sources together. The same for
-        every visitor; refreshed about every 20 seconds."
-      security: []
-      parameters: []
-      responses:
-        "200":
-          description: The activity, newest first (at most 30 items).
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Activity"
   /visits:
-    get:
-      operationId: getVisitSummary
-      tags:
-        - Site
-      summary: Get visit totals
-      description: "How much the website has been visited: page views and visitors in total and today, by
-        the days of the time zone asked for. Refreshed about every 30 seconds."
-      security: []
-      parameters:
-        - name: tz
-          in: query
-          required: false
-          description: IANA time zone name whose days `today` and `since` go by, such as `Asia/Shanghai` (at
-            most 64 characters; `Local` is not accepted). UTC when omitted.
-          schema:
-            type: string
-            default: UTC
-      responses:
-        "200":
-          description: The totals.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VisitSummary"
-        "400":
-          description: "`QUERY_INVALID` `tz` is not a known time zone"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: recordVisit
       tags:
@@ -5872,35 +5635,6 @@ paths:
       responses:
         "204":
           description: Received.
-  /featured-playlists:
-    get:
-      operationId: listFeaturedPlaylists
-      tags:
-        - Site
-      summary: List featured playlists
-      description: The playlists the home page recommends, in the order they are shown, chosen by the site
-        administrator. Only the choice is given here; fetch each playlist from its source
-        (`/sources/{source}/playlists/{playlistId}`).
-      security: []
-      parameters: []
-      responses:
-        "200":
-          description: The recommended playlists.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - max
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/FeaturedPlaylist"
-                  max:
-                    type: integer
-                    description: How many playlists may be featured at most (6).
   /distribution/source:
     get:
       operationId: getDistributionSource
@@ -5956,65 +5690,6 @@ paths:
         "404":
           description: No such file or not a valid path (plain text on a development server); in production a
             `Problem` with `NOT_FOUND`.
-  /announcements:
-    get:
-      operationId: listAnnouncements
-      tags:
-        - Announcements
-      summary: List announcements
-      description: The site's announcements, pinned ones first and then the newest. A page past the end
-        has no items and the true `total`.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - name: pageSize
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 20
-      responses:
-        "200":
-          description: One page of announcements.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AnnouncementPage"
-        "400":
-          description: "`QUERY_INVALID` `page` or `pageSize` out of range"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /announcements/{id}:
-    get:
-      operationId: getAnnouncement
-      tags:
-        - Announcements
-      summary: Get an announcement
-      description: One announcement.
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The announcement.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Announcement"
-        "404":
-          description: "`ANNOUNCEMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /announcements/{id}/comments:
     get:
       operationId: listAnnouncementComments

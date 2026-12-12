@@ -19,9 +19,9 @@ import (
 // FeaturedPlaylist is one recommended playlist: which source it is in, its id there, and the
 // administrator's line about it (empty for none).
 type FeaturedPlaylist struct {
-	Source     string `json:"source"`
-	PlaylistID string `json:"playlistId"`
-	Note       string `json:"note"`
+	Source     string `json:"source" doc:"The song source the playlist is in."`
+	PlaylistID string `json:"playlistId" doc:"The playlist's ID in that source (32 hex digits)."`
+	Note       string "json:\"note\" doc:\"The administrator's line about it (at most 40 characters, one line); `\\\"\\\"` for none.\""
 }
 
 const (
@@ -33,22 +33,6 @@ const (
 // A stored playlist's id in its source: 32 hex digits. A system playlist's is a word, and
 // those are every player's own or the server's reckoning, not something to recommend.
 var storedPlaylistID = regexp.MustCompile(`^[0-9a-f]{32}$`)
-
-// featuredPlaylists is GET /api/featured-playlists, public: the recommended playlists in the
-// order they are shown, and how many there may be.
-func (s *Server) featuredPlaylists(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query(r.Context(), `SELECT source,playlist_id,note FROM net.featured_playlists ORDER BY position`)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[FeaturedPlaylist])
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, map[string]any{"items": items, "max": maxFeaturedPlaylists})
-}
 
 // cleanFeatured checks a list the administrator sent and trims its notes. It reports why
 // the list cannot be kept, or "".

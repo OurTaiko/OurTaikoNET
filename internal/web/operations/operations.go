@@ -8,6 +8,18 @@
 // answers it, {code, message, requestId} plus the part's extra fields, never huma's own
 // problem format. Routes registered with HandleFunc and routes registered here live side by
 // side on the same mux.
+//
+// How an operation is written, so that the document reads as one:
+//
+//   - Its answer is With(body), Answer[T]; T is named as the document names the schema, an
+//     operation's own answer after its operationId and Response (getUploadRulesResponse). A
+//     type of another package the document calls otherwise is given that name with Named.
+//   - Fields are described with doc tags. A description with backquotes is written as a
+//     double-quoted tag, its own quotes and backslashes escaped twice ("doc:\"`\\\"\\\"`\"").
+//   - A problem is returned as a *web.Problem; the codes an operation answers are listed in
+//     its Responses with Problem, never in Errors. Any other error is logged and answered 503.
+//   - A list answers [] when empty, never null: a list is not described as nullable.
+//   - A route anyone may call has Security Public; a paged list embeds Page.
 package operations
 
 import (
@@ -15,7 +27,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -49,14 +63,12 @@ func New(mux *http.ServeMux, cfg Config) huma.API {
 	c.CreateHooks = nil
 	c.Formats = map[string]huma.Format{"application/json": jsonFormat, "json": jsonFormat}
 	c.Transformers = []huma.Transformer{cfg.transform}
-	// Problems are described once in the document (components.schemas.Problem), not on each
-	// operation.
+	c.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
+	// What problems any route may answer is described once in the document
+	// (components.schemas.Problem); an operation lists only its own codes (Problem), not
+	// huma's catch-all.
 	c.OnAddOperation = append(c.OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
-		for status := range op.Responses {
-			if status == "default" || strings.HasPrefix(status, "4") || strings.HasPrefix(status, "5") {
-				delete(op.Responses, status)
-			}
-		}
+		delete(op.Responses, "default")
 	})
 	api := humago.NewWithPrefix(mux, "/api", c)
 	api.UseMiddleware(requireJSON(api))
@@ -64,12 +76,54 @@ func New(mux *http.ServeMux, cfg Config) huma.API {
 }
 
 // Register declares a route on api. Its body may be at most MaxBodyBytes unless op says
-// otherwise.
+// otherwise. The problems it answers with are listed in op.Responses with Problem, not in
+// op.Errors (huma's, which describes them in its own format).
 func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	if len(op.Errors) > 0 {
+		panic(op.OperationID + ": list problems in Responses with operations.Problem, not in Errors")
+	}
 	if op.MaxBodyBytes == 0 {
 		op.MaxBodyBytes = MaxBodyBytes
 	}
 	huma.Register(api, op, handler)
+}
+
+// Problem describes an answer of problems in an operation's Responses: description names
+// their codes and when each is answered ("`ANNOUNCEMENT_NOT_FOUND`").
+func Problem(description string) *huma.Response {
+	return &huma.Response{
+		Description: description,
+		Content:     map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/Problem"}}},
+	}
+}
+
+// Public is the security of a route anyone may call without a session.
+var Public = []map[string][]string{}
+
+// Answer is an operation's answer of a body alone.
+type Answer[T any] struct{ Body T }
+
+// With answers with body.
+func With[T any](body T) *Answer[T] { return &Answer[T]{body} }
+
+// Page is the ?page= of a route that answers a list one page at a time, embedded in its input
+// as web.Problems.Page reads it.
+type Page struct {
+	Page int `query:"page" minimum:"1" maximum:"10000" default:"1" doc:"The page, from 1."`
+}
+
+var names sync.Map
+
+// Named gives a type the name the document calls it by. A type is otherwise named after
+// itself; this is for a type of a package whose name for it the document does not use
+// (visits.Summary is the document's VisitSummary).
+func Named(v any, name string) { names.Store(reflect.TypeOf(v), name) }
+
+func schemaName(t reflect.Type, hint string) string {
+	if name, ok := names.Load(t); ok {
+		return name.(string)
+	}
+	return huma.DefaultSchemaNamer(t, hint)
 }
 
 // transform gives every answer the headers web.Respond gives it, and a problem its request's
@@ -100,6 +154,10 @@ func requireJSON(api huma.API) func(huma.Context, func(huma.Context)) {
 }
 
 func init() {
+	// huma describes the error type for the responses it adds by itself (New removes them);
+	// that description is not the document's Problem, written by hand, which an operation's
+	// problems refer to (Problem).
+	Named(web.Problem{}, "UnusedHumaProblem")
 	// A list is answered [] when empty, never null (an answer's nil slice is a bug the
 	// backend's tests find: apidoc compares answers with the document).
 	huma.DefaultArrayNullable = false
@@ -122,6 +180,9 @@ func problem(status int, msg string, errs ...error) huma.StatusError {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		if inBody(errs) {
 			return web.NewProblem(http.StatusBadRequest, "REQUEST_INVALID", "请求格式不正确")
+		}
+		if name := parameter(errs); name != "" {
+			return web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "参数 "+name+" 不正确")
 		}
 		return web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "请求参数不正确")
 	case http.StatusRequestEntityTooLarge:
@@ -152,4 +213,18 @@ func inBody(errs []error) bool {
 		}
 	}
 	return true
+}
+
+// parameter is the name of the first parameter a refused request's errors are about
+// ("query.pageSize" is pageSize), or "".
+func parameter(errs []error) string {
+	for _, err := range errs {
+		var detail huma.ErrorDetailer
+		if errors.As(err, &detail) {
+			if _, name, ok := strings.Cut(detail.ErrorDetail().Location, "."); ok {
+				return name
+			}
+		}
+	}
+	return ""
 }

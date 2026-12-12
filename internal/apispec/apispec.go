@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"gopkg.in/yaml.v3"
+	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -32,6 +33,10 @@ import (
 // Part is one part of the site whose routes are typed operations, and where version 2 puts
 // them.
 type Part struct {
+	// Dir is the part's package, from the module's root ("internal/songs/httpapi"): the one
+	// that serves these operations (operations.New). The test finds every such package and
+	// fails for one that is not a part, whose operations the document would leave out.
+	Dir string
 	// Under is the prefix of the part's paths in the document ("" for the root).
 	Under string
 	// Parameters are added in front of each of the part's operations' own: those of Under.
@@ -44,6 +49,11 @@ type Part struct {
 // first operation is added here.
 func Parts() []Part {
 	return []Part{{
+		Dir: "internal/profile/httpapi",
+		// The site's own routes, at the root.
+		Declare: profile.New(nil, profile.Config{}).Operations,
+	}, {
+		Dir:        "internal/songs/httpapi",
 		Under:      "/sources/{source}",
 		Parameters: []any{map[string]any{"$ref": "#/components/parameters/Source"}},
 		// Both sources declare the same operations; what they are needs no database.
