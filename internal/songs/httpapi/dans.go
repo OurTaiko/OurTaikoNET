@@ -12,9 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // 段位 courses in the format of OurTaikoPlay's .otdan.json (OurTaikoLogs DanDojo.md): one to
@@ -39,52 +42,52 @@ var danCourses = map[string]bool{"Easy": true, "Normal": true, "Hard": true, "On
 
 // DanSongChart names the block a course song plays: a chart, a course and a side.
 type DanSongChart struct {
-	ID     string `json:"id"`
-	Course string `json:"course"`
-	Side   string `json:"side"`
+	ID     string `json:"id" doc:"The chart's ID; empty when the song is hidden from the viewer."`
+	Course string `json:"course" enum:"Easy,Normal,Hard,Oni,Edit" doc:"The difficulty course."`
+	Side   string `json:"side" enum:"single,p1,p2" doc:"Which side of the course is played."`
 }
 
 // DanSong is a song of a course: the block the game plays, with what the website shows.
 type DanSong struct {
 	Chart    DanSongChart `json:"chart"`
-	Title    string       `json:"title"`
-	Subtitle string       `json:"subtitle"`
+	Title    string       `json:"title" doc:"The chart's title as it is now; empty when hidden from the viewer or the chart is gone."`
+	Subtitle string       "json:\"subtitle\" doc:\"The chart's subtitle; empty as `title` is.\""
 	// The chart's names in other languages, as a chart has them; the website picks one.
-	TitleTranslations    map[string]string `json:"titleTranslations"`
-	SubtitleTranslations map[string]string `json:"subtitleTranslations"`
-	Hidden               bool              `json:"hidden"`
+	TitleTranslations    map[string]string `json:"titleTranslations" doc:"The chart's title in other languages, by language code; empty when hidden from the viewer."`
+	SubtitleTranslations map[string]string `json:"subtitleTranslations" doc:"The chart's subtitle in other languages, by language code; empty when hidden from the viewer."`
+	Hidden               bool              `json:"hidden" doc:"Whether the maker keeps secret which chart this is. On the website routes a hidden song's chart ID and names are blanked for everyone but the owner and the managers."`
 	// The block's level; Valid is false once the block's content changed or went (the
 	// chart_difficulties triggers), until the maker picks a block again. Available is Valid
 	// and the chart still published: what the game may challenge.
-	Level     int  `json:"level"`
-	Valid     bool `json:"valid"`
-	Available bool `json:"available"`
+	Level     int  `json:"level" doc:"The block's level now; 0 when the block is gone."`
+	Valid     bool `json:"valid" doc:"False once the block's content changed or went, until the maker picks a block again. In a change request, whether the block asked for exists with content now."`
+	Available bool "json:\"available\" doc:\"`valid` and the chart still published: what the game may challenge.\""
 }
 
 type DanCourse struct {
-	Format int               `json:"format"`
-	ID     string            `json:"id"`
-	Title  map[string]string `json:"title"`
-	Color  int               `json:"color"`
+	Format int               `json:"format" const:"1" doc:"Version of the course format."`
+	ID     string            `json:"id" pattern:"^[0-9a-f]{32}$"`
+	Title  map[string]string "json:\"title\" doc:\"The course's name by language (`ja`, `en`, `zh`, `zh_tw`, `ko`); at least one, each at most 40 characters.\""
+	Color  int               `json:"color" enum:"0,2,3,4,5,6" doc:"The dan box of the game's skin the course is drawn with."`
 	// Six capital letters or digits, unique on this server: the game's 外伝 entry takes it.
-	Code      string          `json:"code"`
-	Official  bool            `json:"official"`
-	Songs     []DanSong       `json:"songs"`
-	Exams     json.RawMessage `json:"exams"`
-	Rewards   json.RawMessage `json:"rewards"`
-	OwnerID   string          `json:"ownerId"`
-	Owner     string          `json:"owner"`
+	Code      string          `json:"code" pattern:"^[A-Z0-9]{6}$" doc:"Six capital letters or digits, unique in the source; typed into the game to reach the course."`
+	Official  bool            `json:"official" doc:"Whether a manager marked the course official."`
+	Songs     []DanSong       `json:"songs" minItems:"1" maxItems:"3" doc:"The songs in play order."`
+	Exams     json.RawMessage `json:"exams" schema:"[]DanExam" minItems:"1" maxItems:"4" doc:"The pass conditions."`
+	Rewards   json.RawMessage `json:"rewards" schema:"DanRewards"`
+	OwnerID   string          `json:"ownerId" doc:"The account ID of the course's maker."`
+	Owner     string          `json:"owner" doc:"The maker's nickname; empty when the account center could not be asked."`
 	CreatedAt time.Time       `json:"createdAt"`
 	UpdatedAt time.Time       `json:"updatedAt"`
 	// Votes and comments as on songs; MyVote is only filled on the detail page.
-	Score        int `json:"score"`
+	Score        int "json:\"score\" doc:\"Equal to `upvotes`.\""
 	Upvotes      int `json:"upvotes"`
-	Downvotes    int `json:"downvotes"`
+	Downvotes    int `json:"downvotes" doc:"Number of \"何意味\" votes."`
 	CommentCount int `json:"commentCount"`
-	MyVote       int `json:"myVote"`
+	MyVote       int "json:\"myVote\" enum:\"1,0,-1\" doc:\"The viewer's own vote; filled only by `GET /sources/{source}/dans/{id}` for a signed-in viewer, 0 elsewhere.\""
 	// FixedAt is when the course was fixed (dan_changes.go): its songs and conditions then change
 	// only by an approved request, which leaves FixedAt as it is. Null: not fixed.
-	FixedAt *time.Time `json:"fixedAt"`
+	FixedAt *time.Time `json:"fixedAt" nullable:"true" doc:"When the course was fixed, null when it is not. A fixed course's songs and exams change only by an approved change request, which leaves this time as it is."`
 }
 
 // danRewards is what a course gives by itself: the 段位 it stands for, when official. The items
@@ -365,45 +368,50 @@ func (s *Server) loadDans(ctx context.Context, where string, args ...any) ([]Dan
 	return courses, nil
 }
 
-func (s *Server) listDans(w http.ResponseWriter, r *http.Request) {
-	courses, err := s.loadDans(r.Context(), `true`)
-	if err == nil {
-		err = s.hideSongs(r, courses)
-	}
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, map[string]any{"dans": courses})
+// listDansResponse is the source's published 段位 courses.
+type listDansResponse struct {
+	Dans []DanCourse `json:"dans"`
 }
 
-func (s *Server) danDetail(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !validID(id) {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+func (s *Server) listDans(ctx context.Context, _ *struct{}) (*operations.Answer[listDansResponse], error) {
+	courses, err := s.loadDans(ctx, `true`)
+	if err == nil {
+		err = s.hideSongs(operations.Request(ctx), courses)
 	}
-	courses, err := s.loadDans(r.Context(), `d.id=$1`, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
+	}
+	return operations.With(listDansResponse{courses}), nil
+}
+
+// DanRef is a route's 段位 course: path parameter id.
+type DanRef struct {
+	ID string `path:"id" doc:"The course's ID."`
+}
+
+func (s *Server) danDetail(ctx context.Context, in *DanRef) (*operations.Answer[DanCourse], error) {
+	r := operations.Request(ctx)
+	id := in.ID
+	if !validID(id) {
+		return nil, errNoDan
+	}
+	courses, err := s.loadDans(ctx, `d.id=$1`, id)
+	if err != nil {
+		return nil, err
 	}
 	if len(courses) == 0 {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return nil, errNoDan
 	}
 	if err = s.hideSongs(r, courses); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if viewer := s.viewer(r); viewer != "" {
-		err = s.DB.QueryRow(r.Context(), `SELECT value FROM dan_votes WHERE dan_id=$1 AND user_id=$2`, id, viewer).Scan(&courses[0].MyVote)
+		err = s.DB.QueryRow(ctx, `SELECT value FROM dan_votes WHERE dan_id=$1 AND user_id=$2`, id, viewer).Scan(&courses[0].MyVote)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			internal(w, err)
-			return
+			return nil, err
 		}
 	}
-	web.Respond(w, 200, courses[0])
+	return operations.With(courses[0]), nil
 }
 
 func (s *Server) saveDanSongs(ctx context.Context, tx pgx.Tx, course string, songs []danSongRow) error {
@@ -1051,4 +1059,66 @@ func danAward(c DanCourse, a DanAttempt, user string) AwardRequest {
 		request.Dan = rewards.Dan
 	}
 	return request
+}
+
+func init() {
+	operations.Describe(DanCourse{}, "A 段位道場 course, in the shape of the game's `.otdan.json`: one to three chart blocks played in a row against pass conditions.")
+	operations.Describe(DanSong{}, "A song of a course, the block the game plays with what the website shows of it.")
+	operations.Describe(DanSongChart{}, "The block a course song plays, a chart's course and side.")
+	operations.Describe(DanChange{}, "A request to change a fixed course's songs and exams.")
+	operations.Describe(DanChangeReview{}, "A change request in the managers' queue, with its course as it is now.")
+}
+
+// danOperations declares the 段位 courses.
+func (s *Server) danOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listDans",
+		Method:      http.MethodGet,
+		Path:        "/dans",
+		Tags:        []string{"Dans"},
+		Summary:     "List dan courses",
+		Description: "Every published 段位 course of the source, official ones first, then the newest first (at most 500). Which chart a hidden song is (`chart.id`, titles and translations) is blanked for everyone but the course's owner and the source's managers; its course, side and level stay. `myVote` is always 0 here; it is filled by the detail route only.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The courses"},
+		},
+	}, s.listDans)
+	operations.Register(api, huma.Operation{
+		OperationID: "getDan",
+		Method:      http.MethodGet,
+		Path:        "/dans/{id}",
+		Tags:        []string{"Dans"},
+		Summary:     "Get a dan course",
+		Description: "One published course. Hidden songs are blanked as in the list, except for the course's owner and the source's managers. When signed in, `myVote` is the viewer's own vote.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The course"},
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, s.danDetail)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listDanChanges",
+		Method:      http.MethodGet,
+		Path:        "/dans/{id}/changes",
+		Tags:        []string{"Dans"},
+		Summary:     "List a course's change requests",
+		Description: "Only the course's owner or a manager of the source. The course's change requests in every state, newest first (at most 50).",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The requests"},
+			"403": operations.Problem("`FORBIDDEN` neither the owner nor a manager"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, false), s.danChanges)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listPendingDanChanges",
+		Method:      http.MethodGet,
+		Path:        "/dan-changes",
+		Tags:        []string{"Dans"},
+		Summary:     "List pending change requests",
+		Description: "Only a manager of the source. The review queue: every pending change request of a published course, oldest first (at most 100), each with its course as it is now.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The queue"},
+			"403": operations.Problem("`FORBIDDEN` not a manager"),
+		},
+	}, false), s.danChangeQueue)
 }

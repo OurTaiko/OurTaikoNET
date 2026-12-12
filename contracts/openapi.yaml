@@ -426,181 +426,6 @@ components:
         submittedAt:
           type: string
           format: date-time
-    DanChange:
-      type: object
-      description: A request to change a fixed course's songs and exams.
-      required:
-        - id
-        - courseId
-        - userId
-        - songs
-        - exams
-        - request
-        - status
-        - reviewerId
-        - reply
-        - createdAt
-        - decidedAt
-      properties:
-        id:
-          type: string
-        courseId:
-          type: string
-          description: The course the request is about.
-        userId:
-          type: string
-          description: The account that made the request.
-        songs:
-          type: array
-          items:
-            $ref: "#/components/schemas/DanSong"
-          description: The songs asked for, named and levelled as their charts are now. Not blanked when hidden.
-        exams:
-          type: array
-          items:
-            $ref: "#/components/schemas/DanExam"
-          description: The exams asked for.
-        request:
-          type: string
-          description: The requester's reason.
-        status:
-          type: string
-          enum:
-            - pending
-            - approved
-            - returned
-            - withdrawn
-        reviewerId:
-          type:
-            - string
-            - "null"
-          description: The manager who decided it; null until decided, and for a withdrawn request.
-        reply:
-          type: string
-          description: The manager's reply; empty when none.
-        createdAt:
-          type: string
-          format: date-time
-        decidedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When it was approved, returned or withdrawn; null while pending.
-    DanChangeReview:
-      description: A change request in the managers' queue, with its course as it is now.
-      allOf:
-        - $ref: "#/components/schemas/DanChange"
-        - type: object
-          required:
-            - course
-          properties:
-            course:
-              $ref: "#/components/schemas/DanCourse"
-    DanCourse:
-      type: object
-      description: "A 段位道場 course, in the shape of the game's `.otdan.json`: one to three chart blocks played in a row against pass conditions."
-      required:
-        - format
-        - id
-        - title
-        - color
-        - code
-        - official
-        - songs
-        - exams
-        - rewards
-        - ownerId
-        - owner
-        - createdAt
-        - updatedAt
-        - score
-        - upvotes
-        - downvotes
-        - commentCount
-        - myVote
-        - fixedAt
-      properties:
-        format:
-          type: integer
-          const: 1
-          description: Version of the course format.
-        id:
-          type: string
-          pattern: ^[0-9a-f]{32}$
-        title:
-          type: object
-          additionalProperties:
-            type: string
-          description: The course's name by language (`ja`, `en`, `zh`, `zh_tw`, `ko`); at least one, each at most 40 characters.
-        color:
-          type: integer
-          enum:
-            - 0
-            - 2
-            - 3
-            - 4
-            - 5
-            - 6
-          description: The dan box of the game's skin the course is drawn with.
-        code:
-          type: string
-          pattern: ^[A-Z0-9]{6}$
-          description: Six capital letters or digits, unique in the source; typed into the game to reach the course.
-        official:
-          type: boolean
-          description: Whether a manager marked the course official.
-        songs:
-          type: array
-          minItems: 1
-          maxItems: 3
-          items:
-            $ref: "#/components/schemas/DanSong"
-          description: The songs in play order.
-        exams:
-          type: array
-          minItems: 1
-          maxItems: 4
-          items:
-            $ref: "#/components/schemas/DanExam"
-          description: The pass conditions.
-        rewards:
-          $ref: "#/components/schemas/DanRewards"
-        ownerId:
-          type: string
-          description: The account ID of the course's maker.
-        owner:
-          type: string
-          description: The maker's nickname; empty when the account center could not be asked.
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-        score:
-          type: integer
-          description: Equal to `upvotes`.
-        upvotes:
-          type: integer
-        downvotes:
-          type: integer
-          description: Number of "何意味" votes.
-        commentCount:
-          type: integer
-        myVote:
-          type: integer
-          enum:
-            - 1
-            - 0
-            - -1
-          description: The viewer's own vote; filled only by `GET /sources/{source}/dans/{id}` for a signed-in viewer, 0 elsewhere.
-        fixedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When the course was fixed, null when it is not. A fixed course's songs and exams change only by an approved change request, which leaves this time as it is.
     DanExam:
       type: object
       description: "One pass condition. A course has 1–4 of them: at most one of type `gauge` and at most three others. Stored with exactly these three fields; any other field sent is dropped."
@@ -715,77 +540,6 @@ components:
           minimum: 6
           maximum: 24
           description: The 段位 the course stands for, 6 (五級) to 24 (達人); awarded only while the course is official. Absent when it stands for none.
-    DanSong:
-      type: object
-      description: A song of a course, the block the game plays with what the website shows of it.
-      required:
-        - chart
-        - title
-        - subtitle
-        - titleTranslations
-        - subtitleTranslations
-        - hidden
-        - level
-        - valid
-        - available
-      properties:
-        chart:
-          $ref: "#/components/schemas/DanSongChart"
-        title:
-          type: string
-          description: The chart's title as it is now; empty when hidden from the viewer or the chart is gone.
-        subtitle:
-          type: string
-          description: The chart's subtitle; empty as `title` is.
-        titleTranslations:
-          type: object
-          additionalProperties:
-            type: string
-          description: The chart's title in other languages, by language code; empty when hidden from the viewer.
-        subtitleTranslations:
-          type: object
-          additionalProperties:
-            type: string
-          description: The chart's subtitle in other languages, by language code; empty when hidden from the viewer.
-        hidden:
-          type: boolean
-          description: Whether the maker keeps secret which chart this is. On the website routes a hidden song's chart ID and names are blanked for everyone but the owner and the managers.
-        level:
-          type: integer
-          description: The block's level now; 0 when the block is gone.
-        valid:
-          type: boolean
-          description: False once the block's content changed or went, until the maker picks a block again. In a change request, whether the block asked for exists with content now.
-        available:
-          type: boolean
-          description: "`valid` and the chart still published: what the game may challenge."
-    DanSongChart:
-      type: object
-      description: The block a course song plays, a chart's course and side.
-      required:
-        - id
-        - course
-        - side
-      properties:
-        id:
-          type: string
-          description: The chart's ID; empty when the song is hidden from the viewer.
-        course:
-          type: string
-          enum:
-            - Easy
-            - Normal
-            - Hard
-            - Oni
-            - Edit
-          description: The difficulty course.
-        side:
-          type: string
-          enum:
-            - single
-            - p1
-            - p2
-          description: Which side of the course is played.
     DanSongInput:
       type: object
       description: A song of a course as the website sends it.
@@ -4987,6 +4741,319 @@ components:
       required:
         - count
       type: object
+    DanChange:
+      additionalProperties: false
+      description: A request to change a fixed course's songs and exams.
+      properties:
+        courseId:
+          description: The course the request is about.
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          description: When it was approved, returned or withdrawn; null while pending.
+          format: date-time
+          type:
+            - string
+            - "null"
+        exams:
+          description: The exams asked for.
+          items:
+            $ref: '#/components/schemas/DanExam'
+          type: array
+        id:
+          type: string
+        reply:
+          description: The manager's reply; empty when none.
+          type: string
+        request:
+          description: The requester's reason.
+          type: string
+        reviewerId:
+          description: The manager who decided it; null until decided, and for a withdrawn request.
+          type:
+            - string
+            - "null"
+        songs:
+          description: The songs asked for, named and levelled as their charts are now. Not blanked when hidden.
+          items:
+            $ref: '#/components/schemas/DanSong'
+          type: array
+        status:
+          enum:
+            - pending
+            - approved
+            - returned
+            - withdrawn
+          type: string
+        userId:
+          description: The account that made the request.
+          type: string
+      required:
+        - id
+        - courseId
+        - userId
+        - songs
+        - exams
+        - request
+        - status
+        - reviewerId
+        - reply
+        - createdAt
+        - decidedAt
+      type: object
+    DanChangeReview:
+      additionalProperties: false
+      description: A change request in the managers' queue, with its course as it is now.
+      properties:
+        course:
+          $ref: '#/components/schemas/DanCourse'
+        courseId:
+          description: The course the request is about.
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          description: When it was approved, returned or withdrawn; null while pending.
+          format: date-time
+          type:
+            - string
+            - "null"
+        exams:
+          description: The exams asked for.
+          items:
+            $ref: '#/components/schemas/DanExam'
+          type: array
+        id:
+          type: string
+        reply:
+          description: The manager's reply; empty when none.
+          type: string
+        request:
+          description: The requester's reason.
+          type: string
+        reviewerId:
+          description: The manager who decided it; null until decided, and for a withdrawn request.
+          type:
+            - string
+            - "null"
+        songs:
+          description: The songs asked for, named and levelled as their charts are now. Not blanked when hidden.
+          items:
+            $ref: '#/components/schemas/DanSong'
+          type: array
+        status:
+          enum:
+            - pending
+            - approved
+            - returned
+            - withdrawn
+          type: string
+        userId:
+          description: The account that made the request.
+          type: string
+      required:
+        - course
+        - id
+        - courseId
+        - userId
+        - songs
+        - exams
+        - request
+        - status
+        - reviewerId
+        - reply
+        - createdAt
+        - decidedAt
+      type: object
+    DanCourse:
+      additionalProperties: false
+      description: 'A 段位道場 course, in the shape of the game''s `.otdan.json`: one to three chart blocks played in a row against pass conditions.'
+      properties:
+        code:
+          description: Six capital letters or digits, unique in the source; typed into the game to reach the course.
+          pattern: ^[A-Z0-9]{6}$
+          type: string
+        color:
+          description: The dan box of the game's skin the course is drawn with.
+          enum:
+            - 0
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+          format: int64
+          type: integer
+        commentCount:
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        downvotes:
+          description: Number of "何意味" votes.
+          format: int64
+          type: integer
+        exams:
+          description: The pass conditions.
+          items:
+            $ref: '#/components/schemas/DanExam'
+          maxItems: 4
+          minItems: 1
+          type: array
+        fixedAt:
+          description: When the course was fixed, null when it is not. A fixed course's songs and exams change only by an approved change request, which leaves this time as it is.
+          format: date-time
+          type:
+            - string
+            - "null"
+        format:
+          const: 1
+          description: Version of the course format.
+          format: int64
+          type: integer
+        id:
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        myVote:
+          description: The viewer's own vote; filled only by `GET /sources/{source}/dans/{id}` for a signed-in viewer, 0 elsewhere.
+          enum:
+            - 1
+            - 0
+            - -1
+          format: int64
+          type: integer
+        official:
+          description: Whether a manager marked the course official.
+          type: boolean
+        owner:
+          description: The maker's nickname; empty when the account center could not be asked.
+          type: string
+        ownerId:
+          description: The account ID of the course's maker.
+          type: string
+        rewards:
+          $ref: '#/components/schemas/DanRewards'
+        score:
+          description: Equal to `upvotes`.
+          format: int64
+          type: integer
+        songs:
+          description: The songs in play order.
+          items:
+            $ref: '#/components/schemas/DanSong'
+          maxItems: 3
+          minItems: 1
+          type: array
+        title:
+          additionalProperties:
+            type: string
+          description: The course's name by language (`ja`, `en`, `zh`, `zh_tw`, `ko`); at least one, each at most 40 characters.
+          type: object
+        updatedAt:
+          format: date-time
+          type: string
+        upvotes:
+          format: int64
+          type: integer
+      required:
+        - format
+        - id
+        - title
+        - color
+        - code
+        - official
+        - songs
+        - exams
+        - rewards
+        - ownerId
+        - owner
+        - createdAt
+        - updatedAt
+        - score
+        - upvotes
+        - downvotes
+        - commentCount
+        - myVote
+        - fixedAt
+      type: object
+    DanSong:
+      additionalProperties: false
+      description: A song of a course, the block the game plays with what the website shows of it.
+      properties:
+        available:
+          description: '`valid` and the chart still published: what the game may challenge.'
+          type: boolean
+        chart:
+          $ref: '#/components/schemas/DanSongChart'
+        hidden:
+          description: Whether the maker keeps secret which chart this is. On the website routes a hidden song's chart ID and names are blanked for everyone but the owner and the managers.
+          type: boolean
+        level:
+          description: The block's level now; 0 when the block is gone.
+          format: int64
+          type: integer
+        subtitle:
+          description: The chart's subtitle; empty as `title` is.
+          type: string
+        subtitleTranslations:
+          additionalProperties:
+            type: string
+          description: The chart's subtitle in other languages, by language code; empty when hidden from the viewer.
+          type: object
+        title:
+          description: The chart's title as it is now; empty when hidden from the viewer or the chart is gone.
+          type: string
+        titleTranslations:
+          additionalProperties:
+            type: string
+          description: The chart's title in other languages, by language code; empty when hidden from the viewer.
+          type: object
+        valid:
+          description: False once the block's content changed or went, until the maker picks a block again. In a change request, whether the block asked for exists with content now.
+          type: boolean
+      required:
+        - chart
+        - title
+        - subtitle
+        - titleTranslations
+        - subtitleTranslations
+        - hidden
+        - level
+        - valid
+        - available
+      type: object
+    DanSongChart:
+      additionalProperties: false
+      description: The block a course song plays, a chart's course and side.
+      properties:
+        course:
+          description: The difficulty course.
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        id:
+          description: The chart's ID; empty when the song is hidden from the viewer.
+          type: string
+        side:
+          description: Which side of the course is played.
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+      required:
+        - id
+        - course
+        - side
+      type: object
     Difficulty:
       additionalProperties: false
       description: 'One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.'
@@ -5642,6 +5709,26 @@ components:
         - page
         - pageSize
       type: object
+    ListDanChangesResponse:
+      additionalProperties: false
+      properties:
+        changes:
+          items:
+            $ref: '#/components/schemas/DanChange'
+          type: array
+      required:
+        - changes
+      type: object
+    ListDansResponse:
+      additionalProperties: false
+      properties:
+        dans:
+          items:
+            $ref: '#/components/schemas/DanCourse'
+          type: array
+      required:
+        - dans
+      type: object
     ListEventEntriesResponse:
       additionalProperties: false
       properties:
@@ -5661,6 +5748,16 @@ components:
           type: array
       required:
         - items
+      type: object
+    ListPendingDanChangesResponse:
+      additionalProperties: false
+      properties:
+        changes:
+          items:
+            $ref: '#/components/schemas/DanChangeReview'
+          type: array
+      required:
+        - changes
       type: object
     ListReplaysResponse:
       additionalProperties: false
@@ -9465,31 +9562,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/dans:
-    get:
-      operationId: listDans
-      tags:
-        - Dans
-      summary: List dan courses
-      description: Every published 段位 course of the source, official ones first, then the newest first (at most 500). Which chart a hidden song is (`chart.id`, titles and translations) is blanked for everyone but the course's owner and the source's managers; its course, side and level stay. `myVote` is always 0 here; it is filled by the detail route only.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The courses
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - dans
-                properties:
-                  dans:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/DanCourse"
     post:
       operationId: createDan
       tags:
@@ -9534,38 +9606,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/dans/{id}:
     get:
-      operationId: getDan
-      tags:
-        - Dans
-      summary: Get a dan course
-      description: One published course. Hidden songs are blanked as in the list, except for the course's owner and the source's managers. When signed in, `myVote` is the viewer's own vote.
+      description: Every published 段位 course of the source, official ones first, then the newest first (at most 500). Which chart a hidden song is (`chart.id`, titles and translations) is blanked for everyone but the course's owner and the source's managers; its course, side and level stay. `myVote` is always 0 here; it is filled by the detail route only.
+      operationId: listDans
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListDansResponse'
+          description: The courses
       security:
         - {}
         - session: []
+      summary: List dan courses
+      tags:
+        - Dans
       parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The course's ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The course
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DanCourse"
-        "404":
-          description: "`DAN_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+        - $ref: '#/components/parameters/Source'
+  /sources/{source}/dans/{id}:
     put:
       operationId: updateDan
       tags:
@@ -9668,6 +9727,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    get:
+      description: One published course. Hidden songs are blanked as in the list, except for the course's owner and the source's managers. When signed in, `myVote` is the viewer's own vote.
+      operationId: getDan
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The course's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The course's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DanCourse'
+          description: The course
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: Get a dan course
+      tags:
+        - Dans
   /sources/{source}/dans/{id}/vote:
     put:
       operationId: voteDan
@@ -9876,51 +9966,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/dans/{id}/changes:
-    get:
-      operationId: listDanChanges
-      tags:
-        - Dans
-      summary: List a course's change requests
-      description: Only the course's owner or a manager of the source. The course's change requests in every state, newest first (at most 50).
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The course's ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The requests
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - changes
-                properties:
-                  changes:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/DanChange"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` neither the owner nor a manager"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`DAN_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: requestDanChange
       tags:
@@ -10000,6 +10045,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    get:
+      description: Only the course's owner or a manager of the source. The course's change requests in every state, newest first (at most 50).
+      operationId: listDanChanges
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The course's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The course's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListDanChangesResponse'
+          description: The requests
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` neither the owner nor a manager'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND`'
+      security:
+        - session: []
+      summary: List a course's change requests
+      tags:
+        - Dans
   /sources/{source}/dans/{id}/changes/{change}:
     delete:
       operationId: withdrawDanChange
@@ -10042,39 +10125,6 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "404":
           description: "`DAN_NOT_FOUND`, `DAN_CHANGE_NOT_FOUND` no pending request of that ID on this course"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/dan-changes:
-    get:
-      operationId: listPendingDanChanges
-      tags:
-        - Dans
-      summary: List pending change requests
-      description: "Only a manager of the source. The review queue: every pending change request of a published course, oldest first (at most 100), each with its course as it is now."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The queue
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - changes
-                properties:
-                  changes:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/DanChangeReview"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager"
           content:
             application/json:
               schema:
@@ -14022,6 +14072,32 @@ paths:
       summary: Vote on a comment
       tags:
         - Comments
+  /sources/{source}/dan-changes:
+    get:
+      description: 'Only a manager of the source. The review queue: every pending change request of a published course, oldest first (at most 100), each with its course as it is now.'
+      operationId: listPendingDanChanges
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPendingDanChangesResponse'
+          description: The queue
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager'
+      security:
+        - session: []
+      summary: List pending change requests
+      tags:
+        - Dans
+      parameters:
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/dans/{id}/comments:
     get:
       description: Anyone may call it; a signed-in caller also gets their own vote on each comment. As a chart's comments, for a published 段位 course.

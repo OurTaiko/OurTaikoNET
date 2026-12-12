@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Fixed 段位 courses (migration 0028_dan_lock). A course's maker fixes it; from then on its songs
@@ -36,16 +37,16 @@ const (
 // are asked to be (named as the charts are now).
 type DanChange struct {
 	ID          string          `json:"id"`
-	CourseID    string          `json:"courseId"`
-	UserID      string          `json:"userId"`
-	Songs       []DanSong       `json:"songs"`
-	Exams       json.RawMessage `json:"exams"`
-	Request     string          `json:"request"`
-	Status      string          `json:"status"`
-	ReviewerID  *string         `json:"reviewerId"`
-	Reply       string          `json:"reply"`
+	CourseID    string          `json:"courseId" doc:"The course the request is about."`
+	UserID      string          `json:"userId" doc:"The account that made the request."`
+	Songs       []DanSong       `json:"songs" doc:"The songs asked for, named and levelled as their charts are now. Not blanked when hidden."`
+	Exams       json.RawMessage `json:"exams" schema:"[]DanExam" doc:"The exams asked for."`
+	Request     string          `json:"request" doc:"The requester's reason."`
+	Status      string          `json:"status" enum:"pending,approved,returned,withdrawn"`
+	ReviewerID  *string         `json:"reviewerId" nullable:"true" doc:"The manager who decided it; null until decided, and for a withdrawn request."`
+	Reply       string          `json:"reply" doc:"The manager's reply; empty when none."`
 	CreatedAt   time.Time       `json:"createdAt"`
-	DecidedAt   *time.Time      `json:"decidedAt"`
+	DecidedAt   *time.Time      `json:"decidedAt" nullable:"true" doc:"When it was approved, returned or withdrawn; null while pending."`
 	rawSongs    []byte
 	courseOwner string
 }
@@ -141,12 +142,18 @@ func (s *Server) nameDanSongs(ctx context.Context, raw []byte) ([]DanSong, error
 // danReviewer answers a request for a manager's work with who it is from, or answers it itself
 // for anyone else.
 func (s *Server) danReviewer(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, ok := s.required(w, r, csrf)
-	if ok && !v.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有曲库管理员可以处理段位修改申请")
-		return v, false
+	v, e := s.danReviewerOf(r, csrf)
+	return v, !answered(w, e)
+}
+
+// danReviewerOf is who a request for a manager's work on 段位 changes is from, as an
+// operation's error: 401 or 403 for anyone but the source's managers.
+func (s *Server) danReviewerOf(r *http.Request, csrf bool) (session, error) {
+	v, e := s.signedIn(r, csrf)
+	if e == nil && !v.User.IsAdmin {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有曲库管理员可以处理段位修改申请")
 	}
-	return v, ok
+	return v, e
 }
 
 // fixDan is POST /api/dans/{id}/fix, by the course's maker or a manager: the course is fixed from
@@ -216,47 +223,51 @@ func (s *Server) respondDan(w http.ResponseWriter, ctx context.Context, id strin
 	web.Respond(w, 200, courses[0])
 }
 
-// danChanges is GET /api/dans/{id}/changes, for the course's maker or a manager: its requests,
-// newest first.
-func (s *Server) danChanges(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDanRead(w, r)
-	if !ok {
-		return
-	}
-	changes, err := s.readDanChanges(r.Context(), `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
- WHERE c.course_id=$1 ORDER BY c.created_at DESC,c.id LIMIT 50`, id)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, map[string]any{"changes": changes})
+type listDanChangesResponse struct {
+	Changes []DanChange `json:"changes"`
 }
 
-// ownDanRead is ownDan for a request that changes nothing.
-func (s *Server) ownDanRead(w http.ResponseWriter, r *http.Request) (session, string, bool) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return u, "", false
+type listPendingDanChangesResponse struct {
+	Changes []DanChangeReview `json:"changes"`
+}
+
+// danChanges is GET /api/dans/{id}/changes, for the course's maker or a manager: its requests,
+// newest first.
+func (s *Server) danChanges(ctx context.Context, in *DanRef) (*operations.Answer[listDanChangesResponse], error) {
+	id, err := s.ownDanRead(ctx, in.ID)
+	if err != nil {
+		return nil, err
 	}
-	id := r.PathValue("id")
+	changes, err := s.readDanChanges(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
+ WHERE c.course_id=$1 ORDER BY c.created_at DESC,c.id LIMIT 50`, id)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(listDanChangesResponse{changes}), nil
+}
+
+// ownDanRead is ownDan for an operation that changes nothing: the course, as an error 404
+// unless it is published and 403 unless the caller is its maker or a manager.
+func (s *Server) ownDanRead(ctx context.Context, id string) (string, error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return "", err
+	}
 	var owner string
-	err := pgx.ErrNoRows
+	err = pgx.ErrNoRows
 	if validID(id) {
-		err = s.DB.QueryRow(r.Context(), `SELECT owner_id FROM dan_courses WHERE id=$1 AND status='published'`, id).Scan(&owner)
+		err = s.DB.QueryRow(ctx, `SELECT owner_id FROM dan_courses WHERE id=$1 AND status='published'`, id).Scan(&owner)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errNoDan
 	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		} else {
-			internal(w, err)
-		}
-		return u, "", false
+		return "", err
 	}
 	if owner != u.User.ID && !u.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有创建者或管理员可以查看")
-		return u, "", false
+		return "", web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有创建者或管理员可以查看")
 	}
-	return u, id, true
+	return id, nil
 }
 
 // requestDanChange is POST /api/dans/{id}/changes {songs, exams, request}, by the maker of a fixed
@@ -367,16 +378,14 @@ type DanChangeReview struct {
 
 // danChangeQueue is GET /api/dan-changes, for managers: the requests waiting, oldest first, each
 // with its course as it is now.
-func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.danReviewer(w, r, false); !ok {
-		return
+func (s *Server) danChangeQueue(ctx context.Context, _ *struct{}) (*operations.Answer[listPendingDanChangesResponse], error) {
+	if _, err := s.danReviewerOf(operations.Request(ctx), false); err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	changes, err := s.readDanChanges(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
  WHERE c.status='pending' AND d.status='published' ORDER BY c.created_at,c.id LIMIT 100`)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	ids := []string{}
 	for _, c := range changes {
@@ -384,8 +393,7 @@ func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	courses, err := s.loadDans(ctx, `d.id=ANY($1)`, ids)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	byID := map[string]DanCourse{}
 	for _, c := range courses {
@@ -397,7 +405,7 @@ func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
 			queue = append(queue, DanChangeReview{DanChange: c, Course: course})
 		}
 	}
-	web.Respond(w, 200, map[string]any{"changes": queue})
+	return operations.With(listPendingDanChangesResponse{queue}), nil
 }
 
 // decideDanChange is POST /api/dan-changes/{change}/decision {approve, reply}, by a manager.

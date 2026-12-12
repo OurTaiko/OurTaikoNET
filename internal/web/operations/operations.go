@@ -40,6 +40,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -277,7 +278,7 @@ func described(registry huma.Registry) {
 //     (any: of any), such as the translations of a name kept as their JSON;
 //   - schema:"<name>", a field (often a json.RawMessage) whose value the document describes as
 //     the schema of that name, generated or in contracts/openapi.base.yaml (with null:"true",
-//     or null).
+//     or null); schema:"[]<name>", a list of them (with minItems and maxItems).
 func tagged(registry huma.Registry) {
 	for name, s := range registry.Map() {
 		t := registry.TypeFromRef("#/components/schemas/" + name)
@@ -290,7 +291,12 @@ func tagged(registry huma.Registry) {
 				continue
 			}
 			if name := tag.Get("schema"); name != "" {
-				p = &huma.Schema{Description: p.Description, Ref: "#/components/schemas/" + name}
+				if item, list := strings.CutPrefix(name, "[]"); list {
+					p = &huma.Schema{Description: p.Description, Type: "array", Items: &huma.Schema{Ref: "#/components/schemas/" + item},
+						MinItems: count(tag.Get("minItems")), MaxItems: count(tag.Get("maxItems"))}
+				} else {
+					p = &huma.Schema{Description: p.Description, Ref: "#/components/schemas/" + name}
+				}
 				s.Properties[json] = p
 			}
 			if tag.Get("null") == "true" && p.Ref != "" {
@@ -310,6 +316,15 @@ func tagged(registry huma.Registry) {
 			}
 		}
 	}
+}
+
+// count is a tag's whole number, nil when it has none.
+func count(tag string) *int {
+	n, err := strconv.Atoi(tag)
+	if err != nil {
+		return nil
+	}
+	return &n
 }
 
 // fieldTags is the tags of the fields of struct t (and of the structs it embeds) by their JSON
