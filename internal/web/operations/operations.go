@@ -200,6 +200,8 @@ var (
 	MaybeSession = []map[string][]string{{}, {"session": {}}}
 	// GameToken: the game's token.
 	GameToken = []map[string][]string{{"gameToken": {}}}
+	// MaybeGameToken: anyone; the game's token changes the answer.
+	MaybeGameToken = []map[string][]string{{}, {"gameToken": {}}}
 )
 
 // Unauthorized is the answer of a route that needs a session or token and has none.

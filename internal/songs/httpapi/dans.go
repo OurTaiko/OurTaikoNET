@@ -669,34 +669,41 @@ func (s *Server) hideSongs(r *http.Request, courses []DanCourse) error {
 // gameDans is GET /api/game/dans: the official courses for the game's list, which finds
 // the songs in this server's catalog and greys a course whose chart changed (tjaHash). The
 // other courses are reached by code (gameDanByCode).
-func (s *Server) gameDans(w http.ResponseWriter, r *http.Request) {
-	courses, err := s.loadDans(r.Context(), `d.official`)
+func (s *Server) gameDans(ctx context.Context, _ *struct{}) (*operations.Answer[listGameDansResponse], error) {
+	courses, err := s.loadDans(ctx, `d.official`)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"dans": courses, "danVersion": 1})
+	return operations.With(listGameDansResponse{courses, 1}), nil
+}
+
+type listGameDansResponse struct {
+	Dans       []DanCourse `json:"dans"`
+	DanVersion int         `json:"danVersion" const:"1"`
 }
 
 // gameDanByCode is GET /api/game/dans/{code}: one published course, official or not, by
 // the code the game's 外伝 entry took. A course with a song that is no longer available is
 // not found: the game only challenges courses it can play whole.
-func (s *Server) gameDanByCode(w http.ResponseWriter, r *http.Request) {
-	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+func (s *Server) gameDanByCode(ctx context.Context, in *getGameDanByCodeInput) (*operations.Answer[DanCourse], error) {
+	code := strings.ToUpper(strings.TrimSpace(in.Code))
 	if !danCodePattern.MatchString(code) {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return nil, errNoDan
 	}
-	courses, err := s.loadDans(r.Context(), `d.code=$1`, code)
+	courses, err := s.loadDans(ctx, `d.code=$1`, code)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if len(courses) == 0 || !danPlayable(courses[0]) {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return nil, errNoDan
 	}
-	web.Respond(w, 200, courses[0])
+	return operations.With(courses[0]), nil
+}
+
+// getGameDanByCodeInput names a course by its code. A code that is not six letters or digits
+// is a course not found, not a bad request: the game asks for what a player typed.
+type getGameDanByCodeInput struct {
+	Code string `path:"code" doc:"Six letters or digits; case does not matter."`
 }
 
 // danPlayable: every song of the course is still the block it was set up on.

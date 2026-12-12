@@ -136,17 +136,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/charts/{id}/lyrics", s.streamLyrics)
 	mux.HandleFunc("GET /api/charts/{id}/download", s.downloadPackage)
 	mux.HandleFunc("POST /api/game/login", s.gameLogin)
-	mux.HandleFunc("GET /api/game/catalog", s.gameCatalog)
-	mux.HandleFunc("GET /api/game/search", s.gameSearch)
-	mux.HandleFunc("GET /api/game/scores", s.gameScoreList)
-	mux.HandleFunc("GET /api/game/dans", s.gameDans)
-	mux.HandleFunc("GET /api/game/dans/{code}", s.gameDanByCode)
 	mux.HandleFunc("POST /api/game/dan-results", s.submitDanResult)
 	// Deprecated 2026-11-10: games before dan-results.
 	mux.HandleFunc("POST /api/game/dan-attempts", s.submitDanAttempt)
 	mux.HandleFunc("POST /api/game/scores", s.submitScore)
-	mux.HandleFunc("GET /api/game/playlists", s.gamePlaylistList)
-	mux.HandleFunc("GET /api/game/charts/{id}/vote", s.gameChartVote)
 	mux.HandleFunc("PUT /api/playlists/{id}/cover", s.storing(s.replacePlaylistCover))
 	// What only the Fanmade site's older clients still ask for: the account routes it gave up
 	// when accounts moved to the account center, and its score route from before the game

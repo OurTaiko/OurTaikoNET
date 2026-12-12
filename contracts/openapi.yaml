@@ -488,141 +488,6 @@ components:
           minimum: 6
           maximum: 24
           description: The 段位 the course stands for, 6 (五級) to 24 (達人); awarded only while the course is official. Absent when it stands for none.
-    GameCatalog:
-      type: object
-      description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
-      required:
-        - categories
-        - charts
-        - chartCount
-        - playlists
-        - playlistVersion
-        - chartSlotVersion
-        - resourceDownloadVersion
-        - scoreReplayVersion
-        - danVersion
-        - danResultsVersion
-        - genreFrame
-        - tags
-      properties:
-        categories:
-          type: array
-          description: The source's categories, in its own order; `chartCount` counts the charts of this catalog.
-          items:
-            $ref: "#/components/schemas/Category"
-        charts:
-          type: array
-          description: Every published chart with files that is in at least one category, newest first.
-          items:
-            $ref: "#/components/schemas/Chart"
-        chartCount:
-          type: integer
-          description: The number of charts.
-        playlists:
-          type: array
-          description: The folders everyone gets (the public system playlists that are not empty).
-          items:
-            $ref: "#/components/schemas/GamePlaylist"
-        playlistVersion:
-          type: integer
-          const: 1
-          description: Version of the playlist (folder) format.
-        chartSlotVersion:
-          type: integer
-          const: 1
-          description: Version of the chart block format (blocks as slots of course × side).
-        resourceDownloadVersion:
-          type: integer
-          const: 1
-          description: Version of the resource manifest format.
-        scoreReplayVersion:
-          type: integer
-          const: 1
-          description: Says scores take an input recording (`replay_data`).
-        danVersion:
-          type: integer
-          const: 1
-          description: Version of the dan course format.
-        danResultsVersion:
-          type: integer
-          const: 1
-          description: Says the server takes `POST /sources/{source}/game/dan-results`.
-        audioPreviewVersion:
-          type: integer
-          const: 1
-          description: Present where charts carry their preview clip (`audioPreview`); the `fanmade` source only.
-        genreFrame:
-          type: integer
-          description: The game's genre bar frame (0–12) for this source's own song-select folder.
-        tags:
-          type: array
-          description: The official tags, in the catalog's order; what the IDs in a chart's `tags` name.
-          items:
-            $ref: "#/components/schemas/GameTag"
-        sso:
-          type: object
-          description: Where a game trades an OurTaiko account for a game token of this site without sending a password here (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
-          required:
-            - issuer
-            - service
-          properties:
-            issuer:
-              type: string
-              description: The account center's address, without a trailing slash.
-            service:
-              type: string
-              description: This site's service ID at the account center.
-    GamePlaylist:
-      type: object
-      description: A folder of the game's song select, as IDs of charts in the catalog.
-      required:
-        - id
-        - title
-        - genre
-        - scenePreset
-        - kind
-        - owner
-        - chartIds
-      properties:
-        id:
-          type: string
-          description: The playlist's ID, or a system playlist's name.
-        title:
-          type: string
-        genre:
-          type: string
-          description: The game genre the folder is shown as (from the category it is filed under).
-        scenePreset:
-          type: string
-          description: The play backdrop for songs opened from the folder; empty for none.
-        kind:
-          type: string
-          enum:
-            - owned
-            - favorite
-            - system
-          description: Whether the player owns it, favorited it, or the site makes it.
-        ownerId:
-          type: string
-          description: The owner's user ID; absent for system playlists.
-        owner:
-          type: string
-          description: The owner's nickname; empty for system playlists.
-        songListCoverPath:
-          type: string
-          description: The folder's picture (WebP), a path under the distribution root, see GET /distribution/source. Absent without one.
-        songListCoverSha256:
-          type: string
-          description: SHA-256 of the picture; absent without one.
-        songListCoverSize:
-          type: integer
-          format: int64
-          description: Size of the picture in bytes; absent without one.
-        chartIds:
-          type: array
-          description: The folder's charts, in order; never empty.
-          items:
-            type: string
     GameSource:
       type: object
       description: One source in `GET /game/sources`, with the parts asked for.
@@ -644,55 +509,6 @@ components:
           $ref: "#/components/schemas/ListGameScoresResponse"
         playlists:
           $ref: "#/components/schemas/ListGamePlaylistsResponse"
-    GameTag:
-      type: object
-      description: A tag as the game's catalog names it.
-      required:
-        - id
-        - names
-      properties:
-        id:
-          type: string
-        names:
-          type: object
-          description: The tag's name by language.
-          additionalProperties:
-            type: string
-    ListGameDansResponse:
-      type: object
-      required:
-        - dans
-        - danVersion
-      properties:
-        dans:
-          type: array
-          items:
-            $ref: "#/components/schemas/DanCourse"
-        danVersion:
-          type: integer
-          const: 1
-    ListGamePlaylistsResponse:
-      type: object
-      required:
-        - playlists
-        - playlistVersion
-      properties:
-        playlists:
-          type: array
-          items:
-            $ref: "#/components/schemas/GamePlaylist"
-        playlistVersion:
-          type: integer
-          const: 1
-    ListGameScoresResponse:
-      type: object
-      required:
-        - scores
-      properties:
-        scores:
-          type: array
-          items:
-            $ref: "#/components/schemas/Score"
     LoginGameResponse:
       type: object
       required:
@@ -5410,6 +5226,170 @@ components:
         - file
         - code
       type: object
+    GameAccounts:
+      additionalProperties: false
+      properties:
+        issuer:
+          description: The account center's address, without a trailing slash.
+          type: string
+        service:
+          description: This site's service ID at the account center.
+          type: string
+      required:
+        - issuer
+        - service
+      type: object
+    GameCatalog:
+      additionalProperties: false
+      description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
+      properties:
+        audioPreviewVersion:
+          const: 1
+          description: Present where charts carry their preview clip (`audioPreview`); the `fanmade` source only.
+          format: int64
+          type: integer
+        categories:
+          description: The source's categories, in its own order; `chartCount` counts the charts of this catalog.
+          items:
+            $ref: '#/components/schemas/Category'
+          type: array
+        chartCount:
+          description: The number of charts.
+          format: int64
+          type: integer
+        chartSlotVersion:
+          const: 1
+          description: Version of the chart block format (blocks as slots of course × side).
+          format: int64
+          type: integer
+        charts:
+          description: Every published chart with files that is in at least one category, newest first.
+          items:
+            $ref: '#/components/schemas/Chart'
+          type: array
+        danResultsVersion:
+          const: 1
+          description: Says the server takes `POST /sources/{source}/game/dan-results`.
+          format: int64
+          type: integer
+        danVersion:
+          const: 1
+          description: Version of the dan course format.
+          format: int64
+          type: integer
+        genreFrame:
+          description: The game's genre bar frame (0–12) for this source's own song-select folder.
+          format: int64
+          type: integer
+        playlistVersion:
+          const: 1
+          description: Version of the playlist (folder) format.
+          format: int64
+          type: integer
+        playlists:
+          description: The folders everyone gets (the public system playlists that are not empty).
+          items:
+            $ref: '#/components/schemas/GamePlaylist'
+          type: array
+        resourceDownloadVersion:
+          const: 1
+          description: Version of the resource manifest format.
+          format: int64
+          type: integer
+        scoreReplayVersion:
+          const: 1
+          description: Says scores take an input recording (`replay_data`).
+          format: int64
+          type: integer
+        sso:
+          $ref: '#/components/schemas/GameAccounts'
+          description: Where a game trades an OurTaiko account for a game token of this site without sending a password here (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
+        tags:
+          description: The official tags, in the catalog's order; what the IDs in a chart's `tags` name.
+          items:
+            $ref: '#/components/schemas/GameTag'
+          type: array
+      required:
+        - categories
+        - charts
+        - chartCount
+        - playlists
+        - playlistVersion
+        - chartSlotVersion
+        - resourceDownloadVersion
+        - scoreReplayVersion
+        - danVersion
+        - danResultsVersion
+        - genreFrame
+        - tags
+      type: object
+    GamePlaylist:
+      additionalProperties: false
+      description: A folder of the game's song select, as IDs of charts in the catalog.
+      properties:
+        chartIds:
+          description: The folder's charts, in order; never empty.
+          items:
+            type: string
+          type: array
+        genre:
+          description: The game genre the folder is shown as (from the category it is filed under).
+          type: string
+        id:
+          description: The playlist's ID, or a system playlist's name.
+          type: string
+        kind:
+          description: Whether the player owns it, favorited it, or the site makes it.
+          enum:
+            - owned
+            - favorite
+            - system
+          type: string
+        owner:
+          description: The owner's nickname; empty for system playlists.
+          type: string
+        ownerId:
+          description: The owner's user ID; absent for system playlists.
+          type: string
+        scenePreset:
+          description: The play backdrop for songs opened from the folder; empty for none.
+          type: string
+        songListCoverPath:
+          description: The folder's picture (WebP), a path under the distribution root, see GET /distribution/source. Absent without one.
+          type: string
+        songListCoverSha256:
+          description: SHA-256 of the picture; absent without one.
+          type: string
+        songListCoverSize:
+          description: Size of the picture in bytes; absent without one.
+          format: int64
+          type: integer
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - genre
+        - scenePreset
+        - kind
+        - owner
+        - chartIds
+      type: object
+    GameTag:
+      additionalProperties: false
+      description: A tag as the game's catalog names it.
+      properties:
+        id:
+          type: string
+        names:
+          additionalProperties:
+            type: string
+          description: The tag's name by language.
+          type: object
+      required:
+        - id
+        - names
+      type: object
     GetChartLeaderboardResponse:
       additionalProperties: false
       properties:
@@ -5470,6 +5450,20 @@ components:
       required:
         - chartId
         - resources
+      type: object
+    GetGameChartVoteResponse:
+      additionalProperties: false
+      properties:
+        myVote:
+          description: 1 upvote, -1 何意味 ("what?"), 0 none.
+          enum:
+            - 1
+            - 0
+            - -1
+          format: int64
+          type: integer
+      required:
+        - myVote
       type: object
     GetScoreReplayResponse:
       additionalProperties: false
@@ -5902,6 +5896,46 @@ components:
           type: array
       required:
         - items
+      type: object
+    ListGameDansResponse:
+      additionalProperties: false
+      properties:
+        danVersion:
+          const: 1
+          format: int64
+          type: integer
+        dans:
+          items:
+            $ref: '#/components/schemas/DanCourse'
+          type: array
+      required:
+        - dans
+        - danVersion
+      type: object
+    ListGamePlaylistsResponse:
+      additionalProperties: false
+      properties:
+        playlistVersion:
+          const: 1
+          format: int64
+          type: integer
+        playlists:
+          items:
+            $ref: '#/components/schemas/GamePlaylist'
+          type: array
+      required:
+        - playlists
+        - playlistVersion
+      type: object
+    ListGameScoresResponse:
+      additionalProperties: false
+      properties:
+        scores:
+          items:
+            $ref: '#/components/schemas/Score'
+          type: array
+      required:
+        - scores
       type: object
     ListPendingDanChangesResponse:
       additionalProperties: false
@@ -6833,6 +6867,21 @@ components:
         - id
         - nickname
         - avatarPath
+      type: object
+    SearchGameChartsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Chart'
+          type: array
+        total:
+          description: The number of items.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
       type: object
     SetDanOfficialRequest:
       additionalProperties: false
@@ -8696,127 +8745,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/game/catalog:
-    get:
-      operationId: getGameCatalog
-      tags:
-        - Game
-      summary: Get a source's whole song list
-      description: |
-        Everything a game needs to show the source's songs, read in one snapshot: the categories,
-        every published chart that has its files and is in at least one category (newest first,
-        not paginated), the playlists everyone gets and the official tags. The answer is the same
-        for everyone and ignores any token; a player's own scores are
-        `GET /sources/{source}/game/scores` and own playlists `GET /sources/{source}/game/playlists`.
-        `GET /game/sources` gives this for every source in one answer.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The catalog.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GameCatalog"
-  /sources/{source}/game/search:
-    get:
-      operationId: searchGameCharts
-      tags:
-        - Game
-      summary: Search the songs of the catalog
-      description: |
-        The game's song search. It finds what the catalog lists (published charts with files, in
-        at least one category) and returns every match, without pagination. `course` and `level`
-        must hold for the same block of a chart. With a game token, `order=unfc` or
-        `order=unperfect` puts first the songs with a matching block the player has not yet full
-        combo'd (or played all 良); without a token, or with one that is not valid, the order is
-        the default (newest first).
-      security:
-        - {}
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: q
-          in: query
-          description: Keyword; surrounding white space is ignored. At most 200 bytes. Empty matches every song.
-          schema:
-            type: string
-            maxLength: 200
-        - name: course
-          in: query
-          description: Only songs that have a block of this course.
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: level
-          in: query
-          description: Only songs that have a block with this many stars.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 10
-        - name: order
-          in: query
-          schema:
-            type: string
-            enum:
-              - default
-              - unfc
-              - unperfect
-            default: default
-      responses:
-        "200":
-          description: Every matching chart.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - total
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Chart"
-                  total:
-                    type: integer
-                    description: The number of items.
-        "400":
-          description: "`QUERY_INVALID` q too long, level not 1–10 or order unknown, `DIFFICULTY_INVALID` course unknown"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /sources/{source}/game/scores:
-    get:
-      operationId: listGameScores
-      tags:
-        - Game
-      summary: List the player's scores in a source
-      description: |
-        Every score of the signed-in player on published charts of the source, oldest first, not
-        paginated. Scores made on files that were since replaced are included (`isLatest` false);
-        a client prefers the current ones.
-      security:
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The player's scores.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListGameScoresResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
     post:
       operationId: submitGameScore
       tags:
@@ -8907,61 +8836,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/game/dans:
     get:
-      operationId: listGameDans
-      tags:
-        - Game
-      summary: List the official dan courses
-      description: |
-        The source's official 段位 courses, for the game's list (at most 500, newest first). Songs
-        are given whole, hidden ones included, since the game plays them. A song whose `available`
-        is false can no longer be challenged. Other courses are reached by their code
-        (`GET /sources/{source}/game/dans/{code}`).
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
+      description: |-
+        Every score of the signed-in player on published charts of the source, oldest first, not
+        paginated. Scores made on files that were since replaced are included (`isLatest` false);
+        a client prefers the current ones.
+      operationId: listGameScores
       responses:
         "200":
-          description: The official courses.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ListGameDansResponse"
-  /sources/{source}/game/dans/{code}:
-    get:
-      operationId: getGameDanByCode
+                $ref: '#/components/schemas/ListGameScoresResponse'
+          description: The player's scores.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: List the player's scores in a source
       tags:
         - Game
-      summary: Get a dan course by its code
-      description: |
-        One published course, official or not, by the six-character code a player typed. The
-        code is read without regard to case or surrounding white space. A course with any song
-        that is no longer available is not found: the game only challenges courses it can play
-        whole.
-      security: []
       parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: code
-          in: path
-          required: true
-          description: Six letters or digits.
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9]{6}$
-      responses:
-        "200":
-          description: The course.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DanCourse"
-        "404":
-          description: "`DAN_NOT_FOUND` no such code, or the course cannot be played whole"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/game/dan-results:
     post:
       operationId: submitGameDanResult
@@ -9044,118 +8940,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/game/playlists:
-    get:
-      operationId: listGamePlaylists
-      tags:
-        - Game
-      summary: List the player's own folders
-      description: |
-        The song-select folders that exist only for the signed-in player: the playlists they own,
-        the public playlists they favorited, and the personal system playlists. Empty ones are
-        left out. A game adds them to the catalog's `playlists`, which carry the folders everyone
-        gets.
-      security:
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The player's folders.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListGamePlaylistsResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-  /sources/{source}/game/charts/{id}/vote:
-    get:
-      operationId: getGameChartVote
-      tags:
-        - Game
-      summary: Get the player's vote on a chart
-      description: The signed-in player's own vote on a published chart. The game asks after a play, to offer the vote only to a player who has not given one.
-      security:
-        - gameToken: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The vote.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - myVote
-                properties:
-                  myVote:
-                    type: integer
-                    enum:
-                      - 1
-                      - 0
-                      - -1
-                    description: 1 upvote, -1 何意味 ("what?"), 0 none.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    put:
-      description: |-
-        Sets, changes or withdraws the signed-in player's vote on a published chart; the same as
-        the website's chart vote, with the game's token. Must be sent without an `Origin` header.
-      operationId: setGameChartVote
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: The chart's ID (32 lowercase hex digits).
-          in: path
-          name: id
-          required: true
-          schema:
-            description: The chart's ID (32 lowercase hex digits).
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VoteBody'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VoteResult'
-          description: The chart's tally after the vote.
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`VOTE_INVALID` value missing or not 1, 0 or -1'
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND`'
-      security:
-        - gameToken: []
-      summary: Vote on a chart from the game
-      tags:
-        - Game
   /game/sources:
     get:
       operationId: getGameSources
@@ -13354,6 +13138,259 @@ paths:
       summary: List an event's entries
       tags:
         - Events
+  /sources/{source}/game/catalog:
+    get:
+      description: |-
+        Everything a game needs to show the source's songs, read in one snapshot: the categories,
+        every published chart that has its files and is in at least one category (newest first,
+        not paginated), the playlists everyone gets and the official tags. The answer is the same
+        for everyone and ignores any token; a player's own scores are
+        `GET /sources/{source}/game/scores` and own playlists `GET /sources/{source}/game/playlists`.
+        `GET /game/sources` gives this for every source in one answer.
+      operationId: getGameCatalog
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameCatalog'
+          description: The catalog.
+      security: []
+      summary: Get a source's whole song list
+      tags:
+        - Game
+      parameters:
+        - $ref: '#/components/parameters/Source'
+  /sources/{source}/game/charts/{id}/vote:
+    get:
+      description: The signed-in player's own vote on a published chart. The game asks after a play, to offer the vote only to a player who has not given one.
+      operationId: getGameChartVote
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetGameChartVoteResponse'
+          description: The vote.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - gameToken: []
+      summary: Get the player's vote on a chart
+      tags:
+        - Game
+    put:
+      description: |-
+        Sets, changes or withdraws the signed-in player's vote on a published chart; the same as
+        the website's chart vote, with the game's token. Must be sent without an `Origin` header.
+      operationId: setGameChartVote
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
+          description: The chart's tally after the vote.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` value missing or not 1, 0 or -1'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - gameToken: []
+      summary: Vote on a chart from the game
+      tags:
+        - Game
+  /sources/{source}/game/dans:
+    get:
+      description: |-
+        The source's official 段位 courses, for the game's list (at most 500, newest first). Songs
+        are given whole, hidden ones included, since the game plays them. A song whose `available`
+        is false can no longer be challenged. Other courses are reached by their code
+        (`GET /sources/{source}/game/dans/{code}`).
+      operationId: listGameDans
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListGameDansResponse'
+          description: The official courses.
+      security: []
+      summary: List the official dan courses
+      tags:
+        - Game
+      parameters:
+        - $ref: '#/components/parameters/Source'
+  /sources/{source}/game/dans/{code}:
+    get:
+      description: |-
+        One published course, official or not, by the six-character code a player typed. The
+        code is read without regard to case or surrounding white space. A course with any song
+        that is no longer available is not found: the game only challenges courses it can play
+        whole.
+      operationId: getGameDanByCode
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Six letters or digits; case does not matter.
+          in: path
+          name: code
+          required: true
+          schema:
+            description: Six letters or digits; case does not matter.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DanCourse'
+          description: The course.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND` no such code, or the course cannot be played whole'
+      security: []
+      summary: Get a dan course by its code
+      tags:
+        - Game
+  /sources/{source}/game/playlists:
+    get:
+      description: |-
+        The song-select folders that exist only for the signed-in player: the playlists they own,
+        the public playlists they favorited, and the personal system playlists. Empty ones are
+        left out. A game adds them to the catalog's `playlists`, which carry the folders everyone
+        gets.
+      operationId: listGamePlaylists
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListGamePlaylistsResponse'
+          description: The player's folders.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: List the player's own folders
+      tags:
+        - Game
+      parameters:
+        - $ref: '#/components/parameters/Source'
+  /sources/{source}/game/search:
+    get:
+      description: |-
+        The game's song search. It finds what the catalog lists (published charts with files, in
+        at least one category) and returns every match, without pagination. `course` and `level`
+        must hold for the same block of a chart. With a game token, `order=unfc` or
+        `order=unperfect` puts first the songs with a matching block the player has not yet full
+        combo'd (or played all 良); without a token, or with one that is not valid, the order is
+        the default (newest first).
+      operationId: searchGameCharts
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Keyword; surrounding white space is ignored. At most 200 bytes. Empty matches every song.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Keyword; surrounding white space is ignored. At most 200 bytes. Empty matches every song.
+            maxLength: 200
+            type: string
+        - description: Only songs that have a block of this course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Only songs that have a block of this course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: Only songs that have a block with this many stars.
+          explode: false
+          in: query
+          name: level
+          schema:
+            description: Only songs that have a block with this many stars.
+            format: int64
+            maximum: 10
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: order
+          schema:
+            default: default
+            enum:
+              - default
+              - unfc
+              - unperfect
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchGameChartsResponse'
+          description: Every matching chart.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` q too long, or course, level or order not one of the values listed'
+      security:
+        - {}
+        - gameToken: []
+      summary: Search the songs of the catalog
+      tags:
+        - Game
   /sources/{source}/me:
     get:
       description: 'Who the website session belongs to, as this source sees them: `isAdmin` says whether the user is a manager of this source (may edit or delete anyone''s charts here and, on `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`. `csrfToken` is the value every non-GET request made with the session must send in the `X-CSRF-Token` header.'

@@ -17,6 +17,7 @@ import (
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
 	s.commentOperations(api)
+	s.gameOperations(api)
 	s.playlistEditOperations(api)
 	s.voteOperations(api)
 	s.sessionOperations(api)

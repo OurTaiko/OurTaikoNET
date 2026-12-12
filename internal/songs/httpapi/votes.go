@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/comments"
-	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
 
@@ -33,22 +32,25 @@ func (s *Server) voteChart(ctx context.Context, in *voteChartInput) (*operations
 // gameChartVote is the player's own vote on a chart (1, -1, or 0 for none). The game asks it
 // after a play, to offer the vote only to a player who has not given one; the vote itself is
 // voteChart's, with the game's token (PUT /api/game/charts/{id}/vote).
-func (s *Server) gameChartVote(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) gameChartVote(ctx context.Context, in *ChartRef) (*operations.Answer[getGameChartVoteResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	subject, ok := subjectOf(w, r, chartSubject, s.DB, "")
-	if !ok {
-		return
+	subject, err := chartSubject(ctx, in.ID, s.DB, "")
+	if err != nil {
+		return nil, err
 	}
 	value := 0
-	e := s.DB.QueryRow(r.Context(), `SELECT value FROM chart_votes WHERE chart_id=$1 AND user_id=$2`, subject.chartID, u.User.ID).Scan(&value)
-	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		internal(w, e)
-		return
+	err = s.DB.QueryRow(ctx, `SELECT value FROM chart_votes WHERE chart_id=$1 AND user_id=$2`, subject.chartID, u.User.ID).Scan(&value)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]int{"myVote": value})
+	return operations.With(getGameChartVoteResponse{value}), nil
+}
+
+type getGameChartVoteResponse struct {
+	MyVote int `json:"myVote" enum:"1,0,-1" doc:"1 upvote, -1 何意味 (\"what?\"), 0 none."`
 }
 
 // voteDan is a chart vote on a 段位 course; the course keeps its own tallies.

@@ -895,7 +895,7 @@ func (s *Server) mergeTag(ctx context.Context, in *mergeTagInput) (*operations.A
 // GameTag is a tag as the game's catalog names it.
 type GameTag struct {
 	ID    string            `json:"id"`
-	Names map[string]string `json:"names"`
+	Names map[string]string `json:"names" doc:"The tag's name by language."`
 }
 
 // gameTags lists the official tags in the catalog's order.

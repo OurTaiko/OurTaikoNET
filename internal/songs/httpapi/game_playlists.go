@@ -2,30 +2,29 @@ package httpapi
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // GamePlaylist is a folder of the game's song select: the user's own and
 // favorite playlists and the system ones, as IDs of songs in the catalog.
 type GamePlaylist struct {
-	ID    string `json:"id"`
+	ID    string `json:"id" doc:"The playlist's ID, or a system playlist's name."`
 	Title string `json:"title"`
-	Genre string `json:"genre"`
+	Genre string `json:"genre" doc:"The game genre the folder is shown as (from the category it is filed under)."`
 	// The play backdrop for songs opened from the folder (Playlist.ScenePreset); empty for none.
-	ScenePreset string `json:"scenePreset"`
+	ScenePreset string `json:"scenePreset" doc:"The play backdrop for songs opened from the folder; empty for none."`
 	// "owned", "favorite" or "system".
-	Kind    string `json:"kind"`
-	OwnerID string `json:"ownerId,omitempty"`
-	Owner   string `json:"owner"`
+	Kind    string `json:"kind" enum:"owned,favorite,system" doc:"Whether the player owns it, favorited it, or the site makes it."`
+	OwnerID string `json:"ownerId,omitempty" doc:"The owner's user ID; absent for system playlists."`
+	Owner   string `json:"owner" doc:"The owner's nickname; empty for system playlists."`
 	// The folder's picture, the WebP the website shows (the game decodes WebP): its file
 	// (package files), SHA-256 and size; absent without one.
-	SongListCoverPath   string   `json:"songListCoverPath,omitempty"`
-	SongListCoverSHA256 string   `json:"songListCoverSha256,omitempty"`
-	SongListCoverSize   int64    `json:"songListCoverSize,omitempty"`
-	ChartIDs            []string `json:"chartIds"`
+	SongListCoverPath   string   `json:"songListCoverPath,omitempty" doc:"The folder's picture (WebP), a path under the distribution root, see GET /distribution/source. Absent without one."`
+	SongListCoverSHA256 string   `json:"songListCoverSha256,omitempty" doc:"SHA-256 of the picture; absent without one."`
+	SongListCoverSize   int64    `json:"songListCoverSize,omitempty" doc:"Size of the picture in bytes; absent without one."`
+	ChartIDs            []string `json:"chartIds" doc:"The folder's charts, in order; never empty."`
 	// The stored cover, resolved after the snapshot.
 	coverKey, coverHash string
 	coverSize           int64
@@ -100,32 +99,33 @@ func personalGamePlaylists(items []GamePlaylist) []GamePlaylist {
 
 // gamePlaylistList returns the signed-in account's own folders, which the
 // public catalog cannot carry. A client adds them to the catalog's playlists.
-func (s *Server) gamePlaylistList(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	tx, err := s.DB.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+func (s *Server) gamePlaylistList(ctx context.Context, _ *struct{}) (*operations.Answer[listGamePlaylistsResponse], error) {
+	u, err := s.user(ctx, false)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	defer tx.Rollback(r.Context())
-	playlists, err := s.gamePlaylists(r.Context(), tx, &u.User)
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	if err = tx.Commit(r.Context()); err != nil {
-		internal(w, err)
-		return
+	defer tx.Rollback(ctx)
+	playlists, err := s.gamePlaylists(ctx, tx, &u.User)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	playlists = personalGamePlaylists(playlists)
-	if err = s.gamePlaylistDetails(r.Context(), playlists); err != nil {
-		internal(w, err)
-		return
+	if err = s.gamePlaylistDetails(ctx, playlists); err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"playlists": playlists, "playlistVersion": 1})
+	return operations.With(listGamePlaylistsResponse{playlists, 1}), nil
+}
+
+type listGamePlaylistsResponse struct {
+	Playlists       []GamePlaylist `json:"playlists"`
+	PlaylistVersion int            `json:"playlistVersion" const:"1"`
 }
 
 func (s *Server) gamePlaylistDetails(ctx context.Context, items []GamePlaylist) error {
