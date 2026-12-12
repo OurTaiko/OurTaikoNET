@@ -16,6 +16,7 @@ import (
 // contracts/openapi.yaml is generated from these declarations (internal/apispec), under
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
+	s.commentOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "getUploadRules",
 		Method:      http.MethodGet,

@@ -33,7 +33,7 @@ func (s *Server) gameChartVote(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	subject, ok := chartSubject(w, r, s.DB, "")
+	subject, ok := subjectOf(w, r, chartSubject, s.DB, "")
 	if !ok {
 		return
 	}
@@ -68,7 +68,7 @@ func (s *Server) voteSubject(w http.ResponseWriter, r *http.Request, load subjec
 	}
 	defer tx.Rollback(ctx)
 	// The lock also serializes the vote with a deletion.
-	subject, ok := load(w, r, tx, subjectWriteLock)
+	subject, ok := subjectOf(w, r, load, tx, subjectWriteLock)
 	if !ok {
 		return
 	}

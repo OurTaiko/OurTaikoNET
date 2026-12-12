@@ -28,6 +28,7 @@ func (s *Server) Operations(api huma.API) {
 	s.donOperations(api)
 	s.playOperations(api)
 	s.chatOperations(api)
+	s.commentOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "listActivity",
 		Method:      http.MethodGet,
@@ -178,7 +179,7 @@ func (s *Server) getAnnouncement(ctx context.Context, in *struct {
 	rows, _ := s.DB.Query(ctx, `SELECT `+announcementColumns+` FROM net.announcements WHERE id=$1`, in.ID)
 	found, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Announcement])
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, web.NewProblem(http.StatusNotFound, "ANNOUNCEMENT_NOT_FOUND", "公告不存在")
+		return nil, errNoAnnouncement
 	}
 	if err != nil {
 		return nil, err

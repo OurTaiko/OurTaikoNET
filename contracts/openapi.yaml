@@ -697,155 +697,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/NotificationActor"
             - type: "null"
-    Comment:
-      type: object
-      description: One node of a comment thread. A comment deleted by its author (`deleted`) or removed by a moderator (`removed`) keeps its place while replies remain, with `authorId`, `author`, `authorAvatarPath` and `body` empty. Exactly one of `chartId`, `danId` and `announcementId` says what it hangs on; the site's comments always carry `announcementId`.
-      required:
-        - id
-        - parentId
-        - depth
-        - authorId
-        - author
-        - authorAvatarPath
-        - body
-        - createdAt
-        - editedAt
-        - deleted
-        - removed
-        - score
-        - upvotes
-        - downvotes
-        - myVote
-        - replyCount
-        - replies
-      properties:
-        id:
-          type: string
-        chartId:
-          type: string
-          description: The chart of the song commented on (a source's comments only).
-        danId:
-          type: string
-          description: The dan course commented on (a source's comments only).
-        danTitle:
-          type: object
-          description: The dan course's title by language; only on a source's comment read by itself or in a player's history.
-          additionalProperties:
-            type: string
-        announcementId:
-          type: string
-          description: The announcement commented on (the site's comments only).
-        parentId:
-          type:
-            - string
-            - "null"
-          description: The comment replied to; `null` for a top-level comment.
-        depth:
-          type: integer
-          description: 0 for a top-level comment, one more for each level of reply (at most 999).
-        authorId:
-          type: string
-        author:
-          type: string
-          description: The author's nickname.
-        authorAvatarPath:
-          type: string
-          description: Path under the distribution root (see GET /distribution/source); `""` for none.
-        body:
-          type: string
-          description: Plain text, lines ending in `\n`.
-        createdAt:
-          type: string
-          format: date-time
-        editedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When the text was last changed; `null` if never.
-        deleted:
-          type: boolean
-          description: Deleted by its author.
-        removed:
-          type: boolean
-          description: Removed by a moderator.
-        score:
-          type: integer
-          description: Equal to `upvotes`.
-        upvotes:
-          type: integer
-        downvotes:
-          type: integer
-        myVote:
-          type: integer
-          enum:
-            - 1
-            - 0
-            - -1
-          description: The viewer's own vote; 0 for none or when not signed in.
-        replyCount:
-          type: integer
-          description: How many direct replies it has.
-        replies:
-          type: array
-          description: The replies loaded below it, in the order asked for; always an array.
-          items:
-            $ref: "#/components/schemas/Comment"
-    CommentList:
-      type: object
-      description: A page of comments out of their threads.
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Comment"
-        total:
-          type: integer
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 20
-    CommentPage:
-      type: object
-      description: One page of a thread's top-level comments with their reply trees (Go `comments.Page`).
-      required:
-        - items
-        - total
-        - commentCount
-        - page
-        - pageSize
-        - sort
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Comment"
-        total:
-          type: integer
-          description: How many top-level comments the thread has.
-        commentCount:
-          type: integer
-          description: How many comments the thread has, replies included.
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          description: Always 20.
-        sort:
-          type: string
-          description: The order used.
-          enum:
-            - best
-            - top
-            - new
-            - old
-            - controversial
     CreateChartRequest:
       type: object
       description: The form of a new chart. File fields may each appear once, as a part with a file name; text fields once, without a file name; any other field is refused. A text field is at most 4000 bytes (`difficultyMakers` 64 KiB).
@@ -913,19 +764,6 @@ components:
         bpm:
           type: string
           description: Only read when registering a song without files; a positive number up to 10000 as text, or empty for unknown.
-    CreateCommentRequest:
-      type: object
-      required:
-        - body
-      properties:
-        body:
-          type: string
-          description: The text, 1–10000 characters after trimming; no control characters but newline and tab.
-        parentId:
-          type:
-            - string
-            - "null"
-          description: The comment to reply to, on the same thread; leave out for a top-level comment.
     DanAttempt:
       type: object
       description: A recorded dan attempt.
@@ -3600,28 +3438,6 @@ components:
             playCount:
               type: integer
               description: Only with `view=best`; how many plays the row stands for.
-    VoteResult:
-      type: object
-      description: A comment's tally after the viewer's vote was applied.
-      required:
-        - score
-        - upvotes
-        - downvotes
-        - myVote
-      properties:
-        score:
-          type: integer
-          description: Equal to `upvotes`.
-        upvotes:
-          type: integer
-        downvotes:
-          type: integer
-        myVote:
-          type: integer
-          enum:
-            - 1
-            - 0
-            - -1
     Activity:
       additionalProperties: false
       properties:
@@ -3895,6 +3711,164 @@ components:
         - nickname
         - avatarPath
       type: object
+    Comment:
+      additionalProperties: false
+      description: One node of a comment thread. A comment deleted by its author (`deleted`) or removed by a moderator (`removed`) keeps its place while replies remain, with `authorId`, `author`, `authorAvatarPath` and `body` empty. Exactly one of `chartId`, `danId` and `announcementId` says what it hangs on; the site's comments always carry `announcementId`.
+      properties:
+        announcementId:
+          description: The announcement commented on (the site's comments only).
+          type: string
+        author:
+          description: The author's nickname.
+          type: string
+        authorAvatarPath:
+          description: Path under the distribution root (see GET /distribution/source); `""` for none.
+          type: string
+        authorId:
+          type: string
+        body:
+          description: Plain text, lines ending in `\n`.
+          type: string
+        chartId:
+          description: The chart of the song commented on (a source's comments only).
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        danId:
+          description: The dan course commented on (a source's comments only).
+          type: string
+        danTitle:
+          additionalProperties:
+            type: string
+          description: The dan course's title by language; only on a source's comment read by itself or in a player's history.
+          type: object
+        deleted:
+          description: Deleted by its author.
+          type: boolean
+        depth:
+          description: 0 for a top-level comment, one more for each level of reply (at most 999).
+          format: int64
+          type: integer
+        downvotes:
+          format: int64
+          type: integer
+        editedAt:
+          description: When the text was last changed; `null` if never.
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        myVote:
+          description: The viewer's own vote; 0 for none or when not signed in.
+          enum:
+            - 1
+            - 0
+            - -1
+          format: int64
+          type: integer
+        parentId:
+          description: The comment replied to; `null` for a top-level comment.
+          type:
+            - string
+            - "null"
+        removed:
+          description: Removed by a moderator.
+          type: boolean
+        replies:
+          description: The replies loaded below it, in the order asked for; always an array.
+          items:
+            $ref: '#/components/schemas/Comment'
+          type: array
+        replyCount:
+          description: How many direct replies it has.
+          format: int64
+          type: integer
+        score:
+          description: Equal to `upvotes`.
+          format: int64
+          type: integer
+        upvotes:
+          format: int64
+          type: integer
+      required:
+        - id
+        - parentId
+        - depth
+        - authorId
+        - author
+        - authorAvatarPath
+        - body
+        - createdAt
+        - editedAt
+        - deleted
+        - removed
+        - score
+        - upvotes
+        - downvotes
+        - myVote
+        - replyCount
+        - replies
+      type: object
+    CommentPage:
+      additionalProperties: false
+      properties:
+        commentCount:
+          description: Every comment of the thread, replies included.
+          format: int64
+          type: integer
+        items:
+          items:
+            $ref: '#/components/schemas/Comment'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          description: Always 20.
+          format: int64
+          type: integer
+        sort:
+          description: The order used.
+          enum:
+            - best
+            - top
+            - new
+            - old
+            - controversial
+          type: string
+        total:
+          description: Top-level comments of the thread.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - commentCount
+        - page
+        - pageSize
+        - sort
+      type: object
+    CommentThread:
+      additionalProperties: false
+      properties:
+        item:
+          $ref: '#/components/schemas/Comment'
+        sort:
+          description: The order used.
+          enum:
+            - best
+            - top
+            - new
+            - old
+            - controversial
+          type: string
+      required:
+        - item
+        - sort
+      type: object
     CountMyUnreadTitleNoticesResponse:
       additionalProperties: false
       properties:
@@ -3923,6 +3897,20 @@ components:
         - count
         - chats
         - cursor
+      type: object
+    CreateCommentRequest:
+      additionalProperties: false
+      properties:
+        body:
+          description: The text, 1–10000 characters after surrounding space is trimmed and line endings are made `\n`; no control characters other than newline and tab.
+          type: string
+        parentId:
+          description: The comment replied to, of the same thread; omitted or `null` for a top-level comment.
+          type:
+            - string
+            - "null"
+      required:
+        - body
       type: object
     CreateMyTitleReviewRequest:
       additionalProperties: false
@@ -4003,6 +3991,19 @@ components:
       required:
         - date
         - plays
+      type: object
+    Deleted:
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        purged:
+          description: The comment had no replies and is gone, with any placeholders above it left only for it; false when it stays as a placeholder for its replies.
+          type: boolean
+      required:
+        - ok
+        - purged
       type: object
     DirectoryUser:
       additionalProperties: false
@@ -4317,6 +4318,15 @@ components:
         - paint
         - background
         - colors
+      type: object
+    EditInputBody:
+      additionalProperties: false
+      properties:
+        body:
+          description: The new text, under the same rules as a new comment's.
+          type: string
+      required:
+        - body
       type: object
     FeaturedPlaylist:
       additionalProperties: false
@@ -5944,6 +5954,70 @@ components:
         - today
         - since
       type: object
+    VoteBody:
+      additionalProperties: false
+      properties:
+        value:
+          description: 1 upvote, -1 downvote (何意味), 0 withdraw the vote.
+          enum:
+            - 1
+            - 0
+            - -1
+          format: int64
+          type: integer
+      required:
+        - value
+      type: object
+    VoteResult:
+      additionalProperties: false
+      description: A comment's tally after the viewer's vote was applied.
+      properties:
+        downvotes:
+          format: int64
+          type: integer
+        myVote:
+          enum:
+            - 1
+            - 0
+            - -1
+          format: int64
+          type: integer
+        score:
+          description: Equal to `upvotes`.
+          format: int64
+          type: integer
+        upvotes:
+          format: int64
+          type: integer
+      required:
+        - score
+        - upvotes
+        - downvotes
+        - myVote
+      type: object
+    CommentList:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Comment'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          description: Always 20.
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+      type: object
     GetUploadRulesResponse:
       additionalProperties: false
       properties:
@@ -6362,376 +6436,6 @@ paths:
                 type: string
         "404":
           description: No such file or not a valid path (plain text on a development server); in production a `Problem` with `NOT_FOUND`.
-  /announcements/{id}/comments:
-    get:
-      operationId: listAnnouncementComments
-      tags:
-        - Comments
-      summary: List an announcement's comments
-      description: One page (20) of the announcement's top-level comments, each with its tree of replies (at most 1500 replies over the page; a reply cut off is reached through its own `GET /comments/{id}`). With a website session, `myVote` is the viewer's own vote.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The announcement's ID.
-          schema:
-            type: string
-        - name: sort
-          in: query
-          required: false
-          description: "Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first."
-          schema:
-            type: string
-            enum:
-              - best
-              - top
-              - new
-              - old
-              - controversial
-            default: best
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of comment trees.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CommentPage"
-        "400":
-          description: "`QUERY_INVALID` unknown `sort` or `page` out of range"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`ANNOUNCEMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    post:
-      operationId: createAnnouncementComment
-      tags:
-        - Comments
-      summary: Comment on an announcement
-      description: "Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author's own upvote is counted from the start. A player may post 8 comments a minute (429 `RATE_LIMITED` with `Retry-After: 60` beyond that). The body may be at most 64 KiB."
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The announcement's ID.
-          schema:
-            type: string
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          description: The `csrfToken` of `GET /me` for the current session.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - body
-              properties:
-                body:
-                  type: string
-                  description: The text, 1–10000 characters after surrounding space is trimmed and line endings are made `\n`; no control characters other than newline and tab.
-                parentId:
-                  type:
-                    - string
-                    - "null"
-                  description: The comment replied to, of the same announcement; omitted or `null` for a top-level comment.
-      responses:
-        "201":
-          description: The comment as posted.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Comment"
-        "400":
-          description: "`COMMENT_INVALID` empty, too long or with control characters, `COMMENT_TOO_DEEP` the parent is at depth 999"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`ANNOUNCEMENT_NOT_FOUND`, `COMMENT_NOT_FOUND` no such parent under this announcement"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED` the parent was deleted or removed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /comments/{id}:
-    get:
-      operationId: getCommentSite
-      tags:
-        - Comments
-      summary: Get an announcement comment thread
-      description: "A comment under an announcement and every reply below it (at most 1500): the comment's permalink. With a website session, `myVote` is the viewer's own vote."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: sort
-          in: query
-          required: false
-          description: Order of the replies at each depth, as for the list.
-          schema:
-            type: string
-            enum:
-              - best
-              - top
-              - new
-              - old
-              - controversial
-            default: best
-      responses:
-        "200":
-          description: The comment with its replies.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - item
-                  - sort
-                properties:
-                  item:
-                    $ref: "#/components/schemas/Comment"
-                  sort:
-                    type: string
-                    description: The order used.
-                    enum:
-                      - best
-                      - top
-                      - new
-                      - old
-                      - controversial
-        "400":
-          description: "`QUERY_INVALID` unknown `sort`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    patch:
-      operationId: editCommentSite
-      tags:
-        - Comments
-      summary: Edit an announcement comment
-      description: Changes the text of the signed-in player's own comment; `editedAt` is set when the text changed.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          description: The `csrfToken` of `GET /me` for the current session.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - body
-              properties:
-                body:
-                  type: string
-                  description: The new text, under the same rules as when posting (1–10000 characters).
-      responses:
-        "200":
-          description: The comment as it now reads (without its replies).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Comment"
-        "400":
-          description: "`COMMENT_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` not the comment's author"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteCommentSite
-      tags:
-        - Comments
-      summary: Delete an announcement comment
-      description: The author deletes their own comment, or the site administrator removes anyone's. A comment without replies disappears (with any deleted ancestors left only for it); one with replies keeps its place without author or text. Repeating the request on a comment already deleted changes nothing.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          description: The `csrfToken` of `GET /me` for the current session.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Deleted.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                  - purged
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-                  purged:
-                    type: boolean
-                    description: "`true` when the comment is gone altogether, `false` when a placeholder remains."
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` neither the author nor the site administrator"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /comments/{id}/vote:
-    put:
-      operationId: voteCommentSite
-      tags:
-        - Comments
-      summary: Vote on an announcement comment
-      description: Sets, changes or withdraws the signed-in player's vote on a comment. A downvote takes nothing off the score, which is the number of upvotes. A vote on a deleted comment can only be withdrawn.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: X-CSRF-Token
-          in: header
-          required: true
-          description: The `csrfToken` of `GET /me` for the current session.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - value
-              properties:
-                value:
-                  type: integer
-                  enum:
-                    - 1
-                    - 0
-                    - -1
-                  description: "`1` upvote, `-1` downvote, `0` withdraw."
-      responses:
-        "200":
-          description: The comment's tally after the vote.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VoteResult"
-        "400":
-          description: "`VOTE_INVALID` `value` missing or not 1, 0 or -1"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED` a vote other than 0 on a deleted comment"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /me/rewards:
     get:
       operationId: listMyRewards
@@ -8821,520 +8525,6 @@ paths:
                 $ref: "#/components/schemas/ListReplaysResponse"
         "400":
           description: "`QUERY_INVALID` unknown `sort`, `course` or `categoryId`, or a bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/comments:
-    get:
-      operationId: listChartComments
-      tags:
-        - Comments
-      summary: List a chart's comments
-      description: Anyone may call it; a signed-in caller also gets their own vote on each comment (`myVote`). One page of 20 top-level comments of a published chart, each with its reply tree (at most 1500 replies over the page; a reply cut off is reached through its parent's permalink). Replies are ordered like the top level.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID.
-          schema:
-            type: string
-        - name: sort
-          in: query
-          description: "`best` and `top` are the same order (most upvotes first); `controversial` puts the most 何意味 (downvotes) first."
-          schema:
-            type: string
-            enum:
-              - best
-              - top
-              - new
-              - old
-              - controversial
-            default: best
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the thread.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CommentPage"
-        "400":
-          description: "`QUERY_INVALID` unknown `sort` or bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    post:
-      operationId: createChartComment
-      tags:
-        - Comments
-      summary: Comment on a chart
-      description: Requires sign-in. Posts a top-level comment on a published chart, or with `parentId` a reply to a comment of the same chart. The new comment starts with its author's upvote. A player may post at most 8 comments a minute. The chart's owners are told of a top-level comment, the parent's author of a reply.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCommentRequest"
-      responses:
-        "201":
-          description: The comment as posted.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Comment"
-        "400":
-          description: "`COMMENT_INVALID` empty, over 10000 characters or with control characters, `COMMENT_TOO_DEEP` the parent is already 999 levels deep"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `COMMENT_NOT_FOUND` the parent does not exist or is on another thread"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED` the parent was deleted or removed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "429":
-          description: "`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`"
-          headers:
-            Retry-After:
-              description: Seconds to wait (60).
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/dans/{id}/comments:
-    get:
-      operationId: listDanComments
-      tags:
-        - Comments
-      summary: List a dan course's comments
-      description: Anyone may call it; a signed-in caller also gets their own vote on each comment. As a chart's comments, for a published 段位 course.
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Dan course ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - name: sort
-          in: query
-          description: "`best` and `top` are the same order (most upvotes first); `controversial` puts the most 何意味 (downvotes) first."
-          schema:
-            type: string
-            enum:
-              - best
-              - top
-              - new
-              - old
-              - controversial
-            default: best
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the thread.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CommentPage"
-        "400":
-          description: "`QUERY_INVALID` unknown `sort` or bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`DAN_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    post:
-      operationId: createDanComment
-      tags:
-        - Comments
-      summary: Comment on a dan course
-      description: Requires sign-in. As commenting on a chart, for a published 段位 course; the course's maker is told of a top-level comment.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Dan course ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCommentRequest"
-      responses:
-        "201":
-          description: The comment as posted.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Comment"
-        "400":
-          description: "`COMMENT_INVALID` empty, over 10000 characters or with control characters, `COMMENT_TOO_DEEP` the parent is already 999 levels deep"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`DAN_NOT_FOUND`, `COMMENT_NOT_FOUND` the parent does not exist or is on another thread"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED` the parent was deleted or removed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "429":
-          description: "`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`"
-          headers:
-            Retry-After:
-              description: Seconds to wait (60).
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/comments/{id}:
-    get:
-      operationId: getComment
-      tags:
-        - Comments
-      summary: Get a comment with its replies
-      description: "Anyone may call it; a signed-in caller also gets their own votes. A comment's permalink: the comment (of a published chart or course) and every reply below it, at most 1500, ordered by `sort`."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Comment ID.
-          schema:
-            type: string
-        - name: sort
-          in: query
-          description: Order of the replies.
-          schema:
-            type: string
-            enum:
-              - best
-              - top
-              - new
-              - old
-              - controversial
-            default: best
-      responses:
-        "200":
-          description: The comment and its reply tree.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - item
-                  - sort
-                properties:
-                  item:
-                    $ref: "#/components/schemas/Comment"
-                  sort:
-                    type: string
-                    description: The order applied.
-        "400":
-          description: "`QUERY_INVALID` unknown `sort`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    patch:
-      operationId: editComment
-      tags:
-        - Comments
-      summary: Edit your own comment
-      description: Requires sign-in; only the comment's author may edit it. Changes the text and sets `editedAt`.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Comment ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - body
-              properties:
-                body:
-                  type: string
-                  description: The new text, 1–10000 characters after trimming; no control characters but newline and tab.
-      responses:
-        "200":
-          description: The comment as it now reads.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Comment"
-        "400":
-          description: "`COMMENT_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not the author, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteComment
-      tags:
-        - Comments
-      summary: Delete or remove a comment
-      description: Requires sign-in; the comment's author may delete it and a source manager may remove anyone's (the author is then told, without the manager's name). A comment without replies disappears, together with placeholder ancestors left only for it; one with replies keeps its place without author or text. Repeating the request on a placeholder changes nothing.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Comment ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Done.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                  - purged
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-                  purged:
-                    type: boolean
-                    description: True when the comment was taken out entirely, false when it stays as a placeholder.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` neither the author nor a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/comments/{id}/vote:
-    put:
-      operationId: voteComment
-      tags:
-        - Comments
-      summary: Vote on a comment
-      description: "Requires sign-in. Sets, changes or withdraws the caller's vote: 1 is an upvote, -1 a 何意味 (\"what?\", which the API calls a downvote and which takes nothing off the score), 0 withdraws. Withdrawing stays possible after the comment was deleted. The author is told when the upvotes reach a milestone."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Comment ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - value
-              properties:
-                value:
-                  type: integer
-                  enum:
-                    - 1
-                    - 0
-                    - -1
-      responses:
-        "200":
-          description: The comment's tally after the vote.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VoteResult"
-        "400":
-          description: "`VOTE_INVALID` `value` missing or not 1, 0 or -1"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`COMMENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`COMMENT_DELETED` a vote other than 0 on a deleted or removed comment"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/users/{id}/comments:
-    get:
-      operationId: listUserComments
-      tags:
-        - Comments
-      summary: List a player's comments in this source
-      description: Anyone may call it; a signed-in caller also gets their own votes. The player's live comments on published charts and courses of this source, out of their threads (`replies` is always empty), 20 a page. Each names what it hangs on (`chartId`, or `danId` with `danTitle`).
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Player ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum:
-              - new
-              - top
-            default: new
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the player's comments.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CommentList"
-        "400":
-          description: "`QUERY_INVALID` unknown `sort` or bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND` the ID does not have the form of a player ID"
           content:
             application/json:
               schema:
@@ -12743,6 +11933,124 @@ paths:
       summary: Get an announcement
       tags:
         - Announcements
+  /announcements/{id}/comments:
+    get:
+      description: One page (20) of the announcement's top-level comments, each with its tree of replies (at most 1500 replies over the page; a reply cut off is reached through its own `GET /comments/{id}`). With a website session, `myVote` is the viewer's own vote.
+      operationId: listAnnouncementComments
+      parameters:
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+        - description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: best
+            description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+            enum:
+              - best
+              - top
+              - new
+              - old
+              - controversial
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentPage'
+          description: One page of comment trees.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort` or `page` out of range'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`ANNOUNCEMENT_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: List an announcement's comments
+      tags:
+        - Comments
+    post:
+      description: 'Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author''s own upvote is counted from the start. A player may post 8 comments a minute (429 `RATE_LIMITED` with `Retry-After: 60` beyond that). The body may be at most 64 KiB.'
+      operationId: createAnnouncementComment
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: The comment as posted.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_INVALID` empty, too long or with control characters, `COMMENT_TOO_DEEP` the parent is at depth 999'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`ANNOUNCEMENT_NOT_FOUND`, `COMMENT_NOT_FOUND` no such parent under this announcement'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED` the parent was deleted or removed'
+      security:
+        - session: []
+      summary: Comment on an announcement
+      tags:
+        - Comments
   /chats:
     get:
       description: The signed-in player's chats that have been written in, the latest written first (at most 200), and the cursor to wait for updates from.
@@ -13099,6 +12407,208 @@ paths:
       summary: Mark a chat read
       tags:
         - Chats
+  /comments/{id}:
+    delete:
+      description: The author deletes their own comment, or the site administrator removes anyone's. A comment without replies disappears (with any deleted ancestors left only for it); one with replies keeps its place without author or text. Repeating the request on a comment already deleted changes nothing.
+      operationId: deleteCommentSite
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+          description: Deleted.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` neither the author nor the site administrator'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Delete an announcement comment
+      tags:
+        - Comments
+    get:
+      description: 'A comment under an announcement and every reply below it (at most 1500): the comment''s permalink. With a website session, `myVote` is the viewer''s own vote.'
+      operationId: getCommentSite
+      parameters:
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+        - description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: best
+            description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+            enum:
+              - best
+              - top
+              - new
+              - old
+              - controversial
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentThread'
+          description: The comment with its replies.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: Get an announcement comment thread
+      tags:
+        - Comments
+    patch:
+      description: Changes the text of the signed-in player's own comment; `editedAt` is set when the text changed.
+      operationId: editCommentSite
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: The comment as it now reads (without its replies).
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_INVALID`'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` not the comment''s author'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED`'
+      security:
+        - session: []
+      summary: Edit an announcement comment
+      tags:
+        - Comments
+  /comments/{id}/vote:
+    put:
+      description: Sets, changes or withdraws the signed-in player's vote on a comment. A downvote takes nothing off the score, which is the number of upvotes. A vote on a deleted comment can only be withdrawn.
+      operationId: voteCommentSite
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
+          description: The comment's tally after the vote.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` `value` missing or not 1, 0 or -1'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED` a vote other than 0 on a deleted comment'
+      security:
+        - session: []
+      summary: Vote on an announcement comment
+      tags:
+        - Comments
   /don/catalog:
     get:
       description: 'Every part of the 3D Don and the files every Don shares, each file''s path given under the distribution root. Answered with `Cache-Control: public, max-age=60`. Readable from any website (`Access-Control-Allow-Origin: *`).'
@@ -14153,6 +13663,464 @@ paths:
       summary: List the titles a player holds
       tags:
         - Titles
+  /sources/{source}/charts/{id}/comments:
+    get:
+      description: Anyone may call it; a signed-in caller also gets their own vote on each comment (`myVote`). One page of 20 top-level comments of a published chart, each with its reply tree (at most 1500 replies over the page; a reply cut off is reached through its parent's permalink). Replies are ordered like the top level.
+      operationId: listChartComments
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+        - description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: best
+            description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+            enum:
+              - best
+              - top
+              - new
+              - old
+              - controversial
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentPage'
+          description: One page of the thread.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort` or bad `page`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: List a chart's comments
+      tags:
+        - Comments
+    post:
+      description: Requires sign-in. Posts a top-level comment on a published chart, or with `parentId` a reply to a comment of the same chart. The new comment starts with its author's upvote. A player may post at most 8 comments a minute. The chart's owners are told of a top-level comment, the parent's author of a reply.
+      operationId: createChartComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: The comment as posted.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_INVALID` empty, over 10000 characters or with control characters, `COMMENT_TOO_DEEP` the parent is already 999 levels deep'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `COMMENT_NOT_FOUND` the parent does not exist or is on another thread'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED` the parent was deleted or removed'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`'
+      security:
+        - session: []
+      summary: Comment on a chart
+      tags:
+        - Comments
+  /sources/{source}/comments/{id}:
+    delete:
+      description: Requires sign-in; the comment's author may delete it and a source manager may remove anyone's (the author is then told, without the manager's name). A comment without replies disappears, together with placeholder ancestors left only for it; one with replies keeps its place without author or text. Repeating the request on a placeholder changes nothing.
+      operationId: deleteComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+          description: Done.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` neither the author nor a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Delete or remove a comment
+      tags:
+        - Comments
+    get:
+      description: 'Anyone may call it; a signed-in caller also gets their own votes. A comment''s permalink: the comment (of a published chart or course) and every reply below it, at most 1500, ordered by `sort`.'
+      operationId: getComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+        - description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: best
+            description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+            enum:
+              - best
+              - top
+              - new
+              - old
+              - controversial
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentThread'
+          description: The comment and its reply tree.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: Get a comment with its replies
+      tags:
+        - Comments
+    patch:
+      description: Requires sign-in; only the comment's author may edit it. Changes the text and sets `editedAt`.
+      operationId: editComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: The comment as it now reads.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_INVALID`'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not the author, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED`'
+      security:
+        - session: []
+      summary: Edit your own comment
+      tags:
+        - Comments
+  /sources/{source}/comments/{id}/vote:
+    put:
+      description: 'Requires sign-in. Sets, changes or withdraws the caller''s vote: 1 is an upvote, -1 a 何意味 ("what?", which the API calls a downvote and which takes nothing off the score), 0 withdraws. Withdrawing stays possible after the comment was deleted. The author is told when the upvotes reach a milestone.'
+      operationId: voteComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The comment's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The comment's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
+          description: The comment's tally after the vote.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` `value` missing or not 1, 0 or -1'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED` a vote other than 0 on a deleted or removed comment'
+      security:
+        - session: []
+      summary: Vote on a comment
+      tags:
+        - Comments
+  /sources/{source}/dans/{id}/comments:
+    get:
+      description: Anyone may call it; a signed-in caller also gets their own vote on each comment. As a chart's comments, for a published 段位 course.
+      operationId: listDanComments
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+        - description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: best
+            description: 'Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.'
+            enum:
+              - best
+              - top
+              - new
+              - old
+              - controversial
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentPage'
+          description: One page of the thread.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort` or bad `page`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: List a dan course's comments
+      tags:
+        - Comments
+    post:
+      description: Requires sign-in. As commenting on a chart, for a published 段位 course; the course's maker is told of a top-level comment.
+      operationId: createDanComment
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The ID of what the comments hang on.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The ID of what the comments hang on.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: The comment as posted.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_INVALID` empty, over 10000 characters or with control characters, `COMMENT_TOO_DEEP` the parent is already 999 levels deep'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND`, `COMMENT_NOT_FOUND` the parent does not exist or is on another thread'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`COMMENT_DELETED` the parent was deleted or removed'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`'
+      security:
+        - session: []
+      summary: Comment on a dan course
+      tags:
+        - Comments
   /sources/{source}/upload-rules:
     get:
       description: The limits and formats an upload is judged by, for a client to check files before sending them. `validationVersion` names the TJA rules in force; it is also in every error of a source route.
@@ -14170,3 +14138,63 @@ paths:
         - Uploads
       parameters:
         - $ref: '#/components/parameters/Source'
+  /sources/{source}/users/{id}/comments:
+    get:
+      description: Anyone may call it; a signed-in caller also gets their own votes. The player's live comments on published charts and courses of this source, out of their threads (`replies` is always empty), 20 a page. Each names what it hangs on (`chartId`, or `danId` with `danTitle`).
+      operationId: listUserComments
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The player's account ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID.
+            type: string
+        - description: '`new`: newest first; `top`: most upvotes first.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: new
+            description: '`new`: newest first; `top`: most upvotes first.'
+            enum:
+              - new
+              - top
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentList'
+          description: One page of the player's comments.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort` or bad `page`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` the ID does not have the form of a player ID'
+      security:
+        - {}
+        - session: []
+      summary: List a player's comments in this source
+      tags:
+        - Comments

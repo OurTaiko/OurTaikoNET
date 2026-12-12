@@ -132,7 +132,7 @@ func tagsOf(ctx context.Context, db tagQuerier, chart, viewer string) ([]ChartTa
 // viewer which are theirs, which they have reported, and whether they decide reports.
 func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	subject, ok := chartSubject(w, r, s.DB, "")
+	subject, ok := subjectOf(w, r, chartSubject, s.DB, "")
 	if !ok {
 		return
 	}
@@ -270,7 +270,7 @@ func (s *Server) voteTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
+	subject, ok := subjectOf(w, r, chartSubject, tx, subjectWriteLock)
 	if !ok {
 		return
 	}
@@ -322,7 +322,7 @@ func (s *Server) addTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
+	subject, ok := subjectOf(w, r, chartSubject, tx, subjectWriteLock)
 	if !ok {
 		return
 	}
@@ -393,7 +393,7 @@ func (s *Server) reportTag(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	// The chart's row lock orders the report with a decision on the tag.
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
+	subject, ok := subjectOf(w, r, chartSubject, tx, subjectWriteLock)
 	if !ok {
 		return
 	}
@@ -608,7 +608,7 @@ func (s *Server) decideTagReport(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	r.SetPathValue("id", body.ChartID)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
+	subject, ok := subjectOf(w, r, chartSubject, tx, subjectWriteLock)
 	if !ok {
 		return
 	}

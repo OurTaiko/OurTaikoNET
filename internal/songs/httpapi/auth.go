@@ -11,6 +11,7 @@ import (
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // User is someone signed in, as the account center describes them; what IsAdmin means here
@@ -77,21 +78,49 @@ func (s *Server) gameSession(r *http.Request) (session, error) {
 	return v, signin.RecordActivity(r.Context(), s.DB, v.User.ID, false, rules.GameLogin)
 }
 func (s *Server) required(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
+	v, e := s.signedIn(r, csrf)
+	return v, !answered(w, e)
+}
+
+var (
+	errSignIn = web.NewProblem(http.StatusUnauthorized, "UNAUTHORIZED", "请先登录")
+	errCSRF   = web.NewProblem(http.StatusForbidden, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
+)
+
+// signedIn is who request r is from, as an operation's error: 401 when nobody is signed in and,
+// with csrf, 403 when a website's request lacks the session's CSRF token.
+func (s *Server) signedIn(r *http.Request, csrf bool) (session, error) {
 	v, e := s.current(r)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return v, errSignIn
+	}
 	if e != nil {
-		if errors.Is(e, pgx.ErrNoRows) {
-			problem(w, 401, "UNAUTHORIZED", "请先登录")
-		} else {
-			internal(w, e)
-		}
-		return v, false
+		return v, e
 	}
 	// A game signs in with a token, not a cookie: there is nothing for CSRF to protect.
 	if csrf && !isGameRequest(r) && r.Header.Get("X-CSRF-Token") != v.CSRF {
-		problem(w, 403, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
-		return v, false
+		return v, errCSRF
 	}
-	return v, true
+	return v, nil
+}
+
+// user is signedIn for an operation's handler.
+func (s *Server) user(ctx context.Context, csrf bool) (session, error) {
+	return s.signedIn(operations.Request(ctx), csrf)
+}
+
+// answered answers err, a problem or an internal error, unless it is nil; it says whether it
+// answered.
+func answered(w http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	if p, ok := err.(*web.Problem); ok {
+		problem(w, p.Status, p.Code, p.Message)
+	} else {
+		internal(w, err)
+	}
+	return true
 }
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	v, e := s.current(r)
