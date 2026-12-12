@@ -11,7 +11,7 @@ import (
 )
 
 // TestCorpus is the regression run against the original pipeline, skipped unless pointed at a
-// corpus (OurTaikoLogs/Fanmade/docs/2026-10-25-difficulty-constants.md has the full procedure):
+// corpus (OurTaikoLogs/OurTaikoNet/docs/2026-10-25-difficulty-constants.md has the full procedure):
 //
 //	CONSTANTS_GAPS=<dir>    the TJAAnalyzer worker's output (unit=ms, longNoteHandling=skip), one
 //	                        <name>.json per chart: the algorithms alone, on the gaps the Python saw
