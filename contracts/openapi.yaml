@@ -1009,24 +1009,6 @@ components:
             - string
             - "null"
           description: The comment to reply to, on the same thread; leave out for a top-level comment.
-    Crowns:
-      type: object
-      description: "Chart difficulties counted by the best clear reached on them: each once, and one played all good is also among the full combos and the cleared."
-      required:
-        - blocks
-        - cleared
-        - fullCombo
-        - allGood
-      properties:
-        blocks:
-          type: integer
-          description: Difficulties played.
-        cleared:
-          type: integer
-        fullCombo:
-          type: integer
-        allGood:
-          type: integer
     DanAttempt:
       type: object
       description: A recorded dan attempt.
@@ -1451,18 +1433,6 @@ components:
           type: boolean
           default: false
           description: Keep secret which chart this is.
-    DayStats:
-      type: object
-      required:
-        - date
-        - plays
-      properties:
-        date:
-          type: string
-          format: date
-          description: The day (UTC).
-        plays:
-          type: integer
     Difficulty:
       type: object
       description: "One chart block (Go `tja.Difficulty`): a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course."
@@ -2110,16 +2080,6 @@ components:
               type: integer
               format: int64
               description: Place on the block's leaderboard, from 1; equal scores share a rank.
-    LevelStats:
-      allOf:
-        - $ref: "#/components/schemas/Crowns"
-        - type: object
-          required:
-            - level
-          properties:
-            level:
-              type: integer
-              description: The star level.
     ListChartsResponse:
       type: object
       required:
@@ -2236,62 +2196,6 @@ components:
             - score
             - level
           description: The order applied.
-    ListUserScoresSiteResponse:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-        - view
-        - sort
-        - sources
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/SourceScore"
-        total:
-          type: integer
-          description: Rows over all selected sources.
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          description: Always 50.
-        view:
-          type: string
-          enum:
-            - best
-            - all
-          description: The view answered.
-        sort:
-          type: string
-          enum:
-            - level
-            - score
-            - recent
-          description: The order answered.
-        sources:
-          type: array
-          description: Each selected source and how its part went.
-          items:
-            allOf:
-              - $ref: "#/components/schemas/PlayerSource"
-              - type: object
-                required:
-                  - count
-                  - truncated
-                properties:
-                  count:
-                    type: integer
-                    description: The source's rows before paging.
-                  truncated:
-                    type: boolean
-                    description: Always false; kept for older clients.
-                  error:
-                    type: string
-                    description: Present (`unreadable`) when the source could not be read; its rows are then missing.
     LoginGameResponse:
       type: object
       required:
@@ -2507,73 +2411,6 @@ components:
                 $ref: "#/components/schemas/MutableNotificationKind"
               enabled:
                 type: boolean
-    PlayerReport:
-      allOf:
-        - $ref: "#/components/schemas/Crowns"
-        - type: object
-          required:
-            - period
-            - from
-            - to
-            - plays
-            - days
-            - top
-            - sources
-          properties:
-            period:
-              type: string
-              description: The period as asked for.
-            from:
-              type: string
-              format: date-time
-              description: The period's start (inclusive, UTC).
-            to:
-              type: string
-              format: date-time
-              description: The period's end (exclusive, UTC).
-            plays:
-              type: integer
-              description: Plays within the period.
-            days:
-              type: integer
-              description: Days (UTC) with a play.
-            top:
-              type: array
-              description: The five difficulties played most; the better score first among those played as often.
-              maxItems: 5
-              items:
-                $ref: "#/components/schemas/ReportBlock"
-            sources:
-              type: array
-              items:
-                $ref: "#/components/schemas/SourceStats"
-    PlayerStats:
-      allOf:
-        - $ref: "#/components/schemas/Crowns"
-        - type: object
-          required:
-            - plays
-            - levels
-            - days
-            - sources
-          properties:
-            plays:
-              type: integer
-              description: Plays on published charts, all sources.
-            levels:
-              type: array
-              description: The same counts for each star level with a play, hardest first.
-              items:
-                $ref: "#/components/schemas/LevelStats"
-            days:
-              type: array
-              description: The plays of each of the last 30 days (UTC), oldest first, days without a play included.
-              items:
-                $ref: "#/components/schemas/DayStats"
-            sources:
-              type: array
-              items:
-                $ref: "#/components/schemas/SourceStats"
     Playlist:
       type: object
       description: An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's is a word, and it has no owner and cannot be edited or kept as a favorite.
@@ -2943,49 +2780,6 @@ components:
           description: The notes ランダム flipped, as ascending indexes into the block's notes. Present in a recording; left out of a score's `options`.
           items:
             type: integer
-    ReportBlock:
-      type: object
-      description: A chart difficulty a player played in a report's period.
-      required:
-        - source
-        - chartId
-        - title
-        - titleTranslations
-        - course
-        - side
-        - level
-        - plays
-        - best
-        - ClearStatus
-      properties:
-        source:
-          type: string
-          description: The source's ID.
-        chartId:
-          type: string
-        title:
-          type: string
-          description: The song's title.
-        titleTranslations:
-          type: object
-          description: The song's title in other languages, as the chart stores it.
-          additionalProperties: true
-        course:
-          type: string
-        side:
-          type: string
-        level:
-          type: integer
-        plays:
-          type: integer
-          description: Plays within the period.
-        best:
-          type: integer
-          format: int64
-          description: The best score of those plays.
-        ClearStatus:
-          type: integer
-          description: "The best clear of those plays: 0 not cleared, 1 cleared, 2 full combo, 3 all good."
     ReportedChart:
       type: object
       description: What the report queue shows of a chart.
@@ -3422,120 +3216,6 @@ components:
           type: string
           format: uri
           description: The canonical root (`https://distrib.ourtaiko.org/`), to retry a path under when the mirror fails.
-    SourceScore:
-      type: object
-      description: "One row of a player's list: a play (or, in the best view, the best play of a chart difficulty), with the song's title, the difficulty's level and the source it was played on."
-      required:
-        - id
-        - songId
-        - difficultyId
-        - course
-        - side
-        - good
-        - ok
-        - bad
-        - score
-        - drumroll
-        - max_combo
-        - ClearStatus
-        - isLatest
-        - submittedAt
-        - title
-        - titleTranslations
-        - level
-        - source
-        - chartUrl
-        - scoreUrl
-        - hasReplay
-      properties:
-        id:
-          type: string
-          description: The play's ID.
-        songId:
-          type: string
-          description: The chart's ID.
-        difficultyId:
-          type: integer
-          format: int64
-          description: The chart difficulty played.
-        course:
-          type: string
-          description: "The course: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`."
-        side:
-          type: string
-          description: The side of the difficulty played, as the source's chart gives it.
-        good:
-          type: integer
-          format: int64
-        ok:
-          type: integer
-          format: int64
-        bad:
-          type: integer
-          format: int64
-        score:
-          type: integer
-          format: int64
-        drumroll:
-          type: integer
-          format: int64
-        max_combo:
-          type: integer
-          format: int64
-        ClearStatus:
-          type: integer
-          description: "The play's clear: 0 not cleared, 1 cleared, 2 full combo, 3 all good."
-        isLatest:
-          type: boolean
-          description: Whether the play is of the song's current files.
-        submittedAt:
-          type: string
-          format: date-time
-        title:
-          type: string
-          description: The song's title.
-        titleTranslations:
-          type: object
-          description: The song's title in other languages, as the chart stores it.
-          additionalProperties: true
-        level:
-          type: integer
-          description: The difficulty's star level.
-        bestClearStatus:
-          type: integer
-          description: Best view only (absent in `view=all`); the best clear status among the plays considered.
-        playCount:
-          type: integer
-          description: Best view only (absent in `view=all`); how many plays were considered.
-        source:
-          type: string
-          description: The source's ID.
-        chartUrl:
-          type: string
-          description: The address of the chart's page on the website.
-        scoreUrl:
-          type: string
-          description: The address of the play's own page on the website.
-        hasReplay:
-          type: boolean
-          description: Whether the play has a recording.
-    SourceStats:
-      description: One source's part of the sums.
-      allOf:
-        - $ref: "#/components/schemas/Crowns"
-        - type: object
-          required:
-            - id
-            - plays
-          properties:
-            id:
-              type: string
-              description: The source's ID.
-            plays:
-              type: integer
-            error:
-              type: string
-              description: Present (`unreadable`) when the source could not be read; it is then left out of the sums.
     StagedUpload:
       type: object
       description: A file kept for a chart submission.
@@ -4286,6 +3966,20 @@ components:
         - combo
         - achievedAt
       type: object
+    DayStats:
+      additionalProperties: false
+      properties:
+        date:
+          description: The day (UTC).
+          format: date
+          type: string
+        plays:
+          format: int64
+          type: integer
+      required:
+        - date
+        - plays
+      type: object
     DirectoryUser:
       additionalProperties: false
       description: One player of the directory.
@@ -4813,6 +4507,33 @@ components:
       required:
         - ids
       type: object
+    LevelStats:
+      additionalProperties: false
+      properties:
+        allGood:
+          format: int64
+          type: integer
+        blocks:
+          description: Difficulties played.
+          format: int64
+          type: integer
+        cleared:
+          format: int64
+          type: integer
+        fullCombo:
+          format: int64
+          type: integer
+        level:
+          description: The star level.
+          format: int64
+          type: integer
+      required:
+        - level
+        - blocks
+        - cleared
+        - fullCombo
+        - allGood
+      type: object
     ListActivityResponse:
       additionalProperties: false
       properties:
@@ -4981,6 +4702,51 @@ components:
       required:
         - badges
         - history
+      type: object
+    ListUserScoresSiteResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SourceScore'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          description: Always 50.
+          format: int64
+          type: integer
+        sort:
+          description: The order answered.
+          enum:
+            - level
+            - score
+            - recent
+          type: string
+        sources:
+          description: Each selected source and how its part went.
+          items:
+            $ref: '#/components/schemas/SourceStatus'
+          type: array
+        total:
+          description: Rows over all selected sources.
+          format: int64
+          type: integer
+        view:
+          description: The view answered.
+          enum:
+            - best
+            - all
+          type: string
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+        - view
+        - sort
+        - sources
       type: object
     ListUserTitlesResponse:
       additionalProperties: false
@@ -5207,6 +4973,64 @@ components:
         - part
         - id
       type: object
+    PlayerReport:
+      additionalProperties: false
+      properties:
+        allGood:
+          format: int64
+          type: integer
+        blocks:
+          description: Difficulties played.
+          format: int64
+          type: integer
+        cleared:
+          format: int64
+          type: integer
+        days:
+          description: Days (UTC) with a play.
+          format: int64
+          type: integer
+        from:
+          description: The period's start (inclusive, UTC).
+          format: date-time
+          type: string
+        fullCombo:
+          format: int64
+          type: integer
+        period:
+          description: The period as asked for.
+          type: string
+        plays:
+          description: Plays within the period.
+          format: int64
+          type: integer
+        sources:
+          items:
+            $ref: '#/components/schemas/SourceStats'
+          type: array
+        to:
+          description: The period's end (exclusive, UTC).
+          format: date-time
+          type: string
+        top:
+          description: The five difficulties played most; the better score first among those played as often.
+          items:
+            $ref: '#/components/schemas/ReportBlock'
+          maxItems: 5
+          type: array
+      required:
+        - period
+        - from
+        - to
+        - plays
+        - days
+        - top
+        - sources
+        - blocks
+        - cleared
+        - fullCombo
+        - allGood
+      type: object
     PlayerSource:
       additionalProperties: false
       description: A song source whose plays are shown.
@@ -5224,6 +5048,50 @@ components:
         - id
         - name
         - site
+      type: object
+    PlayerStats:
+      additionalProperties: false
+      properties:
+        allGood:
+          format: int64
+          type: integer
+        blocks:
+          description: Difficulties played.
+          format: int64
+          type: integer
+        cleared:
+          format: int64
+          type: integer
+        days:
+          description: The plays of each of the last 30 days (UTC), oldest first, days without a play included.
+          items:
+            $ref: '#/components/schemas/DayStats'
+          type: array
+        fullCombo:
+          format: int64
+          type: integer
+        levels:
+          description: The same counts for each star level with a play, hardest first.
+          items:
+            $ref: '#/components/schemas/LevelStats'
+          type: array
+        plays:
+          description: Plays on published charts, all sources.
+          format: int64
+          type: integer
+        sources:
+          items:
+            $ref: '#/components/schemas/SourceStats'
+          type: array
+      required:
+        - plays
+        - levels
+        - days
+        - sources
+        - blocks
+        - cleared
+        - fullCombo
+        - allGood
       type: object
     ProfileUser:
       additionalProperties: false
@@ -5280,6 +5148,53 @@ components:
         - commentCount
         - karma
         - playlistCount
+      type: object
+    ReportBlock:
+      additionalProperties: false
+      description: A chart difficulty a player played in a report's period.
+      properties:
+        ClearStatus:
+          description: 'The best clear of those plays: 0 not cleared, 1 cleared, 2 full combo, 3 all good.'
+          format: int64
+          type: integer
+        best:
+          description: The best score of those plays.
+          format: int64
+          type: integer
+        chartId:
+          type: string
+        course:
+          type: string
+        level:
+          format: int64
+          type: integer
+        plays:
+          description: Plays within the period.
+          format: int64
+          type: integer
+        side:
+          type: string
+        source:
+          description: The source's ID.
+          type: string
+        title:
+          description: The song's title.
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          description: The song's title in other languages, as the chart stores it.
+          type: object
+      required:
+        - source
+        - chartId
+        - title
+        - titleTranslations
+        - course
+        - side
+        - level
+        - plays
+        - best
+        - ClearStatus
       type: object
     RewardRule:
       additionalProperties: false
@@ -5440,6 +5355,172 @@ components:
         - code
         - fixed
         - gone
+      type: object
+    SourceScore:
+      additionalProperties: false
+      description: 'One row of a player''s list: a play (or, in the best view, the best play of a chart difficulty), with the song''s title, the difficulty''s level and the source it was played on.'
+      properties:
+        ClearStatus:
+          description: 'The play''s clear: 0 not cleared, 1 cleared, 2 full combo, 3 all good.'
+          format: int64
+          type: integer
+        bad:
+          format: int64
+          type: integer
+        bestClearStatus:
+          description: Best view only (absent in `view=all`); the best clear status among the plays considered.
+          format: int64
+          type: integer
+        chartUrl:
+          description: The address of the chart's page on the website.
+          type: string
+        course:
+          description: 'The course: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`.'
+          type: string
+        difficultyId:
+          description: The chart difficulty played.
+          format: int64
+          type: integer
+        drumroll:
+          format: int64
+          type: integer
+        good:
+          format: int64
+          type: integer
+        hasReplay:
+          description: Whether the play has a recording.
+          type: boolean
+        id:
+          description: The play's ID.
+          type: string
+        isLatest:
+          description: Whether the play is of the song's current files.
+          type: boolean
+        level:
+          description: The difficulty's star level.
+          format: int64
+          type: integer
+        max_combo:
+          format: int64
+          type: integer
+        ok:
+          format: int64
+          type: integer
+        playCount:
+          description: Best view only (absent in `view=all`); how many plays were considered.
+          format: int64
+          type: integer
+        score:
+          format: int64
+          type: integer
+        scoreUrl:
+          description: The address of the play's own page on the website.
+          type: string
+        side:
+          description: The side of the difficulty played, as the source's chart gives it.
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        source:
+          description: The source's ID.
+          type: string
+        submittedAt:
+          format: date-time
+          type: string
+        title:
+          description: The song's title.
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          description: The song's title in other languages, as the chart stores it.
+          type: object
+      required:
+        - id
+        - songId
+        - difficultyId
+        - course
+        - side
+        - good
+        - ok
+        - bad
+        - score
+        - drumroll
+        - max_combo
+        - ClearStatus
+        - isLatest
+        - submittedAt
+        - title
+        - titleTranslations
+        - level
+        - source
+        - chartUrl
+        - scoreUrl
+        - hasReplay
+      type: object
+    SourceStats:
+      additionalProperties: false
+      description: One source's part of the sums.
+      properties:
+        allGood:
+          format: int64
+          type: integer
+        blocks:
+          description: Difficulties played.
+          format: int64
+          type: integer
+        cleared:
+          format: int64
+          type: integer
+        error:
+          description: Present (`unreadable`) when the source could not be read; it is then left out of the sums.
+          type: string
+        fullCombo:
+          format: int64
+          type: integer
+        id:
+          description: The source's ID.
+          type: string
+        plays:
+          format: int64
+          type: integer
+      required:
+        - id
+        - plays
+        - blocks
+        - cleared
+        - fullCombo
+        - allGood
+      type: object
+    SourceStatus:
+      additionalProperties: false
+      description: A selected source and how its part went.
+      properties:
+        count:
+          description: The source's rows before paging.
+          format: int64
+          type: integer
+        error:
+          description: Present (`unreadable`) when the source could not be read; its rows are then missing.
+          type: string
+        id:
+          description: The source's ID (`fanmade`, `official`).
+          type: string
+        name:
+          description: The source's display name.
+          type: string
+        site:
+          description: The address of the source's pages on the website, for links.
+          type: string
+        truncated:
+          description: Always false; kept for older clients.
+          type: boolean
+      required:
+        - count
+        - truncated
+        - id
+        - name
+        - site
       type: object
     Title:
       additionalProperties: false
@@ -6624,147 +6705,6 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "422":
           description: "`REWARDS_INVALID` `ids` is empty or has more than 50"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /users/{id}/scores:
-    get:
-      operationId: listUserScoresSite
-      tags:
-        - Players
-      summary: List a player's scores across sources
-      description: "The player's plays on published charts of every source (or one, with `source`) in one list, 50 rows a page. `view=best` gives one row per chart difficulty: the highest score among the plays of the song's current files (or of replaced files while the difficulty has none of the current ones), with the best clear status and the count of those plays. `view=all` gives every play. A source that cannot be read is reported in `sources[].error` while the others still show. An ID that no player has answers an empty list."
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - name: view
-          in: query
-          schema:
-            type: string
-            enum:
-              - best
-              - all
-            default: best
-        - name: sort
-          in: query
-          description: "`level`: highest level first, then score. `score`: highest score first, then latest. `recent`: latest first. Default `level` for `view=best`, `recent` for `view=all`."
-          schema:
-            type: string
-            enum:
-              - level
-              - score
-              - recent
-        - name: course
-          in: query
-          description: Only plays of this course.
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: source
-          in: query
-          description: A source's ID (`fanmade`, `official`), or `all`.
-          schema:
-            type: string
-            default: all
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the player's scores
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListUserScoresSiteResponse"
-        "400":
-          description: "`QUERY_INVALID` (`view`, `sort`, `course`, `source` or `page` invalid)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /users/{id}/stats:
-    get:
-      operationId: getUserStats
-      tags:
-        - Players
-      summary: Get a player's play statistics
-      description: "Sums up the player's plays on every source: how many, the chart difficulties played counted by the best clear reached on them, the same for each star level, and the plays of each of the last 30 days (UTC). The difficulties follow the rules of the best view of the score list. A source that cannot be read is reported in `sources[].error` and left out of the sums."
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The player's statistics
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PlayerStats"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /users/{id}/report:
-    get:
-      operationId: getUserReport
-      tags:
-        - Players
-      summary: Get a player's monthly or yearly report
-      description: "The player's calendar month or year (UTC) on every source: the plays of the period, the days with a play, the chart difficulties played counted by the best clear reached within the period, and the five difficulties played most. Plays on published charts count, whichever files they were of. A source that cannot be read is reported in `sources[].error` and left out of the sums."
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - name: period
-          in: query
-          required: true
-          description: A year (`2026`) or a month (`2026-11`); the year 2000 or later.
-          schema:
-            type: string
-            pattern: ^(\d{4})(-(0[1-9]|1[0-2]))?$
-      responses:
-        "200":
-          description: The player's report of the period
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PlayerReport"
-        "400":
-          description: "`QUERY_INVALID` (`period` missing or not `YYYY` / `YYYY-MM`)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
           content:
             application/json:
               schema:
@@ -13991,6 +13931,166 @@ paths:
       summary: Get a player's nameplate
       tags:
         - Nameplates
+  /users/{id}/report:
+    get:
+      description: 'The player''s calendar month or year (UTC) on every source: the plays of the period, the days with a play, the chart difficulties played counted by the best clear reached within the period, and the five difficulties played most. Plays on published charts count, whichever files they were of. A source that cannot be read is reported in `sources[].error` and left out of the sums.'
+      operationId: getUserReport
+      parameters:
+        - description: The player's account ID (32 lowercase hexadecimal digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID (32 lowercase hexadecimal digits).
+            type: string
+        - description: A year (`2026`) or a month (`2026-11`); the year 2000 or later.
+          explode: false
+          in: query
+          name: period
+          required: true
+          schema:
+            description: A year (`2026`) or a month (`2026-11`); the year 2000 or later.
+            pattern: ^(\d{4})(-(0[1-9]|1[0-2]))?$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerReport'
+          description: The player's report of the period
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (`period` missing or not `YYYY` / `YYYY-MM`)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` (malformed ID)'
+      security: []
+      summary: Get a player's monthly or yearly report
+      tags:
+        - Players
+  /users/{id}/scores:
+    get:
+      description: 'The player''s plays on published charts of every source (or one, with `source`) in one list, 50 rows a page. `view=best` gives one row per chart difficulty: the highest score among the plays of the song''s current files (or of replaced files while the difficulty has none of the current ones), with the best clear status and the count of those plays. `view=all` gives every play. A source that cannot be read is reported in `sources[].error` while the others still show. An ID that no player has answers an empty list.'
+      operationId: listUserScoresSite
+      parameters:
+        - description: The player's account ID (32 lowercase hexadecimal digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID (32 lowercase hexadecimal digits).
+            type: string
+        - explode: false
+          in: query
+          name: view
+          schema:
+            default: best
+            enum:
+              - best
+              - all
+            type: string
+        - description: '`level`: highest level first, then score. `score`: highest score first, then latest. `recent`: latest first. Default `level` for `view=best`, `recent` for `view=all`.'
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: '`level`: highest level first, then score. `score`: highest score first, then latest. `recent`: latest first. Default `level` for `view=best`, `recent` for `view=all`.'
+            enum:
+              - level
+              - score
+              - recent
+            type: string
+        - description: Only plays of this course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Only plays of this course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: A source's ID (`fanmade`, `official`), or `all`.
+          explode: false
+          in: query
+          name: source
+          schema:
+            default: all
+            description: A source's ID (`fanmade`, `official`), or `all`.
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListUserScoresSiteResponse'
+          description: One page of the player's scores
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (`view`, `sort`, `course`, `source` or `page` invalid)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` (malformed ID)'
+      security: []
+      summary: List a player's scores across sources
+      tags:
+        - Players
+  /users/{id}/stats:
+    get:
+      description: 'Sums up the player''s plays on every source: how many, the chart difficulties played counted by the best clear reached on them, the same for each star level, and the plays of each of the last 30 days (UTC). The difficulties follow the rules of the best view of the score list. A source that cannot be read is reported in `sources[].error` and left out of the sums.'
+      operationId: getUserStats
+      parameters:
+        - description: The player's account ID (32 lowercase hexadecimal digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID (32 lowercase hexadecimal digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerStats'
+          description: The player's statistics
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` (malformed ID)'
+      security: []
+      summary: Get a player's play statistics
+      tags:
+        - Players
   /users/{id}/titles:
     get:
       description: The titles the player holds, most recently granted first, each with what gave it.

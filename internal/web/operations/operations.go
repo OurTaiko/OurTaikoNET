@@ -27,7 +27,8 @@
 //   - A struct of an input or answer embeds exported types only: huma does not see the fields
 //     of an unexported one (Register refuses it).
 //   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
-//     scalars only); a json.RawMessage of an object values:"<type of its values>" (tagged).
+//     scalars only); a json.RawMessage raw:"<JSON type>", or values:"<type of its values>" when it
+//     holds an object (tagged).
 package operations
 
 import (
@@ -271,6 +272,7 @@ func described(registry huma.Registry) {
 // tagged describes the fields huma cannot from their Go types alone:
 //   - null:"true", a pointer to a struct: its object or null (huma's nullable tag is for
 //     scalars only);
+//   - raw:"<type>", a json.RawMessage holding a value of that JSON type (string, number…);
 //   - values:"<type>", a json.RawMessage holding an object: an object of values of that type
 //     (any: of any), such as the translations of a name kept as their JSON.
 func tagged(registry huma.Registry) {
@@ -288,6 +290,9 @@ func tagged(registry huma.Registry) {
 				// The field keeps its description; the object is either branch.
 				s.Properties[json] = &huma.Schema{Description: p.Description,
 					OneOf: []*huma.Schema{{Ref: p.Ref}, {Type: "null"}}}
+			}
+			if raw := tag.Get("raw"); raw != "" {
+				p.Type = raw
 			}
 			switch values := tag.Get("values"); values {
 			case "":
