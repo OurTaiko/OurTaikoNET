@@ -13,11 +13,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
-	"ourtaiko.dev/net/internal/kit/cover"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/kit/tja"
-	"ourtaiko.dev/net/internal/kit/video"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 type Config struct {
@@ -118,11 +117,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		web.Respond(w, 200, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("GET /api/upload-rules", func(w http.ResponseWriter, r *http.Request) {
-		web.Respond(w, 200, map[string]any{"validationVersion": tja.Version, "maxTjaBytes": tja.MaxTJA, "maxAudioBytes": tja.MaxAudio, "maxCoverBytes": cover.MaxBytes, "coverExtensions": []string{".jpg", ".png", ".webp"}, "encodings": []string{"utf-8"}, "audioCodecs": []string{"vorbis", "mp3"}, "audioExtensions": []string{".ogg", ".mp3"},
-			"maxMovieBytes": video.MaxBytes, "movieExtensions": []string{".mp4", ".webm", ".mov"},
-			"movieOutput": map[string]any{"codec": "h264", "extension": "." + video.Extension, "maxWidth": video.MaxWidth, "maxHeight": video.MaxHeight, "maxFps": video.MaxFPS, "maxKbps": video.MaxKbps, "audio": false}})
-	})
+	s.Operations(operations.New(mux, operations.Config{Extra: answers.Extra}))
 	mux.HandleFunc("GET /api/categories", s.categories)
 	mux.HandleFunc("GET /api/events", s.eventList)
 	mux.HandleFunc("POST /api/events", s.createEvent)

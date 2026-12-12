@@ -1,0 +1,165 @@
+package operations
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+	"ourtaiko.dev/net/internal/web"
+)
+
+type item struct {
+	Name  string   `json:"name"`
+	Tags  []string `json:"tags"`
+	Score int      `json:"score"`
+}
+
+type itemInput struct {
+	Page int `query:"page" minimum:"1" maximum:"10000" default:"1"`
+	Body item
+}
+
+// served is a part with a few routes, served as a part of the site serves them: every
+// answer has an X-Request-ID before the mux sees the request.
+func served(t *testing.T) http.Handler {
+	t.Helper()
+	mux := http.NewServeMux()
+	api := New(mux, Config{Extra: map[string]any{"validationVersion": "tja-test"}})
+	Register(api, huma.Operation{OperationID: "getItem", Method: http.MethodGet, Path: "/items/{name}"},
+		func(_ context.Context, in *struct {
+			Name string `path:"name"`
+		}) (*struct{ Body item }, error) {
+			switch in.Name {
+			case "missing":
+				return nil, web.NewProblem(http.StatusNotFound, "ITEM_NOT_FOUND", "没有这个")
+			case "broken":
+				return nil, errors.New("database is down")
+			}
+			return &struct{ Body item }{item{Name: in.Name, Tags: []string{"<b>"}, Score: 1}}, nil
+		})
+	Register(api, huma.Operation{OperationID: "putItem", Method: http.MethodPut, Path: "/items"},
+		func(_ context.Context, in *itemInput) (*struct{ Body item }, error) {
+			return &struct{ Body item }{in.Body}, nil
+		})
+	// A route registered the old way lives beside them.
+	mux.HandleFunc("GET /api/plain", func(w http.ResponseWriter, r *http.Request) {
+		web.Problems{}.Problem(w, http.StatusTeapot, "PLAIN", "旧路由")
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Request-ID", "req-1")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func do(h http.Handler, method, target, contentType, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// An answer is written byte for byte as web.Respond writes it.
+func TestAnswersAsRespond(t *testing.T) {
+	w := do(served(t), "GET", "/api/items/a", "", "")
+	want := httptest.NewRecorder()
+	web.Respond(want, 200, item{Name: "a", Tags: []string{"<b>"}, Score: 1})
+	if w.Code != 200 || w.Body.String() != want.Body.String() {
+		t.Fatalf("got %d %q, want 200 %q", w.Code, w.Body, want.Body)
+	}
+	if got := w.Header().Get("Content-Type"); got != web.ContentTypeJSON {
+		t.Fatalf("Content-Type %q", got)
+	}
+	if w.Header().Get("Link") != "" || strings.Contains(w.Body.String(), "$schema") {
+		t.Fatalf("huma's schema links are in the answer: %v %s", w.Header(), w.Body)
+	}
+}
+
+// Every problem, the handler's own and huma's, is answered as web.Problems answers it.
+func TestProblemsAsProblems(t *testing.T) {
+	h := served(t)
+	big := `{"name":"` + strings.Repeat("x", MaxBodyBytes) + `","tags":[],"score":1}`
+	for _, c := range []struct {
+		name, method, target, contentType, body string
+		status                                  int
+		code                                    string
+	}{
+		{"handler's problem", "GET", "/api/items/missing", "", "", 404, "ITEM_NOT_FOUND"},
+		{"handler's error", "GET", "/api/items/broken", "", "", 503, "SERVICE_UNAVAILABLE"},
+		{"not JSON", "PUT", "/api/items", "text/plain", `{}`, 415, "CONTENT_TYPE_INVALID"},
+		{"no Content-Type", "PUT", "/api/items", "", `{"name":"a","tags":[],"score":1}`, 415, "CONTENT_TYPE_INVALID"},
+		{"malformed body", "PUT", "/api/items", "application/json", `{`, 400, "REQUEST_INVALID"},
+		{"unknown field", "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":1,"x":1}`, 400, "REQUEST_INVALID"},
+		{"wrong type", "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":"1"}`, 400, "REQUEST_INVALID"},
+		{"missing field", "PUT", "/api/items", "application/json", `{"name":"a","tags":[]}`, 400, "REQUEST_INVALID"},
+		{"bad query", "PUT", "/api/items?page=0", "application/json", `{"name":"a","tags":[],"score":1}`, 400, "QUERY_INVALID"},
+		{"too large", "PUT", "/api/items", "application/json", big, 413, "REQUEST_TOO_LARGE"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := do(h, c.method, c.target, c.contentType, c.body)
+			if w.Code != c.status {
+				t.Fatalf("status %d, want %d: %s", w.Code, c.status, w.Body)
+			}
+			if got := w.Header().Get("Content-Type"); got != web.ContentTypeJSON {
+				t.Fatalf("Content-Type %q", got)
+			}
+			// The body web.Problems would write for the same problem, the part's extra field
+			// included.
+			want := httptest.NewRecorder()
+			want.Header().Set("X-Request-ID", "req-1")
+			web.Problems{Extra: map[string]any{"validationVersion": "tja-test"}}.Problem(want, c.status, c.code, message(t, w.Body.Bytes()))
+			if w.Body.String() != want.Body.String() {
+				t.Fatalf("got %s, want %s", w.Body, want.Body)
+			}
+		})
+	}
+	if w := do(h, "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":1}`); w.Code != 200 {
+		t.Fatalf("a good request: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "GET", "/api/plain", "", ""); w.Code != http.StatusTeapot || !bytes.Contains(w.Body.Bytes(), []byte(`"PLAIN"`)) {
+		t.Fatalf("the route registered with HandleFunc: %d %s", w.Code, w.Body)
+	}
+}
+
+func message(t *testing.T, body []byte) string {
+	t.Helper()
+	p, err := decodeProblem(body)
+	if err != nil {
+		t.Fatalf("%s: %v", body, err)
+	}
+	if p["message"] == "" {
+		t.Fatalf("no message: %s", body)
+	}
+	return p["message"]
+}
+
+// The document describes problems once: no operation lists its own.
+func TestNoProblemsInOperations(t *testing.T) {
+	mux := http.NewServeMux()
+	api := New(mux, Config{})
+	Register(api, huma.Operation{OperationID: "putItem", Method: http.MethodPut, Path: "/items", Errors: []int{404}},
+		func(_ context.Context, in *itemInput) (*struct{ Body item }, error) { return nil, nil })
+	op := api.OpenAPI().Paths["/items"].Put
+	for status := range op.Responses {
+		if status != "200" {
+			t.Errorf("response %s is described on the operation", status)
+		}
+	}
+	if s := api.OpenAPI().Components.Schemas.Map()["Item"]; s == nil || s.Properties["tags"].Nullable {
+		t.Errorf("a list is described as possibly null: %+v", s)
+	}
+}
+
+func decodeProblem(body []byte) (map[string]string, error) {
+	var p map[string]string
+	err := json.Unmarshal(body, &p)
+	return p, err
+}

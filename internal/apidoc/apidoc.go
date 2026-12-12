@@ -1,15 +1,18 @@
 // Package apidoc keeps contracts/openapi.yaml, the description of version 2 of the API, true
 // to the code. It is only used by tests:
 //
-//   - its own test compares the document's routes with the routes the code registers, so a
-//     route added, removed or renamed in one is added, removed or renamed in the other;
+//   - its own test compares the routes of the document's hand-written part
+//     (contracts/openapi.base.yaml) with the routes the code registers with HandleFunc, so a
+//     route added, removed or renamed in one is added, removed or renamed in the other; the
+//     routes declared as typed operations are described from their declarations
+//     (internal/apispec);
 //   - Source, Site and Whole wrap a handler under test and compare every answer it gives with
 //     what the document says that route answers: the status, and for a JSON body its fields,
 //     their types and enums. A field the code answers and the document does not have is a
 //     failure too, which JSON Schema alone would let pass.
 //
 // What is not compared: requests (parameters and bodies), headers, and limits such as lengths
-// and patterns.
+// and patterns. A typed operation checks its own requests against its declaration.
 package apidoc
 
 import (

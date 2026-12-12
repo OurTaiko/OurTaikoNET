@@ -17,12 +17,42 @@ type Problems struct {
 
 // Problem answers with the given status, code and message.
 func (p Problems) Problem(w http.ResponseWriter, status int, code, message string) {
-	body := map[string]any{"code": code, "message": message, "requestId": w.Header().Get("X-Request-ID")}
+	Respond(w, status, Problem{Code: code, Message: message, RequestID: w.Header().Get("X-Request-ID"), Extra: p.Extra}.fields())
+}
+
+// Problem is the same answer as a value: what a route registered through package operations
+// returns as its error. RequestID and Extra are filled in as it is written.
+type Problem struct {
+	Status        int
+	Code, Message string
+	RequestID     string
+	Extra         map[string]any
+}
+
+// NewProblem is a problem answered with status.
+func NewProblem(status int, code, message string) *Problem {
+	return &Problem{Status: status, Code: code, Message: message}
+}
+
+func (p Problem) fields() map[string]any {
+	body := map[string]any{"code": p.Code, "message": p.Message, "requestId": p.RequestID}
 	for field, value := range p.Extra {
 		body[field] = value
 	}
-	Respond(w, status, body)
+	return body
 }
+
+func (p *Problem) Error() string { return p.Code + ": " + p.Message }
+
+// GetStatus is the answer's status.
+func (p *Problem) GetStatus() int { return p.Status }
+
+// ContentType is what a problem is sent as, whatever the client asked for: the JSON Respond
+// sends.
+func (p *Problem) ContentType(string) string { return ContentTypeJSON }
+
+// MarshalJSON writes the fields Problems.Problem answers with.
+func (p *Problem) MarshalJSON() ([]byte, error) { return json.Marshal(p.fields()) }
 
 // Internal answers that the service is unavailable and logs why, under the request's ID. The
 // client is not told the reason.
