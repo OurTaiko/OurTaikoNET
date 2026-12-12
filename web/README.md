@@ -46,6 +46,12 @@ have yet to play, clear, full combo or play all good, which is left out of the r
 visitor. The library's "random chart" button opens one chart drawn by the server from those the
 search and filters match (`src/kit/components/random-chart.tsx`).
 
+Over the results the library has channels (`src/kit/components/library-channels.tsx`): all, the
+most liked of the week (`order=top&recent=week`), the most liked of all, new makers
+(`newcomer=yes`, Fanmade only) and, for someone signed in, the makers they follow
+(`following=yes`). A channel is only a choice of order and filters, so its address can be
+shared and the other filters still apply.
+
 The library is a gallery of tiles or a list of rows (`src/kit/library-view.ts`, the player's
 choice, kept in this browser). A row (`src/kit/components/chart-row.tsx`) keeps the courses, the
 highest main constant, the tempo, the length and the upvotes in columns, for comparing; the list

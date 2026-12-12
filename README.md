@@ -106,6 +106,7 @@ The list and total use the same conditions, with each song counted once.
 | `recent` | `week`, `month` or `year`: published within 7, 30 or 365 days. |
 | `played` | `unplayed`, `uncleared`, `unfc` or `unag`: a block the signed-in viewer has not played, cleared, full-comboed or played all good, going by plays of its current files. Only charts with files. 401 `UNAUTHORIZED` without a session. |
 | `following` | `yes`: charts one of whose owners the signed-in viewer follows. 401 `UNAUTHORIZED` without a session. |
+| `newcomer` | `yes`: charts whose uploader (the first owner) has at most three charts on show. Never the system user's, so none of the official source. |
 
 Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course, stars and `played` must match the same block, and the constant, note count and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
 

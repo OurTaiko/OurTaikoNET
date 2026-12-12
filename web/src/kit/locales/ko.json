@@ -926,6 +926,14 @@
     "open": "이 플레이 보기"
   },
   "discovery": {
+    "channels": {
+      "label": "채널",
+      "all": "전체",
+      "weekTop": "이번 주 인기",
+      "top": "높은 평가",
+      "newMakers": "신규 제작자",
+      "following": "팔로우"
+    },
     "makers": "채보 제작자",
     "anyMaker": "모든 제작자",
     "followedMakers": "팔로우한 제작자만",

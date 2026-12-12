@@ -14,6 +14,7 @@ import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
 import { ChartRow } from './components/chart-row'
+import { LibraryChannels } from './components/library-channels'
 import { MyRecord } from './components/my-record'
 import { RandomChart } from './components/random-chart'
 import { SearchSources } from './components/search-sources'
@@ -194,6 +195,9 @@ export function Library({
         onChange: update,
         counts: !mine && !owner,
       })}
+      {!mine && !owner && !embedded && (
+        <LibraryChannels filters={filters} signedIn={!!user} onChange={update} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2_span]:text-muted-foreground">
         <h2 className="text-base font-extrabold">
           {q ? t('messages.searchResults', { query: q }) : orderLabels[filters.order]}

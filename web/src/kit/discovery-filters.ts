@@ -7,7 +7,7 @@ export const recents = ['week', 'month', 'year'] as const
 /** What the signed-in player has yet to do on a block: play it, clear it, full combo, all good. */
 export const playedStates = ['unplayed', 'uncleared', 'unfc', 'unag'] as const
 export type DiscoveryFilters = Record<
-  `${'min' | 'max'}${Range}` | 'focus' | 'recent' | 'played' | 'following',
+  `${'min' | 'max'}${Range}` | 'focus' | 'recent' | 'played' | 'following' | 'newcomer',
   string
 >
 
@@ -24,6 +24,7 @@ export const noDiscoveryFilters: DiscoveryFilters = {
   recent: '',
   played: '',
   following: '',
+  newcomer: '',
 }
 
 // What the chart list API accepts: a main constant of 0–15.5 with one decimal place, a positive
@@ -50,6 +51,8 @@ export function readDiscoveryFilters(params: URLSearchParams): DiscoveryFilters 
     played: one('played', playedStates),
     // Only the charts of the players the signed-in player follows.
     following: one('following', ['yes'] as const),
+    // Only the charts of makers with a few charts published so far.
+    newcomer: one('newcomer', ['yes'] as const),
   }
   for (const range of ranges) {
     const min = params.get(`min${range}`) ?? ''

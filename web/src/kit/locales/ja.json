@@ -926,6 +926,14 @@
     "open": "このプレイを見る"
   },
   "discovery": {
+    "channels": {
+      "label": "チャンネル",
+      "all": "すべて",
+      "weekTop": "今週の人気",
+      "top": "高評価",
+      "newMakers": "新人作者",
+      "following": "フォロー中"
+    },
     "makers": "譜面作者",
     "anyMaker": "すべての作者",
     "followedMakers": "フォロー中のみ",

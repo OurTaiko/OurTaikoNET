@@ -72,3 +72,46 @@ func TestChartsOfFollowedPlayers(t *testing.T) {
 		}
 	})
 }
+
+func TestChartsOfNewMakers(t *testing.T) {
+	w := interactionWorldOf(t, Fanmade)
+	bob := testUsers["bob"].ID
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.s.DB.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	total := func(q string) int {
+		t.Helper()
+		var page struct{ Total int }
+		if code := w.c.do("", "GET", "/api/charts?"+q, "", &page); code != 200 {
+			t.Fatalf("%s: status %d", q, code)
+		}
+		return page.Total
+	}
+	// The owner has two charts, bob one: both are newcomers.
+	w.addChart(t, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Bob's")
+	exec(`UPDATE charts SET owner_ids=ARRAY[$1::text] WHERE id='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'`, bob)
+	if n := total("newcomer=yes"); n != 3 {
+		t.Fatalf("everyone is new: %d", n)
+	}
+	// With a fourth chart the owner is one no more; a deleted chart does not count.
+	w.addChart(t, "11111111111111111111111111111111", "Third")
+	w.addChart(t, "22222222222222222222222222222222", "Fourth")
+	if n := total("newcomer=yes"); n != 1 {
+		t.Fatalf("only bob is new: %d", n)
+	}
+	exec(`UPDATE charts SET status='deleted' WHERE id='22222222222222222222222222222222'`)
+	if n := total("newcomer=yes"); n != 4 {
+		t.Fatalf("three charts on show again: %d", n)
+	}
+	// A chart of the system user's is nobody's first.
+	exec(`UPDATE charts SET owner_ids=ARRAY[$1::text] WHERE id='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'`, "00000000000000000000000000000000")
+	if n := total("newcomer=yes"); n != 3 {
+		t.Fatalf("without the system user's: %d", n)
+	}
+	if code := w.c.do("", "GET", "/api/charts?newcomer=1", "", nil); code != 400 {
+		t.Fatalf("an unknown newcomer: %d", code)
+	}
+}

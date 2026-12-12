@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/kit/constants"
 )
 
@@ -21,7 +22,12 @@ type discoveryFilters struct {
 	played string
 	// following keeps charts of the players the viewer follows.
 	following bool
+	// newcomer keeps charts whose uploader has published newcomerCharts charts at most.
+	newcomer bool
 }
+
+// newcomerCharts is how many charts a maker may have published and still be a newcomer.
+const newcomerCharts = 3
 
 var bpmNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,3})?$`)
 var constantNumber = regexp.MustCompile(`^[0-9]+(\.[0-9])?$`)
@@ -45,12 +51,14 @@ func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
 	if _, known := playedBelow[f.played]; f.played != "" && !known {
 		return f, false
 	}
-	switch q.Get("following") {
-	case "":
-	case "yes":
-		f.following = true
-	default:
-		return f, false
+	for name, set := range map[string]*bool{"following": &f.following, "newcomer": &f.newcomer} {
+		switch q.Get(name) {
+		case "":
+		case "yes":
+			*set = true
+		default:
+			return f, false
+		}
 	}
 	// Missing bounds are open. A main constant of zero is a real rating; the others are positive.
 	for _, b := range []struct {
@@ -113,6 +121,12 @@ func (f discoveryFilters) match(args *[]any, viewer string) (where, block string
 	}
 	if f.following {
 		where += ` AND EXISTS(SELECT 1 FROM net.follows fw WHERE fw.follower_id=` + bind(viewer) + ` AND fw.followee_id=ANY(c.owner_ids))`
+	}
+	// The uploader is the first owner; the charts counted are those on show. The official
+	// source's charts are the system user's, who is nobody's newcomer.
+	if f.newcomer {
+		where += ` AND c.owner_ids[1]<>` + bind(account.SystemUserID) + ` AND (SELECT count(*) FROM charts n
+ WHERE n.owner_ids @> ARRAY[c.owner_ids[1]] AND n.status='published')<=` + bind(newcomerCharts) + `::int`
 	}
 	const course = `d.chart_id=c.id AND ($4='' OR d.course=$4)`
 	block = course + ` AND ($5::int=0 OR d.level=$5)`

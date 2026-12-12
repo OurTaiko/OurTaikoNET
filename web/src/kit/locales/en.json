@@ -938,6 +938,14 @@
     "open": "Open this play"
   },
   "discovery": {
+    "channels": {
+      "label": "Channels",
+      "all": "All",
+      "weekTop": "Hot this week",
+      "top": "Top rated",
+      "newMakers": "New makers",
+      "following": "Following"
+    },
     "makers": "Makers",
     "anyMaker": "All makers",
     "followedMakers": "Only those I follow",

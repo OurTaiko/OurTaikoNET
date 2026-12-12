@@ -926,6 +926,14 @@
     "open": "查看这次成绩"
   },
   "discovery": {
+    "channels": {
+      "label": "频道",
+      "all": "全部",
+      "weekTop": "本周热门",
+      "top": "高分佳作",
+      "newMakers": "新人谱师",
+      "following": "关注动态"
+    },
     "makers": "谱师",
     "anyMaker": "全部谱师",
     "followedMakers": "只看我关注的",
