@@ -26,7 +26,17 @@
     "manage": "管理",
     "charts": "谱面"
   },
+  "follow": {
+    "follow": "关注",
+    "following": "已关注",
+    "unfollow": "取消关注",
+    "followers": "{{n}} 位关注者",
+    "feed": "关注动态",
+    "feedMore": "全部"
+  },
   "home": {
+    "myRecent": "我的近况",
+    "myPage": "我的主页",
     "signInFailed": "登录没有完成，请再试一次。",
     "welcome": {
       "title": "欢迎来到 OurTaikoNET",
@@ -36,6 +46,8 @@
     },
     "songs": "{{n}} 首",
     "loadFailed": "歌曲加载失败。",
+    "hotCharts": "热门自制",
+    "allHotCharts": "全部热门",
     "recentCharts": "最近作品",
     "openChart": "查看谱面",
     "previousChart": "上一个",
@@ -95,7 +107,40 @@
     "noComments": "还没有评论。",
     "favorites": "{{n}} 次收藏",
     "overview": {
+      "report": {
+        "title": "游玩报告",
+        "thisMonth": "本月",
+        "lastMonth": "上月",
+        "thisYear": "今年",
+        "lastYear": "去年",
+        "plays": "游玩次数",
+        "days": "游玩天数",
+        "blocks": "游玩谱面",
+        "top": "玩得最多",
+        "times": "{{n}} 次",
+        "none": "这段时间没有游玩记录",
+        "save": "保存为图片",
+        "failed": "报告图片生成失败。",
+        "heading": "{{name}} 的{{period}}游玩报告",
+        "month": "{{year}} 年 {{month}} 月",
+        "year": "{{year}} 年"
+      },
+      "stats": {
+        "title": "游玩数据",
+        "blocks": "已游玩谱面",
+        "cleared": "通关",
+        "fullCombo": "全连",
+        "allGood": "全良",
+        "trend": "最近 30 天",
+        "trendTotal": "{{n}} 次游玩",
+        "day": "{{date}}：{{n}} 次",
+        "levels": "各星级完成情况",
+        "level": "★{{n}}",
+        "played": "{{n}} 张"
+      },
       "recent": "最近游玩",
+      "recentWindow": "按最近 {{n}} 次游玩统计",
+      "recentGroup": "本谱 {{n}} 次 · 最高 {{peak}}",
       "both": "全部",
       "allScores": "全部成绩",
       "allTitles": "全部称号",
@@ -845,5 +890,17 @@
     "ruleKeeps": "被收回过的人不会再自动得到。删掉这条条件，已经发出的不会收回。",
     "saveRule": "保存自动发放",
     "oneStep": "还差一步："
+  },
+  "search": {
+    "title": "搜索",
+    "placeholder": "搜索曲名、译名、谱师、歌单或玩家",
+    "prompt": "可以搜索两个曲库里的曲名、译名、谱师和 Nijiiro ID，也可以搜索公开歌单和玩家昵称。",
+    "all": "全部",
+    "kinds": "搜索结果分类",
+    "searching": "正在搜索",
+    "none": "没有找到与“{{q}}”相关的内容",
+    "partial": "部分结果暂时无法读取，下面是已经找到的。",
+    "allIn": "在{{source}}曲库中查看全部 {{n}} 首",
+    "allPlayers": "查看全部 {{n}} 位玩家"
   }
 }

@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import type { ComponentProps } from 'react'
 import { ChartSearch as SharedChartSearch } from '@sitekit/components/chart-search'
+import { sharedChartOrders } from '@sitekit/chart-filters'
 
-// The website's song orders; completion filters belong to the game's search only.
-export const chartOrders = ['hot', 'top', 'comments', 'updated'] as const
+export const chartOrders = sharedChartOrders
 export type ChartOrder = (typeof chartOrders)[number]
 
 export function useChartOrderLabels(): Record<'' | ChartOrder, string> {

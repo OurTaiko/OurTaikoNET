@@ -1,6 +1,5 @@
 // What this site gives OurTaikoSiteKit's shared pages (see the kit's site.tsx).
 import type { Site } from '@sitekit/site'
-import type { ChartFilters } from '@sitekit/components/chart-search'
 import type { Chart } from '@fanmade/api/types'
 import { ChartCard } from '@fanmade/components/chart-card'
 import { ChartSearch, chartOrders, useChartOrderLabels } from '@fanmade/components/chart-search'
@@ -13,9 +12,7 @@ export const site: Site = {
   chartCard: (chart) => <ChartCard chart={chart as Chart} />,
   chartOrders,
   useChartOrderLabels,
-  chartSearch: ({ filters, ...props }) => (
-    <ChartSearch {...props} filters={filters as ChartFilters} />
-  ),
+  chartSearch: (props) => <ChartSearch {...props} />,
   EditMetadata: ({ chart, onSaved, ...props }) => (
     <EditMetadata {...props} chart={chart as Chart} onSaved={onSaved} />
   ),

@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "Search and filter charts",
     "latestCharts": "Latest charts",
     "loadingCharts": "Loading charts",
+    "noMatchesInSource": "No matches in {{source}}",
     "noMatchingCharts": "No matching charts",
     "clearFilters": "Clear filters",
     "moreFilters": "Filters",
@@ -417,7 +418,6 @@
     "backToHome": "Back to home",
     "chartNumber": "Number",
     "notes": "Notes",
-    "noNotesYet": "No notes yet.",
     "createdAt": "Created",
     "noChartsYet": "No charts published yet",
     "deleteChartText": "The chart and its scores and comments will no longer be shown, and it can no longer be downloaded or played. Its data is kept: if you delete it by mistake, ask an administrator to restore it.",
@@ -600,6 +600,7 @@
     "text": {
       "comment_reply": "{{actor}} replied to your comment on “{{chart}}”",
       "chart_comment": "{{actor}} commented on your chart “{{chart}}”",
+      "followed_chart": "{{actor}} published a new chart: {{chart}}",
       "chart_upvotes": "Your chart “{{chart}}” reached {{count}} upvotes",
       "dan_comment": "{{actor}} commented on your dan course \"{{chart}}\"",
       "dan_upvotes": "Your dan course \"{{chart}}\" reached {{count}} upvotes",
@@ -623,6 +624,7 @@
     "settings": {
       "comment_reply": "Replies to my comments",
       "chart_comment": "Comments on my charts",
+      "followed_chart": "Someone I follow publishes a chart",
       "chart_upvotes": "Upvote milestones on my charts",
       "dan_comment": "Someone comments on my dan course",
       "dan_upvotes": "Dan course upvote milestones",
@@ -929,6 +931,59 @@
     "view": "All scores, titles and dan on OurTaiko Profile",
     "nav": "My Profile"
   },
+  "record": {
+    "title": "My record",
+    "none": "You have not played this difficulty yet",
+    "plays": "{{n}} plays",
+    "open": "Open this play"
+  },
+  "discovery": {
+    "channels": {
+      "label": "Channels",
+      "all": "All",
+      "weekTop": "Hot this week",
+      "top": "Top rated",
+      "newMakers": "New makers",
+      "following": "Following"
+    },
+    "makers": "Makers",
+    "anyMaker": "All makers",
+    "followedMakers": "Only those I follow",
+    "viewGrid": "Gallery",
+    "viewList": "List",
+    "view": "Layout",
+    "randomFailed": "Could not pick a chart. Try again.",
+    "duration": "Length (seconds)",
+    "notes": "Notes",
+    "recent": "Published",
+    "anyTime": "Any time",
+    "recents": {
+      "week": "Past week",
+      "month": "Past month",
+      "year": "Past year"
+    },
+    "played": "My progress",
+    "anyPlayed": "Any progress",
+    "playedStates": {
+      "unplayed": "Not played",
+      "uncleared": "Not cleared",
+      "unfc": "No full combo",
+      "unag": "Not all good"
+    },
+    "invalidWhole": "Use a whole number above 0. The minimum cannot exceed the maximum.",
+    "random": "Random chart",
+    "randomNone": "No chart matches",
+    "similar": "Similar charts",
+    "similarMore": "View more",
+    "min": "Min",
+    "max": "Max",
+    "focus": "Strongest skill",
+    "any": "Any skill",
+    "apply": "Apply filters",
+    "invalidConstant": "Use 0–15.5 with at most one decimal place. The minimum cannot exceed the maximum.",
+    "invalidBpm": "Use a positive BPM with up to three decimal places. The minimum cannot exceed the maximum.",
+    "hint": "The highest skill counts, including ties. Course, stars, constant, notes, skill and progress must hold for the same block; on branching charts, one route must meet the rating filters."
+  },
   "constants": {
     "title": "Difficulty constant",
     "main": "Main",
@@ -944,7 +999,18 @@
     "expert": "Expert",
     "master": "Master"
   },
+  "versions": {
+    "version": "Version",
+    "versionN": "Version {{n}}",
+    "title": "Update log",
+    "noNote": "No note for this update",
+    "scoresReset": "Earlier scores no longer count for the latest version",
+    "first": "First published"
+  },
   "review": {
+    "note": "What changed",
+    "noteHint": "Shown in the update log on the chart page, to tell players what this update changed. Optional.",
+    "notePlaceholder": "For example: fixed the rhythm of the chorus",
     "title": "Review the update",
     "loading": "Reading the new chart…",
     "confirm": "Update",
@@ -1026,6 +1092,17 @@
     "lyricsUnreadable": "The lyric file’s encoding could not be detected, or it is empty or over 1 MiB"
   },
   "shell": {
+    "buddySetting": "Floating Don",
+    "buddyShown": "Show",
+    "buddyHidden": "Hide",
+    "buddyReset": "Reset position",
+    "buddyHint": "Drag the Don anywhere between the navigation bars. Resetting puts it back in the bottom right corner.",
+    "searchAll": "Search songs, playlists, players",
+    "recentSearches": "Recent searches",
+    "clearSearches": "Clear",
+    "allResults": "All results for “{{q}}”",
+    "suggestions": "Suggestions",
+    "noSuggestions": "No matching songs",
     "home": "Home",
     "songs": "Songs",
     "browse": "Browse",
@@ -1182,6 +1259,8 @@
     "closeReplay": "Close replay",
     "noReplay": "No replay was kept for this play.",
     "copyLink": "Copy link",
+    "savePicture": "Save as picture",
+    "pictureFailed": "The picture could not be made.",
     "linkCopied": "Link to this score copied.",
     "copyFailed": "Couldn't copy. Copy the address from the address bar.",
     "fullLeaderboard": "Full leaderboard",

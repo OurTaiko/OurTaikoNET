@@ -34,3 +34,39 @@ describe('the page the source switch goes to', () => {
     expect(twinPath('/somewhere/else', true)).toBe('/')
   })
 })
+
+describe('switching sources during a chart search', () => {
+  it('keeps the submitted song name, not the old result page', () => {
+    const q = '吸哈2000 & A+B #1'
+    const query = new URLSearchParams({ q, page: '5' })
+    expect(twinPath('/', false, '?' + query)).toBe('/?' + new URLSearchParams({ q }))
+  })
+
+  it('keeps shared filters and drops source-specific filters and unrelated parameters', () => {
+    const shared = 'q=2000&course=Oni&level=10&category=game&tag=abc&order=hot'
+    expect(twinPath('/', true, '?' + shared + '&event=abc&files=yes&nijiiro=1&returnTo=/')).toBe(
+      '/?' + shared,
+    )
+  })
+
+  it.each(['namco', 'rhythm-game'])(
+    'drops the exclusive category %s and invalid filters',
+    (category) => {
+      expect(twinPath('/', false, '?category=' + category + '&order=bpm&course=bad&level=11')).toBe(
+        '/',
+      )
+    },
+  )
+
+  it.each([
+    ['/charts/abc', '/'],
+    ['/me/charts', '/me/charts'],
+    ['/playlists', '/playlists'],
+    ['/dans', '/dans'],
+  ])('does not leak %s parameters to discovery', (path, target) => {
+    expect(twinPath(path, true, '?q=abc&level=5')).toBe(target)
+  })
+  it('keeps an owner-scoped search out of public search', () => {
+    expect(twinPath('/', true, '?owner=id&q=private')).toBe('/')
+  })
+})

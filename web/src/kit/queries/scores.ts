@@ -13,6 +13,8 @@ export const scoreKeys = {
   replay: (id: string) => [...scoreKeys.all(), id, 'replay'] as const,
   ofBlock: (userId: string, difficultyId: number) =>
     [...scoreKeys.all(), 'block', userId, difficultyId] as const,
+  bestOfBlock: (userId: string, difficultyId: number) =>
+    [...scoreKeys.all(), 'block', userId, difficultyId, 'best'] as const,
 }
 
 export const scoreQueries = {
@@ -40,6 +42,16 @@ export const scoreQueries = {
     return queryOptions({
       queryKey: scoreKeys.ofBlock(userId, difficultyId),
       queryFn: ({ signal }) => api<UserScores>(address, { signal }),
+    })
+  },
+  /** One player's best play of one block, with its best crown and play count; no row when unplayed. */
+  bestOfBlock: (userId: string, difficultyId: number) => {
+    const address = endpoints.userScores(userId, { view: 'best', difficultyId })
+    return queryOptions({
+      queryKey: scoreKeys.bestOfBlock(userId, difficultyId),
+      queryFn: ({ signal }) => api<UserScores>(address, { signal }),
+      // The player may have just played it in the browser or the game.
+      refetchOnMount: 'always',
     })
   },
 }

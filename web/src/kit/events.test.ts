@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteEvent } from './api/types'
-import { readChartFilters } from './components/chart-search'
+import { readChartFilters } from './chart-filters'
 import { entryBlock, eventPhase } from './events'
 
 const event = (over: Partial<SiteEvent> = {}): SiteEvent => ({

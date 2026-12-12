@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "채보 검색 및 필터",
     "latestCharts": "최신 게시물",
     "loadingCharts": "채보 불러오는 중",
+    "noMatchesInSource": "{{source}}에 일치하는 채보가 없습니다",
     "noMatchingCharts": "일치하는 채보가 없습니다",
     "clearFilters": "필터 지우기",
     "moreFilters": "필터",
@@ -417,7 +418,6 @@
     "backToHome": "홈으로",
     "chartNumber": "번호",
     "notes": "메모",
-    "noNotesYet": "아직 메모가 없습니다.",
     "createdAt": "생성 일시",
     "noChartsYet": "아직 공개된 채보가 없습니다",
     "deleteChartText": "삭제하면 채보와 그 기록, 댓글이 더 이상 표시되지 않으며 다운로드하거나 플레이할 수 없습니다. 데이터는 보관되므로 실수로 삭제했다면 관리자에게 복구를 요청하세요.",
@@ -591,6 +591,7 @@
     "text": {
       "comment_reply": "{{actor}} 님이 “{{chart}}”의 내 댓글에 답글을 남겼습니다",
       "chart_comment": "{{actor}} 님이 내 채보 “{{chart}}”에 댓글을 남겼습니다",
+      "followed_chart": "{{actor}} 님이 새 채보 《{{chart}}》를 공개했습니다",
       "chart_upvotes": "내 채보 “{{chart}}”가 추천 {{count}}개를 받았습니다",
       "dan_comment": "{{actor}} 님이 내 단위 「{{chart}}」에 댓글을 남겼습니다",
       "dan_upvotes": "내 단위 「{{chart}}」이(가) 추천 {{count}}개를 받았습니다",
@@ -614,6 +615,7 @@
     "settings": {
       "comment_reply": "내 댓글에 달린 답글",
       "chart_comment": "내 채보에 달린 댓글",
+      "followed_chart": "팔로우한 사람이 새 채보를 공개",
       "chart_upvotes": "내 채보 추천 달성",
       "dan_comment": "누군가 내 단위에 댓글을 남김",
       "dan_upvotes": "단위 추천 마일스톤",
@@ -917,6 +919,59 @@
     "view": "OurTaiko Profile에서 모든 점수·칭호·단위 보기",
     "nav": "내 Profile"
   },
+  "record": {
+    "title": "내 기록",
+    "none": "아직 이 난이도를 플레이하지 않았습니다",
+    "plays": "{{n}}회 플레이",
+    "open": "이 플레이 보기"
+  },
+  "discovery": {
+    "channels": {
+      "label": "채널",
+      "all": "전체",
+      "weekTop": "이번 주 인기",
+      "top": "높은 평가",
+      "newMakers": "신규 제작자",
+      "following": "팔로우"
+    },
+    "makers": "채보 제작자",
+    "anyMaker": "모든 제작자",
+    "followedMakers": "팔로우한 제작자만",
+    "viewGrid": "갤러리",
+    "viewList": "목록",
+    "view": "표시 방식",
+    "randomFailed": "선곡에 실패했습니다. 다시 시도하세요",
+    "duration": "길이(초)",
+    "notes": "노트 수",
+    "recent": "공개 시기",
+    "anyTime": "기간 무관",
+    "recents": {
+      "week": "최근 1주",
+      "month": "최근 1개월",
+      "year": "최근 1년"
+    },
+    "played": "플레이 상태",
+    "anyPlayed": "상태 무관",
+    "playedStates": {
+      "unplayed": "미플레이",
+      "uncleared": "미클리어",
+      "unfc": "풀콤보 미달성",
+      "unag": "전량 미달성"
+    },
+    "invalidWhole": "0보다 큰 정수를 입력하세요. 최솟값은 최댓값 이하여야 합니다.",
+    "random": "랜덤 선곡",
+    "randomNone": "조건에 맞는 채보가 없습니다",
+    "similar": "비슷한 채보",
+    "similarMore": "더 보기",
+    "min": "최소",
+    "max": "최대",
+    "focus": "채보 성향",
+    "any": "모든 성향",
+    "apply": "필터 적용",
+    "invalidConstant": "주 상수는 0~15.5 사이로 소수점 첫째 자리까지 입력하세요. 최솟값은 최댓값 이하여야 합니다.",
+    "invalidBpm": "BPM은 양수로 소수점 셋째 자리까지 입력하세요. 최솟값은 최댓값 이하여야 합니다.",
+    "hint": "다섯 항목 중 가장 높은 항목을 기준으로 하며 동점도 포함합니다. 난이도·별·상수·노트 수·성향·플레이 상태는 같은 채보에서 충족해야 하며, 분기 채보는 하나의 경로가 상수 조건을 충족하면 됩니다."
+  },
   "constants": {
     "title": "난이도 상수",
     "main": "주 상수",
@@ -932,7 +987,18 @@
     "expert": "현인",
     "master": "달인"
   },
+  "versions": {
+    "version": "버전",
+    "versionN": "제 {{n}} 판",
+    "title": "업데이트 기록",
+    "noNote": "업데이트 내용이 없습니다",
+    "scoresReset": "이전 기록은 최신 버전에 포함되지 않습니다",
+    "first": "최초 공개"
+  },
   "review": {
+    "note": "업데이트 내용",
+    "noteHint": "채보 페이지의 업데이트 기록에 표시되어 이번에 바뀐 점을 알려 줍니다. 비워 둘 수 있습니다.",
+    "notePlaceholder": "예: 후렴 리듬 수정",
     "title": "업데이트 내용 확인",
     "loading": "새 채보를 읽는 중…",
     "confirm": "업데이트",
@@ -1014,6 +1080,17 @@
     "lyricsUnreadable": "가사 파일의 인코딩을 알 수 없거나, 비어 있거나 1 MiB를 넘습니다"
   },
   "shell": {
+    "buddySetting": "플로팅 동이",
+    "buddyShown": "표시",
+    "buddyHidden": "숨김",
+    "buddyReset": "위치 초기화",
+    "buddyHint": "동이는 내비게이션 바 사이 어디로든 끌어 놓을 수 있습니다. 초기화하면 오른쪽 아래로 돌아갑니다.",
+    "searchAll": "곡, 플레이리스트, 플레이어 검색",
+    "recentSearches": "최근 검색",
+    "clearSearches": "지우기",
+    "allResults": "“{{q}}”의 모든 결과 보기",
+    "suggestions": "검색 제안",
+    "noSuggestions": "일치하는 곡이 없습니다",
     "home": "홈",
     "songs": "곡",
     "browse": "둘러보기",
@@ -1169,6 +1246,8 @@
     "closeReplay": "리플레이 닫기",
     "noReplay": "이 기록에는 저장된 리플레이가 없습니다.",
     "copyLink": "링크 복사",
+    "savePicture": "이미지로 저장",
+    "pictureFailed": "이미지를 만들지 못했습니다.",
     "linkCopied": "기록 링크를 복사했습니다.",
     "copyFailed": "복사하지 못했습니다. 주소창에서 복사해 주세요.",
     "fullLeaderboard": "전체 랭킹",

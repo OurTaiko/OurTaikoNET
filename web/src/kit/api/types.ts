@@ -120,6 +120,16 @@ export type DifficultyConstants = {
 /** Title dictionaries as the TJA has them: `origin` is TITLE/SUBTITLE itself, the rest locales. */
 export type TitleTexts = Partial<Record<Locale | 'origin' | 'zh_tw', string>>
 
+/** One update of a chart (GET /charts/{id}/versions): its files replaced. */
+export type ChartVersion = {
+  /** 2 for the first update: a chart as published is version 1. */
+  version: number
+  /** What its owner wrote about the change; may be empty. */
+  note: string
+  /** Plays stopped being of the latest files with this update. */
+  scoresReset: boolean
+  createdAt: string
+}
 export type ChartBase = {
   /** 32 lowercase hex digits. */
   id: string
@@ -365,7 +375,14 @@ export type ScoreDetail = {
 }
 /** A player's plays on the source (GET /users/{id}/scores), each with its song and level. */
 export type UserScores = {
-  items: (Score & { title: string; titleTranslations: TitleTexts; level: number })[]
+  items: (Score & {
+    title: string
+    titleTranslations: TitleTexts
+    level: number
+    /** In the best view: the best crown among the block's plays, and how many there are. */
+    bestClearStatus?: number
+    playCount?: number
+  })[]
   total: number
   page: number
   pageSize: number

@@ -80,7 +80,7 @@ export function Announcements({ className }: { className?: string }) {
     <section
       aria-labelledby="announcements-heading"
       data-testid="home-announcements"
-      className={`bg-card shadow-elev-1 pt-4 pb-3 rounded-[28px] min-w-0 ${className ?? ''}`}
+      className={`bg-card shadow-elev-1 pt-2 pb-1 sm:pt-4 sm:pb-3 rounded-[28px] min-w-0 ${className ?? ''}`}
     >
       <div className="flex justify-between items-center gap-3 pr-5 pl-6">
         <h2
@@ -99,7 +99,7 @@ export function Announcements({ className }: { className?: string }) {
       </div>
       <ul className="px-3 pt-1">
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="not-first:hidden sm:not-first:block">
             <Link
               to={announcementOver(item.id)}
               className="flex items-center gap-2 hover:bg-muted px-3 py-2 rounded-[16px] outline-none focus-visible:ring-3 focus-visible:ring-ring transition-colors"

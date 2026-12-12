@@ -305,8 +305,8 @@ const (
 )
 
 // search pages the chart list, pageSize charts at a time. Filters: keyword, owner, category, tag,
-// the event the chart was entered in, a
-// course and star level that must hold for the same block (any side), whether the chart has a
+// event, BPM, length, when it was published, course, star level, main constant, note count, focus
+// and what the viewer has yet to do on the same block (discoveryFilters), whether it has a
 // Nijiiro ID, and whether it has files. Every filter and order is there on both sources; which
 // of them a source's website offers is the website's business.
 func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
@@ -389,8 +389,25 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		problem(w, 400, "QUERY_INVALID", "files 必须为 yes / no")
 		return
 	}
-	// The star level a level sort ranks by: the filtered course's, else the hardest.
-	const stars = `(SELECT max(d.level) FROM chart_difficulties d WHERE d.chart_id=c.id AND ($4='' OR d.course=$4))`
+	with := query.Get("with")
+	if with != "" && with != "constants" {
+		problem(w, 400, "QUERY_INVALID", "with 必须为 constants")
+		return
+	}
+	filters, ok := readDiscoveryFilters(query)
+	if !ok {
+		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态、关注或新人筛选无效")
+		return
+	}
+	var viewer string
+	if filters.played != "" || filters.following {
+		if viewer = s.viewer(r); viewer == "" {
+			problem(w, 401, "UNAUTHORIZED", "请先登录")
+			return
+		}
+	}
+	args := []any{q, owner, int(flag), course, level, mapped, keywordNumber(q), files, tag, event}
+	discovery, block := filters.match(&args, viewer)
 	ordering := ` ORDER BY c.created_at DESC,c.id DESC`
 	switch query.Get("order") {
 	case "", "default":
@@ -401,7 +418,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 	case "bpm":
 		ordering = ` ORDER BY c.bpm DESC,c.id ASC`
 	case "level":
-		ordering = ` ORDER BY ` + stars + ` DESC NULLS LAST,c.id ASC`
+		ordering = ` ORDER BY (SELECT max(d.level) FROM chart_difficulties d WHERE ` + block + `) DESC NULLS LAST,c.id ASC`
 	case "updated":
 		ordering = ` ORDER BY c.update_at DESC,c.id DESC`
 	// Reddit's "hot" at this site's pace: the upvotes count logarithmically against age, so every
@@ -412,27 +429,34 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	case "comments":
 		ordering = ` ORDER BY COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0) DESC,c.created_at DESC,c.id DESC`
+	// For a search by name: a chart named exactly as the keyword first, then one whose name
+	// begins with it, in the origin title or any translation; the most liked first among equals.
+	case "relevance":
+		const names = `(SELECT c.title AS name UNION ALL SELECT t.value FROM jsonb_each_text(c.title_translations) t)`
+		ordering = ` ORDER BY CASE WHEN $1='' THEN 0
+ WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE lower(n.name)=lower($1)) THEN 0
+ WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE starts_with(lower(n.name),lower($1))) THEN 1 ELSE 2 END,` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
+	// A fresh draw each time: for picking a chart, not for paging through them.
+	case "random":
+		ordering = ` ORDER BY random()`
 	default:
-		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments")
+		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments / relevance / random")
 		return
 	}
-	number := keywordNumber(q)
 	where := ` WHERE ` + publishedChart + ` AND ` + keywordClause("$1", "$7") + `
  AND ($2='' OR c.owner_ids @> ARRAY[$2::text])
  AND ($3::int=0 OR (c.category_flags & $3::int)<>0)
- AND (($4='' AND $5::int=0) OR EXISTS(SELECT 1 FROM chart_difficulties d
-   WHERE d.chart_id=c.id AND ($4='' OR d.course=$4) AND ($5::int=0 OR d.level=$5)))
  AND ($6='' OR (c.nijiiro_id IS NOT NULL)=($6='yes'))
  AND ($8='' OR (c.tja_file IS NOT NULL)=($8='yes'))
  AND ($9='' OR EXISTS(SELECT 1 FROM chart_tag_votes v WHERE v.chart_id=c.id AND v.tag_id=$9 AND v.vote=1))
- AND ($10='' OR EXISTS(SELECT 1 FROM chart_events ce WHERE ce.chart_id=c.id AND ce.event_id=$10))`
-	args := []any{q, owner, int(flag), course, level, mapped, number, files, tag, event}
+ AND ($10='' OR EXISTS(SELECT 1 FROM chart_events ce WHERE ce.chart_id=c.id AND ce.event_id=$10))` + discovery
 	var total int
 	if e := s.DB.QueryRow(r.Context(), `SELECT count(*) FROM charts c`+where, args...).Scan(&total); e != nil {
 		internal(w, e)
 		return
 	}
-	rows, e := s.DB.Query(r.Context(), chartSelect+where+ordering+` LIMIT $11 OFFSET $12`, append(args, pageSize, (page-1)*pageSize)...)
+	paging := " LIMIT $" + strconv.Itoa(len(args)+1) + " OFFSET $" + strconv.Itoa(len(args)+2)
+	rows, e := s.DB.Query(r.Context(), chartSelect+where+ordering+paging, append(args, pageSize, (page-1)*pageSize)...)
 	if e != nil {
 		internal(w, e)
 		return
@@ -443,6 +467,14 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		return
 	}
 	s.chartNames(r.Context(), items)
+	// A list is the smaller form, without constants, unless it is asked for them
+	// (with=constants): the website's list mode writes each block's constant beside it.
+	if with == "constants" {
+		if e = addConstants(r.Context(), s.DB, items); e != nil {
+			internal(w, e)
+			return
+		}
+	}
 	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 }
 
@@ -508,20 +540,38 @@ func (s *Server) respondChart(w http.ResponseWriter, r *http.Request, status int
 	web.Respond(w, status, c)
 }
 
-// addDetail adds what a single chart has and a list's do not: the difficulty constants and the
-// viewer's vote.
-func (s *Server) addDetail(r *http.Request, c *Chart) error {
-	ids := make([]int64, len(c.Difficulties))
-	for i, d := range c.Difficulties {
-		ids[i] = d.ID
+// addConstants gives every block of the charts its difficulty constants, in one read.
+func addConstants(ctx context.Context, db constants.DB, charts []Chart) error {
+	var ids []int64
+	for _, c := range charts {
+		for _, d := range c.Difficulties {
+			ids = append(ids, d.ID)
+		}
 	}
-	shown, e := constants.ForBlocks(r.Context(), s.DB, ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	shown, e := constants.ForBlocks(ctx, db, ids)
 	if e != nil {
 		return e
 	}
-	for i := range c.Difficulties {
-		c.Difficulties[i].Constants = shown[c.Difficulties[i].ID]
+	for _, c := range charts {
+		for i := range c.Difficulties {
+			c.Difficulties[i].Constants = shown[c.Difficulties[i].ID]
+		}
 	}
+	return nil
+}
+
+// addDetail adds what a single chart has and a list's do not: the difficulty constants (a list
+// has them only when asked, with=constants) and the viewer's vote.
+func (s *Server) addDetail(r *http.Request, c *Chart) error {
+	charts := []Chart{*c}
+	if e := addConstants(r.Context(), s.DB, charts); e != nil {
+		return e
+	}
+	c.Difficulties = charts[0].Difficulties
+	var e error
 	if viewer := s.viewer(r); viewer != "" {
 		e = s.DB.QueryRow(r.Context(), `SELECT value FROM chart_votes WHERE chart_id=$1 AND user_id=$2`, c.ID, viewer).Scan(&c.MyVote)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {

@@ -1,7 +1,7 @@
 // API addresses both sites have. A site's api/endpoints.ts spreads these and
 // adds its own.
-import { API_ROOT, SITE_API_ROOT } from './config'
-import { BASE, onAreaChange } from '../source'
+import { API_ROOT, SITE_API_ROOT, sourceApi } from './config'
+import { BASE, onAreaChange, SOURCE } from '../source'
 import type { ChartBase } from './types'
 
 export function withQuery(url: string, values: Record<string, string | number>): string {
@@ -60,9 +60,9 @@ const build = () =>
     charts: `${API_ROOT}/charts`,
     /** One file of a chart to be submitted, staged ahead of it (uploadChart). */
     uploads: `${API_ROOT}/uploads`,
-    chartList: (query: ChartQuery, mine = false) =>
+    chartList: (query: ChartQuery, mine = false, source = SOURCE) =>
       withQuery(
-        `${API_ROOT}${mine ? '/me/charts' : '/charts'}`,
+        `${sourceApi(source)}${mine ? '/me/charts' : '/charts'}`,
         Object.fromEntries(
           Object.entries(query).filter(
             (entry): entry is [string, string | number] =>
@@ -102,6 +102,8 @@ const build = () =>
     /** A player's plays on this source; `difficultyId` narrows them to one block. */
     userScores: (id: string, query: { view: 'best' | 'all'; difficultyId: number }) =>
       withQuery(`${API_ROOT}/users/${encodeURIComponent(id)}/scores`, query),
+    /** GET: the chart's updates, the newest first. */
+    chartVersions: (id: string) => `${chartPath(id)}/versions`,
     chartVote: (id: string) => `${chartPath(id)}/vote`,
     newComment: (chartId: string) => `${chartPath(chartId)}/comments`,
     comment: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}`,

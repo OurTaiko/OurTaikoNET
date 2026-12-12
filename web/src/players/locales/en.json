@@ -26,7 +26,17 @@
     "manage": "Manage",
     "charts": "Charts"
   },
+  "follow": {
+    "follow": "Follow",
+    "following": "Following",
+    "unfollow": "Unfollow",
+    "followers": "{{n}} followers",
+    "feed": "From makers you follow",
+    "feedMore": "All"
+  },
   "home": {
+    "myRecent": "My recent plays",
+    "myPage": "My page",
     "signInFailed": "Signing in did not finish. Please try again.",
     "welcome": {
       "title": "Welcome to OurTaikoNET",
@@ -36,6 +46,8 @@
     },
     "songs": "{{n}} songs",
     "loadFailed": "The songs could not be loaded.",
+    "hotCharts": "Trending fanmade charts",
+    "allHotCharts": "View all",
     "recentCharts": "Recent charts",
     "openChart": "Open chart",
     "previousChart": "Previous",
@@ -95,7 +107,40 @@
     "noComments": "No comments yet.",
     "favorites": "{{n}} favorites",
     "overview": {
+      "report": {
+        "title": "Play report",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "plays": "Plays",
+        "days": "Days played",
+        "blocks": "Charts played",
+        "top": "Most played",
+        "times": "{{n}} plays",
+        "none": "No plays in this period",
+        "save": "Save as picture",
+        "failed": "The picture could not be made.",
+        "heading": "{{name}}: {{period}} play report",
+        "month": "{{year}}-{{month}}",
+        "year": "{{year}}"
+      },
+      "stats": {
+        "title": "Play stats",
+        "blocks": "Charts played",
+        "cleared": "Cleared",
+        "fullCombo": "Full combo",
+        "allGood": "All good",
+        "trend": "Last 30 days",
+        "trendTotal": "{{n}} plays",
+        "day": "{{date}}: {{n}} plays",
+        "levels": "By star level",
+        "level": "★{{n}}",
+        "played": "{{n}} played"
+      },
       "recent": "Recent plays",
+      "recentWindow": "Based on the last {{n}} plays",
+      "recentGroup": "{{n}} plays · Best in this set {{peak}}",
       "both": "Both",
       "allScores": "All scores",
       "allTitles": "All titles",
@@ -845,5 +890,17 @@
     "ruleKeeps": "A player it was taken back from is not given it again. Deleting the condition takes nothing back.",
     "saveRule": "Save automatic giving",
     "oneStep": "One step left: "
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Songs, translations, charters, playlists or players",
+    "prompt": "Search both libraries by song name, translation, charter or Nijiiro ID, and public playlists and players by name.",
+    "all": "All",
+    "kinds": "Kinds of results",
+    "searching": "Searching",
+    "none": "Nothing found for “{{q}}”",
+    "partial": "Some results could not be loaded. Here is what was found.",
+    "allIn": "All {{n}} in {{source}}",
+    "allPlayers": "All {{n}} players"
   }
 }

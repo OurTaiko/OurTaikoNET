@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { HeartIcon, MusicNotesIcon } from '@phosphor-icons/react'
@@ -22,7 +22,7 @@ import {
   wallJackets,
 } from '@players/featured'
 import { playerQueries } from '@players/queries'
-import { CarouselBar, useCarousel, useDrift } from './carousel'
+import { CarouselBar, useCarousel } from './carousel'
 import { SourceTag, songPage } from './song-tile'
 
 type Recommended = { source: SourceId; playlist: Playlist; note: string }
@@ -31,70 +31,48 @@ type Recommended = { source: SourceId; playlist: Playlist; note: string }
 // own and gives the list what is left of it, which is no more than this.
 const rowsShown = 4
 
-/**
- * Every song of a playlist, in its order, in a few rows: a list longer than that scrolls down
- * by itself while `moving` and begins again at its end (useDrift, as the community's activity
- * does), and the visitor can scroll it themselves. `songs` is absent while they are read.
- */
+/** Songs follow the playlist order and scroll only by hand, even if the visitor
+ * starts rotating playlists. `songs` is absent while they are read. */
 function Songs({
   source,
   songs,
   rows,
-  moving,
 }: {
   source: SourceId
   songs: ChartBase[] | undefined
   rows: number
-  moving: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const box = useRef<HTMLDivElement>(null)
-  const copy = useRef<HTMLOListElement>(null)
-  const loops = !!songs && songs.length > rowsShown
-  useDrift(box, copy, loops && moving)
   const row = 'flex items-center gap-3 border-muted border-t h-[2.125rem]'
-  const list = (again: boolean) =>
-    songs?.map((chart, index) => (
-      <li key={chart.id} className={row}>
-        <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
-        <a
-          href={songPage(source, chart.id)}
-          tabIndex={again ? -1 : undefined}
-          className="flex-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring min-w-0 font-semibold hover:underline truncate underline-offset-4"
-        >
-          {chartText(chart, i18n.resolvedLanguage).title}
-        </a>
-        <span className="shrink-0">
-          <LevelChips difficulties={chart.difficulties} />
-        </span>
-      </li>
-    ))
+  const list = songs?.map((chart, index) => (
+    <li key={chart.id} className={row}>
+      <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
+      <a
+        href={songPage(source, chart.id)}
+        className="flex-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring min-w-0 font-semibold hover:underline truncate underline-offset-4"
+      >
+        {chartText(chart, i18n.resolvedLanguage).title}
+      </a>
+      <span className="shrink-0">
+        <LevelChips difficulties={chart.difficulties} />
+      </span>
+    </li>
+  ))
   return (
     <div
-      ref={box}
       style={{ '--rows': rows } as CSSProperties}
       // relative: the box clips what it scrolls. The level chips' screen-reader words are
       // absolute, and an unpositioned box leaves them to the page, which they stretch.
-      className={cn(
-        'relative @xl:flex-1 -mx-1 mt-1 px-1 h-[calc(var(--rows)*2.125rem)] @xl:h-auto @xl:min-h-0 overflow-y-auto overscroll-contain text-sm [scrollbar-width:none]',
-        loops && 'activity-fade',
-      )}
+      className="relative @xl:flex-1 -mx-1 mt-1 px-1 h-[calc(var(--rows)*2.125rem)] @xl:h-auto @xl:min-h-0 overflow-y-auto overscroll-contain text-sm [scrollbar-width:thin]"
     >
       <ol aria-label={t('home.playlistSongs')}>
-        {list(false) ??
+        {list ??
           Array.from({ length: rows }, (_, index) => (
             <li key={index} className={row}>
               <Skeleton className="w-2/3 h-3.5" />
             </li>
           ))}
       </ol>
-      {loops && (
-        // The same songs again, only to scroll into: a pointer can use them, a keyboard and a
-        // screen reader have the first.
-        <ol ref={copy} aria-hidden="true">
-          {list(true)}
-        </ol>
-      )}
     </div>
   )
 }
@@ -161,16 +139,7 @@ function PhotoWall({ playlist, songs }: { playlist: Playlist; songs: ChartBase[]
   )
 }
 
-function Slide({
-  item,
-  shown,
-  moving,
-}: {
-  item: Recommended
-  shown: boolean
-  /** Whether what moves by itself may: not while paused or while the visitor is at it. */
-  moving: boolean
-}) {
+function Slide({ item, shown }: { item: Recommended; shown: boolean }) {
   const { t } = useTranslation()
   const { source, playlist, note } = item
   const page = playlistPage(source, playlist.id)
@@ -224,7 +193,7 @@ function Slide({
           </p>
         )}
         {rows > 0 && (songs || detail.isPending) && (
-          <Songs source={source} songs={songs} rows={rows} moving={shown && moving} />
+          <Songs source={source} songs={songs} rows={rows} />
         )}
         <div className="flex justify-between items-center gap-3 mt-auto pt-1">
           {playlist.owner ? (
@@ -281,7 +250,7 @@ function Row({ item, shown, onShow }: { item: Recommended; shown: boolean; onSho
 
 /**
  * The playlists the site's administrator recommends, of either source: one at a time (./carousel)
- * with the administrator's line and its songs scrolling by, and beside them, where there is room, all of
+ * with the administrator's line and a scrollable song list, and beside them, where there is room, all of
  * them to choose from. Nothing is shown while none is recommended or the list cannot be read:
  * the home page is whole without it.
  */
@@ -298,7 +267,7 @@ export function FeaturedPlaylists() {
       : []
   })
   const count = shown.length
-  const carousel = useCarousel(count)
+  const carousel = useCarousel(count, { autoplay: false })
   if (!items.length || (!count && !named.loading)) return null
   return (
     <section aria-labelledby="featured-heading" data-testid="home-featured" className="space-y-4">
@@ -331,7 +300,6 @@ export function FeaturedPlaylists() {
                   key={playlistKey(item.source, item.playlist.id)}
                   item={item}
                   shown={index === carousel.current}
-                  moving={!carousel.still}
                 />
               ))}
             </div>

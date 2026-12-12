@@ -54,6 +54,7 @@ export function ChartCard({
     >
       <SongCover
         image={coverSource(chart)}
+        title={text.title}
         categoryIds={chart.categoryIds}
         bpm={chart.bpm}
         duration={chart.hasFiles === false ? undefined : chart.duration}

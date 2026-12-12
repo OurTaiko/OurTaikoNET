@@ -13,7 +13,7 @@ import (
 )
 
 // Text fields a replacement may carry; omitted ones keep the chart's values.
-var replacementFields = append(append([]string{}, uploadFields...), "confirmReset", "keepTitles")
+var replacementFields = append(append([]string{}, uploadFields...), "confirmReset", "keepTitles", "changeNote")
 
 // previewRange is the preview range of an upload: the one sent, which must lie
 // within the audio, or else the TJA's DEMOSTART (0 when outside the audio) for
@@ -109,12 +109,21 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 	if lf != nil {
 		parts = append(parts, "lyrics", lf.name, lf.sha)
 	}
+	// And so do requests without a note about the change.
+	changeNote := strings.TrimSpace(fields["changeNote"])
+	if changeNote != "" {
+		parts = append(parts, "note", changeNote)
+	}
 	digest := web.Hash(strings.Join(parts, "\n"))
 	if s.answeredUpload(w, r, u.User.ID, key, digest, &c) {
 		return
 	}
 	if c.HasFiles && fields["confirmReset"] != "true" {
 		problem(w, 400, "REPLACEMENT_CONFIRMATION_REQUIRED", "替换需要确认：消失的谱面块连同成绩删除，其余旧成绩不再计入最新版本")
+		return
+	}
+	if len(changeNote) > 1000 || !validDescription(changeNote) {
+		problem(w, 422, "CHANGE_NOTE_INVALID", "更新说明必须为不超过 1000 字节的文本")
 		return
 	}
 	description := c.Description
@@ -188,7 +197,7 @@ func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {
 		lyricsHash: c.LyricsHash, lyricsFormat: c.LyricsFormat, keepLyrics: keepLyrics,
 		tja: tf, audio: af, cover: cf, background: bg, movie: mv, lyricFile: lf, lyrics: lyrics, normalized: data, meta: meta,
 		description: description, flags: flags, nijiiroID: nijiiroID, officialID: officialID, fields: fields,
-		keepMovie: keepMovie, keepTitles: fields["keepTitles"] == "true",
+		keepMovie: keepMovie, keepTitles: fields["keepTitles"] == "true", changeNote: changeNote,
 		async: strings.Contains(strings.ToLower(r.Header.Get("Prefer")), "respond-async"), done: make(chan uploadResult, 1),
 	}
 	accepted = s.acceptUpload(w, r, job, digest, &c)

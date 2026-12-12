@@ -3,6 +3,7 @@
 // object in main.tsx (SiteProvider); its Chart is a ChartBase here, so it casts back.
 import { createContext, useContext } from 'react'
 import type { ComponentType, ReactNode } from 'react'
+import type { ChartFilters } from './chart-filters'
 import type { ChartBase, UserBase } from './api/types'
 
 export type Site = {
@@ -18,7 +19,7 @@ export type Site = {
   /** The chart list's search with the site's orders and filters; see ChartSearch. */
   chartSearch: (props: {
     query: string
-    filters: Record<string, string>
+    filters: ChartFilters & Record<string, string>
     onSearch: (query: string) => void
     onPendingChange: (pending: boolean) => void
     onChange: (values: Record<string, string>) => void

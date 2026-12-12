@@ -47,6 +47,11 @@ export const endpoints = {
   myTitleReview: (id: string) => `${API_ROOT}/me/title-reviews/${encodeURIComponent(id)}`,
   user: (id: string) => `${API_ROOT}/users/${id}`,
   userScores: (id: string, query: URLSearchParams) => `${API_ROOT}/users/${id}/scores?${query}`,
+  userStats: (id: string) => `${API_ROOT}/users/${id}/stats`,
+  userReport: (id: string, period: string) =>
+    `${API_ROOT}/users/${id}/report?${new URLSearchParams({ period })}`,
+  /** PUT follows the player, DELETE stops; both answer their Follows. */
+  userFollow: (id: string) => `${API_ROOT}/users/${id}/follow`,
   userTitles: (id: string) => `${API_ROOT}/users/${id}/titles`,
   userDans: (id: string) => `${API_ROOT}/users/${id}/dans`,
   // For the title managers: every title, one of them (PUT, DELETE), the requests for review

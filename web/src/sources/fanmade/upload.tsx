@@ -4,6 +4,7 @@ import { i18n } from '@sitekit/i18n'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@sitekit/components/ui/tabs'
 import { ChartAudioPlayer } from '@sitekit/components/audio-player'
+import { formatBpm } from '@sitekit/components/song-cover'
 import { Card } from '@sitekit/components/ui/card'
 import { Label } from '@sitekit/components/ui/label'
 import { Input } from '@sitekit/components/ui/input'
@@ -345,7 +346,7 @@ export function UploadPage({
     if (existing) void startReview()
     else void save()
   }
-  const save = async (kept = new Set<string>()) => {
+  const save = async (kept = new Set<string>(), note = '') => {
     if (!tja || (!audio && !existing) || !metadata || busy || !validPreview()) return
     const review = reviewing
     setReviewing(null)
@@ -372,7 +373,7 @@ export function UploadPage({
               })),
             }
       // Other choices are a different request; the same choices retry the last one.
-      const choices = [...kept].sort().join(',')
+      const choices = [...kept].sort().join(',') + '\n' + note
       if (choices !== attemptedKeep.current) requestKey.current = createRequestKey()
       attemptedKeep.current = choices
       const form = new FormData()
@@ -385,6 +386,7 @@ export function UploadPage({
       if (existing) {
         form.append('confirmReset', 'true')
         if (fields.keepTitles) form.append('keepTitles', 'true')
+        if (note) form.append('changeNote', note)
       }
       form.append('description', fields.description)
       // A typed or kept range is sent; otherwise the server takes the new file's DEMOSTART.
@@ -844,7 +846,7 @@ export function UploadPage({
               </div>
               {metadata ? (
                 <>
-                  <p className="text-sm text-muted-foreground">{metadata.bpm} BPM</p>
+                  <p className="text-sm text-muted-foreground">{formatBpm(metadata.bpm)} BPM</p>
                   <h3 className="text-base font-extrabold">
                     {chartText(metadata, i18n.resolvedLanguage).title}
                   </h3>
@@ -1013,7 +1015,7 @@ export function UploadPage({
             controller.current?.abort()
             setReviewing(null)
           }}
-          onConfirm={(kept) => void save(kept)}
+          onConfirm={(kept, note) => void save(kept, note)}
         />
       )}
     </>

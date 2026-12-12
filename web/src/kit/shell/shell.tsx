@@ -62,6 +62,7 @@ import { SettingsSheet } from './settings'
 import { useSessionRefresh } from '../session'
 import { rememberSource, useRememberedSource, useSiteRoles } from './site'
 import { twinPath } from './twin'
+import { SiteSearch } from './site-search'
 import { useCountVisit } from './visits'
 import { RewardsDialog } from '../rewards/rewards-dialog'
 
@@ -352,7 +353,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const choose = (next: SourceId) => {
     rememberSource(next)
     if (!area || next === area) return
-    visit(`/${next}${twinPath(path, canUpload(next))}`)
+    visit(`/${next}${twinPath(path, canUpload(next), location.search)}`)
   }
 
   const entry = (item: Item) => (
@@ -571,44 +572,7 @@ export function Frame({ children }: { children: ReactNode }) {
       )}
     </nav>
   )
-  const search = (
-    <form
-      action={`/${source}/`}
-      // Searched in place, like every link of the site; the action is for a page whose
-      // scripts did not load.
-      onSubmit={(event) => {
-        event.preventDefault()
-        const q = new FormData(event.currentTarget).get('q')
-        visit(`/${source}/${q ? `?q=${encodeURIComponent(String(q))}` : ''}`)
-      }}
-      role="search"
-      className={cn(
-        'glass items-center gap-2.5 px-5 rounded-full h-12 text-muted-foreground focus-within:ring-3 focus-within:ring-ring/30',
-        searching ? 'flex flex-1' : 'hidden lg:flex w-72 shrink',
-      )}
-    >
-      <MagnifyingGlassIcon className="size-5 shrink-0" aria-hidden="true" />
-      <input
-        type="search"
-        name="q"
-        aria-label={t('shell.search')}
-        placeholder={t('shell.search')}
-        autoFocus={searching}
-        className="flex-1 bg-transparent outline-none min-w-0 text-foreground text-sm placeholder:text-muted-foreground"
-      />
-      {searching && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="-mr-3"
-          aria-label={t('shell.closeSearch')}
-          onClick={() => setSearching(false)}
-        >
-          <XIcon aria-hidden="true" />
-        </Button>
-      )}
-    </form>
-  )
+  const search = <SiteSearch expanded={searching} onClose={() => setSearching(false)} />
   const bar: Item[] = [
     home,
     // Lit on the source's song pages, but not on its playlists, which have the next item.

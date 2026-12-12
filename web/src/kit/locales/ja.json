@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "譜面の検索と絞り込み",
     "latestCharts": "新着譜面",
     "loadingCharts": "譜面を読み込み中",
+    "noMatchesInSource": "{{source}}に一致する譜面はありません",
     "noMatchingCharts": "一致する譜面がありません",
     "clearFilters": "絞り込みを解除",
     "moreFilters": "絞り込み",
@@ -417,7 +418,6 @@
     "backToHome": "ホームに戻る",
     "chartNumber": "番号",
     "notes": "メモ",
-    "noNotesYet": "メモはまだありません。",
     "createdAt": "作成日時",
     "noChartsYet": "まだ譜面が公開されていません",
     "deleteChartText": "削除すると、譜面とそのスコア・コメントは表示されなくなり、ダウンロードやプレイもできなくなります。データは保持されるので、誤って削除した場合は管理者に復元を依頼してください。",
@@ -591,6 +591,7 @@
     "text": {
       "comment_reply": "{{actor}} さんが「{{chart}}」のあなたのコメントに返信しました",
       "chart_comment": "{{actor}} さんがあなたの譜面「{{chart}}」にコメントしました",
+      "followed_chart": "{{actor}} が新しい譜面「{{chart}}」を公開しました",
       "chart_upvotes": "あなたの譜面「{{chart}}」の高評価が {{count}} 件になりました",
       "dan_comment": "{{actor}} があなたの段位「{{chart}}」にコメントしました",
       "dan_upvotes": "あなたの段位「{{chart}}」が {{count}} 件の高評価を獲得しました",
@@ -614,6 +615,7 @@
     "settings": {
       "comment_reply": "自分のコメントへの返信",
       "chart_comment": "自分の譜面へのコメント",
+      "followed_chart": "フォロー中の人が新しい譜面を公開",
       "chart_upvotes": "譜面の高評価の節目",
       "dan_comment": "自分の段位へのコメント",
       "dan_upvotes": "段位の高評価マイルストーン",
@@ -917,6 +919,59 @@
     "view": "OurTaiko Profile ですべてのスコア・称号・段位を見る",
     "nav": "マイ Profile"
   },
+  "record": {
+    "title": "自分の記録",
+    "none": "この難易度はまだプレイしていません",
+    "plays": "{{n}} 回プレイ",
+    "open": "このプレイを見る"
+  },
+  "discovery": {
+    "channels": {
+      "label": "チャンネル",
+      "all": "すべて",
+      "weekTop": "今週の人気",
+      "top": "高評価",
+      "newMakers": "新人作者",
+      "following": "フォロー中"
+    },
+    "makers": "譜面作者",
+    "anyMaker": "すべての作者",
+    "followedMakers": "フォロー中のみ",
+    "viewGrid": "ギャラリー",
+    "viewList": "リスト",
+    "view": "表示方法",
+    "randomFailed": "選曲に失敗しました。もう一度お試しください",
+    "duration": "長さ（秒）",
+    "notes": "ノーツ数",
+    "recent": "公開時期",
+    "anyTime": "期間を問わない",
+    "recents": {
+      "week": "1週間以内",
+      "month": "1か月以内",
+      "year": "1年以内"
+    },
+    "played": "プレイ状況",
+    "anyPlayed": "状況を問わない",
+    "playedStates": {
+      "unplayed": "未プレイ",
+      "uncleared": "未クリア",
+      "unfc": "未フルコンボ",
+      "unag": "未全良"
+    },
+    "invalidWhole": "1 以上の整数を入力してください。下限は上限以下にしてください。",
+    "random": "ランダム選曲",
+    "randomNone": "条件に合う譜面がありません",
+    "similar": "似た譜面",
+    "similarMore": "もっと見る",
+    "min": "下限",
+    "max": "上限",
+    "focus": "譜面傾向",
+    "any": "傾向を問わない",
+    "apply": "絞り込む",
+    "invalidConstant": "主定数は 0～15.5 の範囲で小数第1位まで入力してください。下限は上限以下にしてください。",
+    "invalidBpm": "BPM は正の数を小数第3位まで入力してください。下限は上限以下にしてください。",
+    "hint": "5項目のうち最も高い項目が対象です（同率を含む）。難易度・★・定数・ノーツ数・傾向・プレイ状況は同じ譜面で満たす必要があります。分岐譜面はいずれかのルートが定数条件を満たせば該当します。"
+  },
   "constants": {
     "title": "譜面定数",
     "main": "主定数",
@@ -932,7 +987,18 @@
     "expert": "玄人",
     "master": "達人"
   },
+  "versions": {
+    "version": "バージョン",
+    "versionN": "第 {{n}} 版",
+    "title": "更新履歴",
+    "noNote": "更新内容の記入なし",
+    "scoresReset": "以前のスコアは最新版に含まれません",
+    "first": "初回公開"
+  },
   "review": {
+    "note": "更新内容",
+    "noteHint": "譜面ページの更新履歴に表示され、今回の変更点をプレイヤーに伝えます。省略できます。",
+    "notePlaceholder": "例：サビのリズムを修正",
     "title": "更新内容の確認",
     "loading": "新しい譜面を読み込んでいます…",
     "confirm": "更新する",
@@ -1014,6 +1080,17 @@
     "lyricsUnreadable": "歌詞ファイルの文字コードを判別できないか、空または 1 MiB を超えています"
   },
   "shell": {
+    "buddySetting": "フローティングどんちゃん",
+    "buddyShown": "表示",
+    "buddyHidden": "非表示",
+    "buddyReset": "位置をリセット",
+    "buddyHint": "どんちゃんはナビゲーションバーの間の好きな位置にドラッグできます。リセットすると右下に戻ります。",
+    "searchAll": "曲・プレイリスト・プレイヤーを検索",
+    "recentSearches": "最近の検索",
+    "clearSearches": "消去",
+    "allResults": "「{{q}}」のすべての結果を見る",
+    "suggestions": "検索候補",
+    "noSuggestions": "一致する曲はありません",
     "home": "ホーム",
     "songs": "楽曲",
     "browse": "さがす",
@@ -1169,6 +1246,8 @@
     "closeReplay": "リプレイを閉じる",
     "noReplay": "このスコアにはリプレイが保存されていません。",
     "copyLink": "リンクをコピー",
+    "savePicture": "画像として保存",
+    "pictureFailed": "画像を作成できませんでした。",
     "linkCopied": "スコアのリンクをコピーしました。",
     "copyFailed": "コピーできませんでした。アドレスバーからコピーしてください。",
     "fullLeaderboard": "ランキング全体",

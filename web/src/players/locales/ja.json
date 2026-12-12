@@ -26,7 +26,17 @@
     "manage": "管理",
     "charts": "譜面"
   },
+  "follow": {
+    "follow": "フォロー",
+    "following": "フォロー中",
+    "unfollow": "フォロー解除",
+    "followers": "フォロワー {{n}} 人",
+    "feed": "フォロー中の新着",
+    "feedMore": "すべて"
+  },
   "home": {
+    "myRecent": "最近の自分",
+    "myPage": "マイページ",
     "signInFailed": "ログインが完了しませんでした。もう一度お試しください。",
     "welcome": {
       "title": "OurTaikoNET へようこそ",
@@ -36,6 +46,8 @@
     },
     "songs": "{{n}} 曲",
     "loadFailed": "楽曲を読み込めませんでした。",
+    "hotCharts": "人気の創作譜面",
+    "allHotCharts": "すべて見る",
     "recentCharts": "最近の譜面",
     "openChart": "譜面を見る",
     "previousChart": "前へ",
@@ -95,7 +107,40 @@
     "noComments": "コメントはまだありません。",
     "favorites": "お気に入り {{n}}",
     "overview": {
+      "report": {
+        "title": "プレイレポート",
+        "thisMonth": "今月",
+        "lastMonth": "先月",
+        "thisYear": "今年",
+        "lastYear": "昨年",
+        "plays": "プレイ回数",
+        "days": "プレイ日数",
+        "blocks": "プレイした譜面",
+        "top": "最も多くプレイ",
+        "times": "{{n}} 回",
+        "none": "この期間のプレイ記録はありません",
+        "save": "画像として保存",
+        "failed": "画像を作成できませんでした。",
+        "heading": "{{name}} の{{period}}プレイレポート",
+        "month": "{{year}}年{{month}}月",
+        "year": "{{year}}年"
+      },
+      "stats": {
+        "title": "プレイデータ",
+        "blocks": "プレイした譜面",
+        "cleared": "クリア",
+        "fullCombo": "フルコンボ",
+        "allGood": "全良",
+        "trend": "直近30日",
+        "trendTotal": "{{n}} 回プレイ",
+        "day": "{{date}}：{{n}} 回",
+        "levels": "★ごとの達成状況",
+        "level": "★{{n}}",
+        "played": "{{n}} 譜面"
+      },
       "recent": "最近のプレイ",
+      "recentWindow": "直近 {{n}} 回のプレイを集計",
+      "recentGroup": "この譜面で {{n}} 回 · 最高 {{peak}}",
       "both": "両方",
       "allScores": "すべてのスコア",
       "allTitles": "すべての称号",
@@ -845,5 +890,17 @@
     "ruleKeeps": "回収されたプレイヤーには再び自動配布されません。条件を削除しても、配布済みのものは回収されません。",
     "saveRule": "自動配布を保存",
     "oneStep": "あと一歩："
+  },
+  "search": {
+    "title": "検索",
+    "placeholder": "曲名・訳名・譜面作者・プレイリスト・プレイヤー",
+    "prompt": "2つの曲庫の曲名・訳名・譜面作者・Nijiiro ID、公開プレイリスト、プレイヤー名を検索できます。",
+    "all": "すべて",
+    "kinds": "検索結果の種類",
+    "searching": "検索中",
+    "none": "「{{q}}」に一致するものは見つかりませんでした",
+    "partial": "一部の結果を読み込めませんでした。見つかった分を表示しています。",
+    "allIn": "{{source}}の {{n}} 件をすべて見る",
+    "allPlayers": "プレイヤー {{n}} 人をすべて見る"
   }
 }

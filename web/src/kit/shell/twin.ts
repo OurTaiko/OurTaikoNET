@@ -1,9 +1,10 @@
 // Where the source switch goes. Both sources have the same pages, so changing source on one
 // of them means "this page, of the other source's songs".
 
+import { sharedChartSearch } from '../chart-filters'
+
 /** The pages every source has, as the address reads after the source. */
 const shared = [
-  '/',
   '/playlists',
   '/dans',
   '/dans/new',
@@ -21,8 +22,12 @@ const uploading = ['/me/charts', '/me/charts/publish']
  * dan course belongs to its own source and has no counterpart, so those give the list of
  * their kind. A play belongs to its source's song: the songs. mayUpload: whether the player may upload to the other source.
  */
-export function twinPath(pathname: string, mayUpload: boolean): string {
+export function twinPath(pathname: string, mayUpload: boolean, search = ''): string {
   const path = pathname.replace(/\/+$/, '') || '/'
+  if (path === '/') {
+    const query = sharedChartSearch(new URLSearchParams(search))
+    return query.size ? '/?' + query : '/'
+  }
   if (shared.includes(path)) return path
   if (uploading.includes(path) || path === '/upload') return mayUpload ? path : '/'
   if (path.startsWith('/playlists/')) return '/playlists'

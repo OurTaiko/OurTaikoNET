@@ -738,6 +738,57 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	for _, query := range []string{"?view=x", "?sort=x", "?course=Ura", "?source=nope", "?page=0"} {
 		c.json("GET", "/api/users/"+player+"/scores"+query, "", 400, nil)
 	}
+	// The same plays summed up: d1's block is played twice and its best clear is all good; f3 is
+	// of replaced files but its block has no other play, so it counts.
+	var stats PlayerStats
+	c.json("GET", "/api/users/"+player+"/stats", "", 200, &stats)
+	if stats.Plays != 5 || stats.Crowns != (Crowns{Blocks: 4, Cleared: 4, FullCombo: 1, AllGood: 1}) {
+		t.Fatalf("stats: %+v", stats)
+	}
+	if len(stats.Levels) != 4 || stats.Levels[0] != (LevelStats{10, Crowns{1, 1, 0, 0}}) || stats.Levels[1] != (LevelStats{9, Crowns{1, 1, 1, 1}}) {
+		t.Fatalf("levels, hardest first: %+v", stats.Levels)
+	}
+	if len(stats.Sources) != 3 || stats.Sources[0].Plays != 3 || stats.Sources[1].Crowns.AllGood != 1 || stats.Sources[2].Error == "" {
+		t.Fatalf("each source's part: %+v", stats.Sources)
+	}
+	// Thirty days to today, each of them, with a play of today counted on its day.
+	if _, err := pool.Exec(ctx, `INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,payload_digest,difficulty_id,clear_status)
+ SELECT 'official','d3',user_id,1,0,0,100,0,1,repeat('d',64),difficulty_id,0 FROM net.scores WHERE id='d1'`); err != nil {
+		t.Fatal(err)
+	}
+	c.json("GET", "/api/users/"+player+"/stats", "", 200, &stats)
+	today := time.Now().UTC().Format("2006-01-02")
+	if len(stats.Days) != 30 || stats.Days[29] != (DayStats{today, 1}) || stats.Days[0].Plays != 0 || stats.Plays != 6 || stats.Blocks != 4 {
+		t.Fatalf("days: %+v", stats.Days)
+	}
+	c.json("GET", "/api/users/not-a-user/stats", "", 404, nil)
+	// January 2026 as a report: f1, f2, and the official block played twice (d1, then d2 all
+	// good); f3 was played the month before.
+	var report PlayerReport
+	c.json("GET", "/api/users/"+player+"/report?period=2026-01", "", 200, &report)
+	if report.Plays != 4 || report.Days != 4 || report.Crowns != (Crowns{Blocks: 3, Cleared: 3, FullCombo: 1, AllGood: 1}) {
+		t.Fatalf("the month: %+v", report)
+	}
+	if len(report.Top) != 3 || report.Top[0].Source != "official" || report.Top[0].Plays != 2 || report.Top[0].Best != 950000 || report.Top[0].ClearStatus != 3 ||
+		report.Top[1].ChartID != f1 || report.Top[2].ChartID != f2 || report.Top[0].Level != 9 {
+		t.Fatalf("the blocks played most: %+v", report.Top)
+	}
+	if !report.From.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) || !report.To.Equal(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)) || len(report.Sources) != 3 || report.Sources[2].Error == "" {
+		t.Fatalf("its bounds and sources: %+v", report)
+	}
+	// A year takes the month before too; a period without plays is all zeros.
+	c.json("GET", "/api/users/"+player+"/report?period=2025", "", 200, &report)
+	if report.Plays != 1 || report.Days != 1 || report.Blocks != 1 || report.Top[0].ChartID != f3 {
+		t.Fatalf("the year before: %+v", report)
+	}
+	c.json("GET", "/api/users/"+player+"/report?period=2024-06", "", 200, &report)
+	if report.Plays != 0 || report.Days != 0 || len(report.Top) != 0 {
+		t.Fatalf("an empty month: %+v", report)
+	}
+	for _, bad := range []string{"", "2026-13", "2026-1", "26", "2026-01-01", "1999"} {
+		c.json("GET", "/api/users/"+player+"/report?period="+bad, "", 400, nil)
+	}
+	c.json("GET", "/api/users/not-a-user/report?period=2026", "", 404, nil)
 	c.json("GET", "/api/users/not-a-user/scores", "", 404, nil)
 }
 

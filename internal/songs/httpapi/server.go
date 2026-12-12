@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tag-reports", s.tagReports)
 	mux.HandleFunc("POST /api/tag-reports/decision", s.decideTagReport)
 	mux.HandleFunc("GET /api/charts/{id}/tags", s.chartTags)
+	mux.HandleFunc("GET /api/charts/{id}/versions", s.chartVersions)
 	mux.HandleFunc("POST /api/charts/{id}/tags", s.addTag)
 	mux.HandleFunc("PUT /api/charts/{id}/tags/{tag}", s.voteTag)
 	mux.HandleFunc("POST /api/charts/{id}/tags/{tag}/reports", s.reportTag)

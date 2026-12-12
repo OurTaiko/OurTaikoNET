@@ -1,6 +1,6 @@
 // A play's own page: what was played and by whom, how it was judged, where it stands on its
 // block's leaderboard, the player's other plays of the block, and its recording.
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ArrowCounterClockwiseIcon,
   ClockCounterClockwiseIcon,
+  ImageIcon,
   LinkSimpleIcon,
   PlayIcon,
   TrophyIcon,
@@ -38,6 +39,8 @@ import { cn } from './lib/utils'
 import { useNotification } from './notification-context'
 import { chartQueries } from './queries/charts'
 import { scoreQueries } from './queries/scores'
+import { scoreCard, scoreCardImage } from './score-card'
+import { saveBlob } from './chart-package'
 import { SOURCE } from './source'
 
 const EmbeddedPlayer = lazy(() => import('./embedded-player'))
@@ -134,6 +137,36 @@ function ScoreView({ data }: { data: ScoreDetail }) {
       .writeText(location.origin + location.pathname)
       .then(() => notify(t('plays.linkCopied'), 'success'))
       .catch(() => notify(t('plays.copyFailed'), 'error'))
+  }
+  const [drawing, setDrawing] = useState(false)
+  // The play as a picture to keep: drawn here, saved as a file.
+  const savePicture = () => {
+    setDrawing(true)
+    const picture = scoreCard(
+      data,
+      {
+        title: text.title,
+        subtitle: text.subtitle,
+        block: `${blockName(score)} ★${song.level} · ${t(`shell.${SOURCE}`)}`,
+        crown,
+        labels: {
+          good: t('messages.good'),
+          ok: t('messages.ok'),
+          bad: t('messages.bad'),
+          combo: t('plays.maxCombo'),
+          accuracy: t('plays.accuracy'),
+          rank: t('messages.rank'),
+        },
+        site: location.host,
+      },
+      locale,
+    )
+    scoreCardImage(picture)
+      .then((image) =>
+        saveBlob(image, `${text.title} ${picture.score}.png`.replace(/[\\/:*?"<>|]/g, '_')),
+      )
+      .catch(() => notify(t('plays.pictureFailed'), 'error'))
+      .finally(() => setDrawing(false))
   }
   const percent = accuracy(score)
   return (
@@ -293,6 +326,15 @@ function ScoreView({ data }: { data: ScoreDetail }) {
           <Button variant="outline" onClick={copy}>
             <LinkSimpleIcon aria-hidden="true" />
             {t('plays.copyLink')}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={drawing}
+            onClick={savePicture}
+            data-testid="save-picture"
+          >
+            <ImageIcon aria-hidden="true" />
+            {t('plays.savePicture')}
           </Button>
           <Link
             to={leaderboardPage(song.id, score)}

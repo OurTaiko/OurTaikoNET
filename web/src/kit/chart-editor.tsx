@@ -232,7 +232,7 @@ function ChartEditor({
       else answer(false)
     }
   }
-  const save = async (kept: Set<string>) => {
+  const save = async (kept: Set<string>, note: string) => {
     if (!reviewing?.preview || busy) return
     const { file, text, preview } = reviewing
     setReviewing(null)
@@ -242,13 +242,14 @@ function ChartEditor({
     try {
       const fields = replacementFields(chart, preview, proposal(chart), kept)
       // Other text or choices are a different request; the same ones retry the last.
-      const attempt = [...kept].sort().join(',') + '\n' + text
+      const attempt = [...kept].sort().join(',') + '\n' + note + '\n' + text
       if (attempt !== attempted.current) requestKey.current = createRequestKey()
       attempted.current = attempt
       const form = new FormData()
       form.append('tja', file)
       form.append('confirmReset', 'true')
       if (fields.keepTitles) form.append('keepTitles', 'true')
+      if (note) form.append('changeNote', note)
       form.append('description', fields.description)
       // Only a kept range is sent; otherwise the server takes the new text's DEMOSTART.
       if (kept.has('demo')) {
@@ -377,7 +378,7 @@ function ChartEditor({
             setReviewing(null)
             answer(false)
           }}
-          onConfirm={(kept) => void save(kept)}
+          onConfirm={(kept, note) => void save(kept, note)}
         />
       )}
     </div>

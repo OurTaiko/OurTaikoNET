@@ -46,6 +46,7 @@ export const sitePages = [
   'players',
   'titles',
   'announcements',
+  'search',
   'events',
   'chats',
   'notifications',

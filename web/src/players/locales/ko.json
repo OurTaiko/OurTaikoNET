@@ -26,7 +26,17 @@
     "manage": "관리",
     "charts": "채보"
   },
+  "follow": {
+    "follow": "팔로우",
+    "following": "팔로잉",
+    "unfollow": "팔로우 취소",
+    "followers": "팔로워 {{n}}명",
+    "feed": "팔로우 소식",
+    "feedMore": "전체"
+  },
   "home": {
+    "myRecent": "나의 최근 플레이",
+    "myPage": "내 페이지",
     "signInFailed": "로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
     "welcome": {
       "title": "OurTaikoNET에 오신 것을 환영합니다",
@@ -36,6 +46,8 @@
     },
     "songs": "{{n}}곡",
     "loadFailed": "곡을 불러오지 못했습니다.",
+    "hotCharts": "인기 창작 채보",
+    "allHotCharts": "전체 보기",
     "recentCharts": "최근 채보",
     "openChart": "채보 보기",
     "previousChart": "이전",
@@ -95,7 +107,40 @@
     "noComments": "아직 댓글이 없습니다.",
     "favorites": "즐겨찾기 {{n}}",
     "overview": {
+      "report": {
+        "title": "플레이 리포트",
+        "thisMonth": "이번 달",
+        "lastMonth": "지난달",
+        "thisYear": "올해",
+        "lastYear": "작년",
+        "plays": "플레이 횟수",
+        "days": "플레이 일수",
+        "blocks": "플레이한 채보",
+        "top": "가장 많이 플레이",
+        "times": "{{n}}회",
+        "none": "이 기간의 플레이 기록이 없습니다",
+        "save": "이미지로 저장",
+        "failed": "이미지를 만들지 못했습니다.",
+        "heading": "{{name}}의 {{period}} 플레이 리포트",
+        "month": "{{year}}년 {{month}}월",
+        "year": "{{year}}년"
+      },
+      "stats": {
+        "title": "플레이 데이터",
+        "blocks": "플레이한 채보",
+        "cleared": "클리어",
+        "fullCombo": "풀콤보",
+        "allGood": "전량",
+        "trend": "최근 30일",
+        "trendTotal": "{{n}}회 플레이",
+        "day": "{{date}}: {{n}}회",
+        "levels": "별 단계별 달성",
+        "level": "★{{n}}",
+        "played": "{{n}}개"
+      },
       "recent": "최근 플레이",
+      "recentWindow": "최근 플레이 {{n}}회 기준",
+      "recentGroup": "이 채보 {{n}}회 · 최고 {{peak}}",
       "both": "전체",
       "allScores": "모든 점수",
       "allTitles": "모든 칭호",
@@ -845,5 +890,17 @@
     "ruleKeeps": "회수당한 사람은 다시 자동으로 받지 않습니다. 조건을 지워도 이미 준 것은 회수되지 않습니다.",
     "saveRule": "자동 지급 저장",
     "oneStep": "한 단계 남음: "
+  },
+  "search": {
+    "title": "검색",
+    "placeholder": "곡명, 번역명, 채보 제작자, 플레이리스트, 플레이어",
+    "prompt": "두 곡 라이브러리의 곡명·번역명·채보 제작자·Nijiiro ID와 공개 플레이리스트, 플레이어 닉네임을 검색할 수 있습니다.",
+    "all": "전체",
+    "kinds": "검색 결과 종류",
+    "searching": "검색 중",
+    "none": "“{{q}}”에 대한 결과가 없습니다",
+    "partial": "일부 결과를 불러오지 못했습니다. 찾은 결과만 표시합니다.",
+    "allIn": "{{source}}의 {{n}}개 모두 보기",
+    "allPlayers": "플레이어 {{n}}명 모두 보기"
   }
 }

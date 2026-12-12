@@ -144,7 +144,7 @@ func testChartReplacement(t *testing.T, remote bool) {
 		t.Fatal(err)
 	}
 	path := "/api/charts/" + original.ID + "/files"
-	fields := map[string]string{"confirmReset": "true", "description": "new description", "demoStart": "0.1", "demoEnd": "0.3", "difficultyMakers": `[{"course":"Hard","side":"single","maker":"A"},{"course":"Oni","side":"single","maker":"B"}]`}
+	fields := map[string]string{"confirmReset": "true", "changeNote": " retimed the ending ", "description": "new description", "demoStart": "0.1", "demoEnd": "0.3", "difficultyMakers": `[{"course":"Hard","side":"single","maker":"A"},{"course":"Oni","side":"single","maker":"B"}]`}
 	count := func(sql string, args ...any) int {
 		t.Helper()
 		var n int
@@ -202,6 +202,32 @@ func testChartReplacement(t *testing.T, remote bool) {
 	if hard(updated) != hard(original) || count(songScores, original.ID) != 2 || count(songScores+` AND sc.is_latest`, original.ID) != 2 || count(`SELECT count(*) FROM charts WHERE id=$1`, original.ID) != 1 || count(`SELECT count(*) FROM chart_difficulties WHERE chart_id=$1`, original.ID) != 2 {
 		t.Fatal("blocks or scores not carried over")
 	}
+	// The update is the chart's second version, with its owner's note; no play stopped counting,
+	// and the attempts that failed left no version behind.
+	versions := func() string {
+		t.Helper()
+		var listed struct {
+			Version int
+			Items   []ChartVersion
+		}
+		w := get("/api/charts/" + original.ID + "/versions")
+		status(w, 200)
+		if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{fmt.Sprintf("v%d", listed.Version)}
+		for _, v := range listed.Items {
+			out = append(out, fmt.Sprintf("%d:%s:%t", v.Version, v.Note, v.ScoresReset))
+		}
+		return strings.Join(out, " ")
+	}
+	if versions() != "v2 2:retimed the ending:false" {
+		t.Fatalf("the first update: %s", versions())
+	}
+	// A chart never updated is its first version.
+	if w := get("/api/charts/" + unrelated.ID + "/versions"); !strings.Contains(w.Body.String(), `"version":1`) || !strings.Contains(w.Body.String(), `"items":[]`) {
+		t.Fatal("a chart never updated", w.Body.String())
+	}
 	// Each block, the kept one and the added one, has its raw difficulty constants (Hard 1000,
 	// is one note and no gap; Oni 1100, two notes 500 ms apart).
 	if count(`SELECT count(*) FROM chart_difficulties d JOIN difficulty_constants k ON k.content_hash=d.content_hash AND k.route='unbranched'
@@ -250,6 +276,9 @@ func testChartReplacement(t *testing.T, remote bool) {
 	if count(songScores+` AND sc.is_latest`, original.ID) != 3 {
 		t.Fatal("identical files retired a score")
 	}
+	if versions() != "v2 2:retimed the ending:false" {
+		t.Fatal("identical files made a version", versions())
+	}
 	// A replacement whose Hard block plays differently retires its scores (the one submitted
 	// after the first replacement included); the row stays.
 	changedHard := strings.Replace(replacement, "#START\n1000,", "#START\n1010,", 1)
@@ -281,6 +310,14 @@ func testChartReplacement(t *testing.T, remote bool) {
 	if hard(changed) != hard(original) || count(songScores, original.ID) != 3 || count(songScores+` AND sc.is_latest`, original.ID) != 0 {
 		t.Fatal("a changed block must retire its scores and keep its row")
 	}
+	// That update says so: plays stopped being of the latest files.
+	if versions() != "v3 3:retimed the ending:true 2:retimed the ending:false" {
+		t.Fatalf("the update that retired scores: %s", versions())
+	}
+	longNote := map[string]string{"changeNote": strings.Repeat("长", 400)}
+	maps.Copy(longNote, map[string]string{"confirmReset": "true"})
+	status(request("d46774d30dd13b92d9e536808da468a4", "PUT", path, web.NewID(), replacement, "", nil, longNote), 422)
+	status(get("/api/charts/"+strings.Repeat("0", 32)+"/versions"), 404)
 	// keepTitles leaves the chart's names as they are, whatever the new file calls it.
 	keepFields := map[string]string{"keepTitles": "true"}
 	maps.Copy(keepFields, fields)

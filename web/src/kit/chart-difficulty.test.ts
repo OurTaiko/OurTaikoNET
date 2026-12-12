@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatConstant } from './difficulty-constants'
 import { hasConstants } from './chart-difficulty'
 import type { Difficulty } from './api/types'
 
@@ -28,4 +29,10 @@ describe('hasConstants', () => {
   it('leaves it out when none is (an older server, or not rated yet)', () => {
     expect(hasConstants([block(), block([])])).toBe(false)
   })
+})
+
+it('uses decimal half-up rounding for the same bounds as discovery', () => {
+  expect(formatConstant(9.45)).toBe('9.5')
+  expect(formatConstant(9.44)).toBe('9.4')
+  expect(formatConstant(0)).toBe('0.0')
 })

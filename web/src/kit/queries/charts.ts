@@ -3,28 +3,38 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { endpoints, type ChartQuery } from '../api/endpoints'
-import type { ChartBase, ChartList } from '../api/types'
+import type { ChartBase, ChartList, ChartVersion } from '../api/types'
 import { queryClient } from '../query/client'
 import { SOURCE } from '../source'
 
 export const chartKeys = {
-  all: () => [SOURCE, 'charts'] as const,
-  lists: () => [...chartKeys.all(), 'list'] as const,
-  list: (query: ChartQuery, mine: boolean) => [...chartKeys.lists(), { query, mine }] as const,
+  all: (source = SOURCE) => [source, 'charts'] as const,
+  lists: (source = SOURCE) => [...chartKeys.all(source), 'list'] as const,
+  list: (query: ChartQuery, mine: boolean, source = SOURCE) =>
+    [...chartKeys.lists(source), { query, mine }] as const,
   detail: (id: string, by: string) => [...chartKeys.all(), 'detail', id, by] as const,
+  versions: (id: string) => [...chartKeys.all(), 'versions', id] as const,
 }
 
 export const chartQueries = {
   /** A page of the list; the page before stays on show until the next one comes. */
-  list: (query: ChartQuery, mine = false) => {
-    const address = endpoints.chartList(query, mine)
+  list: (query: ChartQuery, mine = false, source = SOURCE) => {
+    const address = endpoints.chartList(query, mine, source)
     return queryOptions({
-      queryKey: chartKeys.list(query, mine),
+      queryKey: chartKeys.list(query, mine, source),
       queryFn: ({ signal }) => api<ChartList>(address, { signal }),
       placeholderData: keepPreviousData,
       // Shown at once, and asked again each time: charts are published from other pages and
       // finish processing on the server later.
       refetchOnMount: 'always',
+    })
+  },
+  /** The version a chart is now and its updates, the newest first. */
+  versions: (id: string) => {
+    const address = endpoints.chartVersions(id)
+    return queryOptions({
+      queryKey: chartKeys.versions(id),
+      queryFn: ({ signal }) => api<{ version: number; items: ChartVersion[] }>(address, { signal }),
     })
   },
   detail: <C extends ChartBase>(id: string, by = 'id') => {

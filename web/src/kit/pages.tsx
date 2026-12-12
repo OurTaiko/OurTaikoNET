@@ -13,7 +13,15 @@ import { DialogClose } from './components/ui/dialog'
 import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
-import { readChartFilters } from './components/chart-search'
+import { ChartRow } from './components/chart-row'
+import { ChartVersions } from './components/chart-versions'
+import { LibraryChannels } from './components/library-channels'
+import { MyRecord } from './components/my-record'
+import { RandomChart } from './components/random-chart'
+import { SearchSources } from './components/search-sources'
+import { SimilarCharts } from './components/similar-charts'
+import { readChartFilters } from './chart-filters'
+import { chooseLibraryView, useLibraryView } from './library-view'
 import { Skeleton } from './components/ui/skeleton'
 import { Card } from './components/ui/card'
 import { UserAvatar } from './components/user-avatar'
@@ -29,6 +37,8 @@ import {
   GitBranchIcon,
   ChatCircleIcon,
   CaretRightIcon,
+  ListBulletsIcon,
+  SquaresFourIcon,
   FileDashedIcon,
   PlaylistIcon,
   PencilSimpleLineIcon,
@@ -37,6 +47,7 @@ import {
 import { api, jsonRequest } from './api/client'
 import type { ChartBase, Vote, VoteResult } from './api/types'
 import { SiteChartCard, formatDuration } from './components/chart-card'
+import { formatBpm } from './components/song-cover'
 import { blockName, isSupportedCourse, sideName, slotKey, supportsChart } from './courses'
 import { defaultDifficulty, hasConstants } from './chart-difficulty'
 import { DifficultyConstants, formatConstant } from './difficulty-constants'
@@ -108,12 +119,26 @@ export function Library({
   const q = params.get('q') || '',
     owner = mine ? '' : ownerId || params.get('owner') || '',
     page = Math.min(10000, Math.max(1, Math.floor(Number(params.get('page')) || 1)))
-  const filters: Record<string, string> = {
+  const read = {
     ...readChartFilters(params, site.chartOrders),
     ...site.readExtraFilters?.(params),
   }
+  // "played" and "following" go by the viewer's own plays and follows: nobody's until someone
+  // is signed in.
+  const filters = user ? read : { ...read, played: '', following: '' }
+  const matching = { q, owner, ...filters }
+  const view = useLibraryView()
   const list = useQuery({
-    ...chartQueries.list({ q, page, pageSize: libraryPageSize, owner, ...filters }, mine),
+    ...chartQueries.list(
+      // The rows of the list mode write each chart's constant; the tiles do not.
+      {
+        ...matching,
+        page,
+        pageSize: libraryPageSize,
+        ...(view === 'list' && { with: 'constants' }),
+      },
+      mine,
+    ),
     enabled: !mine || !!user,
   })
   const data = list.data
@@ -143,6 +168,7 @@ export function Library({
       }
       return next
     })
+  const publicSearch = !mine && !owner && !embedded && !!q.trim()
   const filtered = !!q || Object.entries(filters).some(([key, value]) => key !== 'order' && value)
   return (
     <>
@@ -170,13 +196,49 @@ export function Library({
         onChange: update,
         counts: !mine && !owner,
       })}
+      {!mine && !owner && !embedded && (
+        <LibraryChannels filters={filters} signedIn={!!user} onChange={update} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2_span]:text-muted-foreground">
         <h2 className="text-base font-extrabold">
           {q ? t('messages.searchResults', { query: q }) : orderLabels[filters.order]}
-          {!searchPending && !loading && !error && data && <span>{data.total}</span>}
+          {!publicSearch && !searchPending && !loading && !error && data && (
+            <span>{data.total}</span>
+          )}
         </h2>
-        {q && <span className="text-sm text-muted-foreground">{orderLabels[filters.order]}</span>}
+        <div className="flex flex-wrap items-center gap-3">
+          {q && <span className="text-sm text-muted-foreground">{orderLabels[filters.order]}</span>}
+          {!mine && !embedded && <RandomChart query={matching} disabled={data?.total === 0} />}
+          <div
+            role="radiogroup"
+            aria-label={t('discovery.view')}
+            className="flex gap-0.5 rounded-full bg-muted p-0.5"
+          >
+            {(
+              [
+                ['grid', SquaresFourIcon, t('discovery.viewGrid')],
+                ['list', ListBulletsIcon, t('discovery.viewList')],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={view === value}
+                aria-label={label}
+                title={label}
+                onClick={() => chooseLibraryView(value)}
+                className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-elev-1"
+              >
+                <Icon aria-hidden="true" className="size-4" />
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+      {publicSearch && !searchPending && (
+        <SearchSources params={params} total={loading ? undefined : data?.total} />
+      )}
       {error ? (
         <Notice>{error}</Notice>
       ) : !data ? (
@@ -187,11 +249,25 @@ export function Library({
         </div>
       ) : data?.items.length ? (
         <>
-          <div className={cn('song-grid transition-opacity', loading && 'opacity-60')}>
-            {data.items.map((chart) => (
-              <SiteChartCard key={chart.id} chart={chart} />
-            ))}
-          </div>
+          {view === 'list' ? (
+            <div
+              data-testid="chart-list"
+              className={cn(
+                'rounded-[24px] bg-card p-2 shadow-elev-1 transition-opacity',
+                loading && 'opacity-60',
+              )}
+            >
+              {data.items.map((chart) => (
+                <ChartRow key={chart.id} chart={chart} />
+              ))}
+            </div>
+          ) : (
+            <div className={cn('song-grid transition-opacity', loading && 'opacity-60')}>
+              {data.items.map((chart) => (
+                <SiteChartCard key={chart.id} chart={chart} />
+              ))}
+            </div>
+          )}
           <Pager
             label={t('messages.chartPagination')}
             page={page}
@@ -203,7 +279,9 @@ export function Library({
         <EmptyState
           title={
             filtered
-              ? t('messages.noMatchingCharts')
+              ? publicSearch
+                ? t('messages.noMatchesInSource', { source: t(`shell.${SOURCE}`) })
+                : t('messages.noMatchingCharts')
               : mine || owner
                 ? t('messages.noPublishedChartsYet')
                 : t('messages.noChartsYet')
@@ -292,7 +370,7 @@ function ChartNotes({ description, className }: { description: string; className
         {t('messages.notes')}
       </h2>
       <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground wrap-anywhere">
-        {description || t('messages.noNotesYet')}
+        {description}
       </p>
     </section>
   )
@@ -483,6 +561,7 @@ export function Detail() {
     : defaultDifficulty(chart.difficulties)
   const chosenDifficulty = chart.difficulties.find((d) => slotKey(d) === course)
   const showConstants = hasConstants(chart.difficulties)
+  const hasNotes = !!chart.description.trim()
   // The API decides; this only hides controls that would be refused.
   const isOwner = isChartOwner(chart, session.user?.id)
   const canManage = isOwner || !!session.user?.isAdmin
@@ -563,6 +642,7 @@ export function Detail() {
             )
           })}
       </ul>
+      {hasFiles && <MyRecord difficulty={chosenDifficulty} />}
     </section>
   )
   return (
@@ -713,15 +793,31 @@ export function Detail() {
         </Tabs>
         <div
           className={cn(
-            'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-span-2 lg:row-start-1',
+            'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1',
+            (hasNotes || canManage) && 'lg:row-span-2',
             section !== 'info' && 'max-lg:hidden',
           )}
         >
-          {/* Where this column is wide it is two by two: the facts beside the notes, the difficulties
-              beside the constants of the one chosen. On a phone the notes come between the facts and the
-              difficulties; on a narrower desktop column they stay under the cover. */}
+          {/* What a player came for is first: the difficulties beside the constants of the one
+              chosen, then the chart's facts beside its notes. A card without its pair takes the
+              full row. On narrower desktops the notes move under the cover; on phones the
+              difficulties and constants head the chart tab and the notes follow the facts. */}
           <div className="grid gap-5 @min-[73.25rem]/detail:grid-cols-2">
-            <section aria-labelledby="chart-information-heading" className={detailCardClassName}>
+            {difficultyCard(
+              'chart-difficulties-heading',
+              cn('max-lg:hidden', !showConstants && '@min-[73.25rem]/detail:col-span-2'),
+            )}
+            {showConstants && (
+              <DifficultyConstants
+                key={course}
+                difficulty={chosenDifficulty}
+                className="max-lg:hidden"
+              />
+            )}
+            <section
+              aria-labelledby="chart-information-heading"
+              className={cn(detailCardClassName, !hasNotes && '@min-[73.25rem]/detail:col-span-2')}
+            >
               <h2 id="chart-information-heading" className="pb-2 text-lg font-extrabold">
                 {t('messages.chartInformation')}
               </h2>
@@ -730,7 +826,7 @@ export function Detail() {
                   <dt>{t('messages.chartNumber')}</dt>
                   <dd className="tabular-nums">{chart.numberId}</dd>
                   <dt>BPM</dt>
-                  <dd className="tabular-nums">{chart.bpm > 0 ? chart.bpm : '—'}</dd>
+                  <dd className="tabular-nums">{formatBpm(chart.bpm) ?? '—'}</dd>
                   <dt>{t('messages.duration')}</dt>
                   <dd className="tabular-nums">
                     {hasFiles ? formatDuration(chart.duration) : '—'}
@@ -774,18 +870,13 @@ export function Detail() {
                     <time dateTime={chart.updateAt}>{date(chart.updateAt)}</time>
                   </dd>
                 </dl>
+                <ChartVersions id={chart.id} />
               </div>
             </section>
-            <ChartNotes
-              description={chart.description}
-              className="hidden max-lg:block @min-[73.25rem]/detail:block"
-            />
-            {difficultyCard('chart-difficulties-heading', 'max-lg:hidden')}
-            {showConstants && (
-              <DifficultyConstants
-                key={course}
-                difficulty={chosenDifficulty}
-                className="max-lg:hidden"
+            {hasNotes && (
+              <ChartNotes
+                description={chart.description}
+                className="hidden max-lg:block @min-[73.25rem]/detail:block"
               />
             )}
           </div>
@@ -793,14 +884,17 @@ export function Detail() {
         {/* From lg these go under the cover, where the other column leaves room. */}
         <div
           className={cn(
-            'flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-2',
+            'flex min-w-0 flex-col gap-5 empty:hidden lg:col-start-1 lg:row-start-2',
+            !canManage && 'max-lg:hidden @min-[73.25rem]/detail:hidden',
             section !== 'info' && 'max-lg:hidden',
           )}
         >
-          <ChartNotes
-            description={chart.description}
-            className="max-lg:hidden @min-[73.25rem]/detail:hidden"
-          />
+          {hasNotes && (
+            <ChartNotes
+              description={chart.description}
+              className="max-lg:hidden @min-[73.25rem]/detail:hidden"
+            />
+          )}
           {canManage && (
             <section
               aria-labelledby="chart-manage-heading"
@@ -1016,6 +1110,12 @@ export function Detail() {
           }
         />
       </div>
+      <SimilarCharts
+        key={`${chart.id}:${course}`}
+        chart={chart}
+        difficulty={chosenDifficulty}
+        className={cn(section !== 'info' && 'max-lg:hidden')}
+      />
       {editing && canManage && (
         <EditMetadata
           key={chart.id}

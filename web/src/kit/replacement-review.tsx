@@ -4,6 +4,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react'
 import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
 import { DialogClose } from './components/ui/dialog'
+import { Textarea } from './components/ui/textarea'
 import { CategoryLabels } from './categories'
 import { blockName } from './courses'
 import { Modal } from './notifications'
@@ -112,10 +113,12 @@ export function ReplacementReview({
   files: ReplacementFiles
   busy?: boolean
   onCancel: () => void
-  onConfirm: (kept: Set<string>) => void
+  /** note: what the owner wrote about the change, for the chart's update log; may be empty. */
+  onConfirm: (kept: Set<string>, note: string) => void
 }) {
   const { t } = useTranslation()
   const [kept, setKept] = useState<Set<string> | null>(null)
+  const [note, setNote] = useState('')
   const keep =
     kept ?? new Set(review?.keepable.filter((change) => change.keep).map((change) => change.key))
   const section = 'space-y-3 [&>h3]:font-extrabold'
@@ -139,7 +142,7 @@ export function ReplacementReview({
             variant="default"
             size="default"
             disabled={!review || busy}
-            onClick={() => onConfirm(keep)}
+            onClick={() => onConfirm(keep, note.trim())}
           >
             {t('review.confirm')}
           </Button>
@@ -180,6 +183,21 @@ export function ReplacementReview({
                 </>
               )}
             </dl>
+          </section>
+          <section className={section}>
+            <h3>
+              <label htmlFor="replacement-note">{t('review.note')}</label>
+            </h3>
+            <p className="text-muted-foreground">{t('review.noteHint')}</p>
+            <Textarea
+              id="replacement-note"
+              rows={2}
+              maxLength={300}
+              disabled={busy}
+              placeholder={t('review.notePlaceholder')}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
           </section>
           {review.keepable.length > 0 && (
             <section className={section}>

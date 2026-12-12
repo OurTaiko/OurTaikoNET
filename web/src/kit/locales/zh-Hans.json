@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "搜索和筛选谱面",
     "latestCharts": "最新发布",
     "loadingCharts": "正在加载谱面",
+    "noMatchesInSource": "{{source}}曲库中没有符合条件的谱面",
     "noMatchingCharts": "还没有找到对应谱面",
     "clearFilters": "清除筛选",
     "moreFilters": "更多筛选",
@@ -417,7 +418,6 @@
     "backToHome": "回首页",
     "chartNumber": "编号",
     "notes": "备注",
-    "noNotesYet": "还没有备注。",
     "createdAt": "创建时间",
     "noChartsYet": "尚未发布作品",
     "deleteChartText": "删除后，谱面和它的成绩、评论都不再显示，也不能再下载或游玩。数据会保留，误删可以联系管理员恢复。",
@@ -591,6 +591,7 @@
     "text": {
       "comment_reply": "{{actor}} 回复了你在《{{chart}}》下的评论",
       "chart_comment": "{{actor}} 评论了你的谱面《{{chart}}》",
+      "followed_chart": "{{actor}} 发布了新谱面《{{chart}}》",
       "chart_upvotes": "你的谱面《{{chart}}》已获得 {{count}} 个赞",
       "dan_comment": "{{actor}} 评论了你的段位《{{chart}}》",
       "dan_upvotes": "你的段位《{{chart}}》已获得 {{count}} 个赞",
@@ -614,6 +615,7 @@
     "settings": {
       "comment_reply": "有人回复我的评论",
       "chart_comment": "有人评论我的谱面",
+      "followed_chart": "我关注的人发布新谱面",
       "chart_upvotes": "谱面获赞里程碑",
       "dan_comment": "有人评论我的段位",
       "dan_upvotes": "段位获赞里程碑",
@@ -917,6 +919,59 @@
     "view": "在 OurTaiko Profile 查看全部成绩、称号与段位",
     "nav": "我的 Profile"
   },
+  "record": {
+    "title": "我的成绩",
+    "none": "还没有游玩过这个难度",
+    "plays": "{{n}} 次游玩",
+    "open": "查看这次成绩"
+  },
+  "discovery": {
+    "channels": {
+      "label": "频道",
+      "all": "全部",
+      "weekTop": "本周热门",
+      "top": "高分佳作",
+      "newMakers": "新人谱师",
+      "following": "关注动态"
+    },
+    "makers": "谱师",
+    "anyMaker": "全部谱师",
+    "followedMakers": "只看我关注的",
+    "viewGrid": "画廊",
+    "viewList": "列表",
+    "view": "显示方式",
+    "randomFailed": "随机选曲失败，请重试",
+    "duration": "时长（秒）",
+    "notes": "音符数",
+    "recent": "发布时间",
+    "anyTime": "不限时间",
+    "recents": {
+      "week": "最近一周",
+      "month": "最近一个月",
+      "year": "最近一年"
+    },
+    "played": "游玩状态",
+    "anyPlayed": "不限状态",
+    "playedStates": {
+      "unplayed": "未游玩",
+      "uncleared": "未通关",
+      "unfc": "未全连",
+      "unag": "未全良"
+    },
+    "invalidWhole": "请输入大于 0 的整数，下限不能高于上限。",
+    "random": "随机选曲",
+    "randomNone": "没有符合条件的谱面",
+    "similar": "相似谱面",
+    "similarMore": "查看更多",
+    "min": "最低",
+    "max": "最高",
+    "focus": "谱面倾向",
+    "any": "不限倾向",
+    "apply": "应用筛选",
+    "invalidConstant": "主定数范围为 0–15.5，最多一位小数，下限不能高于上限。",
+    "invalidBpm": "BPM 须大于 0，最多三位小数，下限不能高于上限。",
+    "hint": "倾向取五维最高项，并列时均可匹配。难度、星级、定数、音符数、倾向和游玩状态须由同一个谱面块满足；分歧谱面只需有一条路线满足定数条件。"
+  },
   "constants": {
     "title": "难度定数",
     "main": "主定数",
@@ -932,7 +987,18 @@
     "expert": "玄人",
     "master": "达人"
   },
+  "versions": {
+    "version": "版本",
+    "versionN": "第 {{n}} 版",
+    "title": "更新记录",
+    "noNote": "没有填写更新说明",
+    "scoresReset": "旧成绩不再计入最新版本",
+    "first": "首次发布"
+  },
   "review": {
+    "note": "更新说明",
+    "noteHint": "会显示在谱面页的更新记录里，告诉玩家这次改了什么。可以不填。",
+    "notePlaceholder": "例如：修正了副歌段的节奏",
     "title": "确认更新内容",
     "loading": "正在读取新谱面…",
     "confirm": "确认更新",
@@ -1014,6 +1080,17 @@
     "lyricsUnreadable": "无法识别歌词文件的编码，或文件为空、超过 1 MiB"
   },
   "shell": {
+    "buddySetting": "悬浮咚酱",
+    "buddyShown": "显示",
+    "buddyHidden": "隐藏",
+    "buddyReset": "复位位置",
+    "buddyHint": "咚酱可以拖到两条导航栏之间的任意位置；复位后回到右下角。",
+    "searchAll": "搜索歌曲、歌单、玩家",
+    "recentSearches": "最近搜索",
+    "clearSearches": "清除",
+    "allResults": "查看“{{q}}”的全部结果",
+    "suggestions": "搜索建议",
+    "noSuggestions": "没有匹配的歌曲",
     "home": "首页",
     "songs": "歌曲",
     "browse": "发现",
@@ -1169,6 +1246,8 @@
     "closeReplay": "收起回放",
     "noReplay": "这条成绩没有保存回放。",
     "copyLink": "复制链接",
+    "savePicture": "保存成绩图片",
+    "pictureFailed": "成绩图片生成失败。",
     "linkCopied": "已复制成绩链接。",
     "copyFailed": "复制失败，请从地址栏复制。",
     "fullLeaderboard": "完整排行榜",

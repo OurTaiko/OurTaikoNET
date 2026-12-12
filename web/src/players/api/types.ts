@@ -1,5 +1,5 @@
 import type { TitleLayers } from '@sitekit/nameplate-layers'
-import type { PlayerTotals } from '@sitekit/api/types'
+import type { PlayerTotals, TitleTexts } from '@sitekit/api/types'
 
 export type { PlayerTotals }
 
@@ -117,8 +117,12 @@ export type Nameplate = {
   showDan: boolean
 }
 export type Source = { id: string; name: string; site: string }
+/** Who follows a player, whom they follow, and whether the viewer follows them. */
+export type Follows = { followers: number; following: number; followed: boolean }
 export type PublicProfile = {
   user: PlayerTotals & { id: string; nickname: string; avatarPath: string }
+  /** Absent from a backend that does not know following yet. */
+  follows?: Follows
   nameplate: Nameplate
   sources: Source[]
   profilesAvailable: boolean
@@ -127,9 +131,45 @@ export type PublicProfile = {
 }
 
 export type Course = 'Easy' | 'Normal' | 'Hard' | 'Oni' | 'Edit'
+/** A chart block played in a report's period: how often, and the best of those plays. */
+export type ReportBlock = {
+  source: string
+  chartId: string
+  title: string
+  titleTranslations: TitleTexts
+  course: Course
+  side: 'single' | 'p1' | 'p2'
+  level: number
+  plays: number
+  best: number
+  ClearStatus: number
+}
+/** GET /users/{id}/report?period=: a player's month (2026-11) or year (2026), in UTC. */
+export type PlayerReport = Crowns & {
+  period: string
+  plays: number
+  /** Days with a play. */
+  days: number
+  /** The blocks played most, five at most. */
+  top: ReportBlock[]
+  sources: (Crowns & { id: string; plays: number; error?: string })[]
+}
+/** Chart blocks by the best clear reached on them; all good is also among the two before it. */
+export type Crowns = { blocks: number; cleared: number; fullCombo: number; allGood: number }
+/** GET /users/{id}/stats: a player's plays on every source, summed up. */
+export type PlayerStats = Crowns & {
+  plays: number
+  /** Hardest first; only star levels with a play. */
+  levels: (Crowns & { level: number })[]
+  /** The last 30 days (UTC), oldest first, each of them. */
+  days: { date: string; plays: number }[]
+  sources: (Crowns & { id: string; plays: number; error?: string })[]
+}
 export type ScoreRow = {
   id: string
   songId: string | number
+  /** The block within this source, supplied by the merged scores endpoint. */
+  difficultyId?: number
   course: Course
   side: 'single' | 'p1' | 'p2'
   good: number

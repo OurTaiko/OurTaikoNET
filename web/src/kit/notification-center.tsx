@@ -80,6 +80,8 @@ export function useNotificationText(n: Sourced): string | null {
         return t('notificationCenter.text.comment_reply', { actor, chart })
       case 'chart_comment':
         return t('notificationCenter.text.chart_comment', { actor, chart })
+      case 'followed_chart':
+        return t('notificationCenter.text.followed_chart', { actor, chart })
       case 'chart_upvotes':
         return t('notificationCenter.text.chart_upvotes', { chart, count })
       case 'dan_comment':
@@ -248,6 +250,7 @@ const settingLabels = {
   dan_upvotes: 'notificationCenter.settings.dan_upvotes',
   comment_upvotes: 'notificationCenter.settings.comment_upvotes',
   comment_removed: 'notificationCenter.settings.comment_removed',
+  followed_chart: 'notificationCenter.settings.followed_chart',
 } as const
 
 // What to be told about. The choice is one for the whole site: it is written to both sources,

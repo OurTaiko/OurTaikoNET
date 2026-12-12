@@ -9,6 +9,8 @@ import {
   ArrowSquareOutIcon,
   CheckIcon,
   CircleNotchIcon,
+  EyeIcon,
+  EyeSlashIcon,
   MonitorIcon,
   MoonIcon,
   SunIcon,
@@ -21,6 +23,8 @@ import { commitAddress, revision } from '../revision'
 import { useTheme, type Theme } from '../theme-context'
 import type { SourceId } from '../source'
 import { Button } from '../components/ui/button'
+import { useSession } from '../session'
+import { resetBuddySpot, showBuddy, useBuddyShown } from './buddy-setting'
 
 export const sourceCodeAddress = 'https://github.com/OurTaiko/OurTaikoNET'
 const licenseAddress = 'https://www.gnu.org/licenses/agpl-3.0.html'
@@ -158,6 +162,9 @@ export function SettingsSheet({
   area: SourceId | ''
 }) {
   const { t } = useTranslation()
+  // The Don is a signed-in player's own.
+  const signedIn = !!useSession().user
+  const buddy = useBuddyShown()
   const { theme, setTheme } = useTheme()
   const tone = useChosenTone()
   return (
@@ -213,6 +220,28 @@ export function SettingsSheet({
                   : t('shell.accentHint')}
               </p>
             </Section>
+            {signedIn && (
+              <Section title={t('shell.buddySetting')}>
+                <Choices<'shown' | 'hidden'>
+                  label={t('shell.buddySetting')}
+                  value={buddy ? 'shown' : 'hidden'}
+                  onChange={(value) => showBuddy(value === 'shown')}
+                  testId="buddy-choice"
+                  options={[
+                    { value: 'shown', label: t('shell.buddyShown'), icon: EyeIcon },
+                    { value: 'hidden', label: t('shell.buddyHidden'), icon: EyeSlashIcon },
+                  ]}
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="outline" size="sm" disabled={!buddy} onClick={resetBuddySpot}>
+                    {t('shell.buddyReset')}
+                  </Button>
+                  <p className="min-w-0 flex-1 text-muted-foreground text-xs leading-relaxed">
+                    {t('shell.buddyHint')}
+                  </p>
+                </div>
+              </Section>
+            )}
             <Section title={t('shell.font')}>
               <FontChoices />
             </Section>

@@ -28,6 +28,7 @@ var notificationKinds = []string{
 	"dan_upvotes",     // the recipient's course reached an upvote milestone
 	"comment_upvotes", // the recipient's comment reached an upvote milestone
 	"comment_removed", // an administrator removed the recipient's comment
+	"followed_chart",  // someone the recipient follows published a song
 }
 
 // Kinds about the recipient's own content. They are not listed in the
@@ -78,6 +79,16 @@ func notify(ctx context.Context, db execer, n Notice) error {
 	 SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9 WHERE NOT EXISTS(SELECT 1 FROM notification_mutes WHERE user_id=$2 AND kind=$3)
 	 ON CONFLICT(recipient_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
 		web.NewID(), n.Recipient, n.Kind, nullable(n.Actor), nullable(n.ChartID), nullable(n.DanID), nullable(n.CommentID), raw, nullable(n.DedupeKey))
+	return e
+}
+
+// notifyFollowers tells everyone who follows owner that they published the chart, in the
+// caller's transaction: one notice each, none for a follower who muted the kind.
+func notifyFollowers(ctx context.Context, db execer, owner, chart string) error {
+	_, e := db.Exec(ctx, `INSERT INTO notifications(id,recipient_id,kind,actor_id,chart_id,dedupe_key)
+ SELECT replace(gen_random_uuid()::text,'-',''),f.follower_id,'followed_chart',$1,$2,'followed_chart:'||$2 FROM net.follows f
+ WHERE f.followee_id=$1 AND NOT EXISTS(SELECT 1 FROM notification_mutes m WHERE m.user_id=f.follower_id AND m.kind='followed_chart')
+ ON CONFLICT(recipient_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`, owner, chart)
 	return e
 }
 

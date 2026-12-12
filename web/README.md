@@ -19,6 +19,108 @@ The site has three areas, told apart by how the address starts: the two song sou
 
 The API of a source is under `/api/v1/sources/<source>/`. Signing in is the whole site's: `/api/v1/auth/…`.
 
+## Finding charts
+
+The top bar's search box searches the whole site (`src/kit/shell/site-search.tsx`): it goes to
+`/search?q=` (`src/players/pages/search.tsx`), a page of no source, which asks both sources'
+chart lists (`order=relevance`, 24 each), their public playlists and the players at once and
+shows them under tabs that count what each found: everything (six songs of each source, four
+playlists, four players), the official songs, the fanmade ones, playlists, players. A source's
+songs link on to that source's library with the same keyword, where its filters are. While a
+text is typed the box offers up to four songs of each source, asked for once the typing pauses;
+while it is empty, what was searched before (the last eight, kept in this browser only,
+`src/kit/search-history.ts`). The arrow keys walk the options and Escape closes them.
+
+A non-empty public search shows results for the current library and a link to the other
+library with its count. The count comes from the same chart list API with `pageSize=1`.
+If this library has no matches and the other has exactly one, the title links straight to
+that chart. The search still works if the other library is unavailable. Clearing the search,
+looking at one owner's charts, managing uploads and embedded lists do not ask both sources.
+
+Both the result link and the menu switch carry the submitted keyword, course, star level,
+shared category, tag, main constant range, BPM range, focus and common sort order to page one. A source's own categories, event,
+file and Nijiiro filters stay behind. Links to individual charts, playlists and scores are
+still scoped to their original source. Deploy the updated chart list service before the web app. The advanced range and focus fields apply together, with the same rules on both sources (see Song discovery in the root README). They are the main constant, BPM, length in seconds, note count, strongest skill and
+publishing time (`src/kit/discovery-filters.ts`); someone signed in can also ask for charts they
+have yet to play, clear, full combo or play all good, which is left out of the request for a
+visitor. The library's "random chart" button opens one chart drawn by the server from those the
+search and filters match (`src/kit/components/random-chart.tsx`).
+
+Over the results the library has channels (`src/kit/components/library-channels.tsx`): all, the
+most liked of the week (`order=top&recent=week`), the most liked of all, new makers
+(`newcomer=yes`, Fanmade only) and, for someone signed in, the makers they follow
+(`following=yes`). A channel is only a choice of order and filters, so its address can be
+shared and the other filters still apply.
+
+The library is a gallery of tiles or a list of rows (`src/kit/library-view.ts`, the player's
+choice, kept in this browser). A row (`src/kit/components/chart-row.tsx`) keeps the courses, the
+highest main constant, the tempo, the length and the upvotes in columns, for comparing; the list
+mode asks the chart list for `with=constants`, which the gallery does not need.
+
+A song without a picture gets a drawn cover: its category's colour, the drum's ring and its
+name (`SongCover`'s `title`, and the chart page's `ChartCover`), the same every time for the
+same song. Small covers, as in the rows, leave the name out.
+
+The floating Don stays between the fixed navigation bars, including after a resize or when
+restoring a position saved on a different screen. Dragging it saves the new position.
+Let go within reach of a side of the window, it goes to that side at the corner's margin
+(`buddyPosition`'s `settle`). The settings sheet lets a signed-in player hide it (it is then not fetched at all) or send it
+back to its corner (`src/kit/shell/buddy-setting.ts`).
+Tempo labels in cards, details and upload previews show at most three decimal places.
+The original BPM is retained for editing and playback.
+
+On a chart page the difficulties and the constants of the one chosen come first, then the
+chart's facts beside its notes. Empty notes take no space, and a card without its pair takes
+the full row. Management actions keep their original access rules.
+
+The constants panel names the route's strongest skill: what the list's `focus` filter would
+match (`strongest` in `src/kit/discovery-filters.ts`). Under the page come up to six charts of
+the same source like the chosen block (`src/kit/similar-charts.ts`,
+`src/kit/components/similar-charts.tsx`): the same course, a main constant within 0.3 of the
+block's as written, and the same strongest skill, in `order=hot`, through the chart list API. A
+branching block goes by its master route. The link beside them opens the library with the same
+filters. A block without constants, or one nothing else is like, has no such section.
+
+A chart whose files were replaced says which version it is and keeps an update log under its
+facts (`src/kit/components/chart-versions.tsx`): each update's date, its owner's note, and a
+word when plays stopped counting with it. The note is asked for where a replacement is confirmed
+(`src/kit/replacement-review.tsx`), on both upload pages and in the chart editor.
+
+Where a signed-in player picks a difficulty, the page shows their own record on it: the best
+score with the best crown and the play count, linked to that play
+(`src/kit/components/my-record.tsx`, the source's `GET /users/{id}/scores?view=best&difficultyId=`).
+
+The player overview shows up to six groups from the first page of recent plays (up to 50
+for the selected source or both). It shows the latest play, with the count and best score
+within this sample for repeated blocks. Expand a group for the earlier score links. Source,
+chart, block, course and side must agree. Old versions and plays without a reliable block ID
+are shown individually. All scores still opens the full history.
+
+Over the recent plays the overview sums up every play (`GET /api/v2/users/<id>/stats`): charts
+played and those cleared, full-comboed and played all good, a bar for each of the last 30 days,
+and the same crowns for each star level. A player without plays has no such panel.
+
+Under it is the player's play report (`src/players/components/player-report.tsx`, `GET
+/api/v2/users/<id>/report`): this month, last month, this year or last year (calendar periods
+in UTC, `src/players/report.ts`), with the plays, the days played, the crowns of the period and
+the five charts played most. It saves as a picture like a play does.
+
+The home page shows someone signed in their own last plays under the newest charts, three chart
+blocks at most, grouped as on their page (`src/players/components/my-recent.tsx`).
+
+A player's page says how many follow them and lets someone signed in follow or stop
+(`src/players/components/follow-button.tsx`). The home page then shows the six newest charts of
+the makers they follow, of both sources together
+(`src/players/components/followed-charts.tsx`, the chart list's `following=yes`); the library
+has the same as a filter, left out of a visitor's request like the one for progress. A follower
+is told of a followed maker's new chart in the notification centre (`followed_chart`), which
+can be turned off with the other kinds.
+
+A play's page saves the play as a picture (`src/kit/score-card.ts`): the song, the difficulty,
+the player, the score with its crown, the judgements and where it stands, drawn in the browser
+on a 1200 by 630 canvas and saved as a PNG. It has no cover on it: a picture from another
+address would bar the canvas from being saved.
+
 ## Running
 
 ```sh

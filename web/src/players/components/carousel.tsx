@@ -12,7 +12,7 @@ import { Button } from '@sitekit/components/ui/button'
 import type { SourceId } from '@sitekit/source'
 
 /** Whether the visitor asked their system for less motion: nothing then moves until they start it. */
-export const prefersStill = () =>
+const prefersStill = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /**
@@ -20,9 +20,9 @@ export const prefersStill = () =>
  * itself, and waiting while the pointer is over it, the keyboard is in it, or the visitor
  * paused it. `count` is how many there are; with none, nothing here is to be called.
  */
-export function useCarousel(count: number) {
+export function useCarousel(count: number, { autoplay = true } = {}) {
   const [index, setIndex] = useState(0)
-  const [paused, setPaused] = useState(prefersStill)
+  const [paused, setPaused] = useState(() => !autoplay || prefersStill())
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const swiped = useRef<number | null>(null)
@@ -33,8 +33,6 @@ export function useCarousel(count: number) {
     go,
     paused,
     setPaused,
-    /** Nothing is to move by itself now: paused, or the visitor is at it. */
-    still: paused || hovered || focused,
     moving: !paused && !hovered && !focused && count > 1,
     /** For the element around all of it. */
     hold: {
@@ -77,7 +75,7 @@ export function CarouselBar({
 }) {
   const { current, go, paused, setPaused, moving } = carousel
   return (
-    <div className="flex items-center gap-1 px-3 py-2 border-t">
+    <div className="flex items-center gap-1 px-3 py-2 border-t max-[360px]:gap-0 max-[360px]:px-1">
       <Button
         variant="ghost"
         size="icon-sm"
@@ -102,7 +100,7 @@ export function CarouselBar({
               data-accent={note.source}
               aria-current={i === current}
               aria-label={note.label}
-              className="group place-items-center grid px-[3px] sm:px-1 rounded-full outline-none h-8"
+              className="group place-items-center grid px-[3px] max-[360px]:px-0.5 sm:px-1 rounded-full outline-none h-8"
               onClick={() => go(i)}
             >
               <span className="note">
