@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/visits"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // How much the website is visited (package visits). The website tells the page it shows;
@@ -83,26 +84,25 @@ func (s *Server) visitCountry(host string) string {
 // page. No session is needed and nothing is answered (204), also when the view is not counted:
 // a program's, one from a network not counted (visits.Excluded), one too many, or an address
 // that is none of the site's.
-func (s *Server) countVisit(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Path string `json:"path"`
+func (s *Server) countVisit(ctx context.Context, in *struct {
+	Body struct {
+		Path string "json:\"path\" required:\"false\" doc:\"The page's path on the website, starting with `/` (for example `/fanmade/charts/…`). A query string or fragment is dropped, and path parts that look like IDs are counted as one page.\""
 	}
-	if !answers.DecodeLimit(w, r, &body, 1024) {
-		return
-	}
-	page, ok := visits.Page(body.Path)
+}) (*struct{}, error) {
+	r := operations.Request(ctx)
+	page, ok := visits.Page(in.Body.Path)
 	host := web.ClientIP(r, s.Config.TrustedProxies)
 	agent := r.UserAgent()
 	if ok && !visits.Robot(agent) && !visits.Excluded(host) && s.visitAllowed(host) {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		// A count that could not be written is the site's trouble, not the visitor's.
 		visitor := visits.Visitor{Host: host, Browser: agent, Country: s.visitCountry(host), Site: s.visitSite(r)}
 		if err := s.visitStore().Record(ctx, page, visitor); err != nil {
-			log.Printf("request=%s counting a visit: %v", w.Header().Get("X-Request-ID"), err)
+			log.Printf("request=%s counting a visit: %v", operations.Header(ctx).Get("X-Request-ID"), err)
 		}
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil, nil
 }
 
 // visitSite is the host name of the site's address the request came to (web.Origins): the page

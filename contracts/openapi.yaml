@@ -2932,27 +2932,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ScoreReplay"
             - type: "null"
-    SiteUser:
-      description: "The signed-in player: what the account center says of them and what the site knows. Here `isAdmin` means membership of the group `TITLE_MANAGER` (who keeps the title catalog and gives titles), not administration of the site; that is `siteAdmin`."
-      allOf:
-        - $ref: "#/components/schemas/AccountUser"
-        - type: object
-          required:
-            - siteAdmin
-            - groups
-          properties:
-            siteAdmin:
-              type: boolean
-              description: Whether the account center names the player administrator of this site.
-            groups:
-              type: array
-              description: The user groups the player is in, in a fixed order; empty for most players.
-              items:
-                type: string
-                enum:
-                  - OFFICIAL_MANAGER
-                  - FANMADE_MANAGER
-                  - TITLE_MANAGER
     SourceAnswer:
       type: object
       required:
@@ -4385,6 +4364,20 @@ components:
         - cursor
         - changed
       type: object
+    GetMeResponse:
+      additionalProperties: false
+      properties:
+        csrfToken:
+          description: Token to send as `X-CSRF-Token` on writes; `""` when nobody is signed in.
+          type: string
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/SiteUser'
+            - type: "null"
+      required:
+        - user
+        - csrfToken
+      type: object
     GetNameplateArtCatalogResponse:
       additionalProperties: false
       properties:
@@ -5249,6 +5242,13 @@ components:
           format: int64
           type: integer
       type: object
+    RecordVisitRequest:
+      additionalProperties: false
+      properties:
+        path:
+          description: The page's path on the website, starting with `/` (for example `/fanmade/charts/…`). A query string or fragment is dropped, and path parts that look like IDs are counted as one page.
+          type: string
+      type: object
     ReportBlock:
       additionalProperties: false
       description: A chart difficulty a player played in a report's period.
@@ -5474,6 +5474,51 @@ components:
           type: boolean
       required:
         - blocked
+      type: object
+    SiteUser:
+      additionalProperties: false
+      description: 'The signed-in player: what the account center says of them and what the site knows. Here `isAdmin` means membership of the group `TITLE_MANAGER` (who keeps the title catalog and gives titles), not administration of the site; that is `siteAdmin`.'
+      properties:
+        avatarPath:
+          description: The avatar, a path under the distribution root (`GET /distribution/source`); empty when there is none.
+          type: string
+        emailVerified:
+          type: boolean
+        groups:
+          description: The user groups the player is in, in a fixed order; empty for most players.
+          items:
+            enum:
+              - OFFICIAL_MANAGER
+              - FANMADE_MANAGER
+              - TITLE_MANAGER
+            type: string
+          type: array
+        id:
+          description: The player's ID, 32 lowercase hexadecimal characters.
+          type: string
+        isAdmin:
+          description: Whether the player manages the part of the site that answered (a source's manager on a source's routes).
+          type: boolean
+        nickname:
+          description: The name shown.
+          type: string
+        preferredLanguage:
+          type: string
+        siteAdmin:
+          description: Whether the account center names the player administrator of this site.
+          type: boolean
+        username:
+          type: string
+      required:
+        - siteAdmin
+        - groups
+        - preferredLanguage
+        - id
+        - username
+        - nickname
+        - avatarPath
+        - emailVerified
+        - isAdmin
       type: object
     SourceScore:
       additionalProperties: false
@@ -6275,35 +6320,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /me:
-    get:
-      operationId: getMe
-      tags:
-        - Sign-in
-      summary: Get the signed-in player
-      description: "Who the website session belongs to, as the account center describes them right now, and the CSRF token every write made with the session must send in `X-CSRF-Token`. Never answers 401: without a session (or with one that has ended, or whose player the account center no longer vouches for) `user` is `null` and `csrfToken` is empty."
-      security:
-        - {}
-        - session: []
-      parameters: []
-      responses:
-        "200":
-          description: The session's player, or `null`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - user
-                  - csrfToken
-                properties:
-                  user:
-                    oneOf:
-                      - $ref: "#/components/schemas/SiteUser"
-                      - type: "null"
-                  csrfToken:
-                    type: string
-                    description: Token to send as `X-CSRF-Token` on writes; `""` when nobody is signed in.
   /sources:
     get:
       operationId: listSources
@@ -6337,57 +6353,6 @@ paths:
                         name:
                           type: string
                           description: Display name, such as `OurTaiko Fanmade`.
-  /visits:
-    post:
-      operationId: recordVisit
-      tags:
-        - Site
-      summary: Record a page view
-      description: The website reports the page it is showing. Needs no session, and always answers 204, also when the view is not counted (an automated client, an excluded network, more than 60 views a minute from one client, or a `path` that is not a page path). Like every write it needs the site's `Origin` header and a JSON body (at most 1024 bytes); it does not count against the write rate limit.
-      security: []
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                path:
-                  type: string
-                  description: The page's path on the website, starting with `/` (for example `/fanmade/charts/…`). A query string or fragment is dropped, and path parts that look like IDs are counted as one page.
-      responses:
-        "204":
-          description: Received.
-    get:
-      description: 'How much the website has been visited: page views and visitors in total and today, by the days of the time zone asked for. Refreshed about every 30 seconds.'
-      operationId: getVisitSummary
-      parameters:
-        - description: IANA time zone name whose days `today` and `since` go by, such as `Asia/Shanghai` (at most 64 characters; `Local` is not accepted). UTC when omitted.
-          explode: false
-          in: query
-          name: tz
-          schema:
-            default: UTC
-            description: IANA time zone name whose days `today` and `since` go by, such as `Asia/Shanghai` (at most 64 characters; `Local` is not accepted). UTC when omitted.
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VisitSummary'
-          description: The totals.
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`QUERY_INVALID` `tz` is not a known time zone'
-      security: []
-      summary: Get visit totals
-      tags:
-        - Site
   /distribution/source:
     get:
       operationId: getDistributionSource
@@ -12654,6 +12619,23 @@ paths:
       summary: List featured playlists
       tags:
         - Site
+  /me:
+    get:
+      description: 'Who the website session belongs to, as the account center describes them right now, and the CSRF token every write made with the session must send in `X-CSRF-Token`. Never answers 401: without a session (or with one that has ended, or whose player the account center no longer vouches for) `user` is `null` and `csrfToken` is empty.'
+      operationId: getMe
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetMeResponse'
+          description: The session's player, or `null`.
+      security:
+        - {}
+        - session: []
+      summary: Get the signed-in player
+      tags:
+        - Sign-in
   /me/don:
     get:
       description: The signed-in player's 3D Don and the files it needs.
@@ -13663,6 +13645,52 @@ paths:
       summary: List the titles a player holds
       tags:
         - Titles
+  /visits:
+    get:
+      description: 'How much the website has been visited: page views and visitors in total and today, by the days of the time zone asked for. Refreshed about every 30 seconds.'
+      operationId: getVisitSummary
+      parameters:
+        - description: IANA time zone name whose days `today` and `since` go by, such as `Asia/Shanghai` (at most 64 characters; `Local` is not accepted). UTC when omitted.
+          explode: false
+          in: query
+          name: tz
+          schema:
+            default: UTC
+            description: IANA time zone name whose days `today` and `since` go by, such as `Asia/Shanghai` (at most 64 characters; `Local` is not accepted). UTC when omitted.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitSummary'
+          description: The totals.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` `tz` is not a known time zone'
+      security: []
+      summary: Get visit totals
+      tags:
+        - Site
+    post:
+      description: The website reports the page it is showing. Needs no session, and always answers 204, also when the view is not counted (an automated client, an excluded network, more than 60 views a minute from one client, or a `path` that is not a page path). Like every write it needs the site's `Origin` header and a JSON body (at most 1024 bytes); it does not count against the write rate limit.
+      operationId: recordVisit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordVisitRequest'
+        required: true
+      responses:
+        "204":
+          description: Received.
+      security: []
+      summary: Record a page view
+      tags:
+        - Site
   /sources/{source}/charts/{id}/comments:
     get:
       description: Anyone may call it; a signed-in caller also gets their own vote on each comment (`myVote`). One page of 20 top-level comments of a published chart, each with its reply tree (at most 1500 replies over the page; a reply cut off is reached through its parent's permalink). Replies are ordered like the top level.

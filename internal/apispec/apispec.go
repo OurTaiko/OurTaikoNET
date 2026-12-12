@@ -132,6 +132,9 @@ func Generate(base []byte, parts []Part) ([]byte, error) {
 			appendPair(schemas, name, schema)
 		}
 	}
+	if missing := dangling(doc, schemas); missing != "" {
+		return nil, fmt.Errorf("schema %s is referred to but in neither the base nor a part's declarations", missing)
+	}
 	root.HeadComment = header
 	doc.HeadComment = ""
 	var out bytes.Buffer
@@ -144,6 +147,26 @@ func Generate(base []byte, parts []Part) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// dangling is the first schema a reference anywhere in doc names that schemas lacks, "" when
+// every one is there.
+func dangling(doc, schemas *yaml.Node) string {
+	var walk func(*yaml.Node) string
+	walk = func(n *yaml.Node) string {
+		for i, c := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 && c.Value == "$ref" && i+1 < len(n.Content) {
+				if name, ok := strings.CutPrefix(n.Content[i+1].Value, "#/components/schemas/"); ok && value(schemas, name) == nil {
+					return name
+				}
+			}
+			if missing := walk(c); missing != "" {
+				return missing
+			}
+		}
+		return ""
+	}
+	return walk(doc)
 }
 
 // spec is a part's operations as huma describes them, each kept as YAML in huma's own order.

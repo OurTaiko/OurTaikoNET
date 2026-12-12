@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/groups"
@@ -158,22 +159,27 @@ func (s *Server) siteAdmin(w http.ResponseWriter, r *http.Request) (session, boo
 	return v, ok
 }
 
-func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	v, e := s.current(r)
+// SiteUser is the signed-in player as GET /api/me shows them.
+type SiteUser struct {
+	account.Shown
+	SiteAdmin bool     `json:"siteAdmin" doc:"Whether the account center names the player administrator of this site."`
+	Groups    []string `json:"groups" doc:"The user groups the player is in, in a fixed order; empty for most players."`
+}
+
+type getMeResponse struct {
+	User      *SiteUser "json:\"user\" null:\"true\""
+	CSRFToken string    "json:\"csrfToken\" doc:\"Token to send as `X-CSRF-Token` on writes; `\\\"\\\"` when nobody is signed in.\""
+}
+
+func (s *Server) me(ctx context.Context, _ *struct{}) (*operations.Answer[getMeResponse], error) {
+	v, e := s.current(operations.Request(ctx))
 	if errors.Is(e, pgx.ErrNoRows) {
-		web.Respond(w, 200, map[string]any{"user": nil, "csrfToken": ""})
-		return
+		return operations.With(getMeResponse{}), nil
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	shown := struct {
-		account.Shown
-		SiteAdmin bool     `json:"siteAdmin"`
-		Groups    []string `json:"groups"`
-	}{account.Show(v.User.User), v.User.SiteAdmin, v.User.Groups}
-	web.Respond(w, 200, map[string]any{"user": shown, "csrfToken": v.CSRF})
+	return operations.With(getMeResponse{&SiteUser{account.Show(v.User.User), v.User.SiteAdmin, v.User.Groups}, v.CSRF}), nil
 }
 
 // Require is who a website's request is from, for routes outside this server (such as package
@@ -182,4 +188,14 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
 	v, ok := s.required(w, r, write)
 	return v.User.ID, ok
+}
+
+// TransformSchema names the groups there are (huma.SchemaTransformer).
+func (SiteUser) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	if g := s.Properties["groups"]; g != nil && g.Items != nil {
+		for _, name := range groups.Known().Names() {
+			g.Items.Enum = append(g.Items.Enum, name)
+		}
+	}
+	return s
 }

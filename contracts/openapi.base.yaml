@@ -3077,29 +3077,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ScoreReplay"
             - type: "null"
-    SiteUser:
-      description: "The signed-in player: what the account center says of them and what the site knows.
-        Here `isAdmin` means membership of the group `TITLE_MANAGER` (who keeps the title catalog
-        and gives titles), not administration of the site; that is `siteAdmin`."
-      allOf:
-        - $ref: "#/components/schemas/AccountUser"
-        - type: object
-          required:
-            - siteAdmin
-            - groups
-          properties:
-            siteAdmin:
-              type: boolean
-              description: Whether the account center names the player administrator of this site.
-            groups:
-              type: array
-              description: The user groups the player is in, in a fixed order; empty for most players.
-              items:
-                type: string
-                enum:
-                  - OFFICIAL_MANAGER
-                  - FANMADE_MANAGER
-                  - TITLE_MANAGER
     SourceAnswer:
       type: object
       required:
@@ -3792,38 +3769,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /me:
-    get:
-      operationId: getMe
-      tags:
-        - Sign-in
-      summary: Get the signed-in player
-      description: "Who the website session belongs to, as the account center describes them right now,
-        and the CSRF token every write made with the session must send in `X-CSRF-Token`. Never
-        answers 401: without a session (or with one that has ended, or whose player the account
-        center no longer vouches for) `user` is `null` and `csrfToken` is empty."
-      security:
-        - {}
-        - session: []
-      parameters: []
-      responses:
-        "200":
-          description: The session's player, or `null`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - user
-                  - csrfToken
-                properties:
-                  user:
-                    oneOf:
-                      - $ref: "#/components/schemas/SiteUser"
-                      - type: "null"
-                  csrfToken:
-                    type: string
-                    description: Token to send as `X-CSRF-Token` on writes; `""` when nobody is signed in.
   /sources:
     get:
       operationId: listSources
@@ -3857,34 +3802,6 @@ paths:
                         name:
                           type: string
                           description: Display name, such as `OurTaiko Fanmade`.
-  /visits:
-    post:
-      operationId: recordVisit
-      tags:
-        - Site
-      summary: Record a page view
-      description: The website reports the page it is showing. Needs no session, and always answers 204,
-        also when the view is not counted (an automated client, an excluded network, more than 60
-        views a minute from one client, or a `path` that is not a page path). Like every write it
-        needs the site's `Origin` header and a JSON body (at most 1024 bytes); it does not count
-        against the write rate limit.
-      security: []
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                path:
-                  type: string
-                  description: The page's path on the website, starting with `/` (for example `/fanmade/charts/…`). A
-                    query string or fragment is dropped, and path parts that look like IDs are
-                    counted as one page.
-      responses:
-        "204":
-          description: Received.
   /distribution/source:
     get:
       operationId: getDistributionSource

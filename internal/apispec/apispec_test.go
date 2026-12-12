@@ -190,3 +190,12 @@ func TestGenerateRefusesBoth(t *testing.T) {
 		t.Fatalf("a schema in both: %v", err)
 	}
 }
+
+// A reference no schema answers is refused: a schema the base still refers to was removed from
+// it, and no part declares it where it can be seen.
+func TestGenerateRefusesDangling(t *testing.T) {
+	broken := strings.Replace(testBase, "    Problem:\n", "    Holder:\n      type: object\n      properties:\n        gone:\n          $ref: \"#/components/schemas/Gone\"\n    Problem:\n", 1)
+	if _, err := Generate([]byte(broken), []Part{part("/items/{id}", http.MethodGet)}); err == nil || !strings.Contains(err.Error(), "schema Gone") {
+		t.Fatalf("a dangling reference: %v", err)
+	}
+}

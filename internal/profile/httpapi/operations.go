@@ -8,12 +8,16 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
+	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/visits"
 	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
 
 func init() {
+	operations.Named(account.Shown{}, "AccountUser")
+	operations.Describe(account.Shown{}, "A signed-in player as the account center knows them.")
+	operations.Describe(SiteUser{}, "The signed-in player: what the account center says of them and what the site knows. Here `isAdmin` means membership of the group `TITLE_MANAGER` (who keeps the title catalog and gives titles), not administration of the site; that is `siteAdmin`.")
 	operations.Named(visits.Summary{}, "VisitSummary")
 	operations.Named(visits.Count{}, "VisitCount")
 }
@@ -22,6 +26,32 @@ func init() {
 // Handler serves them beside the routes registered with HandleFunc, and their part of
 // contracts/openapi.yaml is generated from these declarations (internal/apispec).
 func (s *Server) Operations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "getMe",
+		Method:      http.MethodGet,
+		Path:        "/me",
+		Tags:        []string{"Sign-in"},
+		Summary:     "Get the signed-in player",
+		Description: "Who the website session belongs to, as the account center describes them right now, and the CSRF token every write made with the session must send in `X-CSRF-Token`. Never answers 401: without a session (or with one that has ended, or whose player the account center no longer vouches for) `user` is `null` and `csrfToken` is empty.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The session's player, or `null`."},
+		},
+	}, s.me)
+	operations.Register(api, huma.Operation{
+		OperationID:   "recordVisit",
+		MaxBodyBytes:  1024,
+		Method:        http.MethodPost,
+		Path:          "/visits",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          []string{"Site"},
+		Summary:       "Record a page view",
+		Description:   "The website reports the page it is showing. Needs no session, and always answers 204, also when the view is not counted (an automated client, an excluded network, more than 60 views a minute from one client, or a `path` that is not a page path). Like every write it needs the site's `Origin` header and a JSON body (at most 1024 bytes); it does not count against the write rate limit.",
+		Security:      operations.Public,
+		Responses: map[string]*huma.Response{
+			"204": {Description: "Received."},
+		},
+	}, s.countVisit)
 	s.playerOperations(api)
 	s.titleOperations(api)
 	s.myTitleOperations(api)
