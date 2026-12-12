@@ -917,6 +917,12 @@
     "view": "在 OurTaiko Profile 查看全部成绩、称号与段位",
     "nav": "我的 Profile"
   },
+  "record": {
+    "title": "我的成绩",
+    "none": "还没有游玩过这个难度",
+    "plays": "{{n}} 次游玩",
+    "open": "查看这次成绩"
+  },
   "discovery": {
     "randomFailed": "随机选曲失败，请重试",
     "duration": "时长（秒）",

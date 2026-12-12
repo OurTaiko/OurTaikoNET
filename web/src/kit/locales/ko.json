@@ -917,6 +917,12 @@
     "view": "OurTaiko Profile에서 모든 점수·칭호·단위 보기",
     "nav": "내 Profile"
   },
+  "record": {
+    "title": "내 기록",
+    "none": "아직 이 난이도를 플레이하지 않았습니다",
+    "plays": "{{n}}회 플레이",
+    "open": "이 플레이 보기"
+  },
   "discovery": {
     "randomFailed": "선곡에 실패했습니다. 다시 시도하세요",
     "duration": "길이(초)",

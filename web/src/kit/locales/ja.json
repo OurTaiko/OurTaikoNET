@@ -917,6 +917,12 @@
     "view": "OurTaiko Profile ですべてのスコア・称号・段位を見る",
     "nav": "マイ Profile"
   },
+  "record": {
+    "title": "自分の記録",
+    "none": "この難易度はまだプレイしていません",
+    "plays": "{{n}} 回プレイ",
+    "open": "このプレイを見る"
+  },
   "discovery": {
     "randomFailed": "選曲に失敗しました。もう一度お試しください",
     "duration": "長さ（秒）",

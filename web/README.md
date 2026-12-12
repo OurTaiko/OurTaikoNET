@@ -52,6 +52,10 @@ block's as written, and the same strongest skill, in `order=hot`, through the ch
 branching block goes by its master route. The link beside them opens the library with the same
 filters. A block without constants, or one nothing else is like, has no such section.
 
+Where a signed-in player picks a difficulty, the page shows their own record on it: the best
+score with the best crown and the play count, linked to that play
+(`src/kit/components/my-record.tsx`, the source's `GET /users/{id}/scores?view=best&difficultyId=`).
+
 The player overview shows up to six groups from the first page of recent plays (up to 50
 for the selected source or both). It shows the latest play, with the count and best score
 within this sample for repeated blocks. Expand a group for the earlier score links. Source,

@@ -929,6 +929,12 @@
     "view": "All scores, titles and dan on OurTaiko Profile",
     "nav": "My Profile"
   },
+  "record": {
+    "title": "My record",
+    "none": "You have not played this difficulty yet",
+    "plays": "{{n}} plays",
+    "open": "Open this play"
+  },
   "discovery": {
     "randomFailed": "Could not pick a chart. Try again.",
     "duration": "Length (seconds)",

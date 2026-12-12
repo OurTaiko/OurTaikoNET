@@ -13,6 +13,7 @@ import { DialogClose } from './components/ui/dialog'
 import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
+import { MyRecord } from './components/my-record'
 import { RandomChart } from './components/random-chart'
 import { SearchSources } from './components/search-sources'
 import { SimilarCharts } from './components/similar-charts'
@@ -582,6 +583,7 @@ export function Detail() {
             )
           })}
       </ul>
+      {hasFiles && <MyRecord difficulty={chosenDifficulty} />}
     </section>
   )
   return (
