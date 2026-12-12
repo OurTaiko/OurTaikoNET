@@ -189,3 +189,35 @@ func decodeProblem(body []byte) (map[string]string, error) {
 	err := json.Unmarshal(body, &p)
 	return p, err
 }
+
+type taggedPart struct {
+	N int `json:"n"`
+}
+
+type taggedOwner struct {
+	Part   *taggedPart     `json:"part" null:"true" doc:"The part, or null."`
+	Names  json.RawMessage `json:"names" values:"string"`
+	Plain  *taggedPart     `json:"plain"`
+	Hidden string          `json:"-"`
+}
+
+func TestTaggedFields(t *testing.T) {
+	Describe(taggedOwner{}, "An owner.")
+	api := New(http.NewServeMux(), Config{})
+	Register(api, huma.Operation{OperationID: "getTagged", Method: http.MethodGet, Path: "/tagged"},
+		func(context.Context, *struct{}) (*Answer[taggedOwner], error) { return nil, nil })
+	s := api.OpenAPI().Components.Schemas.Map()["TaggedOwner"]
+	if s == nil || s.Description != "An owner." {
+		t.Fatalf("%+v", s)
+	}
+	part := s.Properties["part"]
+	if part.Description != "The part, or null." || len(part.OneOf) != 2 || part.OneOf[0].Ref != "#/components/schemas/TaggedPart" || part.OneOf[1].Type != "null" {
+		t.Fatalf("part: %+v", part)
+	}
+	if names := s.Properties["names"]; names.Type != "object" || names.AdditionalProperties.(*huma.Schema).Type != "string" {
+		t.Fatalf("names: %+v", names)
+	}
+	if plain := s.Properties["plain"]; plain.Ref == "" || plain.OneOf != nil {
+		t.Fatalf("plain: %+v", plain)
+	}
+}

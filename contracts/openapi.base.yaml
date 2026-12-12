@@ -1195,31 +1195,6 @@ components:
         submittedAt:
           type: string
           format: date-time
-    DanBadge:
-      type: object
-      description: A player's best result of one 段位.
-      required:
-        - index
-        - verdict
-        - gold
-        - combo
-        - achievedAt
-      properties:
-        index:
-          type: integer
-          description: "The 段位's number: 6 (五級) to 24 (達人)."
-        verdict:
-          type: integer
-          description: "The best verdict: 1–3 red, 4–6 gold; within each, pass, full combo, all good."
-        gold:
-          type: boolean
-          description: Verdict 4–6.
-        combo:
-          type: integer
-          description: "The emblem's ring: 0 pass, 1 full combo, 2 all good."
-        achievedAt:
-          type: string
-          format: date-time
     DanChange:
       type: object
       description: A request to change a fixed course's songs and exams.
@@ -1763,27 +1738,6 @@ components:
         maker:
           type: string
           description: Trimmed; at most 500 bytes, no control characters; may be empty.
-    DirectoryUser:
-      description: One player of the directory.
-      allOf:
-        - $ref: "#/components/schemas/PlayerTotals"
-        - type: object
-          required:
-            - id
-            - nickname
-            - avatarPath
-          properties:
-            id:
-              type: string
-            nickname:
-              type:
-                - string
-                - "null"
-              description: Null while the account center cannot say it.
-            avatarPath:
-              type: string
-              description: The avatar's path under the distribution root (see GET /distribution/source); empty
-                when there is none or it is unknown.
     DonAnswer:
       type: object
       required:
@@ -2192,23 +2146,6 @@ components:
             - MOVIE_INVALID
             - MOVIE_TOO_SLOW
           description: Why; `MOVIE_TOO_SLOW` is a transcoding that took over 15 minutes.
-    Follows:
-      type: object
-      description: What a player's page says of following.
-      required:
-        - followers
-        - following
-        - followed
-      properties:
-        followers:
-          type: integer
-          description: How many players follow them.
-        following:
-          type: integer
-          description: How many players they follow.
-        followed:
-          type: boolean
-          description: Whether the viewer follows them; false for a visitor.
     GameCatalog:
       type: object
       description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
@@ -2539,50 +2476,6 @@ components:
             order; empty when `rank` is null.
           items:
             $ref: "#/components/schemas/LeaderboardEntry"
-    GetUserResponse:
-      type: object
-      required:
-        - follows
-        - user
-        - nameplate
-        - sources
-        - profilesAvailable
-        - totalsAvailable
-      properties:
-        follows:
-          $ref: "#/components/schemas/Follows"
-        user:
-          description: The player and their totals.
-          allOf:
-            - $ref: "#/components/schemas/PlayerTotals"
-            - type: object
-              required:
-                - id
-                - nickname
-                - avatarPath
-              properties:
-                id:
-                  type: string
-                nickname:
-                  type: string
-                  description: Empty while the account center does not answer.
-                avatarPath:
-                  type: string
-                  description: The avatar's path under the distribution root (see GET /distribution/source); may be
-                    empty.
-        nameplate:
-          $ref: "#/components/schemas/Nameplate"
-        sources:
-          type: array
-          description: The song sources, in display order.
-          items:
-            $ref: "#/components/schemas/PlayerSource"
-        profilesAvailable:
-          type: boolean
-          description: Whether the account center answered.
-        totalsAvailable:
-          type: boolean
-          description: Whether the totals could be added up; when false they are all zero or null.
     HeldTitle:
       type: object
       description: A title a player holds and what gave it.
@@ -2616,78 +2509,6 @@ components:
         status:
           type: string
           const: pending
-    LayerHashes:
-      type: object
-      description: The SHA-256 of each layer's file.
-      required:
-        - band
-        - effect
-        - icon
-      properties:
-        band:
-          type: string
-        effect:
-          type:
-            - string
-            - "null"
-        icon:
-          type:
-            - string
-            - "null"
-    LayerIDs:
-      type: object
-      description: A title's layers by part number (a title part's `id`).
-      required:
-        - band
-        - effect
-        - icon
-      properties:
-        band:
-          type: integer
-        effect:
-          type:
-            - integer
-            - "null"
-          description: Null where there is no effect.
-        icon:
-          type:
-            - integer
-            - "null"
-          description: Null where there is no icon.
-    Layers:
-      type: object
-      description: "The band, the effect over it and the icon on its end that a nameplate wears for a
-        title. Each part is told three ways: `ids` is its number, `band`/`effect`/`icon` name it
-        `<type>/<name>`, and `hashes` says where its picture is: `nameplate/items/<hash>.otanim`
-        under the distribution root (see GET /distribution/source)."
-      required:
-        - band
-        - effect
-        - icon
-        - effectOverflow
-        - ids
-        - hashes
-      properties:
-        band:
-          type: string
-          description: The band's name, `band/<name>`.
-        effect:
-          type:
-            - string
-            - "null"
-          description: The effect's name, `effect/<name>`; null for none.
-        icon:
-          type:
-            - string
-            - "null"
-          description: The icon's name, `icon/<name>`; null for none.
-        effectOverflow:
-          type: boolean
-          description: Whether the effect is drawn over the whole plate instead of being cut to the band.
-        ids:
-          $ref: "#/components/schemas/LayerIDs"
-        hashes:
-          $ref: "#/components/schemas/LayerHashes"
     LayersInput:
       type: object
       description: The parts a request picks for a title. Only `ids` and `effectOverflow` are read; the
@@ -3039,39 +2860,6 @@ components:
           type: integer
           const: 500
           description: How many charts a playlist may hold.
-    Nameplate:
-      type: object
-      description: What a player wears, as the game and the website draw it.
-      required:
-        - userId
-        - nickname
-        - avatarPath
-        - title
-        - dan
-        - showDan
-      properties:
-        userId:
-          type: string
-        nickname:
-          type: string
-          description: Empty when the account center was not asked or did not answer.
-        avatarPath:
-          type: string
-          description: The avatar's path under the distribution root (see GET /distribution/source); may be
-            empty.
-        title:
-          description: The title chosen, while the player still holds it; null for none.
-          oneOf:
-            - $ref: "#/components/schemas/Title"
-            - type: "null"
-        dan:
-          description: The player's highest 段位; null when they have none or hide it.
-          oneOf:
-            - $ref: "#/components/schemas/DanBadge"
-            - type: "null"
-        showDan:
-          type: boolean
-          description: Whether the player shows their 段位 (true until they choose otherwise).
     NameplateSet:
       type: object
       description: Everything a nameplate is drawn from.
@@ -3326,23 +3114,6 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/SourceStats"
-    PlayerSource:
-      type: object
-      description: A song source whose plays are shown.
-      required:
-        - id
-        - name
-        - site
-      properties:
-        id:
-          type: string
-          description: The source's ID (`fanmade`, `official`).
-        name:
-          type: string
-          description: The source's display name.
-        site:
-          type: string
-          description: The address of the source's pages on the website, for links.
     PlayerStats:
       allOf:
         - $ref: "#/components/schemas/Crowns"
@@ -3371,51 +3142,6 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/SourceStats"
-    PlayerTotals:
-      type: object
-      description: What a player did on the whole site, every source added together.
-      required:
-        - firstLoginAt
-        - lastActiveAt
-        - chartCount
-        - scoreCount
-        - commentCount
-        - karma
-        - playlistCount
-      properties:
-        firstLoginAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When the player first signed in; null when unknown.
-        lastActiveAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When the player was last seen; null when unknown.
-        chartCount:
-          type: integer
-          format: int64
-          description: Published charts the player owns.
-        scoreCount:
-          type: integer
-          format: int64
-          description: Plays on published charts.
-        commentCount:
-          type: integer
-          format: int64
-          description: Visible comments written.
-        karma:
-          type: integer
-          format: int64
-          description: "Other users' upvotes on what of the player's is on show: songs, comments and dan
-            courses. Downvotes take nothing off, and a song's owners do not count for one another."
-        playlistCount:
-          type: integer
-          format: int64
-          description: Public playlists only.
     Playlist:
       type: object
       description: An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's
@@ -4859,53 +4585,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/NotificationActor"
             - type: "null"
-    Title:
-      type: object
-      description: "One title. A private title is its maker's alone: they hold it, change it as they like,
-        and nobody else can be given it. A public one stands in the catalog and only title managers
-        decide who gets it."
-      required:
-        - id
-        - name
-        - nameTranslations
-        - description
-        - obtain
-        - style
-        - layers
-        - visibility
-        - ownerId
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        nameTranslations:
-          type: object
-          description: The name in other languages (`zh-Hans`, `en`, `ja`, `ko`).
-          additionalProperties:
-            type: string
-        description:
-          type: string
-        obtain:
-          type: string
-          description: How the title is obtained, in the title managers' words; set when a title is made public.
-        style:
-          type: string
-          description: The band that game versions released before the layers draw for the title, one of the
-            six they know (`wood`, `teal`, `wood2`, `purple`, `gold`, `rainbow`). A title saved now
-            gets `wood`, `gold`, `purple` or `rainbow`, the nearest to its own band.
-        layers:
-          $ref: "#/components/schemas/Layers"
-        visibility:
-          type: string
-          enum:
-            - private
-            - public
-        ownerId:
-          type:
-            - string
-            - "null"
-          description: The player who made it; null for the titles the title managers make themselves.
     TitleBody:
       type: object
       description: A title as a request gives it.
@@ -5289,30 +4968,6 @@ components:
         status:
           type: string
           const: processing
-    UserDirectory:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-        - profilesAvailable
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/DirectoryUser"
-        total:
-          type: integer
-          description: How many players match.
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        profilesAvailable:
-          type: boolean
-          description: False when the account center is not configured or did not answer, so nicknames and
-            avatars are missing.
     UserScore:
       description: One row of a player's score list.
       allOf:
@@ -6166,187 +5821,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /users:
-    get:
-      operationId: listUsers
-      tags:
-        - Players
-      summary: List players
-      description: "The site's players (the built-in system account excluded), each with what they did on
-        all sources together. With `q`, only the players the account center finds for that text.
-        Nicknames and avatars come from the account center; when it does not answer, the players are
-        still listed with `nickname: null` and `profilesAvailable` is false."
-      security: []
-      parameters:
-        - name: q
-          in: query
-          description: Search text, trimmed; at most 200 bytes. Empty lists everyone.
-          schema:
-            type: string
-            maxLength: 200
-        - $ref: "#/components/parameters/Page"
-        - name: pageSize
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 24
-        - name: sort
-          in: query
-          description: "`active`: last seen first. `newest`: first sign-in latest first. `karma`: most karma
-            first, then last seen."
-          schema:
-            type: string
-            enum:
-              - active
-              - newest
-              - karma
-            default: active
-      responses:
-        "200":
-          description: One page of players
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserDirectory"
-        "400":
-          description: "`QUERY_INVALID` (`q` too long, `page`, `pageSize` or `sort` invalid)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "503":
-          description: "`SSO_NOT_CONFIGURED` (a search on a server without an account center)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /users/{id}:
-    get:
-      operationId: getUser
-      tags:
-        - Players
-      summary: Get a player's profile
-      description: "Who the player is, their totals over all sources, their nameplate, their follow counts
-        and the song sources. `follows.followed` tells a signed-in viewer whether they follow the
-        player; it is false for a visitor. The answer outlives its parts: when the account center
-        does not answer, `profilesAvailable` is false and the nickname and avatar are empty; when
-        the totals cannot be added up, `totalsAvailable` is false and they are zero."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The player's profile
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetUserResponse"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID, the system account, or no such active account)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /users/{id}/follow:
-    put:
-      operationId: followUser
-      tags:
-        - Players
-      summary: Follow a player
-      description: The signed-in player follows the player. May be repeated. Nobody follows themselves or
-        the system account, and a player the account center does not know cannot be followed.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The account ID of the player to follow.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: The player's follow counts as the caller now sees them
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Follows"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`FOLLOW_SELF`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: unfollowUser
-      tags:
-        - Players
-      summary: Stop following a player
-      description: The signed-in player stops following the player. May be repeated.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The account ID of the player to stop following.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: The player's follow counts as the caller now sees them
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Follows"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID or the system account)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`FOLLOW_SELF`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /users/{id}/scores:
     get:
       operationId: listUserScoresSite
@@ -7029,38 +6503,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /users/{id}/nameplate:
-    get:
-      operationId: getUserNameplate
-      tags:
-        - Nameplates
-      summary: Get a player's nameplate
-      description: "What the player wears: the chosen title while they still hold it, and their highest 段位
-        unless they hide it. The game reads it for each signed-in seat. Nickname and avatar are
-        empty while the account center does not answer. An ID no player has answers a plain plate.
-        Readable from any website (`Access-Control-Allow-Origin: *`)."
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The nameplate
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Nameplate"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /me/nameplate:
     put:
       operationId: updateMyNameplate
@@ -7134,44 +6576,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NameplateSet"
-  /nameplates:
-    get:
-      operationId: listNameplates
-      tags:
-        - Nameplates
-      summary: Get several players' nameplates
-      description: "The titles and 段位 of up to 100 players at once, keyed by player ID. The account center
-        is not asked: `nickname` and `avatarPath` are always empty here. Readable from any website
-        (`Access-Control-Allow-Origin: *`)."
-      security: []
-      parameters:
-        - name: ids
-          in: query
-          description: Comma-separated account IDs, at most 100 distinct ones; empty entries and repeats are
-            skipped.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The nameplates by player ID
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - nameplates
-                properties:
-                  nameplates:
-                    type: object
-                    description: Each requested player's ID to their nameplate.
-                    additionalProperties:
-                      $ref: "#/components/schemas/Nameplate"
-        "400":
-          description: "`QUERY_INVALID` (a malformed ID, or more than 100 IDs)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /nameplate-art/catalog:
     get:
       operationId: getNameplateArtCatalog

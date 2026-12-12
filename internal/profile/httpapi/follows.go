@@ -6,14 +6,15 @@ import (
 
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Follows is what a player's page says of following: how many follow them, how many they
 // follow, and whether the viewer is one of the followers (false for a visitor).
 type Follows struct {
-	Followers int  `json:"followers"`
-	Following int  `json:"following"`
-	Followed  bool `json:"followed"`
+	Followers int  `json:"followers" doc:"How many players follow them."`
+	Following int  `json:"following" doc:"How many players they follow."`
+	Followed  bool `json:"followed" doc:"Whether the viewer follows them; false for a visitor."`
 }
 
 // follows reads a player's follow counts as viewer sees them; viewer is "" for a visitor.
@@ -24,41 +25,44 @@ func (s *Server) follows(ctx context.Context, id, viewer string) (Follows, error
 	return f, err
 }
 
-// setFollow is PUT and DELETE /api/users/{id}/follow: the signed-in player follows the player,
-// or stops. Either may be repeated. Nobody follows themselves or the system user, and a player
-// the account center does not know cannot be followed. It answers the player's Follows.
-func (s *Server) setFollow(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+// followUser is PUT /api/users/{id}/follow: the signed-in player follows the player. It may
+// be repeated. Nobody follows themselves or the system user, and a player the account center
+// does not know cannot be followed. It answers the player's Follows.
+func (s *Server) followUser(ctx context.Context, in *playerID) (*operations.Answer[Follows], error) {
+	return s.setFollow(ctx, in.ID, true)
+}
+
+// unfollowUser is DELETE /api/users/{id}/follow: the signed-in player stops following the
+// player, as followUser.
+func (s *Server) unfollowUser(ctx context.Context, in *playerID) (*operations.Answer[Follows], error) {
+	return s.setFollow(ctx, in.ID, false)
+}
+
+func (s *Server) setFollow(ctx context.Context, id string, follow bool) (*operations.Answer[Follows], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	id := r.PathValue("id")
 	if !account.ValidSubject(id) || id == account.SystemUserID {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
 	if id == v.User.ID {
-		problem(w, 422, "FOLLOW_SELF", "不能关注自己")
-		return
+		return nil, web.NewProblem(http.StatusUnprocessableEntity, "FOLLOW_SELF", "不能关注自己")
 	}
-	var err error
-	if r.Method == http.MethodPut {
-		if _, found, answered := s.profile(r.Context(), id); answered && !found && s.Config.SSO != nil {
-			problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-			return
+	if follow {
+		if _, found, answered := s.profile(ctx, id); answered && !found && s.Config.SSO != nil {
+			return nil, errNoUser
 		}
-		_, err = s.DB.Exec(r.Context(), `INSERT INTO net.follows(follower_id,followee_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, v.User.ID, id)
+		_, err = s.DB.Exec(ctx, `INSERT INTO net.follows(follower_id,followee_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, v.User.ID, id)
 	} else {
-		_, err = s.DB.Exec(r.Context(), `DELETE FROM net.follows WHERE follower_id=$1 AND followee_id=$2`, v.User.ID, id)
+		_, err = s.DB.Exec(ctx, `DELETE FROM net.follows WHERE follower_id=$1 AND followee_id=$2`, v.User.ID, id)
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	f, err := s.follows(r.Context(), id, v.User.ID)
+	f, err := s.follows(ctx, id, v.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, f)
+	return operations.With(f), nil
 }

@@ -11,6 +11,7 @@ import (
 	"ourtaiko.dev/net/internal/groups"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 const defaultSessionCookie, flowCookie = "ourtaiko_profile_session", "ourtaiko_profile_oidc"
@@ -85,20 +86,50 @@ func (s *Server) current(r *http.Request) (session, error) {
 }
 
 func (s *Server) required(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, e := s.current(r)
-	if e != nil {
-		if errors.Is(e, pgx.ErrNoRows) {
-			problem(w, 401, "UNAUTHORIZED", "请先登录")
-		} else {
-			internal(w, e)
-		}
+	v, e := s.signedIn(r, csrf)
+	if p, ok := e.(*web.Problem); ok {
+		problem(w, p.Status, p.Code, p.Message)
 		return v, false
 	}
-	if csrf && r.Header.Get("X-CSRF-Token") != v.CSRF {
-		problem(w, 403, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
+	if e != nil {
+		internal(w, e)
 		return v, false
 	}
 	return v, true
+}
+
+var (
+	errSignIn = web.NewProblem(http.StatusUnauthorized, "UNAUTHORIZED", "请先登录")
+	errCSRF   = web.NewProblem(http.StatusForbidden, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
+)
+
+// signedIn is who request r is from, as an operation's error: 401 when nobody is signed in and,
+// with csrf, 403 when r lacks the session's CSRF token.
+func (s *Server) signedIn(r *http.Request, csrf bool) (session, error) {
+	v, e := s.current(r)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return v, errSignIn
+	}
+	if e != nil {
+		return v, e
+	}
+	if csrf && r.Header.Get("X-CSRF-Token") != v.CSRF {
+		return v, errCSRF
+	}
+	return v, nil
+}
+
+// user is signedIn for an operation's handler.
+func (s *Server) user(ctx context.Context, csrf bool) (session, error) {
+	return s.signedIn(operations.Request(ctx), csrf)
+}
+
+// viewer is who an operation's request is from, "" for a visitor (or when it cannot be told).
+func (s *Server) viewer(ctx context.Context) string {
+	if v, e := s.current(operations.Request(ctx)); e == nil {
+		return v.User.ID
+	}
+	return ""
 }
 
 // admin is required() for administrators of this application.

@@ -20,12 +20,15 @@
 //     its Responses with Problem, never in Errors. Any other error is logged and answered 503.
 //   - A list answers [] when empty, never null: a list is not described as nullable.
 //   - A route anyone may call has Security Public; a paged list embeds Page.
+//   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
+//     scalars only); a json.RawMessage of an object values:"<type of its values>" (tagged).
 package operations
 
 import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"net/http"
 	"reflect"
 	"strings"
@@ -67,12 +70,41 @@ func New(mux *http.ServeMux, cfg Config) huma.API {
 	// What problems any route may answer is described once in the document
 	// (components.schemas.Problem); an operation lists only its own codes (Problem), not
 	// huma's catch-all.
-	c.OnAddOperation = append(c.OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
+	c.OnAddOperation = append(c.OnAddOperation, func(oapi *huma.OpenAPI, op *huma.Operation) {
 		delete(op.Responses, "default")
+		described(oapi.Components.Schemas)
+		tagged(oapi.Components.Schemas)
 	})
 	api := humago.NewWithPrefix(mux, "/api", c)
-	api.UseMiddleware(requireJSON(api))
+	api.UseMiddleware(requireJSON(api), withRequest)
 	return api
+}
+
+type requestKey struct{}
+
+type exchange struct {
+	r *http.Request
+	w http.ResponseWriter
+}
+
+// withRequest keeps the request in the handler's context: a part's sign-in reads its cookies
+// and headers as the part's other routes do (Request).
+func withRequest(ctx huma.Context, next func(huma.Context)) {
+	r, w := humago.Unwrap(ctx)
+	next(huma.WithValue(ctx, requestKey{}, exchange{r, w}))
+}
+
+// Request is the request an operation's handler answers, for what reads it whole (a session's
+// cookie and headers). What an operation takes from it is declared in its input.
+func Request(ctx context.Context) *http.Request {
+	return ctx.Value(requestKey{}).(exchange).r
+}
+
+// Header is the answer's headers, for those every answer of a route carries and the document
+// does not describe (Access-Control-Allow-Origin, Cache-Control). A header the document
+// describes is a field of the operation's output.
+func Header(ctx context.Context) http.Header {
+	return ctx.Value(requestKey{}).(exchange).w.Header()
 }
 
 // Register declares a route on api. Its body may be at most MaxBodyBytes unless op says
@@ -97,8 +129,25 @@ func Problem(description string) *huma.Response {
 	}
 }
 
-// Public is the security of a route anyone may call without a session.
-var Public = []map[string][]string{}
+// The security of a route, as the document names its schemes.
+var (
+	// Public: anyone, without a session.
+	Public = []map[string][]string{}
+	// Session: a website session.
+	Session = []map[string][]string{{"session": {}}}
+	// MaybeSession: anyone; a website session changes the answer.
+	MaybeSession = []map[string][]string{{}, {"session": {}}}
+	// GameToken: the game's token.
+	GameToken = []map[string][]string{{"gameToken": {}}}
+)
+
+// Unauthorized is the answer of a route that needs a session or token and has none.
+var Unauthorized = &huma.Response{Ref: "#/components/responses/Unauthorized"}
+
+// CSRF documents the X-CSRF-Token header of a route that writes with a website session
+// (components.parameters.CsrfToken); the part checks it with the session, so a request
+// without it is a 403, not a 400.
+var CSRF = &huma.Param{Ref: "#/components/parameters/CsrfToken"}
 
 // Answer is an operation's answer of a body alone.
 type Answer[T any] struct{ Body T }
@@ -118,6 +167,74 @@ var names sync.Map
 // itself; this is for a type of a package whose name for it the document does not use
 // (visits.Summary is the document's VisitSummary).
 func Named(v any, name string) { names.Store(reflect.TypeOf(v), name) }
+
+var descriptions sync.Map
+
+// Describe gives the schema of a type its description: what the type's own comment would say
+// to a reader of the document. A field's description is its doc tag.
+func Describe(v any, description string) { descriptions.Store(reflect.TypeOf(v), description) }
+
+// described gives the schemas of described types their descriptions.
+func described(registry huma.Registry) {
+	schemas := registry.Map()
+	descriptions.Range(func(t, d any) bool {
+		if s := schemas[schemaName(t.(reflect.Type), "")]; s != nil && s.Description == "" {
+			s.Description = d.(string)
+		}
+		return true
+	})
+}
+
+// tagged describes the fields huma cannot from their Go types alone:
+//   - null:"true", a pointer to a struct: its object or null (huma's nullable tag is for
+//     scalars only);
+//   - values:"<type>", a json.RawMessage holding an object: an object of values of that type,
+//     such as the translations of a name kept as their JSON.
+func tagged(registry huma.Registry) {
+	for name, s := range registry.Map() {
+		t := registry.TypeFromRef("#/components/schemas/" + name)
+		if t == nil {
+			continue
+		}
+		for json, tag := range fieldTags(t) {
+			p := s.Properties[json]
+			if p == nil {
+				continue
+			}
+			if tag.Get("null") == "true" && p.Ref != "" {
+				// The field keeps its description; the object is either branch.
+				s.Properties[json] = &huma.Schema{Description: p.Description,
+					OneOf: []*huma.Schema{{Ref: p.Ref}, {Type: "null"}}}
+			}
+			if values := tag.Get("values"); values != "" {
+				p.Type, p.AdditionalProperties = "object", &huma.Schema{Type: values}
+			}
+		}
+	}
+}
+
+// fieldTags is the tags of the fields of struct t (and of the structs it embeds) by their JSON
+// names.
+func fieldTags(t reflect.Type) map[string]reflect.StructTag {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	found := map[string]reflect.StructTag{}
+	if t.Kind() != reflect.Struct {
+		return found
+	}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Anonymous && f.Tag.Get("json") == "" {
+			maps.Copy(found, fieldTags(f.Type))
+			continue
+		}
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
+			found[name] = f.Tag
+		}
+	}
+	return found
+}
 
 func schemaName(t reflect.Type, hint string) string {
 	if name, ok := names.Load(t); ok {

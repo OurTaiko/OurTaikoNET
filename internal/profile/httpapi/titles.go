@@ -17,6 +17,7 @@ import (
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Title is one title. Layers is how a nameplate wearing it looks; Style is the band of the six
@@ -30,13 +31,13 @@ import (
 type Title struct {
 	ID               string          `json:"id"`
 	Name             string          `json:"name"`
-	NameTranslations json.RawMessage `json:"nameTranslations"`
+	NameTranslations json.RawMessage "json:\"nameTranslations\" values:\"string\" doc:\"The name in other languages (`zh-Hans`, `en`, `ja`, `ko`).\""
 	Description      string          `json:"description"`
-	Obtain           string          `json:"obtain"`
-	Style            string          `json:"style"`
+	Obtain           string          `json:"obtain" doc:"How the title is obtained, in the title managers' words; set when a title is made public."`
+	Style            string          "json:\"style\" doc:\"The band that game versions released before the layers draw for the title, one of the six they know (`wood`, `teal`, `wood2`, `purple`, `gold`, `rainbow`). A title saved now gets `wood`, `gold`, `purple` or `rainbow`, the nearest to its own band.\""
 	Layers           Layers          `json:"layers"`
-	Visibility       string          `json:"visibility"`
-	OwnerID          *string         `json:"ownerId"`
+	Visibility       string          `json:"visibility" enum:"private,public"`
+	OwnerID          *string         `json:"ownerId" nullable:"true" doc:"The player who made it; null for the titles the title managers make themselves."`
 }
 
 const private, public = "private", "public"
@@ -50,10 +51,10 @@ const private, public = "private", "public"
 // whole plate instead of cutting it to the band. Of a request only IDs and EffectOverflow are
 // read.
 type Layers struct {
-	Band           string      `json:"band"`
-	Effect         *string     `json:"effect"`
-	Icon           *string     `json:"icon"`
-	EffectOverflow bool        `json:"effectOverflow"`
+	Band           string      "json:\"band\" doc:\"The band's name, `band/<name>`.\""
+	Effect         *string     "json:\"effect\" nullable:\"true\" doc:\"The effect's name, `effect/<name>`; null for none.\""
+	Icon           *string     "json:\"icon\" nullable:\"true\" doc:\"The icon's name, `icon/<name>`; null for none.\""
+	EffectOverflow bool        `json:"effectOverflow" doc:"Whether the effect is drawn over the whole plate instead of being cut to the band."`
 	IDs            LayerIDs    `json:"ids"`
 	Hashes         LayerHashes `json:"hashes"`
 }
@@ -61,16 +62,16 @@ type Layers struct {
 // LayerIDs are the layers' parts by number (title_items.id), none where there is no layer.
 type LayerIDs struct {
 	Band   int  `json:"band"`
-	Effect *int `json:"effect"`
-	Icon   *int `json:"icon"`
+	Effect *int `json:"effect" nullable:"true" doc:"Null where there is no effect."`
+	Icon   *int `json:"icon" nullable:"true" doc:"Null where there is no icon."`
 }
 
 // LayerHashes are the SHA-256 of each layer's file (title_items.hash), none where there is no
 // layer.
 type LayerHashes struct {
 	Band   string  `json:"band"`
-	Effect *string `json:"effect"`
-	Icon   *string `json:"icon"`
+	Effect *string `json:"effect" nullable:"true"`
+	Icon   *string `json:"icon" nullable:"true"`
 }
 
 // into is where a row's layerColumns go.
@@ -109,10 +110,10 @@ func wearable(ctx context.Context, db queryer, ids LayerIDs) (style string, know
 // emblem has two layers, like a song's crown: Gold (verdict 4–6) colours the text, Combo picks
 // the ring: 0 銀粋, 1 金粋 (full combo), 2 虹粋 (all 良).
 type DanBadge struct {
-	Index      int       `json:"index"`
-	Verdict    int       `json:"verdict"`
-	Gold       bool      `json:"gold"`
-	Combo      int       `json:"combo"`
+	Index      int       `json:"index" doc:"The 段位's number: 6 (五級) to 24 (達人)."`
+	Verdict    int       `json:"verdict" doc:"The best verdict: 1–3 red, 4–6 gold; within each, pass, full combo, all good."`
+	Gold       bool      `json:"gold" doc:"Verdict 4–6."`
+	Combo      int       `json:"combo" doc:"The emblem's ring: 0 pass, 1 full combo, 2 all good."`
 	AchievedAt time.Time `json:"achievedAt"`
 }
 
@@ -129,11 +130,11 @@ func (d *DanBadge) tiers() {
 // Nameplate is what a player wears, as the game and the websites draw it.
 type Nameplate struct {
 	UserID     string    `json:"userId"`
-	Nickname   string    `json:"nickname"`
-	AvatarPath string    `json:"avatarPath"`
-	Title      *Title    `json:"title"`
-	Dan        *DanBadge `json:"dan"`
-	ShowDan    bool      `json:"showDan"`
+	Nickname   string    `json:"nickname" doc:"Empty when the account center was not asked or did not answer."`
+	AvatarPath string    `json:"avatarPath" doc:"The avatar's path under the distribution root (see GET /distribution/source); may be empty."`
+	Title      *Title    `json:"title" null:"true" doc:"The title chosen, while the player still holds it; null for none."`
+	Dan        *DanBadge `json:"dan" null:"true" doc:"The player's highest 段位; null when they have none or hide it."`
+	ShowDan    bool      `json:"showDan" doc:"Whether the player shows their 段位 (true until they choose otherwise)."`
 }
 
 var titleID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -229,102 +230,115 @@ func (s *Server) nameplate(ctx context.Context, db queryer, id string) (Nameplat
 	return plate, nil
 }
 
+// playerID is the path's ID of a player.
+type playerID struct {
+	ID string `path:"id" doc:"The player's account ID (32 lowercase hexadecimal digits)."`
+}
+
 // userNameplate is GET /api/users/{id}/nameplate, public: the game reads it for each
 // signed-in seat. Nickname and avatar are empty while the account center does not answer.
-func (s *Server) userNameplate(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	id := r.PathValue("id")
-	if !account.ValidSubject(id) {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+func (s *Server) userNameplate(ctx context.Context, in *playerID) (*operations.Answer[Nameplate], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
+	if !account.ValidSubject(in.ID) {
+		return nil, errNoUser
 	}
-	plate, err := s.nameplate(r.Context(), s.DB, id)
+	plate, err := s.nameplate(ctx, s.DB, in.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	p, _, _ := s.profile(r.Context(), id)
+	p, _, _ := s.profile(ctx, in.ID)
 	plate.Nickname, plate.AvatarPath = p.Nickname, files.Path(p.AvatarURL)
-	web.Respond(w, 200, plate)
+	return operations.With(plate), nil
+}
+
+var errNoUser = web.NewProblem(http.StatusNotFound, "USER_NOT_FOUND", "用户不存在")
+
+type listNameplatesResponse struct {
+	Nameplates map[string]Nameplate `json:"nameplates" doc:"Each requested player's ID to their nameplate."`
 }
 
 // nameplates is GET /api/nameplates?ids=a,b,…: up to 100 players' titles and 段位 at once,
 // for the other OurTaiko websites to draw next to the names they show (their own nicknames; this
 // asks the account center nothing). Readable from any website.
-func (s *Server) nameplates(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+func (s *Server) nameplates(ctx context.Context, in *struct {
+	IDs string `query:"ids" doc:"Comma-separated account IDs, at most 100 distinct ones; empty entries and repeats are skipped."`
+}) (*operations.Answer[listNameplatesResponse], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
 	seen := map[string]bool{}
 	plates := map[string]Nameplate{}
-	for _, id := range ids {
+	for id := range strings.SplitSeq(in.IDs, ",") {
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
 		if !account.ValidSubject(id) || len(seen) > 100 {
-			problem(w, 400, "QUERY_INVALID", "需要至多 100 个用户 ID")
-			return
+			return nil, web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "需要至多 100 个用户 ID")
 		}
-		plate, err := s.nameplate(r.Context(), s.DB, id)
+		plate, err := s.nameplate(ctx, s.DB, id)
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		plates[id] = plate
 	}
-	web.Respond(w, 200, map[string]any{"nameplates": plates})
+	return operations.With(listNameplatesResponse{plates}), nil
+}
+
+// ProfileUser is the player of a profile and their totals.
+type ProfileUser struct {
+	ID         string `json:"id"`
+	Nickname   string `json:"nickname" doc:"Empty while the account center does not answer."`
+	AvatarPath string `json:"avatarPath" doc:"The avatar's path under the distribution root (see GET /distribution/source); may be empty."`
+	PlayerTotals
+}
+
+type getUserResponse struct {
+	Follows           Follows     `json:"follows"`
+	User              ProfileUser `json:"user"`
+	Nameplate         Nameplate   `json:"nameplate"`
+	Sources           []Source    `json:"sources" doc:"The song sources, in display order."`
+	ProfilesAvailable bool        `json:"profilesAvailable" doc:"Whether the account center answered."`
+	TotalsAvailable   bool        `json:"totalsAvailable" doc:"Whether the totals could be added up; when false they are all zero or null."`
 }
 
 // userProfile is GET /api/users/{id}: who the player is, what they did on all sources together,
 // their nameplate, who follows them (follows; followed is whether the viewer does) and the
 // services shown. 404 when the account center knows no such active user.
 // The page outlives its numbers: when they cannot be added up, totalsAvailable says so.
-func (s *Server) userProfile(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (s *Server) userProfile(ctx context.Context, in *playerID) (*operations.Answer[getUserResponse], error) {
+	id := in.ID
 	if !account.ValidSubject(id) || id == account.SystemUserID {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
-	p, found, answered := s.profile(r.Context(), id)
+	p, found, answered := s.profile(ctx, id)
 	if answered && !found && s.Config.SSO != nil {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
-	plate, err := s.nameplate(r.Context(), s.DB, id)
+	plate, err := s.nameplate(ctx, s.DB, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	plate.Nickname, plate.AvatarPath = p.Nickname, files.Path(p.AvatarURL)
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	request := operations.Header(ctx).Get("X-Request-ID")
+	limited, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	totals, err := s.playerTotals(ctx, id)
+	totals, err := s.playerTotals(limited, id)
 	if err != nil {
-		log.Printf("request=%s player totals: %v", w.Header().Get("X-Request-ID"), err)
+		log.Printf("request=%s player totals: %v", request, err)
 		totals = PlayerTotals{}
 	}
 	// Who follows them, and whether the viewer does. The page is whole without it.
-	var viewer string
-	if v, e := s.current(r); e == nil {
-		viewer = v.User.ID
-	}
-	follows, followsErr := s.follows(ctx, id, viewer)
+	follows, followsErr := s.follows(limited, id, s.viewer(ctx))
 	if followsErr != nil {
-		log.Printf("request=%s follows: %v", w.Header().Get("X-Request-ID"), followsErr)
+		log.Printf("request=%s follows: %v", request, followsErr)
 	}
-	web.Respond(w, 200, map[string]any{
-		"follows": follows,
-		"user": struct {
-			ID         string `json:"id"`
-			Nickname   string `json:"nickname"`
-			AvatarPath string `json:"avatarPath"`
-			PlayerTotals
-		}{id, p.Nickname, files.Path(p.AvatarURL), totals},
-		"nameplate":         plate,
-		"sources":           s.sourcesAt(r.Context()),
-		"profilesAvailable": answered,
-		"totalsAvailable":   err == nil,
-	})
+	return operations.With(getUserResponse{
+		Follows:           follows,
+		User:              ProfileUser{id, p.Nickname, files.Path(p.AvatarURL), totals},
+		Nameplate:         plate,
+		Sources:           s.sourcesAt(ctx),
+		ProfilesAvailable: answered,
+		TotalsAvailable:   err == nil,
+	}), nil
 }
 
 // ListedTitle is a title in a list of titles: with how many players hold it, its maker's

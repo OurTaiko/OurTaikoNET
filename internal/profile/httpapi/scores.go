@@ -23,9 +23,9 @@ import (
 // are, for links: an address, or a path on this site, which is answered at the site's address
 // the request came to (sourcesAt).
 type Source struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Site string `json:"site"`
+	ID   string "json:\"id\" doc:\"The source's ID (`fanmade`, `official`).\""
+	Name string `json:"name" doc:"The source's display name."`
+	Site string `json:"site" doc:"The address of the source's pages on the website, for links."`
 	// Categories are the source's categories, each ID with its bit in charts.category_flags:
 	// what a rule of a category is written with (package rules).
 	Categories map[string]int `json:"-"`
