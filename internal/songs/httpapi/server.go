@@ -147,16 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/game/scores", s.submitScore)
 	mux.HandleFunc("GET /api/game/playlists", s.gamePlaylistList)
 	mux.HandleFunc("GET /api/game/charts/{id}/vote", s.gameChartVote)
-	mux.HandleFunc("POST /api/playlists", s.createPlaylist)
-	mux.HandleFunc("PATCH /api/playlists/{id}", s.editPlaylist)
-	mux.HandleFunc("DELETE /api/playlists/{id}", s.deletePlaylist)
 	mux.HandleFunc("PUT /api/playlists/{id}/cover", s.storing(s.replacePlaylistCover))
-	mux.HandleFunc("DELETE /api/playlists/{id}/cover", s.removePlaylistCover)
-	mux.HandleFunc("PUT /api/playlists/{id}/items/{chart}", s.addPlaylistItem)
-	mux.HandleFunc("DELETE /api/playlists/{id}/items/{chart}", s.removePlaylistItem)
-	mux.HandleFunc("PUT /api/playlists/{id}/order", s.orderPlaylist)
-	mux.HandleFunc("PUT /api/playlists/{id}/favorite", s.favoritePlaylist)
-	mux.HandleFunc("DELETE /api/playlists/{id}/favorite", s.unfavoritePlaylist)
 	// What only the Fanmade site's older clients still ask for: the account routes it gave up
 	// when accounts moved to the account center, and its score route from before the game
 	// routes.
