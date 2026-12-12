@@ -13,8 +13,10 @@ import { PageHero } from '@sitekit/components/page-hero'
 import { buttonVariants } from '@sitekit/components/ui/button'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import {
+  EventEntryLimit,
   EventPhase,
   EventRequirements,
+  entryUsed,
   eventPage,
   eventPhase,
   useEventPeriod,
@@ -176,6 +178,7 @@ export function EventPage() {
       <section className="space-y-4 bg-card shadow-elev-1 p-6 rounded-[28px]">
         <h2 className="font-extrabold text-lg">{t('events.howToEnter')}</h2>
         <p className="text-sm">{t('events.howToEnterCharting')}</p>
+        <EventEntryLimit event={event} />
         <EventRequirements
           event={event}
           checking={checking}
@@ -185,7 +188,7 @@ export function EventPage() {
         {!session.user && !!event.requirements.length && (
           <p className="text-muted-foreground text-sm">{t('events.signInToCheck')}</p>
         )}
-        {phase === 'open' ? (
+        {phase === 'open' && !entryUsed(event) && (
           <a
             href={`/${event.source}/me/charts/publish?event=${encodeURIComponent(event.id)}`}
             className={cn(buttonVariants(), 'w-fit')}
@@ -194,7 +197,8 @@ export function EventPage() {
             <UploadSimpleIcon aria-hidden="true" />
             {t('events.enterWithChart')}
           </a>
-        ) : (
+        )}
+        {phase !== 'open' && (
           <p className="text-muted-foreground text-sm" data-testid="event-not-open">
             {t(phase === 'upcoming' ? 'events.notYetOpen' : 'events.over')}
           </p>

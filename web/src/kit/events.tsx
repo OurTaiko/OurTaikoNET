@@ -44,10 +44,16 @@ export function useEvents() {
   }
 }
 
+/** Whether the viewer has entered all the charts the event takes of them: one, when it says so. */
+export const entryUsed = (event: SiteEvent) => event.singleEntry && event.entered
+
 /** Why a chart cannot be entered in the event now, '' when it can. */
-export function entryBlock(event: SiteEvent | undefined): '' | 'closed' | 'requirements' {
+export function entryBlock(
+  event: SiteEvent | undefined,
+): '' | 'closed' | 'entered' | 'requirements' {
   if (!event) return ''
   if (!event.open) return 'closed'
+  if (entryUsed(event)) return 'entered'
   return event.eligible ? '' : 'requirements'
 }
 
@@ -185,6 +191,24 @@ export function EventRequirements({
 }
 
 /**
+ * That the event takes one chart of each uploader, and whether the viewer's is in already;
+ * nothing for an event that takes any number.
+ */
+export function EventEntryLimit({ event }: { event: SiteEvent }) {
+  const { t } = useTranslation()
+  if (!event.singleEntry) return null
+  return (
+    <p
+      className={cn('text-sm', event.entered && 'text-destructive')}
+      data-testid="event-entry-limit"
+      data-used={entryUsed(event)}
+    >
+      {t(event.entered ? 'events.singleEntryUsed' : 'events.singleEntry')}
+    </p>
+  )
+}
+
+/**
  * The upload page's choice of an event for a new chart: none, or one of those open now. The
  * chosen one shows what it asks.
  */
@@ -238,6 +262,7 @@ export function EventPicker({
           {t('events.closed')}
         </p>
       )}
+      {chosen && <EventEntryLimit event={chosen} />}
       {chosen && <EventRequirements event={chosen} checking={checking} onRecheck={recheck} />}
     </div>
   )

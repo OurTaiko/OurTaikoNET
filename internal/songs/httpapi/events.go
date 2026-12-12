@@ -25,6 +25,9 @@ import (
 // An event may ask something of whoever enters. A requirement is a word in events.requirements;
 // what it means is said here, in requirements, and nowhere else: the website shows what
 // GET /events tells it and the upload is judged again when it arrives.
+//
+// An event may also take one chart of each uploader and no more (events.single_entry). Whoever
+// has a chart entered enters no other until that chart, and its entry with it, is deleted.
 
 // requireBilibili is met by an account with a bilibili account bound to it at the account center.
 const requireBilibili = "bilibili_account"
@@ -72,20 +75,34 @@ type Event struct {
 	Requirements []EventRequirement `json:"requirements"`
 	// Eligible is whether the viewer meets every requirement. It says nothing of Open.
 	Eligible bool `json:"eligible"`
+	// SingleEntry is whether the event takes one chart of each uploader and no more.
+	SingleEntry bool `json:"singleEntry"`
+	// Entered is whether the viewer has a chart entered in it.
+	Entered bool `json:"entered"`
 	// EntryCount is how many of the source's published charts are entered in it.
 	EntryCount int `json:"entryCount"`
 }
 
+// eventSelect reads events as the player $1 finds them ("" for a visitor); see readEvent.
 const eventSelect = `SELECT v.id,v.kind,v.name,v.description,v.starts_at,v.ends_at,
- (v.starts_at IS NULL OR v.starts_at<=now()) AND (v.ends_at IS NULL OR v.ends_at>now()),v.requirements,
+ (v.starts_at IS NULL OR v.starts_at<=now()) AND (v.ends_at IS NULL OR v.ends_at>now()),v.requirements,v.single_entry,
+ EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=v.id AND ce.entered_by=$1),
  (SELECT count(*) FROM chart_events ce JOIN charts c ON c.id=ce.chart_id WHERE ce.event_id=v.id AND c.status='published')
  FROM net.events v`
+
+// viewerID is the $1 of eventSelect for u, nil for a visitor.
+func viewerID(u *User) string {
+	if u == nil {
+		return ""
+	}
+	return u.ID
+}
 
 // readEvent reads a row of eventSelect as u finds it; a nil u is a visitor, who meets nothing.
 func readEvent(row pgx.Row, u *User) (Event, error) {
 	var v Event
 	var asked []string
-	if e := row.Scan(&v.ID, &v.Kind, &v.Name, &v.Description, &v.StartsAt, &v.EndsAt, &v.Open, &asked, &v.EntryCount); e != nil {
+	if e := row.Scan(&v.ID, &v.Kind, &v.Name, &v.Description, &v.StartsAt, &v.EndsAt, &v.Open, &asked, &v.SingleEntry, &v.Entered, &v.EntryCount); e != nil {
 		return v, e
 	}
 	v.Requirements = make([]EventRequirement, len(asked))
@@ -120,7 +137,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, e := s.DB.Query(r.Context(), eventSelect+` WHERE v.source=$1 ORDER BY v.created_at DESC,v.id`, s.source().schema())
+	rows, e := s.DB.Query(r.Context(), eventSelect+` WHERE v.source=$2 ORDER BY v.created_at DESC,v.id`, viewerID(viewer), s.source().schema())
 	if e != nil {
 		internal(w, e)
 		return
@@ -144,7 +161,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request) {
 
 // eventOf reads this source's event of that ID as u finds it; pgx.ErrNoRows without one.
 func (s *Server) eventOf(ctx context.Context, id string, u *User) (Event, error) {
-	return readEvent(s.DB.QueryRow(ctx, eventSelect+` WHERE v.id=$1 AND v.source=$2`, id, s.source().schema()), u)
+	return readEvent(s.DB.QueryRow(ctx, eventSelect+` WHERE v.id=$2 AND v.source=$3`, viewerID(u), id, s.source().schema()), u)
 }
 
 // eventDetail answers GET /events/{event}: one event of this source, as the list has it.
@@ -191,6 +208,7 @@ type eventInput struct {
 	StartsAt     *time.Time `json:"startsAt"`
 	EndsAt       *time.Time `json:"endsAt"`
 	Requirements []string   `json:"requirements"`
+	SingleEntry  bool       `json:"singleEntry"`
 }
 
 // clean puts the input as it is kept, or answers what is wrong with it and reports false.
@@ -219,7 +237,7 @@ func (in *eventInput) clean(w http.ResponseWriter) bool {
 	return true
 }
 
-// createEvent answers POST /events {"id","name","description","startsAt","endsAt","requirements"},
+// createEvent answers POST /events {"id","name","description","startsAt","endsAt","requirements","singleEntry"},
 // for the source's managers: a new charting event of this source.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.eventManager(w, r, true)
@@ -240,8 +258,8 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	if !body.clean(w) {
 		return
 	}
-	_, e := s.DB.Exec(r.Context(), `INSERT INTO net.events(id,kind,source,name,description,starts_at,ends_at,requirements) VALUES($1,'charting',$2,$3,$4,$5,$6,$7)`,
-		body.ID, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements)
+	_, e := s.DB.Exec(r.Context(), `INSERT INTO net.events(id,kind,source,name,description,starts_at,ends_at,requirements,single_entry) VALUES($1,'charting',$2,$3,$4,$5,$6,$7,$8)`,
+		body.ID, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements, body.SingleEntry)
 	var taken *pgconn.PgError
 	if errors.As(e, &taken) && taken.Code == "23505" {
 		problem(w, 409, "EVENT_EXISTS", "已经有这个 ID 的活动")
@@ -259,9 +277,9 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	web.Respond(w, 201, event)
 }
 
-// saveEvent answers PUT /events/{event} {"name","description","startsAt","endsAt","requirements"},
+// saveEvent answers PUT /events/{event} {"name","description","startsAt","endsAt","requirements","singleEntry"},
 // for the source's managers: the whole of what an event says. Charts already entered stay
-// entered, whatever the event asks afterwards.
+// entered, whatever the event asks afterwards and however many of them are one uploader's.
 func (s *Server) saveEvent(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.eventManager(w, r, true)
 	if !ok {
@@ -272,8 +290,8 @@ func (s *Server) saveEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("event")
-	done, e := s.DB.Exec(r.Context(), `UPDATE net.events SET name=$3,description=$4,starts_at=$5,ends_at=$6,requirements=$7 WHERE id=$1 AND source=$2`,
-		id, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements)
+	done, e := s.DB.Exec(r.Context(), `UPDATE net.events SET name=$3,description=$4,starts_at=$5,ends_at=$6,requirements=$7,single_entry=$8 WHERE id=$1 AND source=$2`,
+		id, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements, body.SingleEntry)
 	if e != nil {
 		internal(w, e)
 		return
@@ -401,10 +419,13 @@ func knownEvent(ctx context.Context, db tagQuerier, source, id string) (bool, er
 }
 
 // uploadEvent judges the event a new chart is to be entered in: one of this source's, open
-// now, whose every requirement the uploader meets. It answers the event with the platform
+// now, whose every requirement the uploader meets, and in which they have no chart yet when it
+// takes one of each (enterEvent judges that again). It answers the event with the platform
 // accounts it asks for as the uploader has them bound now, which the entry keeps. No ID is no
-// event. It reports false after answering.
-func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id string, u User) (string, map[string]string, bool) {
+// event. key is the request's idempotency key: what the same request entered before is no
+// second entry, so that sending it again is answered with its chart. It reports false after
+// answering.
+func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id, key string, u User) (string, map[string]string, bool) {
 	if id == "" {
 		return "", nil, true
 	}
@@ -425,6 +446,18 @@ func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id string, 
 		problem(w, 403, "EVENT_REQUIREMENTS_UNMET", "你还不满足这个活动的参与要求")
 		return "", nil, false
 	}
+	if event.SingleEntry && event.Entered {
+		var another bool
+		if e = s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2
+ AND NOT EXISTS(SELECT 1 FROM upload_requests q WHERE q.user_id=$2 AND q.idempotency_key=$3 AND q.chart_id=ce.chart_id))`, event.ID, u.ID, key).Scan(&another); e != nil {
+			internal(w, e)
+			return "", nil, false
+		}
+		if another {
+			problem(w, 409, "EVENT_ALREADY_ENTERED", eventEnteredMessage)
+			return "", nil, false
+		}
+	}
 	accounts := map[string]string{}
 	for _, asked := range event.Requirements {
 		if platform := requirements[asked.Kind]; platform != "" {
@@ -434,14 +467,35 @@ func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id string, 
 	return event.ID, accounts, true
 }
 
+const eventEnteredMessage = "每位上传者只能有一份谱面参与这个活动，你已经有谱面参与了"
+
+// errEventEntered is an entry refused because its uploader has a chart in the event already.
+var errEventEntered = errors.New("the uploader has a chart entered in the event")
+
 // enterEvent records, in the transaction that publishes a new chart, the event it was entered
-// in and the platform accounts its uploader met the event's requirements with.
+// in and the platform accounts its uploader met the event's requirements with. It answers
+// errEventEntered for a second chart in an event that takes one of each uploader: an upload
+// accepted while another was still processed is found out here.
 func enterEvent(ctx context.Context, tx pgx.Tx, chart, event, user string, accounts map[string]string) error {
 	if event == "" {
 		return nil
 	}
 	if accounts == nil {
 		accounts = map[string]string{}
+	}
+	// Entries of one event wait for each other here, so that each sees the ones before it.
+	var single bool
+	if e := tx.QueryRow(ctx, `SELECT single_entry FROM net.events WHERE id=$1 FOR NO KEY UPDATE`, event).Scan(&single); e != nil {
+		return e
+	}
+	if single {
+		var entered bool
+		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_events WHERE event_id=$1 AND entered_by=$2)`, event, user).Scan(&entered); e != nil {
+			return e
+		}
+		if entered {
+			return errEventEntered
+		}
 	}
 	_, e := tx.Exec(ctx, `INSERT INTO chart_events(chart_id,event_id,entered_by,accounts) VALUES($1,$2,$3,$4)`, chart, event, user, accounts)
 	return e

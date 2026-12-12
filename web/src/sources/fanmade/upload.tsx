@@ -126,7 +126,8 @@ export function UploadPage({
   // Users a new chart invites as co-creators once it is published.
   const [collaborators, setCollaborators] = useState<PublicUser[]>([])
   // The event a new chart is entered in, '' for none. Entering one whose requirements the
-  // uploader does not meet, or that is not open, keeps the chart from being published.
+  // uploader does not meet, that is not open, or that takes one chart of each uploader and has
+  // theirs, keeps the chart from being published.
   // An event's page sends its visitor here with the event chosen (?event=).
   const [eventId, setEventId] = useState(
     () => new URLSearchParams(window.location.search).get('event') ?? '',
@@ -917,9 +918,10 @@ export function UploadPage({
                     className="flex flex-col items-start gap-2 rounded-[14px] border border-destructive/40 bg-destructive/5 p-3 text-xs leading-relaxed text-destructive"
                   >
                     <span>
-                      {eventBlock === 'closed'
-                        ? t('events.blockedClosed', { name: event.name })
-                        : t('events.blockedRequirements', { name: event.name })}
+                      {eventBlock === 'closed' && t('events.blockedClosed', { name: event.name })}
+                      {eventBlock === 'entered' && t('events.blockedEntered', { name: event.name })}
+                      {eventBlock === 'requirements' &&
+                        t('events.blockedRequirements', { name: event.name })}
                     </span>
                     <button
                       type="button"

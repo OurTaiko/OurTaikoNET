@@ -3,14 +3,18 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"ourtaiko.dev/net/db"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -19,6 +23,43 @@ import (
 // for a bound bilibili account.
 const testEvent = "ni-xie-wo-ping-3"
 
+// entryRequests numbers the uploads of sendEntry: a fresh client address for each keeps the
+// per-address write limit out of the way.
+var entryRequests atomic.Int32
+
+// sendEntry uploads a chart of that title as alice, entered in event unless it is "", under
+// that idempotency key.
+func sendEntry(t *testing.T, c testClient, method, path, title, event, key string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	out, _ := form.CreateFormFile("tja", "chart.tja")
+	_, _ = out.Write([]byte("TITLE:" + title + "\nBPM:120\nWAVE:vorbis.ogg\nCOURSE:Oni\nLEVEL:5\n#START\n1000,\n#END\n"))
+	if method == "POST" {
+		audio, err := os.ReadFile("../../kit/audio/testdata/vorbis.ogg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ = form.CreateFormFile("audio", "vorbis.ogg")
+		_, _ = out.Write(audio)
+	}
+	if event != "" {
+		_ = form.WriteField("eventId", event)
+	}
+	_ = form.Close()
+	r := httptest.NewRequest(method, path, &body)
+	r.Header.Set("Content-Type", form.FormDataContentType())
+	r.Header.Set("Origin", "http://localhost")
+	r.Header.Set("X-CSRF-Token", "csrf")
+	r.Header.Set("Idempotency-Key", key)
+	n := entryRequests.Add(1)
+	r.RemoteAddr = fmt.Sprintf("10.8.%d.%d:1234", n>>8&255, n&255)
+	r.AddCookie(&http.Cookie{Name: c.cookie, Value: c.tokens["alice"]})
+	w := httptest.NewRecorder()
+	c.handler.ServeHTTP(w, r)
+	return w
+}
+
 // A player enters a charting event with a new chart, when they meet what the event asks and
 // while it is open; what they meet is the account center's to say, asked anew each time.
 func TestUploadEntersEvent(t *testing.T) {
@@ -26,37 +67,8 @@ func TestUploadEntersEvent(t *testing.T) {
 	c, s := world.c, world.s
 	ctx := context.Background()
 	alice := testUsers["alice"].ID
-	audio, err := os.ReadFile("../../kit/audio/testdata/vorbis.ogg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	requests := 0
-	// Uploads a chart of that title as alice, entered in event unless it is "".
 	send := func(method, path, title, event string) *httptest.ResponseRecorder {
-		var body bytes.Buffer
-		form := multipart.NewWriter(&body)
-		out, _ := form.CreateFormFile("tja", "chart.tja")
-		_, _ = out.Write([]byte("TITLE:" + title + "\nBPM:120\nWAVE:vorbis.ogg\nCOURSE:Oni\nLEVEL:5\n#START\n1000,\n#END\n"))
-		if method == "POST" {
-			out, _ = form.CreateFormFile("audio", "vorbis.ogg")
-			_, _ = out.Write(audio)
-		}
-		if event != "" {
-			_ = form.WriteField("eventId", event)
-		}
-		_ = form.Close()
-		r := httptest.NewRequest(method, path, &body)
-		r.Header.Set("Content-Type", form.FormDataContentType())
-		r.Header.Set("Origin", "http://localhost")
-		r.Header.Set("X-CSRF-Token", "csrf")
-		r.Header.Set("Idempotency-Key", web.NewID())
-		// A fresh client address per request keeps the per-address write limit out of the way.
-		requests++
-		r.RemoteAddr = fmt.Sprintf("10.8.%d.%d:1234", requests>>8&255, requests&255)
-		r.AddCookie(&http.Cookie{Name: c.cookie, Value: c.tokens["alice"]})
-		w := httptest.NewRecorder()
-		c.handler.ServeHTTP(w, r)
-		return w
+		return sendEntry(t, c, method, path, title, event, web.NewID())
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -200,6 +212,151 @@ func TestUploadEntersEvent(t *testing.T) {
 	}
 }
 
+// An event that takes one chart of each uploader refuses their second while the first is
+// entered, and takes another once it is deleted.
+func TestEventTakesOneChartOfEachUploader(t *testing.T) {
+	world := interactionWorldOf(t, Fanmade)
+	c, s := world.c, world.s
+	ctx := context.Background()
+	alice, bob := testUsers["alice"].ID, testUsers["bob"].ID
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.DB.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(sql string, args ...any) (n int) {
+		t.Helper()
+		if err := s.DB.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	event := func(user string) (v Event) {
+		t.Helper()
+		if code := c.do(user, "GET", "/api/events/"+testEvent, "", &v); code != 200 {
+			t.Fatal(user, code)
+		}
+		return
+	}
+	send := func(title, event, key string) *httptest.ResponseRecorder {
+		t.Helper()
+		return sendEntry(t, c, "POST", "/api/charts", title, event, key)
+	}
+	exec(`UPDATE net.events SET starts_at=NULL,ends_at=NULL WHERE id=$1`, testEvent)
+	exec(`UPDATE test_sso_users SET social_accounts='[{"provider":"bilibili","id":"4279"}]' WHERE id=$1`, alice)
+	// Another player's entry is not alice's.
+	exec(`INSERT INTO chart_events(chart_id,event_id,entered_by) VALUES($1,$2,$3)`, world.other, testEvent, bob)
+	if v := event("alice"); !v.SingleEntry || v.Entered {
+		t.Fatalf("%+v", v)
+	}
+
+	first := web.NewID()
+	if w := send("First", testEvent, first); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for user, entered := range map[string]bool{"": false, "alice": true, "bob": true, "owner": false} {
+		if v := event(user); v.Entered != entered {
+			t.Fatalf("%q: %+v", user, v)
+		}
+	}
+	// The same request sent again is the same entry, not a second.
+	if w := send("First", testEvent, first); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	charts := count(`SELECT count(*) FROM charts`)
+	if w := send("Second", testEvent, web.NewID()); w.Code != 409 || !strings.Contains(w.Body.String(), "EVENT_ALREADY_ENTERED") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if count(`SELECT count(*) FROM charts`) != charts || count(`SELECT count(*) FROM chart_events WHERE entered_by=$1`, alice) != 1 {
+		t.Fatal("a refused entry stored data")
+	}
+	// One accepted before the first was published is refused as it is to be published itself.
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = enterEvent(ctx, tx, world.song, testEvent, alice, nil); !errors.Is(err, errEventEntered) {
+		t.Fatal(err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// A chart of no event is published as ever.
+	if w := send("Plain", "", web.NewID()); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	// The entry goes with its chart, and alice may enter another.
+	exec(`DELETE FROM charts WHERE title='First'`)
+	if v := event("alice"); v.Entered {
+		t.Fatalf("%+v", v)
+	}
+	if w := send("Third", testEvent, web.NewID()); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	// An event that is not held so takes as many as they send.
+	exec(`UPDATE net.events SET single_entry=false WHERE id=$1`, testEvent)
+	if w := send("Fourth", testEvent, web.NewID()); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if n := count(`SELECT count(*) FROM chart_events WHERE entered_by=$1`, alice); n != 2 {
+		t.Fatal(n)
+	}
+}
+
+// Migration 0046 holds 你写我评第三期 to one chart of each uploader: who had entered several
+// keeps the first entered, and the charts stay.
+func TestMigrationWithdrawsSecondEntries(t *testing.T) {
+	world := interactionWorldOf(t, Fanmade)
+	pool := world.s.DB
+	ctx := context.Background()
+	alice, bob := testUsers["alice"].ID, testUsers["bob"].ID
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE net.events DROP COLUMN single_entry`)
+	exec(`INSERT INTO net.events(id,kind,source,name) VALUES('another','charting','fanmade','Another')`)
+	for _, entry := range []struct {
+		chart, event string
+		by           any
+		day          int
+	}{
+		// The IDs run against the time of entry, which alone decides.
+		{"a3", testEvent, alice, 1}, {"a2", testEvent, alice, 2}, {"a1", testEvent, alice, 3},
+		{"b1", testEvent, bob, 2},
+		{"x1", testEvent, nil, 1}, {"x2", testEvent, nil, 2},
+		{"o1", "another", alice, 1}, {"o2", "another", alice, 2},
+	} {
+		world.addChart(t, entry.chart, entry.chart)
+		exec(`INSERT INTO chart_events(chart_id,event_id,entered_by,entered_at) VALUES($1,$2,$3,timestamptz '2026-12-03 00:00+00'+$4*interval '1 day')`, entry.chart, entry.event, entry.by, entry.day)
+	}
+	migrations, err := db.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := slices.IndexFunc(migrations, func(m db.Migration) bool { return m.Name == "event_single_entry" })
+	if found < 0 {
+		t.Fatal("migration not found")
+	}
+	for range 2 {
+		exec(migrations[found].SQL)
+		var kept, held string
+		var charts int
+		if err = pool.QueryRow(ctx, `SELECT (SELECT string_agg(chart_id,' ' ORDER BY chart_id) FROM chart_events),
+ (SELECT string_agg(id,' ') FROM net.events WHERE single_entry),(SELECT count(*) FROM charts WHERE length(id)=2)`).Scan(&kept, &held, &charts); err != nil {
+			t.Fatal(err)
+		}
+		if kept != "a3 b1 o1 o2 x1 x2" || held != testEvent || charts != 8 {
+			t.Fatal(kept, held, charts)
+		}
+	}
+}
+
 // An event is of one source: the other neither lists it nor takes charts for it.
 func TestEventsAreOfTheirSource(t *testing.T) {
 	world := interactionWorldOf(t, Official)
@@ -243,7 +400,7 @@ func TestMeetsOnlyKnownRequirements(t *testing.T) {
 func TestManagersKeepEvents(t *testing.T) {
 	world := interactionWorldOf(t, Fanmade)
 	c := world.c
-	const made = `{"id":"spring-cup","name":" Spring Cup ","description":"Line one\r\nLine two","startsAt":"2027-03-01T00:00:00+08:00","endsAt":"2027-04-01T00:00:00+08:00","requirements":["bilibili_account","bilibili_account"]}`
+	const made = `{"id":"spring-cup","name":" Spring Cup ","description":"Line one\r\nLine two","startsAt":"2027-03-01T00:00:00+08:00","endsAt":"2027-04-01T00:00:00+08:00","requirements":["bilibili_account","bilibili_account"],"singleEntry":true}`
 	if code := c.do("", "POST", "/api/events", made, nil); code != 401 {
 		t.Fatal(code)
 	}
@@ -256,7 +413,7 @@ func TestManagersKeepEvents(t *testing.T) {
 	}
 	if event.ID != "spring-cup" || event.Kind != "charting" || event.Name != "Spring Cup" || event.Description != "Line one\nLine two" || event.Open ||
 		event.StartsAt == nil || event.EndsAt == nil || !event.StartsAt.Before(*event.EndsAt) ||
-		len(event.Requirements) != 1 || event.Requirements[0].Kind != requireBilibili || event.EntryCount != 0 {
+		len(event.Requirements) != 1 || event.Requirements[0].Kind != requireBilibili || !event.SingleEntry || event.EntryCount != 0 {
 		t.Fatalf("%+v", event)
 	}
 	if code := c.do("admin", "POST", "/api/events", made, nil); code != 409 {
@@ -285,7 +442,7 @@ func TestManagersKeepEvents(t *testing.T) {
 	if code := c.do("admin", "PUT", "/api/events/spring-cup", saved, &event); code != 200 {
 		t.Fatal(code)
 	}
-	if event.Name != "Spring Cup 2027" || event.Description != "" || event.StartsAt != nil || event.EndsAt != nil || !event.Open || len(event.Requirements) != 0 || !event.Eligible {
+	if event.Name != "Spring Cup 2027" || event.Description != "" || event.StartsAt != nil || event.EndsAt != nil || !event.Open || len(event.Requirements) != 0 || event.SingleEntry || !event.Eligible {
 		t.Fatalf("%+v", event)
 	}
 	if code := c.do("admin", "PUT", "/api/events/no-such-event", saved, nil); code != 404 {

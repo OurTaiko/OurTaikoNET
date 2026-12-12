@@ -48,6 +48,10 @@ export type SiteEvent = {
   open: boolean
   requirements: EventRequirement[]
   eligible: boolean
+  /** Whether the event takes one chart of each uploader and no more. */
+  singleEntry: boolean
+  /** Whether the viewer has a chart entered in it. */
+  entered: boolean
   /** How many of the source's published charts are entered in it. */
   entryCount: number
 }

@@ -365,7 +365,11 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	if err = inviteOnPublish(ctx, tx, id, j.user, j.collaborators); err != nil {
 		return failed(err)
 	}
-	if err = enterEvent(ctx, tx, id, j.event, j.user, j.eventAccounts); err != nil {
+	err = enterEvent(ctx, tx, id, j.event, j.user, j.eventAccounts)
+	if errors.Is(err, errEventEntered) {
+		return rejected(409, "EVENT_ALREADY_ENTERED", eventEnteredMessage)
+	}
+	if err != nil {
 		return failed(err)
 	}
 	audioSHA := j.audioHash

@@ -49,6 +49,7 @@ type Draft = {
   startsAt: string
   endsAt: string
   requirements: string[]
+  singleEntry: boolean
 }
 const blank: Draft = {
   id: '',
@@ -57,6 +58,7 @@ const blank: Draft = {
   startsAt: '',
   endsAt: '',
   requirements: [],
+  singleEntry: false,
 }
 
 // 活动管理: the events of a song source, for that source's managers, who hold them: make one,
@@ -134,6 +136,7 @@ function SourceEvents({ source }: { source: SourceId }) {
             startsAt: toLocalInput(event.startsAt),
             endsAt: toLocalInput(event.endsAt),
             requirements: event.requirements.map((requirement) => requirement.kind),
+            singleEntry: event.singleEntry,
           }
         : blank,
     )
@@ -164,6 +167,7 @@ function SourceEvents({ source }: { source: SourceId }) {
       startsAt,
       endsAt,
       requirements: draft.requirements,
+      singleEntry: draft.singleEntry,
     }
     const saved = await send(
       () =>
@@ -293,6 +297,18 @@ function SourceEvents({ source }: { source: SourceId }) {
                 </div>
               ))}
             </fieldset>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-3">
+                <Checkbox
+                  id="event-single-entry"
+                  checked={draft.singleEntry}
+                  disabled={busy}
+                  onCheckedChange={(on) => write({ singleEntry: on === true })}
+                />
+                <Label htmlFor="event-single-entry">{t('events.singleEntryLabel')}</Label>
+              </div>
+              <p className="text-muted-foreground text-xs">{t('events.singleEntryHint')}</p>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="event-description">
                 {t('events.description', { max: maxDescription })}

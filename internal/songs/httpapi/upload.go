@@ -301,7 +301,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	event, eventAccounts, ok := s.uploadEvent(w, r, fields["eventId"], u.User)
+	event, eventAccounts, ok := s.uploadEvent(w, r, fields["eventId"], key, u.User)
 	if !ok {
 		return
 	}

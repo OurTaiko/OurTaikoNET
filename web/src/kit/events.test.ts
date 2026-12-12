@@ -13,6 +13,8 @@ const event = (over: Partial<SiteEvent> = {}): SiteEvent => ({
   open: true,
   requirements: [{ kind: 'bilibili_account', met: true }],
   eligible: true,
+  singleEntry: false,
+  entered: false,
   entryCount: 0,
   ...over,
 })
@@ -30,6 +32,12 @@ describe('entryBlock', () => {
       requirements: [{ kind: 'bilibili_account', met: false }],
     })
     expect(entryBlock(unmet)).toBe('requirements')
+  })
+  it('holds back a second chart from an event that takes one of each uploader', () => {
+    expect(entryBlock(event({ singleEntry: true }))).toBe('')
+    expect(entryBlock(event({ singleEntry: true, entered: true }))).toBe('entered')
+    expect(entryBlock(event({ entered: true }))).toBe('')
+    expect(entryBlock(event({ singleEntry: true, entered: true, open: false }))).toBe('closed')
   })
   it('says an event is closed before it says what the player lacks', () => {
     expect(entryBlock(event({ open: false }))).toBe('closed')

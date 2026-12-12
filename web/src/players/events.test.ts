@@ -12,6 +12,8 @@ const event = (id: string, over: Partial<SourceEvent> = {}): SourceEvent => ({
   open: false,
   requirements: [],
   eligible: false,
+  singleEntry: false,
+  entered: false,
   entryCount: 0,
   ...over,
 })
