@@ -227,26 +227,6 @@ components:
         itemCount:
           type: integer
           description: The playlist's published charts now.
-    AudioPreview:
-      type: object
-      description: "Fanmade source only. The range of the chart's whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio."
-      required:
-        - path
-        - contentType
-        - startSeconds
-        - durationSeconds
-      properties:
-        path:
-          type: string
-          description: The full audio's file, a path under the distribution root, see GET /distribution/source.
-        contentType:
-          type: string
-          description: "`audio/ogg` or `audio/mpeg`."
-        startSeconds:
-          type: number
-        durationSeconds:
-          type: number
-          description: At most 15, less when the audio ends sooner.
     BattleSaved:
       type: object
       description: A player's progress in a series as it is kept.
@@ -361,243 +341,6 @@ components:
         chartCount:
           type: integer
           description: Published charts in the category.
-    Chart:
-      type: object
-      description: "One song of a source with its chart blocks. The same object is answered by every route that answers a single chart, and (without `myVote`, and without block constants unless asked) as a list item. The two sources differ in three places: a `fanmade` chart never has `officialId`, `hasFiles` and `tjaSize`; an `official` chart never has `previewPath` and `audioPreview`. On `official` a song may be registered without files (`hasFiles: false`): it has no blocks, `duration` 0, and empty file fields."
-      required:
-        - id
-        - numberId
-        - nijiiroId
-        - ownerIds
-        - owners
-        - ownerId
-        - author
-        - authorAvatarPath
-        - description
-        - score
-        - upvotes
-        - downvotes
-        - commentCount
-        - playCount
-        - myVote
-        - createdAt
-        - updateAt
-        - duration
-        - demoEnd
-        - categoryIds
-        - tags
-        - tjaName
-        - audioName
-        - audioHash
-        - audioSize
-        - scenePreset
-        - title
-        - subtitle
-        - titleTranslations
-        - subtitleTranslations
-        - maker
-        - bpm
-        - offset
-        - demoStart
-        - wave
-        - movieOffset
-        - difficulties
-      properties:
-        id:
-          type: string
-          pattern: ^[0-9a-f]{32}$
-          description: The chart's ID.
-        numberId:
-          type: integer
-          format: int64
-          description: The chart's short number, also accepted by `GET /sources/{source}/charts/{id}`.
-        nijiiroId:
-          type:
-            - integer
-            - "null"
-          format: int32
-          description: The song's Nijiiro ID, unique among the source's charts and found with `?by=nijiiro`; null when unknown. Only official charts can be given one.
-        officialId:
-          type:
-            - string
-            - "null"
-          description: Official source only. The official game's song identifier (letters, digits, `.`, `_`, `-`, at most 64); null when unknown.
-        ownerIds:
-          type: array
-          description: User IDs of the chart's owners, the uploader first. Every official chart is owned by the system account `00000000000000000000000000000000`.
-          items:
-            type: string
-        owners:
-          type: array
-          description: The owners in the order of `ownerIds`, with names and avatars. The system account has an empty nickname; a user whose profile cannot be read is shown as a placeholder name.
-          items:
-            $ref: "#/components/schemas/NotificationActor"
-        ownerId:
-          type: string
-          deprecated: true
-          description: The first owner (the uploader) only; use `ownerIds`.
-        author:
-          type: string
-          description: The uploader's nickname; empty for the system account.
-        authorAvatarPath:
-          type: string
-          description: The uploader's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none.
-        description:
-          type: string
-          description: The uploader's notes on the chart, at most 4000 bytes; may contain line breaks.
-        score:
-          type: integer
-          description: The chart's vote score; equal to `upvotes`.
-        upvotes:
-          type: integer
-        downvotes:
-          type: integer
-          description: Number of "what?" votes (`-1`); they take nothing off the score.
-        commentCount:
-          type: integer
-        playCount:
-          type: integer
-          description: How many scores the chart has over all its blocks, including scores of replaced files.
-        myVote:
-          type: integer
-          enum:
-            - -1
-            - 0
-            - 1
-          description: The signed-in viewer's vote; filled only when a single chart is answered to a website session, otherwise 0.
-        createdAt:
-          type: string
-          format: date-time
-        updateAt:
-          type: string
-          format: date-time
-          description: When the chart or anything about it last changed.
-        duration:
-          type: number
-          description: Length of the audio in seconds; 0 for a song without files.
-        demoStart:
-          type: number
-          description: Start of the preview range in seconds, within the audio.
-        demoEnd:
-          type: number
-          description: End of the preview range in seconds (after `demoStart`, at most 1215; may lie past the end of the audio).
-        categoryIds:
-          type: array
-          description: IDs of the chart's categories (`GET /sources/{source}/categories`); sorted by ID on `fanmade`, in catalog order on `official`.
-          items:
-            type: string
-        tags:
-          type: array
-          description: IDs of the official tags players put on the chart, the most voted first.
-          items:
-            type: string
-        eventId:
-          type: string
-          description: The event the chart was entered in when it was uploaded; left out when it is in none.
-        tjaName:
-          type: string
-          description: The TJA's uploaded file name; empty for a song without files.
-        audioName:
-          type: string
-          description: The audio's uploaded file name; empty for a song without files.
-        tjaSize:
-          type: integer
-          format: int64
-          description: Official source only. Size of the stored TJA in bytes; 0 for a song without files.
-        audioHash:
-          type: string
-          description: SHA-256 (hex) of the stored audio; empty for a song without files.
-        audioSize:
-          type: integer
-          format: int64
-          description: Size of the stored audio in bytes.
-        coverHash:
-          type: string
-          description: SHA-256 (hex) of the stored cover (WebP); left out when the chart has no cover.
-        songCoverPath:
-          type: string
-          description: The cover's file, a path under the distribution root, see GET /distribution/source; left out when the chart has no cover.
-        hasFiles:
-          type: boolean
-          description: Official source only. False for a song registered without a TJA and audio.
-        previewPath:
-          type: string
-          description: Fanmade source only. The song-select preview clip (Ogg), a path under the distribution root, see GET /distribution/source; left out until the clip has been cut.
-        audioPreview:
-          $ref: "#/components/schemas/AudioPreview"
-        movieHash:
-          type: string
-          description: SHA-256 (hex) of the stored background movie (BGMOVIE, H.264 MP4 without sound); left out when the chart has none.
-        movieSize:
-          type: integer
-          format: int64
-          description: Size of the stored movie in bytes; left out when the chart has none.
-        movieOffset:
-          type: number
-          description: MOVIEOFFSET in seconds.
-        scenePreset:
-          type: string
-          description: The stage preset the chart's TJA names (SCENEPRESET), which the game plays it on; empty for none.
-        bgimageHash:
-          type: string
-          description: SHA-256 (hex) of the stored background image (BGIMAGE, WebP); left out when the chart has none.
-        bgimageSize:
-          type: integer
-          format: int64
-          description: Size of the stored background image in bytes; left out when the chart has none.
-        lyricsHash:
-          type: string
-          description: SHA-256 (hex) of the stored lyric file (LYRICS, UTF-8 text); left out when the chart has none.
-        lyricsSize:
-          type: integer
-          format: int64
-          description: Size of the stored lyric file in bytes; left out when the chart has none.
-        lyricsFormat:
-          type: string
-          enum:
-            - lrc
-            - srt
-            - vtt
-            - ass
-            - ssa
-          description: The lyric file's format; left out when the chart has none.
-        failedFiles:
-          type: array
-          description: Only in the answer of an upload or file replacement itself, the optional files that could not be used and were left out.
-          items:
-            $ref: "#/components/schemas/FileFailure"
-        title:
-          type: string
-          description: The song's title as the site shows it (from the TJA's TITLE, editable afterwards).
-        subtitle:
-          type: string
-        titleTranslations:
-          type: object
-          description: The title in other languages, by locale (`en`, `ja`, `zh`, `ko`); empty when there are none.
-          additionalProperties:
-            type: string
-        subtitleTranslations:
-          type: object
-          description: The subtitle in other languages, by locale (`en`, `ja`, `zh`, `ko`).
-          additionalProperties:
-            type: string
-        maker:
-          type: string
-          description: The distinct makers of the chart's blocks in block order, joined with ` | `; empty when no block names one.
-        bpm:
-          type: number
-          description: The song's BPM; 0 for unknown (a song without files).
-        offset:
-          type: number
-          description: The TJA's OFFSET in seconds.
-        wave:
-          type: string
-          description: The name the stored TJA's WAVE gives the audio, `<audioHash>.<extension>`; empty for a song without files.
-        difficulties:
-          type: array
-          description: The chart's blocks, Easy to Edit, each course as single, p1, p2. Empty for a song without files.
-          items:
-            $ref: "#/components/schemas/Difficulty"
     ChartTag:
       type: object
       description: A tag on a chart.
@@ -1188,93 +931,6 @@ components:
           type: boolean
           default: false
           description: Keep secret which chart this is.
-    Difficulty:
-      type: object
-      description: "One chart block (Go `tja.Difficulty`): a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course."
-      required:
-        - course
-        - side
-        - level
-        - maker
-        - branching
-      properties:
-        id:
-          type: integer
-          format: int64
-          description: The block's ID, which scores and leaderboards refer to. Left out for a file not yet stored (a replacement preview).
-        course:
-          type: string
-          enum:
-            - Easy
-            - Normal
-            - Hard
-            - Oni
-            - Edit
-          description: The course; `Edit` is ura.
-        side:
-          type: string
-          enum:
-            - single
-            - p1
-            - p2
-          description: "`single` for a plain `#START`, `p1` / `p2` for `#START P1` / `#START P2`."
-        level:
-          type: integer
-          description: Star level.
-        maker:
-          type: string
-          description: The block's chart maker (NOTESDESIGNER, else the TJA's MAKER, or as typed on the website); may be empty.
-        branching:
-          type: boolean
-          description: Whether the block has branches (`#BRANCHSTART`).
-        chartHash:
-          type: string
-          description: "The block's content hash, `v1:` followed by 64 hex digits: what the block plays as, whatever its headers say. Scores follow it. Left out when not computed."
-        constants:
-          type: array
-          description: The block's published difficulty constants, one entry per rated route (the one `unbranched`, or `normal`, `expert`, `master` in that order). In a single chart's answer, and in list items with `with=constants`; left out when the block is not rated yet.
-          items:
-            $ref: "#/components/schemas/DifficultyConstants"
-    DifficultyConstants:
-      type: object
-      description: One route's published difficulty constants (Go `constants.Shown`), each on a scale of 0–15.5.
-      required:
-        - route
-        - mainConstant
-        - subConstant75
-        - subConstant99
-        - stamina
-        - handspeed
-        - burst
-        - complex
-        - rhythm
-      properties:
-        route:
-          type: string
-          enum:
-            - unbranched
-            - normal
-            - expert
-            - master
-        mainConstant:
-          type: number
-          description: The main constant.
-        subConstant75:
-          type: number
-          description: The 75 sub-constant.
-        subConstant99:
-          type: number
-          description: The 99 sub-constant.
-        stamina:
-          type: number
-        handspeed:
-          type: number
-        burst:
-          type: number
-        complex:
-          type: number
-        rhythm:
-          type: number
     DifficultyMaker:
       type: object
       description: The maker of one block, named by course and side.
@@ -1462,28 +1118,6 @@ components:
         met:
           type: boolean
           description: Whether the viewer meets it; false for a visitor.
-    FileFailure:
-      type: object
-      description: An optional file that was left out of a published chart (Go `fileFailure`).
-      required:
-        - file
-        - code
-      properties:
-        file:
-          type: string
-          enum:
-            - cover
-            - bgimage
-            - movie
-          description: Which file.
-        code:
-          type: string
-          enum:
-            - COVER_INVALID
-            - BGIMAGE_INVALID
-            - MOVIE_INVALID
-            - MOVIE_TOO_SLOW
-          description: Why; `MOVIE_TOO_SLOW` is a transcoding that took over 15 minutes.
     GameCatalog:
       type: object
       description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
@@ -1835,27 +1469,6 @@ components:
               type: integer
               format: int64
               description: Place on the block's leaderboard, from 1; equal scores share a rank.
-    ListChartsResponse:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Chart"
-        total:
-          type: integer
-          description: Number of charts matching the filters, over all pages.
-        page:
-          type: integer
-          description: The page answered.
-        pageSize:
-          type: integer
-          description: The page size used.
     ListGameDansResponse:
       type: object
       required:
@@ -2069,22 +1682,6 @@ components:
           type: object
           additionalProperties: true
           description: "Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`)."
-    NotificationActor:
-      type: object
-      description: A user as shown beside something they did or own.
-      required:
-        - id
-        - nickname
-        - avatarPath
-      properties:
-        id:
-          type: string
-          description: User ID.
-        nickname:
-          type: string
-        avatarPath:
-          type: string
-          description: The user's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none.
     NotificationChart:
       type: object
       description: The chart a notice is about, by its ID alone.
@@ -6040,6 +5637,279 @@ components:
         - downvotes
         - myVote
       type: object
+    AudioPreview:
+      additionalProperties: false
+      description: 'Fanmade source only. The range of the chart''s whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.'
+      properties:
+        contentType:
+          description: '`audio/ogg` or `audio/mpeg`.'
+          type: string
+        durationSeconds:
+          description: At most 15, less when the audio ends sooner.
+          format: double
+          type: number
+        path:
+          description: The full audio's file, a path under the distribution root, see GET /distribution/source.
+          type: string
+        startSeconds:
+          format: double
+          type: number
+      required:
+        - path
+        - contentType
+        - startSeconds
+        - durationSeconds
+      type: object
+    Chart:
+      additionalProperties: false
+      description: 'One song of a source with its chart blocks. The same object is answered by every route that answers a single chart, and (without `myVote`, and without block constants unless asked) as a list item. The two sources differ in three places: a `fanmade` chart never has `officialId`, `hasFiles` and `tjaSize`; an `official` chart never has `previewPath` and `audioPreview`. On `official` a song may be registered without files (`hasFiles: false`): it has no blocks, `duration` 0, and empty file fields.'
+      properties:
+        audioHash:
+          description: SHA-256 (hex) of the stored audio; empty for a song without files.
+          type: string
+        audioName:
+          description: The audio's uploaded file name; empty for a song without files.
+          type: string
+        audioPreview:
+          $ref: '#/components/schemas/AudioPreview'
+        audioSize:
+          description: Size of the stored audio in bytes.
+          format: int64
+          type: integer
+        author:
+          description: The uploader's nickname; empty for the system account.
+          type: string
+        authorAvatarPath:
+          description: The uploader's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none.
+          type: string
+        bgimageHash:
+          description: SHA-256 (hex) of the stored background image (BGIMAGE, WebP); left out when the chart has none.
+          type: string
+        bgimageSize:
+          description: Size of the stored background image in bytes; left out when the chart has none.
+          format: int64
+          type: integer
+        bpm:
+          description: The song's BPM; 0 for unknown (a song without files).
+          format: double
+          type: number
+        categoryIds:
+          description: IDs of the chart's categories (`GET /sources/{source}/categories`); sorted by ID on `fanmade`, in catalog order on `official`.
+          items:
+            type: string
+          type: array
+        commentCount:
+          format: int64
+          type: integer
+        coverHash:
+          description: SHA-256 (hex) of the stored cover (WebP); left out when the chart has no cover.
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        demoEnd:
+          description: End of the preview range in seconds (after `demoStart`, at most 1215; may lie past the end of the audio).
+          format: double
+          type: number
+        demoStart:
+          description: Start of the preview range in seconds, within the audio.
+          format: double
+          type: number
+        description:
+          description: The uploader's notes on the chart, at most 4000 bytes; may contain line breaks.
+          type: string
+        difficulties:
+          description: The chart's blocks, Easy to Edit, each course as single, p1, p2. Empty for a song without files.
+          items:
+            $ref: '#/components/schemas/Difficulty'
+          type: array
+        downvotes:
+          description: Number of "what?" votes (`-1`); they take nothing off the score.
+          format: int64
+          type: integer
+        duration:
+          description: Length of the audio in seconds; 0 for a song without files.
+          format: double
+          type: number
+        eventId:
+          description: The event the chart was entered in when it was uploaded; left out when it is in none.
+          type: string
+        failedFiles:
+          description: Only in the answer of an upload or file replacement itself, the optional files that could not be used and were left out.
+          items:
+            $ref: '#/components/schemas/FileFailure'
+          type: array
+        hasFiles:
+          description: Official source only. False for a song registered without a TJA and audio.
+          type: boolean
+        id:
+          description: The chart's ID.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        lyricsFormat:
+          description: The lyric file's format; left out when the chart has none.
+          enum:
+            - lrc
+            - srt
+            - vtt
+            - ass
+            - ssa
+          type: string
+        lyricsHash:
+          description: SHA-256 (hex) of the stored lyric file (LYRICS, UTF-8 text); left out when the chart has none.
+          type: string
+        lyricsSize:
+          description: Size of the stored lyric file in bytes; left out when the chart has none.
+          format: int64
+          type: integer
+        maker:
+          description: The distinct makers of the chart's blocks in block order, joined with ` | `; empty when no block names one.
+          type: string
+        movieHash:
+          description: SHA-256 (hex) of the stored background movie (BGMOVIE, H.264 MP4 without sound); left out when the chart has none.
+          type: string
+        movieOffset:
+          description: MOVIEOFFSET in seconds.
+          format: double
+          type: number
+        movieSize:
+          description: Size of the stored movie in bytes; left out when the chart has none.
+          format: int64
+          type: integer
+        myVote:
+          description: The signed-in viewer's vote; filled only when a single chart is answered to a website session, otherwise 0.
+          enum:
+            - -1
+            - 0
+            - 1
+          format: int64
+          type: integer
+        nijiiroId:
+          description: The song's Nijiiro ID, unique among the source's charts and found with `?by=nijiiro`; null when unknown. Only official charts can be given one.
+          format: int32
+          type:
+            - integer
+            - "null"
+        numberId:
+          description: The chart's short number, also accepted by `GET /sources/{source}/charts/{id}`.
+          format: int64
+          type: integer
+        officialId:
+          description: Official source only. The official game's song identifier (letters, digits, `.`, `_`, `-`, at most 64); null when unknown.
+          type:
+            - string
+            - "null"
+        offset:
+          description: The TJA's OFFSET in seconds.
+          format: double
+          type: number
+        ownerId:
+          deprecated: true
+          description: The first owner (the uploader) only; use `ownerIds`.
+          type: string
+        ownerIds:
+          description: User IDs of the chart's owners, the uploader first. Every official chart is owned by the system account `00000000000000000000000000000000`.
+          items:
+            type: string
+          type: array
+        owners:
+          description: The owners in the order of `ownerIds`, with names and avatars. The system account has an empty nickname; a user whose profile cannot be read is shown as a placeholder name.
+          items:
+            $ref: '#/components/schemas/NotificationActor'
+          type: array
+        playCount:
+          description: How many scores the chart has over all its blocks, including scores of replaced files.
+          format: int64
+          type: integer
+        previewPath:
+          description: Fanmade source only. The song-select preview clip (Ogg), a path under the distribution root, see GET /distribution/source; left out until the clip has been cut.
+          type: string
+        scenePreset:
+          description: The stage preset the chart's TJA names (SCENEPRESET), which the game plays it on; empty for none.
+          type: string
+        score:
+          description: The chart's vote score; equal to `upvotes`.
+          format: int64
+          type: integer
+        songCoverPath:
+          description: The cover's file, a path under the distribution root, see GET /distribution/source; left out when the chart has no cover.
+          type: string
+        subtitle:
+          type: string
+        subtitleTranslations:
+          additionalProperties:
+            type: string
+          description: The subtitle in other languages, by locale (`en`, `ja`, `zh`, `ko`).
+          type: object
+        tags:
+          description: IDs of the official tags players put on the chart, the most voted first.
+          items:
+            type: string
+          type: array
+        title:
+          description: The song's title as the site shows it (from the TJA's TITLE, editable afterwards).
+          type: string
+        titleTranslations:
+          additionalProperties:
+            type: string
+          description: The title in other languages, by locale (`en`, `ja`, `zh`, `ko`); empty when there are none.
+          type: object
+        tjaName:
+          description: The TJA's uploaded file name; empty for a song without files.
+          type: string
+        tjaSize:
+          description: Official source only. Size of the stored TJA in bytes; 0 for a song without files.
+          format: int64
+          type: integer
+        updateAt:
+          description: When the chart or anything about it last changed.
+          format: date-time
+          type: string
+        upvotes:
+          format: int64
+          type: integer
+        wave:
+          description: The name the stored TJA's WAVE gives the audio, `<audioHash>.<extension>`; empty for a song without files.
+          type: string
+      required:
+        - id
+        - numberId
+        - nijiiroId
+        - ownerIds
+        - owners
+        - ownerId
+        - author
+        - authorAvatarPath
+        - description
+        - score
+        - upvotes
+        - downvotes
+        - commentCount
+        - playCount
+        - myVote
+        - createdAt
+        - updateAt
+        - duration
+        - demoEnd
+        - categoryIds
+        - tags
+        - tjaName
+        - audioName
+        - audioHash
+        - audioSize
+        - scenePreset
+        - title
+        - subtitle
+        - titleTranslations
+        - subtitleTranslations
+        - maker
+        - bpm
+        - offset
+        - demoStart
+        - wave
+        - movieOffset
+        - difficulties
+      type: object
     CommentList:
       additionalProperties: false
       properties:
@@ -6062,6 +5932,127 @@ components:
         - total
         - page
         - pageSize
+      type: object
+    Difficulty:
+      additionalProperties: false
+      description: 'One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.'
+      properties:
+        branching:
+          description: Whether the block has branches (`#BRANCHSTART`).
+          type: boolean
+        chartHash:
+          description: 'The block''s content hash, `v1:` followed by 64 hex digits: what the block plays as, whatever its headers say. Scores follow it. Left out when not computed.'
+          type: string
+        constants:
+          description: The block's published difficulty constants, one entry per rated route (the one `unbranched`, or `normal`, `expert`, `master` in that order). In a single chart's answer, and in list items with `with=constants`; left out when the block is not rated yet.
+          items:
+            $ref: '#/components/schemas/DifficultyConstants'
+          type: array
+        course:
+          description: The course; `Edit` is ura.
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        id:
+          description: The block's ID, which scores and leaderboards refer to. Left out for a file not yet stored (a replacement preview).
+          format: int64
+          type: integer
+        level:
+          description: Star level.
+          format: int64
+          type: integer
+        maker:
+          description: The block's chart maker (NOTESDESIGNER, else the TJA's MAKER, or as typed on the website); may be empty.
+          type: string
+        side:
+          description: '`single` for a plain `#START`, `p1` / `p2` for `#START P1` / `#START P2`.'
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+      required:
+        - course
+        - side
+        - level
+        - maker
+        - branching
+      type: object
+    DifficultyConstants:
+      additionalProperties: false
+      description: One route's published difficulty constants, each on a scale of 0–15.5.
+      properties:
+        burst:
+          format: double
+          type: number
+        complex:
+          format: double
+          type: number
+        handspeed:
+          format: double
+          type: number
+        mainConstant:
+          description: The main constant.
+          format: double
+          type: number
+        rhythm:
+          format: double
+          type: number
+        route:
+          enum:
+            - unbranched
+            - normal
+            - expert
+            - master
+          type: string
+        stamina:
+          format: double
+          type: number
+        subConstant75:
+          description: The 75 sub-constant.
+          format: double
+          type: number
+        subConstant99:
+          description: The 99 sub-constant.
+          format: double
+          type: number
+      required:
+        - route
+        - mainConstant
+        - subConstant75
+        - subConstant99
+        - stamina
+        - handspeed
+        - burst
+        - complex
+        - rhythm
+      type: object
+    FileFailure:
+      additionalProperties: false
+      description: An optional file that was left out of a published chart.
+      properties:
+        code:
+          description: Why; `MOVIE_TOO_SLOW` is a transcoding that took over 15 minutes.
+          enum:
+            - COVER_INVALID
+            - BGIMAGE_INVALID
+            - MOVIE_INVALID
+            - MOVIE_TOO_SLOW
+          type: string
+        file:
+          description: Which file.
+          enum:
+            - cover
+            - bgimage
+            - movie
+          type: string
+      required:
+        - file
+        - code
       type: object
     GetUploadRulesResponse:
       additionalProperties: false
@@ -6126,6 +6117,31 @@ components:
         - movieExtensions
         - movieOutput
       type: object
+    ListChartsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Chart'
+          type: array
+        page:
+          description: The page answered.
+          format: int64
+          type: integer
+        pageSize:
+          description: The page size used.
+          format: int64
+          type: integer
+        total:
+          description: Number of charts matching the filters, over all pages.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+      type: object
     MovieOutput:
       additionalProperties: false
       properties:
@@ -6162,6 +6178,23 @@ components:
         - maxFps
         - maxKbps
         - audio
+      type: object
+    NotificationActor:
+      additionalProperties: false
+      description: A user as shown beside something they did or own.
+      properties:
+        avatarPath:
+          description: The user's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none.
+          type: string
+        id:
+          description: User ID.
+          type: string
+        nickname:
+          type: string
+      required:
+        - id
+        - nickname
+        - avatarPath
       type: object
   responses:
     Problem:
@@ -6516,231 +6549,6 @@ paths:
                     type: integer
                     description: Number of published charts in the source (each counted once).
   /sources/{source}/charts:
-    get:
-      operationId: listCharts
-      tags:
-        - Charts
-      summary: List and search published charts
-      description: "Pages the source's published charts. Every filter and order exists on both sources. All filters combine with AND. The block filters (`course`, `level`, `minConstant`, `maxConstant`, `minNotes`, `maxNotes`, `focus`, `played`) must all hold on one and the same block (course × side) of a chart. Items are the list form of a chart: `myVote` is always 0 and blocks carry `constants` only with `with=constants`. Anyone may call it; `played` and `following` need a website session."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/Page"
-        - name: pageSize
-          in: query
-          description: Charts per page.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 24
-        - name: q
-          in: query
-          description: Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.
-          schema:
-            type: string
-            maxLength: 200
-        - name: owner
-          in: query
-          description: Only charts this user is an owner of (user ID, 32 lowercase hex digits).
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - name: category
-          in: query
-          description: Only charts in this category (an ID from `GET /sources/{source}/categories`).
-          schema:
-            type: string
-        - name: tag
-          in: query
-          description: Only charts carrying this official tag (tag ID) with at least one upvote for it.
-          schema:
-            type: string
-        - name: event
-          in: query
-          description: Only charts entered in this event (event ID of this source).
-          schema:
-            type: string
-        - name: course
-          in: query
-          description: Only charts that have a block of this course.
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: level
-          in: query
-          description: Only charts that have a block of this star level (on the `course` block, when both are given).
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 10
-        - name: nijiiro
-          in: query
-          description: "`yes`: only charts with a Nijiiro ID; `no`: only charts without one."
-          schema:
-            type: string
-            enum:
-              - yes
-              - no
-        - name: files
-          in: query
-          description: "`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only)."
-          schema:
-            type: string
-            enum:
-              - yes
-              - no
-        - name: with
-          in: query
-          description: "`constants` adds each block's difficulty constants (`difficulties[].constants`) to the items."
-          schema:
-            type: string
-            enum:
-              - constants
-        - name: order
-          in: query
-          description: "Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages)."
-          schema:
-            type: string
-            enum:
-              - default
-              - nijiiro
-              - title
-              - bpm
-              - level
-              - updated
-              - hot
-              - top
-              - comments
-              - relevance
-              - random
-            default: default
-        - name: minBpm
-          in: query
-          description: Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound.
-          schema:
-            type: string
-            pattern: ^[0-9]+(\.[0-9]{1,3})?$
-        - name: maxBpm
-          in: query
-          description: Highest BPM, inclusive; same form as `minBpm`, and not below it.
-          schema:
-            type: string
-            pattern: ^[0-9]+(\.[0-9]{1,3})?$
-        - name: minDuration
-          in: query
-          description: Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: maxDuration
-          in: query
-          description: Longest audio length in whole seconds, inclusive; not below `minDuration`.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: minConstant
-          in: query
-          description: Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match.
-          schema:
-            type: number
-            minimum: 0
-            maximum: 15.5
-            multipleOf: 0.1
-        - name: maxConstant
-          in: query
-          description: Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.
-          schema:
-            type: number
-            minimum: 0
-            maximum: 15.5
-            multipleOf: 0.1
-        - name: minNotes
-          in: query
-          description: Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: maxNotes
-          in: query
-          description: Highest note count, inclusive; not below `minNotes`.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: focus
-          in: query
-          description: Only charts with a block whose strongest rated dimension (on one route) is this one.
-          schema:
-            type: string
-            enum:
-              - stamina
-              - handspeed
-              - burst
-              - rhythm
-              - complex
-        - name: recent
-          in: query
-          description: Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.
-          schema:
-            type: string
-            enum:
-              - week
-              - month
-              - year
-        - name: played
-          in: query
-          description: "Requires a session. Only playable charts with a block on which the viewer's latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good)."
-          schema:
-            type: string
-            enum:
-              - unplayed
-              - uncleared
-              - unfc
-              - unag
-        - name: following
-          in: query
-          description: Requires a session. `yes` keeps only charts owned by a player the viewer follows.
-          schema:
-            type: string
-            enum:
-              - yes
-        - name: newcomer
-          in: query
-          description: "`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account."
-          schema:
-            type: string
-            enum:
-              - yes
-      responses:
-        "200":
-          description: One page of charts
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListChartsResponse"
-        "400":
-          description: "`QUERY_INVALID` (a parameter is out of range, not one of its values, names an unknown category, tag or event, or a min bound exceeds its max)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          description: "`UNAUTHORIZED` (`played` or `following` was given without a website session)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: createChart
       tags:
@@ -6846,6 +6654,285 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    get:
+      description: 'Pages the source''s published charts. Every filter and order exists on both sources. All filters combine with AND. The block filters (`course`, `level`, `minConstant`, `maxConstant`, `minNotes`, `maxNotes`, `focus`, `played`) must all hold on one and the same block (course × side) of a chart. Items are the list form of a chart: `myVote` is always 0 and blocks carry `constants` only with `with=constants`. Anyone may call it; `played` and `following` need a website session.'
+      operationId: listCharts
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Only charts this user is an owner of (user ID, 32 lowercase hex digits).
+          explode: false
+          in: query
+          name: owner
+          schema:
+            description: Only charts this user is an owner of (user ID, 32 lowercase hex digits).
+            pattern: ^[0-9a-f]{32}$
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+        - description: Charts per page.
+          explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 24
+            description: Charts per page.
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.
+            maxLength: 200
+            type: string
+        - description: Only charts in this category (an ID from `GET /sources/{source}/categories`).
+          explode: false
+          in: query
+          name: category
+          schema:
+            description: Only charts in this category (an ID from `GET /sources/{source}/categories`).
+            type: string
+        - description: Only charts carrying this official tag (tag ID) with at least one upvote for it.
+          explode: false
+          in: query
+          name: tag
+          schema:
+            description: Only charts carrying this official tag (tag ID) with at least one upvote for it.
+            type: string
+        - description: Only charts entered in this event (event ID of this source).
+          explode: false
+          in: query
+          name: event
+          schema:
+            description: Only charts entered in this event (event ID of this source).
+            type: string
+        - description: Only charts that have a block of this course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Only charts that have a block of this course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: Only charts that have a block of this star level (on the `course` block, when both are given).
+          explode: false
+          in: query
+          name: level
+          schema:
+            description: Only charts that have a block of this star level (on the `course` block, when both are given).
+            format: int64
+            maximum: 10
+            minimum: 1
+            type: integer
+        - description: '`yes`: only charts with a Nijiiro ID; `no`: only charts without one.'
+          explode: false
+          in: query
+          name: nijiiro
+          schema:
+            description: '`yes`: only charts with a Nijiiro ID; `no`: only charts without one.'
+            enum:
+              - yes
+              - no
+            type: string
+        - description: '`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only).'
+          explode: false
+          in: query
+          name: files
+          schema:
+            description: '`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only).'
+            enum:
+              - yes
+              - no
+            type: string
+        - description: '`constants` adds each block''s difficulty constants (`difficulties[].constants`) to the items.'
+          explode: false
+          in: query
+          name: with
+          schema:
+            description: '`constants` adds each block''s difficulty constants (`difficulties[].constants`) to the items.'
+            enum:
+              - constants
+            type: string
+        - description: 'Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages).'
+          explode: false
+          in: query
+          name: order
+          schema:
+            default: default
+            description: 'Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages).'
+            enum:
+              - default
+              - nijiiro
+              - title
+              - bpm
+              - level
+              - updated
+              - hot
+              - top
+              - comments
+              - relevance
+              - random
+            type: string
+        - description: Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound.
+          explode: false
+          in: query
+          name: minBpm
+          schema:
+            description: Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound.
+            pattern: ^[0-9]+(\.[0-9]{1,3})?$
+            type: string
+        - description: Highest BPM, inclusive; same form as `minBpm`, and not below it.
+          explode: false
+          in: query
+          name: maxBpm
+          schema:
+            description: Highest BPM, inclusive; same form as `minBpm`, and not below it.
+            pattern: ^[0-9]+(\.[0-9]{1,3})?$
+            type: string
+        - description: Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down.
+          explode: false
+          in: query
+          name: minDuration
+          schema:
+            description: Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Longest audio length in whole seconds, inclusive; not below `minDuration`.
+          explode: false
+          in: query
+          name: maxDuration
+          schema:
+            description: Longest audio length in whole seconds, inclusive; not below `minDuration`.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match.
+          explode: false
+          in: query
+          name: minConstant
+          schema:
+            description: Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match.
+            pattern: ^[0-9]+(\.[0-9])?$
+            type: string
+        - description: Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.
+          explode: false
+          in: query
+          name: maxConstant
+          schema:
+            description: Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.
+            pattern: ^[0-9]+(\.[0-9])?$
+            type: string
+        - description: Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits.
+          explode: false
+          in: query
+          name: minNotes
+          schema:
+            description: Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Highest note count, inclusive; not below `minNotes`.
+          explode: false
+          in: query
+          name: maxNotes
+          schema:
+            description: Highest note count, inclusive; not below `minNotes`.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Only charts with a block whose strongest rated dimension (on one route) is this one.
+          explode: false
+          in: query
+          name: focus
+          schema:
+            description: Only charts with a block whose strongest rated dimension (on one route) is this one.
+            enum:
+              - stamina
+              - handspeed
+              - burst
+              - rhythm
+              - complex
+            type: string
+        - description: Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.
+          explode: false
+          in: query
+          name: recent
+          schema:
+            description: Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.
+            enum:
+              - week
+              - month
+              - year
+            type: string
+        - description: 'Requires a session. Only playable charts with a block on which the viewer''s latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good).'
+          explode: false
+          in: query
+          name: played
+          schema:
+            description: 'Requires a session. Only playable charts with a block on which the viewer''s latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good).'
+            enum:
+              - unplayed
+              - uncleared
+              - unfc
+              - unag
+            type: string
+        - description: Requires a session. `yes` keeps only charts owned by a player the viewer follows.
+          explode: false
+          in: query
+          name: following
+          schema:
+            description: Requires a session. `yes` keeps only charts owned by a player the viewer follows.
+            enum:
+              - yes
+            type: string
+        - description: '`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account.'
+          explode: false
+          in: query
+          name: newcomer
+          schema:
+            description: '`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account.'
+            enum:
+              - yes
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListChartsResponse'
+          description: One page of charts
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (a parameter is out of range, not one of its values, names an unknown category, tag or event, or a min bound exceeds its max)'
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`UNAUTHORIZED` (`played` or `following` was given without a website session)'
+      security:
+        - {}
+        - session: []
+      summary: List and search published charts
+      tags:
+        - Charts
   /sources/{source}/charts/{id}:
     get:
       operationId: getChart
@@ -7023,202 +7110,6 @@ paths:
                   csrfToken:
                     type: string
                     description: The session's CSRF token; empty for a guest.
-  /sources/{source}/me/charts:
-    get:
-      operationId: listMyCharts
-      tags:
-        - Charts
-      summary: List the signed-in user's charts
-      description: The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/Page"
-        - name: pageSize
-          in: query
-          description: Charts per page.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 24
-        - name: q
-          in: query
-          description: Keyword, as on `GET /sources/{source}/charts`.
-          schema:
-            type: string
-            maxLength: 200
-        - name: category
-          in: query
-          description: Category ID.
-          schema:
-            type: string
-        - name: tag
-          in: query
-          description: Official tag ID.
-          schema:
-            type: string
-        - name: event
-          in: query
-          description: Event ID.
-          schema:
-            type: string
-        - name: course
-          in: query
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: level
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 10
-        - name: nijiiro
-          in: query
-          schema:
-            type: string
-            enum:
-              - yes
-              - no
-        - name: files
-          in: query
-          schema:
-            type: string
-            enum:
-              - yes
-              - no
-        - name: with
-          in: query
-          schema:
-            type: string
-            enum:
-              - constants
-        - name: order
-          in: query
-          schema:
-            type: string
-            enum:
-              - default
-              - nijiiro
-              - title
-              - bpm
-              - level
-              - updated
-              - hot
-              - top
-              - comments
-              - relevance
-              - random
-            default: default
-        - name: minBpm
-          in: query
-          schema:
-            type: string
-            pattern: ^[0-9]+(\.[0-9]{1,3})?$
-        - name: maxBpm
-          in: query
-          schema:
-            type: string
-            pattern: ^[0-9]+(\.[0-9]{1,3})?$
-        - name: minDuration
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: maxDuration
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: minConstant
-          in: query
-          schema:
-            type: number
-            minimum: 0
-            maximum: 15.5
-            multipleOf: 0.1
-        - name: maxConstant
-          in: query
-          schema:
-            type: number
-            minimum: 0
-            maximum: 15.5
-            multipleOf: 0.1
-        - name: minNotes
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: maxNotes
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 99999
-        - name: focus
-          in: query
-          schema:
-            type: string
-            enum:
-              - stamina
-              - handspeed
-              - burst
-              - rhythm
-              - complex
-        - name: recent
-          in: query
-          schema:
-            type: string
-            enum:
-              - week
-              - month
-              - year
-        - name: played
-          in: query
-          schema:
-            type: string
-            enum:
-              - unplayed
-              - uncleared
-              - unfc
-              - unag
-        - name: following
-          in: query
-          schema:
-            type: string
-            enum:
-              - yes
-        - name: newcomer
-          in: query
-          schema:
-            type: string
-            enum:
-              - yes
-      responses:
-        "200":
-          description: One page of the user's charts
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListChartsResponse"
-        "400":
-          description: "`QUERY_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
   /sources/{source}/charts/{id}/versions:
     get:
       operationId: listChartVersions
@@ -14149,6 +14040,273 @@ paths:
       summary: Comment on a dan course
       tags:
         - Comments
+  /sources/{source}/me/charts:
+    get:
+      description: The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.
+      operationId: listMyCharts
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+        - description: Charts per page.
+          explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 24
+            description: Charts per page.
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.
+            maxLength: 200
+            type: string
+        - description: Only charts in this category (an ID from `GET /sources/{source}/categories`).
+          explode: false
+          in: query
+          name: category
+          schema:
+            description: Only charts in this category (an ID from `GET /sources/{source}/categories`).
+            type: string
+        - description: Only charts carrying this official tag (tag ID) with at least one upvote for it.
+          explode: false
+          in: query
+          name: tag
+          schema:
+            description: Only charts carrying this official tag (tag ID) with at least one upvote for it.
+            type: string
+        - description: Only charts entered in this event (event ID of this source).
+          explode: false
+          in: query
+          name: event
+          schema:
+            description: Only charts entered in this event (event ID of this source).
+            type: string
+        - description: Only charts that have a block of this course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Only charts that have a block of this course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: Only charts that have a block of this star level (on the `course` block, when both are given).
+          explode: false
+          in: query
+          name: level
+          schema:
+            description: Only charts that have a block of this star level (on the `course` block, when both are given).
+            format: int64
+            maximum: 10
+            minimum: 1
+            type: integer
+        - description: '`yes`: only charts with a Nijiiro ID; `no`: only charts without one.'
+          explode: false
+          in: query
+          name: nijiiro
+          schema:
+            description: '`yes`: only charts with a Nijiiro ID; `no`: only charts without one.'
+            enum:
+              - yes
+              - no
+            type: string
+        - description: '`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only).'
+          explode: false
+          in: query
+          name: files
+          schema:
+            description: '`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only).'
+            enum:
+              - yes
+              - no
+            type: string
+        - description: '`constants` adds each block''s difficulty constants (`difficulties[].constants`) to the items.'
+          explode: false
+          in: query
+          name: with
+          schema:
+            description: '`constants` adds each block''s difficulty constants (`difficulties[].constants`) to the items.'
+            enum:
+              - constants
+            type: string
+        - description: 'Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages).'
+          explode: false
+          in: query
+          name: order
+          schema:
+            default: default
+            description: 'Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages).'
+            enum:
+              - default
+              - nijiiro
+              - title
+              - bpm
+              - level
+              - updated
+              - hot
+              - top
+              - comments
+              - relevance
+              - random
+            type: string
+        - description: Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound.
+          explode: false
+          in: query
+          name: minBpm
+          schema:
+            description: Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound.
+            pattern: ^[0-9]+(\.[0-9]{1,3})?$
+            type: string
+        - description: Highest BPM, inclusive; same form as `minBpm`, and not below it.
+          explode: false
+          in: query
+          name: maxBpm
+          schema:
+            description: Highest BPM, inclusive; same form as `minBpm`, and not below it.
+            pattern: ^[0-9]+(\.[0-9]{1,3})?$
+            type: string
+        - description: Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down.
+          explode: false
+          in: query
+          name: minDuration
+          schema:
+            description: Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Longest audio length in whole seconds, inclusive; not below `minDuration`.
+          explode: false
+          in: query
+          name: maxDuration
+          schema:
+            description: Longest audio length in whole seconds, inclusive; not below `minDuration`.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match.
+          explode: false
+          in: query
+          name: minConstant
+          schema:
+            description: Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match.
+            pattern: ^[0-9]+(\.[0-9])?$
+            type: string
+        - description: Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.
+          explode: false
+          in: query
+          name: maxConstant
+          schema:
+            description: Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.
+            pattern: ^[0-9]+(\.[0-9])?$
+            type: string
+        - description: Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits.
+          explode: false
+          in: query
+          name: minNotes
+          schema:
+            description: Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Highest note count, inclusive; not below `minNotes`.
+          explode: false
+          in: query
+          name: maxNotes
+          schema:
+            description: Highest note count, inclusive; not below `minNotes`.
+            pattern: ^[0-9]{1,5}$
+            type: string
+        - description: Only charts with a block whose strongest rated dimension (on one route) is this one.
+          explode: false
+          in: query
+          name: focus
+          schema:
+            description: Only charts with a block whose strongest rated dimension (on one route) is this one.
+            enum:
+              - stamina
+              - handspeed
+              - burst
+              - rhythm
+              - complex
+            type: string
+        - description: Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.
+          explode: false
+          in: query
+          name: recent
+          schema:
+            description: Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.
+            enum:
+              - week
+              - month
+              - year
+            type: string
+        - description: 'Requires a session. Only playable charts with a block on which the viewer''s latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good).'
+          explode: false
+          in: query
+          name: played
+          schema:
+            description: 'Requires a session. Only playable charts with a block on which the viewer''s latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good).'
+            enum:
+              - unplayed
+              - uncleared
+              - unfc
+              - unag
+            type: string
+        - description: Requires a session. `yes` keeps only charts owned by a player the viewer follows.
+          explode: false
+          in: query
+          name: following
+          schema:
+            description: Requires a session. `yes` keeps only charts owned by a player the viewer follows.
+            enum:
+              - yes
+            type: string
+        - description: '`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account.'
+          explode: false
+          in: query
+          name: newcomer
+          schema:
+            description: '`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account.'
+            enum:
+              - yes
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListChartsResponse'
+          description: One page of the user's charts
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (as on `GET /sources/{source}/charts`)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List the signed-in user's charts
+      tags:
+        - Charts
   /sources/{source}/upload-rules:
     get:
       description: The limits and formats an upload is judged by, for a client to check files before sending them. `validationVersion` names the TJA rules in force; it is also in every error of a source route.

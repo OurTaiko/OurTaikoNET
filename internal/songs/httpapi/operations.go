@@ -17,6 +17,7 @@ import (
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
 	s.commentOperations(api)
+	s.chartOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "getUploadRules",
 		Method:      http.MethodGet,

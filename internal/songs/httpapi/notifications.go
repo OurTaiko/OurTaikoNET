@@ -112,9 +112,9 @@ func notifyUpvoteMilestone(ctx context.Context, db execer, kind, recipient strin
 }
 
 type NotificationActor struct {
-	ID         string `json:"id"`
+	ID         string `json:"id" doc:"User ID."`
 	Nickname   string `json:"nickname"`
-	AvatarPath string `json:"avatarPath"`
+	AvatarPath string `json:"avatarPath" doc:"The user's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none."`
 }
 
 // NotificationChart is the song a notice is about, by its ID: the website reads the chart for

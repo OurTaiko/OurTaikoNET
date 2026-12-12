@@ -55,15 +55,15 @@ func fail(code, message string, line int) *Issue {
 // block, so song select can mark branch charts before the TJA is downloaded.
 type Difficulty struct {
 	// ID is the chart_difficulties row; zero for a file not yet stored.
-	ID        int64  `json:"id,omitempty"`
-	Course    string `json:"course"`
-	Side      string `json:"side"`
-	Level     int    `json:"level"`
-	Maker     string `json:"maker"`
-	Branching bool   `json:"branching"`
+	ID        int64  `json:"id,omitempty" doc:"The block's ID, which scores and leaderboards refer to. Left out for a file not yet stored (a replacement preview)."`
+	Course    string "json:\"course\" enum:\"Easy,Normal,Hard,Oni,Edit\" doc:\"The course; `Edit` is ura.\""
+	Side      string "json:\"side\" enum:\"single,p1,p2\" doc:\"`single` for a plain `#START`, `p1` / `p2` for `#START P1` / `#START P2`.\""
+	Level     int    `json:"level" doc:"Star level."`
+	Maker     string `json:"maker" doc:"The block's chart maker (NOTESDESIGNER, else the TJA's MAKER, or as typed on the website); may be empty."`
+	Branching bool   "json:\"branching\" doc:\"Whether the block has branches (`#BRANCHSTART`).\""
 	// Hash is the block's content hash from TJAParser ("v1:" + 64 hex): what the block plays
 	// as, whatever its headers say. Scores and 段位 songs follow it (chart_difficulties.content_hash).
-	Hash string `json:"chartHash,omitempty"`
+	Hash string "json:\"chartHash,omitempty\" doc:\"The block's content hash, `v1:` followed by 64 hex digits: what the block plays as, whatever its headers say. Scores follow it. Left out when not computed.\""
 	// Routes are the raw values of the difficulty constants (定数) TJAParser's notes give, by
 	// route (difficulty_constants); nil when the tool reported no notes.
 	Routes constants.Routes `json:"-"`
@@ -71,26 +71,26 @@ type Difficulty struct {
 	// nil from a tool that does not say.
 	Scoring *charthash.Scoring `json:"-"`
 	// Constants are the block's published constants by route, in a chart's detail only.
-	Constants []constants.Shown `json:"constants,omitempty"`
+	Constants []constants.Shown "json:\"constants,omitempty\" doc:\"The block's published difficulty constants, one entry per rated route (the one `unbranched`, or `normal`, `expert`, `master` in that order). In a single chart's answer, and in list items with `with=constants`; left out when the block is not rated yet.\""
 	Line      int               `json:"-"`
 }
 
 // Metadata is what a site stores from a TJA. Maker is the MAKER header: the credit of every
 // block without its own NOTESDESIGNERn.
 type Metadata struct {
-	Title                string            `json:"title"`
+	Title                string            `json:"title" doc:"The song's title as the site shows it (from the TJA's TITLE, editable afterwards)."`
 	Subtitle             string            `json:"subtitle"`
-	TitleTranslations    map[string]string `json:"titleTranslations"`
-	SubtitleTranslations map[string]string `json:"subtitleTranslations"`
-	Maker                string            `json:"maker"`
-	BPM                  float64           `json:"bpm"`
-	Offset               float64           `json:"offset"`
-	DemoStart            float64           `json:"demoStart"`
-	Wave                 string            `json:"wave"`
+	TitleTranslations    map[string]string "json:\"titleTranslations\" doc:\"The title in other languages, by locale (`en`, `ja`, `zh`, `ko`); empty when there are none.\""
+	SubtitleTranslations map[string]string "json:\"subtitleTranslations\" doc:\"The subtitle in other languages, by locale (`en`, `ja`, `zh`, `ko`).\""
+	Maker                string            "json:\"maker\" doc:\"The distinct makers of the chart's blocks in block order, joined with ` | `; empty when no block names one.\""
+	BPM                  float64           `json:"bpm" doc:"The song's BPM; 0 for unknown (a song without files)."`
+	Offset               float64           `json:"offset" doc:"The TJA's OFFSET in seconds."`
+	DemoStart            float64           `json:"demoStart" doc:"Start of the preview range in seconds, within the audio."`
+	Wave                 string            "json:\"wave\" doc:\"The name the stored TJA's WAVE gives the audio, `<audioHash>.<extension>`; empty for a song without files.\""
 	// Movie is the BGMOVIE file name as declared; empty when the chart has none.
 	Movie        string       `json:"-"`
-	MovieOffset  float64      `json:"movieOffset"`
-	Difficulties []Difficulty `json:"difficulties"`
+	MovieOffset  float64      `json:"movieOffset" doc:"MOVIEOFFSET in seconds."`
+	Difficulties []Difficulty `json:"difficulties" doc:"The chart's blocks, Easy to Edit, each course as single, p1, p2. Empty for a song without files."`
 	// ScenePreset is the stage preset the chart names (SCENEPRESET), as TJAParser reads it:
 	// empty when it names none or a name ScenePresetName does not take, nil when the tool
 	// does not report it.

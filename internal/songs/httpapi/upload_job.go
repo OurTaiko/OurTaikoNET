@@ -52,8 +52,8 @@ type uploadJob struct {
 
 // fileFailure names an optional file that was left out of a published chart.
 type fileFailure struct {
-	File string `json:"file"`
-	Code string `json:"code"`
+	File string `json:"file" enum:"cover,bgimage,movie" doc:"Which file."`
+	Code string "json:\"code\" enum:\"COVER_INVALID,BGIMAGE_INVALID,MOVIE_INVALID,MOVIE_TOO_SLOW\" doc:\"Why; `MOVIE_TOO_SLOW` is a transcoding that took over 15 minutes.\""
 }
 
 // uploadError rejects the whole upload. cause marks an internal failure.

@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"net/url"
 	"regexp"
 	"strconv"
 
@@ -38,8 +37,26 @@ var recentSpans = map[string]string{"week": "7 days", "month": "30 days", "year"
 // playedBelow maps a played filter to the clear_status a play must reach to rule a block out.
 var playedBelow = map[string]int{"unplayed": 0, "uncleared": 1, "unfc": 2, "unag": 3}
 
-func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
-	f := discoveryFilters{focus: q.Get("focus"), recent: q.Get("recent"), played: q.Get("played")}
+// DiscoveryParams are discoveryFilters as the chart list's query gives them. The bounds stay
+// text: their form is part of what is checked (a BPM has at most three decimals, a constant one).
+type DiscoveryParams struct {
+	MinBpm      string `query:"minBpm" pattern:"^[0-9]+(\\.[0-9]{1,3})?$" doc:"Lowest BPM, inclusive; a positive number with up to three decimals. Charts with unknown BPM (0) never match a BPM bound."`
+	MaxBpm      string "query:\"maxBpm\" pattern:\"^[0-9]+(\\\\.[0-9]{1,3})?$\" doc:\"Highest BPM, inclusive; same form as `minBpm`, and not below it.\""
+	MinDuration string `query:"minDuration" pattern:"^[0-9]{1,5}$" doc:"Shortest audio length in whole seconds, inclusive (positive, at most five digits). Compared with the length rounded down."`
+	MaxDuration string "query:\"maxDuration\" pattern:\"^[0-9]{1,5}$\" doc:\"Longest audio length in whole seconds, inclusive; not below `minDuration`.\""
+	MinConstant string `query:"minConstant" pattern:"^[0-9]+(\\.[0-9])?$" doc:"Lowest main difficulty constant of a rated route of the block, inclusive; 0–15.5 with at most one decimal. Blocks not rated yet never match."`
+	MaxConstant string "query:\"maxConstant\" pattern:\"^[0-9]+(\\\\.[0-9])?$\" doc:\"Highest main difficulty constant, inclusive; same form as `minConstant`, and not below it.\""
+	MinNotes    string `query:"minNotes" pattern:"^[0-9]{1,5}$" doc:"Lowest note count (don and ka notes of a rated route of the block), inclusive; positive, at most five digits."`
+	MaxNotes    string "query:\"maxNotes\" pattern:\"^[0-9]{1,5}$\" doc:\"Highest note count, inclusive; not below `minNotes`.\""
+	Focus       string `query:"focus" enum:"stamina,handspeed,burst,rhythm,complex" doc:"Only charts with a block whose strongest rated dimension (on one route) is this one."`
+	Recent      string "query:\"recent\" enum:\"week,month,year\" doc:\"Only charts published within the last 7 (`week`), 30 (`month`) or 365 (`year`) days.\""
+	Played      string "query:\"played\" enum:\"unplayed,uncleared,unfc,unag\" doc:\"Requires a session. Only playable charts with a block on which the viewer's latest-files plays have not yet reached a state: `unplayed` (no play), `uncleared` (no clear), `unfc` (no full combo), `unag` (no all-good).\""
+	Following   string "query:\"following\" enum:\"yes\" doc:\"Requires a session. `yes` keeps only charts owned by a player the viewer follows.\""
+	Newcomer    string "query:\"newcomer\" enum:\"yes\" doc:\"`yes` keeps only charts whose uploader (first owner) has at most 3 published charts. Never matches on the official source, whose charts belong to the system account.\""
+}
+
+func readDiscoveryFilters(q DiscoveryParams) (discoveryFilters, bool) {
+	f := discoveryFilters{focus: q.Focus, recent: q.Recent, played: q.Played}
 	switch f.focus {
 	case "", "stamina", "handspeed", "burst", "rhythm", "complex":
 	default:
@@ -51,8 +68,8 @@ func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
 	if _, known := playedBelow[f.played]; f.played != "" && !known {
 		return f, false
 	}
-	for name, set := range map[string]*bool{"following": &f.following, "newcomer": &f.newcomer} {
-		switch q.Get(name) {
+	for value, set := range map[*string]*bool{&q.Following: &f.following, &q.Newcomer: &f.newcomer} {
+		switch *value {
 		case "":
 		case "yes":
 			*set = true
@@ -62,18 +79,18 @@ func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
 	}
 	// Missing bounds are open. A main constant of zero is a real rating; the others are positive.
 	for _, b := range []struct {
-		key     string
+		raw     string
 		dst     **float64
 		pattern *regexp.Regexp
 		zero    bool
 		most    float64
 	}{
-		{"minBpm", &f.minBPM, bpmNumber, false, 0}, {"maxBpm", &f.maxBPM, bpmNumber, false, 0},
-		{"minConstant", &f.minConstant, constantNumber, true, 15.5}, {"maxConstant", &f.maxConstant, constantNumber, true, 15.5},
-		{"minDuration", &f.minDuration, wholeNumber, false, 0}, {"maxDuration", &f.maxDuration, wholeNumber, false, 0},
-		{"minNotes", &f.minNotes, wholeNumber, false, 0}, {"maxNotes", &f.maxNotes, wholeNumber, false, 0},
+		{q.MinBpm, &f.minBPM, bpmNumber, false, 0}, {q.MaxBpm, &f.maxBPM, bpmNumber, false, 0},
+		{q.MinConstant, &f.minConstant, constantNumber, true, 15.5}, {q.MaxConstant, &f.maxConstant, constantNumber, true, 15.5},
+		{q.MinDuration, &f.minDuration, wholeNumber, false, 0}, {q.MaxDuration, &f.maxDuration, wholeNumber, false, 0},
+		{q.MinNotes, &f.minNotes, wholeNumber, false, 0}, {q.MaxNotes, &f.maxNotes, wholeNumber, false, 0},
 	} {
-		raw := q.Get(b.key)
+		raw := b.raw
 		if raw == "" {
 			continue
 		}

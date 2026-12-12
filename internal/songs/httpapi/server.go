@@ -142,8 +142,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/account/{page}", func(w http.ResponseWriter, r *http.Request) { s.sessions().AccountRedirect(w, r) })
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) { s.sessions().Logout(w, r) })
 	mux.HandleFunc("GET /api/me", s.me)
-	mux.HandleFunc("GET /api/me/charts", s.mine)
-	mux.HandleFunc("GET /api/charts", s.list)
 	mux.HandleFunc("POST /api/uploads", s.storing(s.stageUpload))
 	mux.HandleFunc("POST /api/charts", s.storing(s.upload))
 	mux.HandleFunc("GET /api/charts/{id}", s.detail)
