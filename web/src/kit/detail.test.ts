@@ -105,3 +105,13 @@ it.each([true, false])(
     for (const id of headings) expect(html).toContain('aria-labelledby="' + id + '"')
   },
 )
+
+it("puts the difficulties and constants before the chart's facts", () => {
+  const html = detail('Some notes', true, false)
+  const at = (text: string) => html.indexOf(text)
+  expect(at('id="chart-difficulties-heading"')).toBeGreaterThan(-1)
+  expect(at('id="chart-difficulties-heading"')).toBeLessThan(at('id="chart-information-heading"'))
+  expect(at('>' + i18n.t('constants.title') + '</h2>')).toBeLessThan(
+    at('id="chart-information-heading"'),
+  )
+})

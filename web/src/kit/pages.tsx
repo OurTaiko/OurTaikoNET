@@ -798,11 +798,26 @@ export function Detail() {
             section !== 'info' && 'max-lg:hidden',
           )}
         >
-          {/* On wide screens, pair the facts with notes or, when absent, difficulties.
-              An unpaired final card takes the full row. On narrower desktops the notes
-              move under the cover; on phones they follow the facts. */}
+          {/* What a player came for is first: the difficulties beside the constants of the one
+              chosen, then the chart's facts beside its notes. A card without its pair takes the
+              full row. On narrower desktops the notes move under the cover; on phones the
+              difficulties and constants head the chart tab and the notes follow the facts. */}
           <div className="grid gap-5 @min-[73.25rem]/detail:grid-cols-2">
-            <section aria-labelledby="chart-information-heading" className={detailCardClassName}>
+            {difficultyCard(
+              'chart-difficulties-heading',
+              cn('max-lg:hidden', !showConstants && '@min-[73.25rem]/detail:col-span-2'),
+            )}
+            {showConstants && (
+              <DifficultyConstants
+                key={course}
+                difficulty={chosenDifficulty}
+                className="max-lg:hidden"
+              />
+            )}
+            <section
+              aria-labelledby="chart-information-heading"
+              className={cn(detailCardClassName, !hasNotes && '@min-[73.25rem]/detail:col-span-2')}
+            >
               <h2 id="chart-information-heading" className="pb-2 text-lg font-extrabold">
                 {t('messages.chartInformation')}
               </h2>
@@ -862,20 +877,6 @@ export function Detail() {
               <ChartNotes
                 description={chart.description}
                 className="hidden max-lg:block @min-[73.25rem]/detail:block"
-              />
-            )}
-            {difficultyCard(
-              'chart-difficulties-heading',
-              cn(
-                'max-lg:hidden',
-                hasNotes && !showConstants && '@min-[73.25rem]/detail:col-span-2',
-              ),
-            )}
-            {showConstants && (
-              <DifficultyConstants
-                key={course}
-                difficulty={chosenDifficulty}
-                className={cn('max-lg:hidden', !hasNotes && '@min-[73.25rem]/detail:col-span-2')}
               />
             )}
           </div>

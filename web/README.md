@@ -69,8 +69,9 @@ back to its corner (`src/kit/shell/buddy-setting.ts`).
 Tempo labels in cards, details and upload previews show at most three decimal places.
 The original BPM is retained for editing and playback.
 
-On a chart page, empty notes take no space. The wide layout pairs the facts with the
-difficulties if notes are absent. Management actions keep their original access rules.
+On a chart page the difficulties and the constants of the one chosen come first, then the
+chart's facts beside its notes. Empty notes take no space, and a card without its pair takes
+the full row. Management actions keep their original access rules.
 
 The constants panel names the route's strongest skill: what the list's `focus` filter would
 match (`strongest` in `src/kit/discovery-filters.ts`). Under the page come up to six charts of
