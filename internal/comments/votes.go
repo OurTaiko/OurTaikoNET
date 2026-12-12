@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // A vote is an upvote (1) or a 何意味 "what?" (-1), which the API and the tables still call a
@@ -14,10 +15,10 @@ import (
 
 // VoteResult is the target's tally after the viewer's vote was applied.
 type VoteResult struct {
-	Score     int `json:"score"`
+	Score     int "json:\"score\" doc:\"Equal to `upvotes`.\""
 	Upvotes   int `json:"upvotes"`
 	Downvotes int `json:"downvotes"`
-	MyVote    int `json:"myVote"`
+	MyVote    int `json:"myVote" enum:"1,0,-1"`
 }
 
 // ReadVote reads the vote a request carries, {"value": 1 | 0 | -1}. It reports false after
@@ -48,35 +49,50 @@ func ApplyVote(ctx context.Context, tx pgx.Tx, table, column string, target any,
 	return e
 }
 
-// Vote is the writer's vote on the comment r's path names.
-func (h *Host) Vote(w http.ResponseWriter, r *http.Request) {
-	u, ok := h.Writer(w, r)
-	if !ok {
-		return
+// VoteBody is the vote a request carries, {"value": 1 | 0 | -1}.
+type VoteBody struct {
+	Value *int `json:"value" nullable:"false" enum:"1,0,-1" doc:"1 upvote, -1 downvote (何意味), 0 withdraw the vote."`
+}
+
+// Read is the vote, or its problem.
+func (b VoteBody) Read() (int, error) {
+	if b.Value == nil || *b.Value < -1 || *b.Value > 1 {
+		return 0, web.NewProblem(400, "VOTE_INVALID", "投票值必须为 1、0 或 -1")
 	}
-	value, ok := ReadVote(h.Problems, w, r)
-	if !ok {
-		return
+	return *b.Value, nil
+}
+
+// VoteInput is what Vote reads of a request.
+type VoteInput struct {
+	ID
+	Body VoteBody
+}
+
+// Vote is the writer's vote on the comment the path names.
+func (h *Host) Vote(ctx context.Context, in *VoteInput) (*operations.Answer[VoteResult], error) {
+	u, e := h.Writer(ctx)
+	if e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
+	value, e := in.Body.Read()
+	if e != nil {
+		return nil, e
+	}
 	tx, e := h.DB.Begin(ctx)
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	c, ok := h.lock(w, r, tx, "FOR UPDATE OF m")
-	if !ok {
-		return
+	c, e := h.lock(ctx, in.ID.ID, tx, "FOR UPDATE OF m")
+	if e != nil {
+		return nil, e
 	}
 	// Withdrawing a vote stays possible after a comment was deleted.
 	if value != 0 && c.gone {
-		h.Problems.Problem(w, 409, "COMMENT_DELETED", "评论已删除")
-		return
+		return nil, web.NewProblem(409, "COMMENT_DELETED", "评论已删除")
 	}
 	if e = ApplyVote(ctx, tx, "comment_votes", "comment_id", c.id, u.ID, value); e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	result := VoteResult{MyVote: value}
 	e = tx.QueryRow(ctx, `SELECT upvotes,downvotes FROM comments WHERE id=$1`, c.id).Scan(&result.Upvotes, &result.Downvotes)
@@ -88,9 +104,8 @@ func (h *Host) Vote(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	result.Score = result.Upvotes
-	web.Respond(w, 200, result)
+	return operations.With(result), nil
 }

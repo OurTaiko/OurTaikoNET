@@ -325,12 +325,12 @@ func RedirectAt(redirect, origin string) (string, error) {
 // the distribution root (package files) rather than an address.
 type Shown struct {
 	PreferredLanguage string `json:"preferredLanguage"`
-	ID                string `json:"id"`
+	ID                string `json:"id" doc:"The player's ID, 32 lowercase hexadecimal characters."`
 	Username          string `json:"username"`
-	Nickname          string `json:"nickname"`
-	AvatarPath        string `json:"avatarPath"`
+	Nickname          string `json:"nickname" doc:"The name shown."`
+	AvatarPath        string "json:\"avatarPath\" doc:\"The avatar, a path under the distribution root (`GET /distribution/source`); empty when there is none.\""
 	EmailVerified     bool   `json:"emailVerified"`
-	IsAdmin           bool   `json:"isAdmin"`
+	IsAdmin           bool   `json:"isAdmin" doc:"Whether the player manages the part of the site that answered (a source's manager on a source's routes)."`
 }
 
 // Show is u as its client is shown it.

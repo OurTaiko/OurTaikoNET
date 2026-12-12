@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"github.com/danielgtaylor/huma/v2"
 	"log"
-	"net/http"
 	"ourtaiko.dev/net/internal/files"
 	"sort"
 	"strconv"
@@ -12,42 +12,50 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
-	"ourtaiko.dev/net/internal/web"
 )
 
 // Activity is one thing a player did that the home page tells the others: a play they
 // cleared ("score") or a chart they published ("upload"), on either source.
 type Activity struct {
-	Kind   string         `json:"kind"`
-	At     time.Time      `json:"at"`
-	Source string         `json:"source"`
-	User   ActivityPlayer `json:"user"`
+	Kind   string         "json:\"kind\" enum:\"score,upload\" doc:\"`score`: a play the player cleared. `upload`: a chart the player published.\""
+	At     time.Time      `json:"at" doc:"When the play was submitted or the chart created."`
+	Source string         "json:\"source\" doc:\"The song source it happened on (`fanmade`, `official`).\""
+	User   ActivityPlayer `json:"user" doc:"Who did it. For an upload, the chart's first owner."`
 	Chart  ActivityChart  `json:"chart"`
 	// Play is the play of a "score".
-	Play *ActivityPlay `json:"play,omitempty"`
+	Play *ActivityPlay "json:\"play,omitempty\" doc:\"The play; present only when `kind` is `score`.\""
 }
 
 // ActivityPlayer is who did it. Nickname and avatar are empty while the site has no copy of
 // them (account, profiles.go).
 type ActivityPlayer struct {
 	ID         string `json:"id"`
-	Nickname   string `json:"nickname"`
-	AvatarPath string `json:"avatarPath"`
+	Nickname   string `json:"nickname" doc:"Empty while the site has no copy of the player's profile."`
+	AvatarPath string "json:\"avatarPath\" doc:\"Path under the distribution root (see GET /distribution/source); `\\\"\\\"` for none.\""
 }
 
 type ActivityChart struct {
-	ID                string          `json:"id"`
+	ID                string          `json:"id" doc:"The chart's ID in its source."`
 	Title             string          `json:"title"`
-	TitleTranslations json.RawMessage `json:"titleTranslations"`
+	TitleTranslations json.RawMessage `json:"titleTranslations" doc:"The title in other languages, by language code, as the chart stores it."`
+}
+
+// TransformSchema describes titleTranslations, kept as the chart stores it, as the object it
+// is (huma.SchemaTransformer).
+func (ActivityChart) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	if t := s.Properties["titleTranslations"]; t != nil {
+		t.Type, t.AdditionalProperties = "object", true
+	}
+	return s
 }
 
 type ActivityPlay struct {
-	ID          string `json:"id"`
-	Course      string `json:"course"`
-	Side        string `json:"side"`
-	Level       int    `json:"level"`
+	ID          string `json:"id" doc:"The score's ID."`
+	Course      string `json:"course" doc:"The course played, as the chart's difficulty names it in its source."`
+	Side        string `json:"side" doc:"The side of the chart difficulty played, as its source names it."`
+	Level       int    `json:"level" doc:"The difficulty's level (stars)."`
 	Score       int64  `json:"score"`
-	ClearStatus int    `json:"clearStatus"`
+	ClearStatus int    `json:"clearStatus" doc:"The play's clear status as its source gives it; always above 0 here (cleared plays only)."`
 	// The chart block played: several plays of one by one player are one row, the latest.
 	block int64
 }
@@ -178,24 +186,4 @@ func (s *Server) profiles(ctx context.Context, ids []string) map[string]account.
 		return nil
 	}
 	return names
-}
-
-// activity is GET /api/activity, public: what the home page's community list shows. The
-// answer is kept for a few seconds and given to everyone who asks meanwhile.
-func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
-	s.feedMu.Lock()
-	defer s.feedMu.Unlock()
-	if s.feed == nil || time.Since(s.feedAt) > activityKept {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		rows := s.recentActivity(ctx)
-		// A reader who left mid-way read nothing worth keeping.
-		if ctx.Err() == nil {
-			s.feed, s.feedAt = rows, time.Now()
-		} else if s.feed == nil {
-			web.Respond(w, 200, map[string]any{"items": rows})
-			return
-		}
-	}
-	web.Respond(w, 200, map[string]any{"items": s.feed})
 }

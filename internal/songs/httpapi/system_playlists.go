@@ -2,10 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // systemPlaylist is a playlist the server computes on request. Its ID is a
@@ -70,22 +69,25 @@ func (p *systemPlaylist) playlist(src *Source, charts int) Playlist {
 }
 
 // listSystemPlaylists returns the system playlists that currently have songs.
-func (s *Server) listSystemPlaylists(w http.ResponseWriter, r *http.Request) {
-	viewer := s.viewer(r)
+type listSystemPlaylistsResponse struct {
+	Items []Playlist `json:"items"`
+}
+
+func (s *Server) listSystemPlaylists(ctx context.Context, _ *struct{}) (*operations.Answer[listSystemPlaylistsResponse], error) {
+	viewer := s.viewer(operations.Request(ctx))
 	items := []Playlist{}
 	for i := range systemPlaylists {
 		p := &systemPlaylists[i]
 		if p.personal && viewer == "" {
 			continue
 		}
-		ids, e := p.chartIDs(r.Context(), s.DB, viewer)
+		ids, e := p.chartIDs(ctx, s.DB, viewer)
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if len(ids) > 0 {
 			items = append(items, p.playlist(s.source(), len(ids)))
 		}
 	}
-	web.Respond(w, 200, map[string]any{"items": items})
+	return operations.With(listSystemPlaylistsResponse{items}), nil
 }

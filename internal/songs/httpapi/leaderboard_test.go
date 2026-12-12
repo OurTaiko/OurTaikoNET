@@ -47,13 +47,13 @@ func testLeaderboard(t *testing.T, w interactionWorld) {
 	add("lower", players[0], oni, 840000, 100, "2025-12-01T00:00:00Z")
 	add("later", players[0], oni, 900000, 999, "2026-02-01T00:00:00Z")
 	add("elsewhere", players[0], otherOni, 1300000, 600, "2025-12-01T00:00:00Z")
-	get := func(path string, status int, code string) leaderboardResponse {
+	get := func(path string, status int, code string) getChartLeaderboardResponse {
 		t.Helper()
 		got, body := c.raw("", path)
 		if got != status || (code != "" && !strings.Contains(string(body), code)) {
 			t.Fatalf("%s: %d %s", path, got, body)
 		}
-		var v leaderboardResponse
+		var v getChartLeaderboardResponse
 		if status == 200 {
 			if err := json.Unmarshal(body, &v); err != nil {
 				t.Fatal(err)
@@ -92,7 +92,7 @@ func testLeaderboard(t *testing.T, w interactionWorld) {
 	// A block of another chart, or none at all, is not this chart's.
 	get(path+block(otherOni), 404, "DIFFICULTY_NOT_FOUND")
 	get(path+"?difficultyId=987654321", 404, "DIFFICULTY_NOT_FOUND")
-	get(path+"?difficultyId=Oni", 400, "DIFFICULTY_INVALID")
+	get(path+"?difficultyId=Oni", 400, "QUERY_INVALID")
 	// Scores of replaced files stay stored but leave the ranking.
 	if _, err := s.DB.Exec(ctx, `UPDATE scores SET is_latest=false WHERE id IN ('score00','later')`); err != nil {
 		t.Fatal(err)

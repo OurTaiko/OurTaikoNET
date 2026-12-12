@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/web"

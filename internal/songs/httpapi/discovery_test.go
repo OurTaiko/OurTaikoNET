@@ -8,18 +8,25 @@ import (
 	"ourtaiko.dev/net/internal/kit/constants"
 )
 
+// discoveryParams is the chart list's filters as a query gives them.
+func discoveryParams(q url.Values) DiscoveryParams {
+	return DiscoveryParams{MinBpm: q.Get("minBpm"), MaxBpm: q.Get("maxBpm"), MinDuration: q.Get("minDuration"), MaxDuration: q.Get("maxDuration"),
+		MinConstant: q.Get("minConstant"), MaxConstant: q.Get("maxConstant"), MinNotes: q.Get("minNotes"), MaxNotes: q.Get("maxNotes"),
+		Focus: q.Get("focus"), Recent: q.Get("recent"), Played: q.Get("played"), Following: q.Get("following"), Newcomer: q.Get("newcomer")}
+}
+
 func TestDiscoveryFilters(t *testing.T) {
 	for _, raw := range []string{"minBpm=0", "maxBpm=-3", "minBpm=+Inf", "minBpm=NaN", "maxBpm=1.2345", "minConstant=1e2", "minConstant=9.12", "maxConstant=15.6", "minConstant=10&maxConstant=9.9", "minBpm=180&maxBpm=179.999", "focus=unknown",
 		"minDuration=0", "maxDuration=1.5", "minDuration=90&maxDuration=60", "minNotes=-1", "maxNotes=123456", "minNotes=900&maxNotes=500", "recent=day", "played=all"} {
 		params, _ := url.ParseQuery(raw)
-		if _, ok := readDiscoveryFilters(params); ok {
+		if _, ok := readDiscoveryFilters(discoveryParams(params)); ok {
 			t.Errorf("accepted %s", raw)
 		}
 	}
 	for _, raw := range []string{"", "minBpm=134.895&maxBpm=134.895", "minConstant=0&maxConstant=15.5", "maxConstant=0", "focus=handspeed", "minBpm=87.5&focus=complex",
 		"minDuration=60&maxDuration=120", "minNotes=500&maxNotes=900", "recent=week", "recent=year", "played=unplayed", "played=unag"} {
 		params, _ := url.ParseQuery(raw)
-		if _, ok := readDiscoveryFilters(params); !ok {
+		if _, ok := readDiscoveryFilters(discoveryParams(params)); !ok {
 			t.Errorf("refused %s", raw)
 		}
 	}

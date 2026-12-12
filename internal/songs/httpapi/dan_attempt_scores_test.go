@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 )
 
 // A 段位 attempt keeps the scores of its songs (024 and 025, as Fanmade 056 and 057): the game

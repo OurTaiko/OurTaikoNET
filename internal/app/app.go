@@ -365,8 +365,8 @@ func (a *App) versions(api http.Handler, sourceBase string) http.Handler {
 // part knows the website. The old domains have them too, for a game that still uses one.
 func (a *App) withRewards(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	a.rewards.Routes(mux, "/api/me/rewards", a.Players.Require)
-	a.rewards.Routes(mux, "/api/game/rewards", a.Fanmade.Require)
+	a.rewards.Routes(mux, false, a.Players.Signed)
+	a.rewards.Routes(mux, true, a.Fanmade.Signed)
 	mux.Handle("/", next)
 	return mux
 }
@@ -382,7 +382,7 @@ func (a *App) withBattle(next http.Handler) http.Handler {
 			log.Printf("rules after a battle save: %v", err)
 		}
 	}}
-	store.Routes(mux, "/api/game/battle", a.Fanmade.Require)
+	store.Routes(mux, a.Fanmade.Signed)
 	mux.Handle("/", next)
 	return mux
 }

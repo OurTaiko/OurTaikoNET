@@ -6,10 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/files"

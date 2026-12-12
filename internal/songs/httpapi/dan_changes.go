@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Fixed 段位 courses (migration 0028_dan_lock). A course's maker fixes it; from then on its songs
@@ -36,16 +37,16 @@ const (
 // are asked to be (named as the charts are now).
 type DanChange struct {
 	ID          string          `json:"id"`
-	CourseID    string          `json:"courseId"`
-	UserID      string          `json:"userId"`
-	Songs       []DanSong       `json:"songs"`
-	Exams       json.RawMessage `json:"exams"`
-	Request     string          `json:"request"`
-	Status      string          `json:"status"`
-	ReviewerID  *string         `json:"reviewerId"`
-	Reply       string          `json:"reply"`
+	CourseID    string          `json:"courseId" doc:"The course the request is about."`
+	UserID      string          `json:"userId" doc:"The account that made the request."`
+	Songs       []DanSong       `json:"songs" doc:"The songs asked for, named and levelled as their charts are now. Not blanked when hidden."`
+	Exams       json.RawMessage `json:"exams" schema:"[]DanExam" doc:"The exams asked for."`
+	Request     string          `json:"request" doc:"The requester's reason."`
+	Status      string          `json:"status" enum:"pending,approved,returned,withdrawn"`
+	ReviewerID  *string         `json:"reviewerId" nullable:"true" doc:"The manager who decided it; null until decided, and for a withdrawn request."`
+	Reply       string          `json:"reply" doc:"The manager's reply; empty when none."`
 	CreatedAt   time.Time       `json:"createdAt"`
-	DecidedAt   *time.Time      `json:"decidedAt"`
+	DecidedAt   *time.Time      `json:"decidedAt" nullable:"true" doc:"When it was approved, returned or withdrawn; null while pending."`
 	rawSongs    []byte
 	courseOwner string
 }
@@ -138,151 +139,116 @@ func (s *Server) nameDanSongs(ctx context.Context, raw []byte) ([]DanSong, error
 	})
 }
 
-// danReviewer answers a request for a manager's work with who it is from, or answers it itself
-// for anyone else.
-func (s *Server) danReviewer(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, ok := s.required(w, r, csrf)
-	if ok && !v.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有曲库管理员可以处理段位修改申请")
-		return v, false
+// danReviewerOf is who a request for a manager's work on 段位 changes is from, as an
+// operation's error: 401 or 403 for anyone but the source's managers.
+func (s *Server) danReviewerOf(r *http.Request, csrf bool) (session, error) {
+	v, e := s.signedIn(r, csrf)
+	if e == nil && !v.User.IsAdmin {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有曲库管理员可以处理段位修改申请")
 	}
-	return v, ok
+	return v, e
 }
 
 // fixDan is POST /api/dans/{id}/fix, by the course's maker or a manager: the course is fixed from
 // now. Every song must be playable: a course that cannot be played is not worth fixing.
-func (s *Server) fixDan(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDan(w, r)
-	if !ok {
-		return
+func (s *Server) fixDan(ctx context.Context, in *DanRef) (*operations.Answer[DanCourse], error) {
+	if _, err := s.ownDanChange(ctx, in.ID); err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
+	id := in.ID
 	courses, err := s.loadDans(ctx, `d.id=$1`, id)
-	if err != nil || len(courses) == 0 {
-		internal(w, err)
-		return
+	if err == nil && len(courses) == 0 {
+		err = errNoDan
+	}
+	if err != nil {
+		return nil, err
 	}
 	if courses[0].FixedAt != nil {
-		problem(w, 409, "DAN_FIXED", "段位已经固定了曲目")
-		return
+		return nil, web.NewProblem(409, "DAN_FIXED", "段位已经固定了曲目")
 	}
 	if !danPlayable(courses[0]) {
-		problem(w, 422, "DAN_NOT_PLAYABLE", "段位里有无法游玩的歌曲，请先修改曲目")
-		return
+		return nil, web.NewProblem(422, "DAN_NOT_PLAYABLE", "段位里有无法游玩的歌曲，请先修改曲目")
 	}
 	tag, err := s.DB.Exec(ctx, `UPDATE dan_courses SET fixed_at=now(),updated_at=now() WHERE id=$1 AND fixed_at IS NULL AND updated_at=$2`, id, courses[0].UpdatedAt)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
 		// Changed between the reading and the fixing: what was checked is not what would be fixed.
-		problem(w, 409, "DAN_CHANGED", "段位刚刚被修改过，请刷新后重试")
-		return
+		return nil, web.NewProblem(409, "DAN_CHANGED", "段位刚刚被修改过，请刷新后重试")
 	}
-	s.respondDan(w, ctx, id)
+	return s.danAnswer(ctx, id)
 }
 
 // unfixDan is DELETE /api/dans/{id}/fix, by a manager: the course is no longer fixed, and its
 // maker changes it freely. A request waiting is withdrawn. The rules that name it give nothing
 // until it is fixed again, and then count only the attempts since.
-func (s *Server) unfixDan(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.danReviewer(w, r, true); !ok {
-		return
+func (s *Server) unfixDan(ctx context.Context, in *DanRef) (*operations.Answer[DanCourse], error) {
+	if _, err := s.danReviewerOf(operations.Request(ctx), true); err != nil {
+		return nil, err
 	}
-	id := r.PathValue("id")
-	ctx := r.Context()
 	var found bool
 	err := s.DB.QueryRow(ctx, `WITH d AS (UPDATE dan_courses SET fixed_at=NULL,updated_at=now() WHERE id=$1 AND status='published' RETURNING id),
  w AS (UPDATE dan_changes SET status='withdrawn',decided_at=now() WHERE course_id IN (SELECT id FROM d) AND status='pending')
- SELECT EXISTS(SELECT 1 FROM d)`, id).Scan(&found)
+ SELECT EXISTS(SELECT 1 FROM d)`, in.ID).Scan(&found)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if !found {
-		problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		return
+		return nil, errNoDan
 	}
-	s.respondDan(w, ctx, id)
+	return s.danAnswer(ctx, in.ID)
 }
 
-func (s *Server) respondDan(w http.ResponseWriter, ctx context.Context, id string) {
-	courses, err := s.loadDans(ctx, `d.id=$1`, id)
-	if err != nil || len(courses) == 0 {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, courses[0])
+type listDanChangesResponse struct {
+	Changes []DanChange `json:"changes"`
+}
+
+type listPendingDanChangesResponse struct {
+	Changes []DanChangeReview `json:"changes"`
 }
 
 // danChanges is GET /api/dans/{id}/changes, for the course's maker or a manager: its requests,
 // newest first.
-func (s *Server) danChanges(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDanRead(w, r)
-	if !ok {
-		return
+func (s *Server) danChanges(ctx context.Context, in *DanRef) (*operations.Answer[listDanChangesResponse], error) {
+	id, err := s.ownDanRead(ctx, in.ID)
+	if err != nil {
+		return nil, err
 	}
-	changes, err := s.readDanChanges(r.Context(), `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
+	changes, err := s.readDanChanges(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
  WHERE c.course_id=$1 ORDER BY c.created_at DESC,c.id LIMIT 50`, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"changes": changes})
+	return operations.With(listDanChangesResponse{changes}), nil
 }
 
-// ownDanRead is ownDan for a request that changes nothing.
-func (s *Server) ownDanRead(w http.ResponseWriter, r *http.Request) (session, string, bool) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return u, "", false
-	}
-	id := r.PathValue("id")
-	var owner string
-	err := pgx.ErrNoRows
-	if validID(id) {
-		err = s.DB.QueryRow(r.Context(), `SELECT owner_id FROM dan_courses WHERE id=$1 AND status='published'`, id).Scan(&owner)
-	}
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			problem(w, 404, "DAN_NOT_FOUND", "段位不存在")
-		} else {
-			internal(w, err)
-		}
-		return u, "", false
-	}
-	if owner != u.User.ID && !u.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有创建者或管理员可以查看")
-		return u, "", false
-	}
-	return u, id, true
+// ownDanRead is ownDan for an operation that changes nothing: the course, as an error 404
+// unless it is published and 403 unless the caller is its maker or a manager.
+func (s *Server) ownDanRead(ctx context.Context, id string) (string, error) {
+	_, err := s.ownDan(ctx, id, false, "只有创建者或管理员可以查看")
+	return id, err
 }
 
 // requestDanChange is POST /api/dans/{id}/changes {songs, exams, request}, by the maker of a fixed
 // course or a manager: the songs and conditions it should have, and why. One waits at a time.
-func (s *Server) requestDanChange(w http.ResponseWriter, r *http.Request) {
-	u, id, ok := s.ownDan(w, r)
-	if !ok {
-		return
+func (s *Server) requestDanChange(ctx context.Context, in *requestDanChangeInput) (*operations.Answer[DanChange], error) {
+	u, err := s.ownDanChange(ctx, in.ID)
+	if err != nil {
+		return nil, err
 	}
-	var in struct {
-		Songs   []danSongInput  `json:"songs"`
-		Exams   json.RawMessage `json:"exams"`
-		Request string          `json:"request"`
+	id := in.ID
+	body, err := in.Body.Read()
+	if err != nil {
+		return nil, err
 	}
-	if !decode(w, r, &in) {
-		return
+	body.Request = strings.TrimSpace(body.Request)
+	if body.Request == "" || utf8.RuneCountInString(body.Request) > 500 {
+		return nil, web.NewProblem(422, "DAN_CHANGE_INVALID", "请用 1–500 字说明修改的理由")
 	}
-	in.Request = strings.TrimSpace(in.Request)
-	if in.Request == "" || utf8.RuneCountInString(in.Request) > 500 {
-		problem(w, 422, "DAN_CHANGE_INVALID", "请用 1–500 字说明修改的理由")
-		return
-	}
-	ctx := r.Context()
-	songs, exams, ok := s.checkDanSongs(ctx, w, in.Songs, in.Exams)
-	if !ok {
-		return
+	songs, exams, err := s.checkDanSongs(ctx, body.Songs, body.Exams)
+	if err != nil {
+		return nil, err
 	}
 	kept := make([]danSongInput, len(songs))
 	for i, song := range songs {
@@ -290,74 +256,89 @@ func (s *Server) requestDanChange(w http.ResponseWriter, r *http.Request) {
 	}
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	var fixed bool
 	var stored []byte
 	if err = tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL,exams FROM dan_courses WHERE id=$1 FOR SHARE`, id).Scan(&fixed, &stored); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if !fixed {
-		problem(w, 409, "DAN_NOT_FIXED", "段位没有固定曲目，可以直接修改")
-		return
+		return nil, web.NewProblem(409, "DAN_NOT_FIXED", "段位没有固定曲目，可以直接修改")
 	}
 	same, err := sameDanSongs(ctx, tx, id, stored, danInput{Songs: kept, Exams: exams})
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if same {
-		problem(w, 422, "DAN_CHANGE_EMPTY", "申请的曲目和合格条件与现在相同")
-		return
+		return nil, web.NewProblem(422, "DAN_CHANGE_EMPTY", "申请的曲目和合格条件与现在相同")
 	}
 	change := web.NewID()
-	_, err = tx.Exec(ctx, `INSERT INTO dan_changes(id,course_id,user_id,songs,exams,request) VALUES($1,$2,$3,$4,$5,$6)`, change, id, u.User.ID, danSongsJSON(kept), exams, in.Request)
+	_, err = tx.Exec(ctx, `INSERT INTO dan_changes(id,course_id,user_id,songs,exams,request) VALUES($1,$2,$3,$4,$5,$6)`, change, id, u.User.ID, danSongsJSON(kept), exams, body.Request)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "dan_changes_pending" {
-		problem(w, 409, "DAN_CHANGE_PENDING", "已有一个等待审核的修改申请")
-		return
+		return nil, web.NewProblem(409, "DAN_CHANGE_PENDING", "已有一个等待审核的修改申请")
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	s.respondDanChange(w, ctx, 201, change)
+	return s.danChangeAnswer(ctx, change)
 }
 
-func (s *Server) respondDanChange(w http.ResponseWriter, ctx context.Context, status int, id string) {
+type danChangeRequest struct {
+	Songs   []danSongInput  `json:"songs" schema:"[]DanSongInput" minItems:"1" maxItems:"3"`
+	Exams   json.RawMessage `json:"exams" schema:"[]DanExam" minItems:"1" maxItems:"4"`
+	Request string          `json:"request" minLength:"1" maxLength:"500" doc:"Why the change is asked for; 1–500 characters after trimming."`
+}
+
+type requestDanChangeInput struct {
+	DanRef
+	Body operations.Late[danChangeRequest]
+}
+
+// DanChangeRef names a request to change a course.
+type DanChangeRef struct {
+	Change string `path:"change" doc:"The change request's ID."`
+}
+
+// danChangeAnswer is the request as it is now.
+func (s *Server) danChangeAnswer(ctx context.Context, id string) (*operations.Answer[DanChange], error) {
 	changes, err := s.readDanChanges(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id WHERE c.id=$1`, id)
-	if err != nil || len(changes) == 0 {
-		internal(w, err)
-		return
+	if err == nil && len(changes) == 0 {
+		err = errors.New("dan change " + id + " not found after saving it")
 	}
-	web.Respond(w, status, changes[0])
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(changes[0]), nil
 }
 
 // withdrawDanChange is DELETE /api/dans/{id}/changes/{change}, by the course's maker or a
 // manager: a request waiting is withdrawn.
-func (s *Server) withdrawDanChange(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := s.ownDan(w, r)
-	if !ok {
-		return
+func (s *Server) withdrawDanChange(ctx context.Context, in *withdrawDanChangeInput) (*operations.Answer[DanChange], error) {
+	if _, err := s.ownDanChange(ctx, in.ID); err != nil {
+		return nil, err
 	}
-	change := r.PathValue("change")
-	tag, err := s.DB.Exec(r.Context(), `UPDATE dan_changes SET status='withdrawn',decided_at=now() WHERE id=$1 AND course_id=$2 AND status='pending'`, change, id)
+	tag, err := s.DB.Exec(ctx, `UPDATE dan_changes SET status='withdrawn',decided_at=now() WHERE id=$1 AND course_id=$2 AND status='pending'`, in.Change, in.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "DAN_CHANGE_NOT_FOUND", "没有等待审核的这个申请")
-		return
+		return nil, errNoDanChange
 	}
-	s.respondDanChange(w, r.Context(), 200, change)
+	return s.danChangeAnswer(ctx, in.Change)
 }
+
+type withdrawDanChangeInput struct {
+	DanRef
+	DanChangeRef
+}
+
+var errNoDanChange = web.NewProblem(http.StatusNotFound, "DAN_CHANGE_NOT_FOUND", "没有等待审核的这个申请")
 
 // DanChangeReview is a request in the managers' queue, with its course as it is now.
 type DanChangeReview struct {
@@ -367,16 +348,14 @@ type DanChangeReview struct {
 
 // danChangeQueue is GET /api/dan-changes, for managers: the requests waiting, oldest first, each
 // with its course as it is now.
-func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.danReviewer(w, r, false); !ok {
-		return
+func (s *Server) danChangeQueue(ctx context.Context, _ *struct{}) (*operations.Answer[listPendingDanChangesResponse], error) {
+	if _, err := s.danReviewerOf(operations.Request(ctx), false); err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	changes, err := s.readDanChanges(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
  WHERE c.status='pending' AND d.status='published' ORDER BY c.created_at,c.id LIMIT 100`)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	ids := []string{}
 	for _, c := range changes {
@@ -384,8 +363,7 @@ func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	courses, err := s.loadDans(ctx, `d.id=ANY($1)`, ids)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	byID := map[string]DanCourse{}
 	for _, c := range courses {
@@ -397,7 +375,7 @@ func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
 			queue = append(queue, DanChangeReview{DanChange: c, Course: course})
 		}
 	}
-	web.Respond(w, 200, map[string]any{"changes": queue})
+	return operations.With(listPendingDanChangesResponse{queue}), nil
 }
 
 // decideDanChange is POST /api/dan-changes/{change}/decision {approve, reply}, by a manager.
@@ -405,65 +383,53 @@ func (s *Server) danChangeQueue(w http.ResponseWriter, r *http.Request) {
 // the charts have; the course stays fixed from when it was (fixed_at does not move), so the
 // attempts before still count for its rules. Returning it needs a reply. Either way the
 // course's maker is told.
-func (s *Server) decideDanChange(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.danReviewer(w, r, true)
-	if !ok {
-		return
+func (s *Server) decideDanChange(ctx context.Context, req *decideDanChangeInput) (*operations.Answer[DanChange], error) {
+	v, err := s.danReviewerOf(operations.Request(ctx), true)
+	if err != nil {
+		return nil, err
 	}
-	var in struct {
-		Approve bool   `json:"approve"`
-		Reply   string `json:"reply"`
-	}
-	if !decode(w, r, &in) {
-		return
+	in, err := req.Body.Read()
+	if err != nil {
+		return nil, err
 	}
 	in.Reply = strings.TrimSpace(in.Reply)
 	if utf8.RuneCountInString(in.Reply) > 500 || (!in.Approve && in.Reply == "") {
-		problem(w, 422, "DAN_CHANGE_REPLY_INVALID", "退回申请需要 1–500 字的回复")
-		return
+		return nil, web.NewProblem(422, "DAN_CHANGE_REPLY_INVALID", "退回申请需要 1–500 字的回复")
 	}
-	ctx := r.Context()
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	id := r.PathValue("change")
+	id := req.Change
 	change, err := scanDanChange(tx.QueryRow(ctx, `SELECT `+danChangeColumns+` FROM dan_changes c JOIN dan_courses d ON d.id=c.course_id
  WHERE c.id=$1 AND c.status='pending' AND d.status='published' FOR UPDATE OF c,d`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		problem(w, 404, "DAN_CHANGE_NOT_FOUND", "没有等待审核的这个申请")
-		return
+		return nil, errNoDanChange
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	status := danChangeReturned
 	if in.Approve {
 		status = danChangeApproved
 		var asked []danSongInput
 		if err = json.Unmarshal(change.rawSongs, &asked); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
-		songs, exams, ok := s.checkDanSongs(ctx, w, asked, change.Exams)
-		if !ok {
-			return
+		songs, exams, err := s.checkDanSongs(ctx, asked, change.Exams)
+		if err != nil {
+			return nil, err
 		}
 		if err = s.saveDanSongs(ctx, tx, change.CourseID, songs); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		if _, err = tx.Exec(ctx, `UPDATE dan_courses SET exams=$2,updated_at=now() WHERE id=$1`, change.CourseID, exams); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE dan_changes SET status=$2,reviewer_id=$3,reply=$4,decided_at=now() WHERE id=$1`, id, status, v.User.ID, in.Reply); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	err = notify(ctx, tx, Notice{Recipient: change.courseOwner, Kind: "dan_change_result", Actor: v.User.ID, DanID: change.CourseID,
 		Data: map[string]any{"approved": in.Approve, "reply": in.Reply}})
@@ -471,8 +437,17 @@ func (s *Server) decideDanChange(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	s.respondDanChange(w, ctx, 200, id)
+	return s.danChangeAnswer(ctx, id)
+}
+
+type decideDanChangeRequest struct {
+	Approve bool   `json:"approve" required:"false" default:"false" doc:"true approves the request; false returns it."`
+	Reply   string `json:"reply" required:"false" maxLength:"500" doc:"Words for the owner, trimmed; required (1–500 characters) when returning."`
+}
+
+type decideDanChangeInput struct {
+	DanChangeRef
+	Body operations.Late[decideDanChangeRequest]
 }

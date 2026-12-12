@@ -3,11 +3,10 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // TitleNotice is one notice of 称号中心: what a player is told about titles, which the website
@@ -23,8 +22,8 @@ import (
 // Nobody is told of what they did themselves.
 type TitleNotice struct {
 	ID        int64           `json:"id"`
-	Kind      string          `json:"kind"`
-	Data      json.RawMessage `json:"data"`
+	Kind      string          "json:\"kind\" enum:\"review_requested,review_approved,review_returned,title_removed\" doc:\"What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title.\""
+	Data      json.RawMessage "json:\"data\" values:\"any\" doc:\"What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.\""
 	Read      bool            `json:"read"`
 	CreatedAt time.Time       `json:"createdAt"`
 }
@@ -44,34 +43,39 @@ func tellOfTitle(ctx context.Context, tx pgx.Tx, users []string, kind string, da
 
 const titleNoticePageSize = 30
 
+type listMyTitleNoticesResponse struct {
+	Items    []TitleNotice `json:"items"`
+	Total    int           `json:"total" doc:"All of the player's notices."`
+	Unread   int           `json:"unread" doc:"How many of them are unread."`
+	Page     int           `json:"page"`
+	PageSize int           `json:"pageSize" doc:"Always 30."`
+}
+
+type countMyUnreadTitleNoticesResponse struct {
+	Count int `json:"count"`
+}
+
 // titleNotices is GET /api/me/title-notices?page=: the player's notices, newest first, with how
 // many there are and how many are unread.
-func (s *Server) titleNotices(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) titleNotices(ctx context.Context, in *operations.Page) (*operations.Answer[listMyTitleNoticesResponse], error) {
+	v, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	page, ok := answers.Page(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
+	page := in.Page
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	var total, unread int
 	if err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE read_at IS NULL) FROM title_notices WHERE user_id=$1`, v.User.ID).Scan(&total, &unread); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT id,kind,data,read_at IS NOT NULL,created_at FROM title_notices WHERE user_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3`,
 		v.User.ID, titleNoticePageSize, (page-1)*titleNoticePageSize)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	items := []TitleNotice{}
@@ -79,42 +83,38 @@ func (s *Server) titleNotices(w http.ResponseWriter, r *http.Request) {
 		var n TitleNotice
 		var data []byte
 		if err = rows.Scan(&n.ID, &n.Kind, &data, &n.Read, &n.CreatedAt); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		n.Data = data
 		items = append(items, n)
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "unread": unread, "page": page, "pageSize": titleNoticePageSize})
+	return operations.With(listMyTitleNoticesResponse{items, total, unread, page, titleNoticePageSize}), nil
 }
 
 // unreadTitleNotices is GET /api/me/title-notices/unread: how many the player has not read.
-func (s *Server) unreadTitleNotices(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) unreadTitleNotices(ctx context.Context, in *struct{}) (*operations.Answer[countMyUnreadTitleNoticesResponse], error) {
+	v, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
 	var count int
-	if err := s.DB.QueryRow(r.Context(), `SELECT count(*) FROM title_notices WHERE user_id=$1 AND read_at IS NULL`, v.User.ID).Scan(&count); err != nil {
-		internal(w, err)
-		return
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM title_notices WHERE user_id=$1 AND read_at IS NULL`, v.User.ID).Scan(&count); err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]int{"count": count})
+	return operations.With(countMyUnreadTitleNoticesResponse{count}), nil
 }
 
 // readTitleNotices is POST /api/me/title-notices/read: the player has seen them all.
-func (s *Server) readTitleNotices(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) readTitleNotices(ctx context.Context, in *struct{}) (*operations.Answer[operations.OK], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE title_notices SET read_at=now() WHERE user_id=$1 AND read_at IS NULL`, v.User.ID); err != nil {
-		internal(w, err)
-		return
+	if _, err := s.DB.Exec(ctx, `UPDATE title_notices SET read_at=now() WHERE user_id=$1 AND read_at IS NULL`, v.User.ID); err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }

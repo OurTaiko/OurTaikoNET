@@ -11,11 +11,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Tags say what a song is beside its categories (migration 0031_tag_votes). The catalog
@@ -52,18 +55,18 @@ var tagLanguages = []string{"en", "zh-Hans", "ja", "ko"}
 // charts of this source have it.
 type Tag struct {
 	ID         string            `json:"id"`
-	Names      map[string]string `json:"names"`
-	Status     string            `json:"status"`
-	ChartCount int               `json:"chartCount"`
+	Names      map[string]string "json:\"names\" doc:\"The tag's name by language (`en`, `zh-Hans`, `ja`, `ko`); a player-made tag has `en` only.\""
+	Status     string            `json:"status" enum:"pending,official" doc:"A pending tag was named by a player and becomes official once 3 different players have used it."`
+	ChartCount int               `json:"chartCount" doc:"How many published charts of this source have the tag."`
 }
 
 // ChartTag is a tag on a chart: how many players voted for it, and whether the viewer did.
 type ChartTag struct {
 	ID     string            `json:"id"`
-	Names  map[string]string `json:"names"`
-	Status string            `json:"status"`
-	Count  int               `json:"count"`
-	Mine   bool              `json:"mine"`
+	Names  map[string]string `json:"names" doc:"The tag's name by language."`
+	Status string            `json:"status" enum:"pending,official"`
+	Count  int               `json:"count" doc:"How many players' votes for the tag stand on the chart."`
+	Mine   bool              `json:"mine" doc:"Whether the viewer voted for it; false for a visitor."`
 }
 
 // tagTables locks the catalog for whoever adds to it or reshapes it, so that names stay apart and
@@ -82,23 +85,21 @@ var votesEverywhere = func() string {
 
 // tagList answers GET /tags: the official tags in the catalog's order, then the pending ones,
 // oldest first.
-func (s *Server) tagList(w http.ResponseWriter, r *http.Request) {
-	rows, e := s.DB.Query(r.Context(), `SELECT g.id,g.names,g.status,
+func (s *Server) tagList(ctx context.Context, _ *struct{}) (*operations.Answer[listTagsResponse], error) {
+	rows, e := s.DB.Query(ctx, `SELECT g.id,g.names,g.status,
  (SELECT count(DISTINCT v.chart_id) FROM chart_tag_votes v JOIN charts c ON c.id=v.chart_id WHERE v.tag_id=g.id AND v.vote=1 AND `+publishedChart+`)
  FROM tags g ORDER BY (g.status='official') DESC,g.position`)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	items, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Tag, error) {
 		var t Tag
 		return t, row.Scan(&t.ID, &t.Names, &t.Status, &t.ChartCount)
 	})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"items": items})
+	return operations.With(listTagsResponse{items}), nil
 }
 
 // tagQuerier is a pool or a transaction.
@@ -130,16 +131,14 @@ func tagsOf(ctx context.Context, db tagQuerier, chart, viewer string) ([]ChartTa
 
 // chartTags answers GET /charts/{id}/tags: the chart's tags with their votes, and for a signed-in
 // viewer which are theirs, which they have reported, and whether they decide reports.
-func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	subject, ok := chartSubject(w, r, s.DB, "")
-	if !ok {
-		return
+func (s *Server) chartTags(ctx context.Context, in *ChartRef) (*operations.Answer[listChartTagsResponse], error) {
+	subject, e := chartSubject(ctx, in.ID, s.DB, "")
+	if e != nil {
+		return nil, e
 	}
-	v, e := s.current(r)
+	v, e := s.current(operations.Request(ctx))
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	signedIn := e == nil
 	viewer := ""
@@ -148,8 +147,7 @@ func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
 	}
 	tags, e := tagsOf(ctx, s.DB, subject.chartID, viewer)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	reported := []string{}
 	if signedIn {
@@ -158,11 +156,10 @@ func (s *Server) chartTags(w http.ResponseWriter, r *http.Request) {
 			reported, e = pgx.CollectRows(rows, pgx.RowTo[string])
 		}
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 	}
-	web.Respond(w, 200, map[string]any{"tags": tags, "reported": reported, "canReview": signedIn && v.User.IsAdmin})
+	return operations.With(listChartTagsResponse{tags, reported, signedIn && v.User.IsAdmin}), nil
 }
 
 // tagName cleans a name a tag is to have: no space at either end, 1 to maxTagName characters,
@@ -233,57 +230,118 @@ func dropUnusedTag(ctx context.Context, tx pgx.Tx, tag string) error {
 }
 
 // answerTags commits and answers with the chart's tags as they now are.
-func (s *Server) answerTags(w http.ResponseWriter, ctx context.Context, tx pgx.Tx, chart, viewer string) {
+func (s *Server) answerTags(ctx context.Context, tx pgx.Tx, chart, viewer string) (*operations.Answer[ChartTagsResponse], error) {
 	tags, e := tagsOf(ctx, tx, chart, viewer)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"tags": tags})
+	return operations.With(ChartTagsResponse{tags}), nil
+}
+
+// ChartTagsResponse is a chart's tags after the caller's vote.
+type ChartTagsResponse struct {
+	Tags []ChartTag "json:\"tags\" doc:\"The chart's tags, the most voted first, with `mine` for the caller.\""
+}
+
+// TagRef is a route's tag: path parameter tag.
+type TagRef struct {
+	Tag string `path:"tag" doc:"The tag's ID."`
+}
+
+// ChartTagRef is a tag on a route's chart.
+type ChartTagRef struct {
+	ChartRef
+	TagRef
+}
+
+type voteChartTagInput struct {
+	ChartTagRef
+	Body struct {
+		Vote *int `json:"vote" required:"true" nullable:"false" enum:"1,0"`
+	}
+}
+
+type addChartTagInput struct {
+	ChartRef
+	Body struct {
+		Name string `json:"name" minLength:"1" maxLength:"24" doc:"The tag's name, trimmed; 1–24 characters, no control characters."`
+	}
+}
+
+type reportChartTagInput struct {
+	ChartTagRef
+	Body struct {
+		Reason string `json:"reason" required:"false" maxLength:"500" doc:"Optional; trimmed, at most 500 characters."`
+	}
+}
+
+type decideTagReportInput struct {
+	Body struct {
+		ChartID string `json:"chartId" pattern:"^[0-9a-f]{32}$" doc:"The chart's ID."`
+		Tag     string `json:"tag" doc:"The tag's ID."`
+		Uphold  *bool  `json:"uphold" required:"true" nullable:"false" doc:"true upholds the reports; false dismisses them."`
+	}
+}
+
+type decideTagReportResponse struct {
+	ChartID string `json:"chartId"`
+	Tag     string `json:"tag" doc:"The tag's ID."`
+	Status  string `json:"status" enum:"upheld,dismissed"`
+}
+
+type createTagInput struct {
+	Body struct {
+		Names map[string]string `json:"names" schema:"TagNames"`
+	}
+}
+
+type updateTagInput struct {
+	TagRef
+	Body struct {
+		Names    map[string]string `json:"names" required:"false" schema:"TagNames"`
+		Official *bool             "json:\"official\" required:\"false\" nullable:\"false\" const:\"true\" doc:\"Only `true` is accepted.\""
+	}
+}
+
+type mergeTagInput struct {
+	TagRef
+	Body struct {
+		Into string `json:"into" doc:"ID of the tag that stays; not the tag in the path."`
+	}
 }
 
 // voteTag answers PUT /charts/{id}/tags/{tag} {"vote": 1|0}: the viewer says the chart has the
 // tag, or takes that back. Nobody's vote but the viewer's own changes.
-func (s *Server) voteTag(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) voteTag(ctx context.Context, in *voteChartTagInput) (*operations.Answer[ChartTagsResponse], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		Vote *int `json:"vote"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	if body.Vote == nil || (*body.Vote != 0 && *body.Vote != 1) {
-		problem(w, 400, "VOTE_INVALID", "vote 必须为 1 或 0")
-		return
+		return nil, web.NewProblem(400, "VOTE_INVALID", "vote 必须为 1 或 0")
 	}
-	ctx := r.Context()
-	tag := r.PathValue("tag")
+	tag := in.Tag
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
-	if !ok {
-		return
+	subject, err := chartSubject(ctx, in.ID, tx, subjectWriteLock)
+	if err != nil {
+		return nil, err
 	}
 	if *body.Vote == 1 {
 		var cast bool
 		cast, e = castVote(ctx, tx, subject.chartID, tag, v.User)
 		if errors.Is(e, pgx.ErrNoRows) {
-			problem(w, 404, "TAG_NOT_FOUND", "标签不存在")
-			return
+			return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 		}
 		if e == nil && !cast {
-			problem(w, 409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
-			return
+			return nil, web.NewProblem(409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
 		}
 	} else {
 		if _, e = tx.Exec(ctx, `UPDATE chart_tag_votes SET vote=0,updated_at=now() WHERE chart_id=$1 AND tag_id=$2 AND user_id=$3 AND vote=1`, subject.chartID, tag, v.User.ID); e == nil {
@@ -291,49 +349,38 @@ func (s *Server) voteTag(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	s.answerTags(w, ctx, tx, subject.chartID, v.User.ID)
+	return s.answerTags(ctx, tx, subject.chartID, v.User.ID)
 }
 
 // addTag answers POST /charts/{id}/tags {"name": "…"}: the viewer says the chart has the tag of
 // that name. A name no tag has makes one: official from a manager, pending from anyone else.
-func (s *Server) addTag(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) addTag(ctx context.Context, in *addChartTagInput) (*operations.Answer[ChartTagsResponse], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		Name string `json:"name"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	name, ok := tagName(body.Name)
 	if !ok {
-		problem(w, 422, "TAG_NAME_INVALID", "标签名须为 1–"+strconv.Itoa(maxTagName)+" 个字符")
-		return
+		return nil, web.NewProblem(422, "TAG_NAME_INVALID", "标签名须为 1–"+strconv.Itoa(maxTagName)+" 个字符")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
-	if !ok {
-		return
+	subject, err := chartSubject(ctx, in.ID, tx, subjectWriteLock)
+	if err != nil {
+		return nil, err
 	}
 	if _, e = tx.Exec(ctx, tagTables); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	tag, e := tagNamed(ctx, tx, name)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if tag == "" {
 		status := tagOfficial
@@ -341,92 +388,75 @@ func (s *Server) addTag(w http.ResponseWriter, r *http.Request) {
 			status = tagPending
 			var pending int
 			if e = tx.QueryRow(ctx, `SELECT count(*) FROM tags WHERE status='pending' AND created_by=$1`, v.User.ID).Scan(&pending); e != nil {
-				internal(w, e)
-				return
+				return nil, e
 			}
 			if pending >= maxPendingTags {
-				problem(w, 409, "TAG_LIMIT", "你创建的待定标签已达上限，等它们转正或撤回后再创建")
-				return
+				return nil, web.NewProblem(409, "TAG_LIMIT", "你创建的待定标签已达上限，等它们转正或撤回后再创建")
 			}
 		}
 		if tag, e = newTag(ctx, tx, map[string]string{"en": name}, status, v.User.ID); e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 	}
 	cast, e := castVote(ctx, tx, subject.chartID, tag, v.User)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !cast {
-		problem(w, 409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
-		return
+		return nil, web.NewProblem(409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
 	}
-	s.answerTags(w, ctx, tx, subject.chartID, v.User.ID)
+	return s.answerTags(ctx, tx, subject.chartID, v.User.ID)
 }
 
 // reportTag answers POST /charts/{id}/tags/{tag}/reports {"reason": "…"}: the viewer says the tag
 // does not belong on the chart. Reporting again while the first waits replaces its reason; a
 // report already decided stays as decided.
-func (s *Server) reportTag(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) reportTag(ctx context.Context, in *reportChartTagInput) (*struct{}, error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		Reason string `json:"reason"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	reason := strings.TrimSpace(body.Reason)
 	if utf8.RuneCountInString(reason) > maxTagReason {
-		problem(w, 422, "REASON_TOO_LONG", "理由不能超过 "+strconv.Itoa(maxTagReason)+" 个字符")
-		return
+		return nil, web.NewProblem(422, "REASON_TOO_LONG", "理由不能超过 "+strconv.Itoa(maxTagReason)+" 个字符")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	// The chart's row lock orders the report with a decision on the tag.
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
-	if !ok {
-		return
+	subject, err := chartSubject(ctx, in.ID, tx, subjectWriteLock)
+	if err != nil {
+		return nil, err
 	}
-	tag := r.PathValue("tag")
+	tag := in.Tag
 	var there bool
 	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_tag_votes WHERE chart_id=$1 AND tag_id=$2 AND vote=1)`, subject.chartID, tag).Scan(&there); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !there {
-		problem(w, 404, "TAG_NOT_ON_CHART", "这首歌没有这个标签")
-		return
+		return nil, web.NewProblem(404, "TAG_NOT_ON_CHART", "这首歌没有这个标签")
 	}
 	if _, e = tx.Exec(ctx, `INSERT INTO chart_tag_reports(chart_id,tag_id,user_id,reason) VALUES($1,$2,$3,$4)
  ON CONFLICT (chart_id,tag_id,user_id) DO UPDATE SET reason=excluded.reason WHERE chart_tag_reports.status='pending'`, subject.chartID, tag, v.User.ID, reason); e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil, nil
 }
 
-// tagManager answers a request for a manager's work on tags with who it is from, or answers it
-// itself for anyone else.
-func (s *Server) tagManager(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, ok := s.required(w, r, csrf)
-	if ok && !v.User.IsAdmin {
-		problem(w, 403, "FORBIDDEN", "只有曲库管理员可以管理标签")
-		return v, false
+// tagHolder is who a request for a manager's work on tags is from, as an operation's error: 401
+// or 403 for anyone but the source's managers.
+func (s *Server) tagHolder(r *http.Request, csrf bool) (session, error) {
+	v, e := s.signedIn(r, csrf)
+	if e == nil && !v.User.IsAdmin {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有曲库管理员可以管理标签")
 	}
-	return v, ok
+	return v, e
 }
 
 // The states of a report.
@@ -439,13 +469,13 @@ const (
 // ReportedChart is what the queue shows of a chart.
 type ReportedChart struct {
 	ID                   string            `json:"id"`
-	NumberID             int64             `json:"numberId"`
+	NumberID             int64             `json:"numberId" doc:"The chart's number."`
 	Title                string            `json:"title"`
 	Subtitle             string            `json:"subtitle"`
-	TitleTranslations    map[string]string `json:"titleTranslations"`
-	SubtitleTranslations map[string]string `json:"subtitleTranslations"`
-	SongCoverPath        string            `json:"songCoverPath,omitempty"`
-	CategoryIDs          []string          `json:"categoryIds"`
+	TitleTranslations    map[string]string `json:"titleTranslations" doc:"The title in other languages, by language code."`
+	SubtitleTranslations map[string]string `json:"subtitleTranslations" doc:"The subtitle in other languages, by language code."`
+	SongCoverPath        string            `json:"songCoverPath,omitempty" doc:"The cover's path under the distribution root, see GET /distribution/source; absent when the chart has no cover."`
+	CategoryIDs          []string          `json:"categoryIds" doc:"The chart's categories, as on the chart."`
 }
 
 const (
@@ -457,59 +487,62 @@ const (
 // TagReporter is a player who reported a tag, with what they said.
 type TagReporter struct {
 	NotificationActor
-	Reason string `json:"reason"`
+	Reason string `json:"reason" doc:"The reporter's reason; may be empty."`
 }
 
 // TagReportGroup is every report of one tag on one chart, as the managers see them.
 type TagReportGroup struct {
 	Chart     ReportedChart `json:"chart"`
-	Tag       Tag           `json:"tag"`
-	Status    string        `json:"status"`
-	Count     int           `json:"count"`
-	Reporters []TagReporter `json:"reporters"`
+	Tag       Tag           "json:\"tag\" doc:\"The reported tag; its `chartCount` is not filled here (always 0).\""
+	Status    string        `json:"status" enum:"pending,upheld,dismissed"`
+	Count     int           `json:"count" doc:"Number of reports in the group."`
+	Reporters []TagReporter "json:\"reporters\" maxItems:\"5\" doc:\"The first reporters, earliest first; at most 5 even when `count` is higher.\""
 	// Votes is how many players' votes for the tag stand on the chart.
-	Votes     int                `json:"votes"`
-	FirstAt   time.Time          `json:"firstAt"`
-	LastAt    time.Time          `json:"lastAt"`
-	DecidedAt *time.Time         `json:"decidedAt"`
-	DecidedBy *NotificationActor `json:"decidedBy"`
+	Votes     int                `json:"votes" doc:"How many players' votes for the tag stand on the chart."`
+	FirstAt   time.Time          `json:"firstAt" doc:"When the earliest report was made."`
+	LastAt    time.Time          `json:"lastAt" doc:"When the latest report was made."`
+	DecidedAt *time.Time         `json:"decidedAt" nullable:"true" doc:"When the group was last decided; null while pending."`
+	DecidedBy *NotificationActor `json:"decidedBy" null:"true" doc:"The manager who decided it; null while pending."`
+}
+
+type listTagsResponse struct {
+	Items []Tag `json:"items"`
+}
+
+type listChartTagsResponse struct {
+	Tags      []ChartTag `json:"tags"`
+	Reported  []string   `json:"reported" doc:"IDs of the tags the viewer has a pending report on; empty for a visitor."`
+	CanReview bool       `json:"canReview" doc:"Whether the viewer is a manager of the source, who decides tag reports."`
+}
+
+type listTagReportsInput struct {
+	Status string `query:"status" enum:"pending,upheld,dismissed" default:"pending" doc:"Which reports to list."`
+	operations.Page
+}
+
+type listTagReportsResponse struct {
+	Items    []TagReportGroup `json:"items"`
+	Total    int              `json:"total" doc:"Number of groups in that status."`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize" const:"30"`
 }
 
 // tagReports answers GET /tag-reports?status=pending|upheld|dismissed&page=n, for the source's
 // managers: the reports grouped by chart and tag, waiting ones oldest first, decided ones most
 // recently decided first.
-func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.tagManager(w, r, false); !ok {
-		return
+func (s *Server) tagReports(ctx context.Context, in *listTagReportsInput) (*operations.Answer[listTagReportsResponse], error) {
+	if _, e := s.tagHolder(operations.Request(ctx), false); e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
-	query := r.URL.Query()
-	status := query.Get("status")
-	if status == "" {
-		status = reportPending
-	}
+	status, page := in.Status, in.Page.Page
 	ordering := `min(p.created_at),p.chart_id,g.id`
-	switch status {
-	case reportPending:
-	case reportUpheld, reportDismissed:
+	if status != reportPending {
 		ordering = `max(p.decided_at) DESC,p.chart_id,g.id`
-	default:
-		problem(w, 400, "QUERY_INVALID", "status 必须为 pending / upheld / dismissed")
-		return
-	}
-	page, _ := strconv.Atoi(query.Get("page"))
-	if page < 1 {
-		page = 1
-	}
-	if page > 10000 {
-		problem(w, 400, "QUERY_INVALID", "页码超出范围")
-		return
 	}
 	from := ` FROM chart_tag_reports p JOIN charts c ON c.id=p.chart_id JOIN tags g ON g.id=p.tag_id WHERE p.status=$1 AND ` + publishedChart
 	var total int
 	if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1`+from+` GROUP BY p.chart_id,p.tag_id) x`, status).Scan(&total); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	// The decider of a group is whoever decided its latest decided report that names one.
 	rows, e := s.DB.Query(ctx, `SELECT p.chart_id,g.id,g.names,g.status,count(*),min(p.created_at),max(p.created_at),
@@ -518,8 +551,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
  (SELECT count(*) FROM chart_tag_votes v WHERE v.chart_id=p.chart_id AND v.tag_id=g.id AND v.vote=1)`+
 		from+` GROUP BY p.chart_id,g.id ORDER BY `+ordering+` LIMIT $2 OFFSET $3`, status, reportPageSize, (page-1)*reportPageSize)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	type row struct {
 		group     TagReportGroup
@@ -535,8 +567,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 			&x.reporters, &x.reasons, &x.group.DecidedAt, &x.decider, &x.group.Votes)
 	})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	ids, people := []string{}, []string{}
 	for _, x := range found {
@@ -550,8 +581,7 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 	}
 	charts, e := s.playlistCharts(ctx, ids)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	byID := map[string]ReportedChart{}
 	for _, c := range charts {
@@ -576,41 +606,30 @@ func (s *Server) tagReports(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, x.group)
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": reportPageSize})
+	return operations.With(listTagReportsResponse{items, total, page, reportPageSize}), nil
 }
 
 // decideTagReport answers POST /tag-reports/decision {"chartId","tag","uphold"}, for the source's
 // managers. Upholding takes the tag off the chart, every vote for it withdrawn, and remembers it
 // so no vote puts it back; dismissing leaves the chart as it is. Either answers every waiting
 // report of that tag on that chart.
-func (s *Server) decideTagReport(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.tagManager(w, r, true)
-	if !ok {
-		return
+func (s *Server) decideTagReport(ctx context.Context, in *decideTagReportInput) (*operations.Answer[decideTagReportResponse], error) {
+	v, err := s.tagHolder(operations.Request(ctx), true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		ChartID string `json:"chartId"`
-		Tag     string `json:"tag"`
-		Uphold  *bool  `json:"uphold"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	if body.Uphold == nil || !validID(body.ChartID) || body.Tag == "" {
-		problem(w, 400, "DECISION_INVALID", "缺少谱面、标签或决定")
-		return
+		return nil, web.NewProblem(400, "DECISION_INVALID", "缺少谱面、标签或决定")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	r.SetPathValue("id", body.ChartID)
-	subject, ok := chartSubject(w, r, tx, subjectWriteLock)
-	if !ok {
-		return
+	subject, e := chartSubject(ctx, body.ChartID, tx, subjectWriteLock)
+	if e != nil {
+		return nil, e
 	}
 	status := reportDismissed
 	if *body.Uphold {
@@ -618,8 +637,7 @@ func (s *Server) decideTagReport(w http.ResponseWriter, r *http.Request) {
 		// The tag's row lock comes before its votes change, as in castVote.
 		var known bool
 		if e = tx.QueryRow(ctx, `SELECT true FROM tags WHERE id=$1 FOR UPDATE`, body.Tag).Scan(&known); errors.Is(e, pgx.ErrNoRows) {
-			problem(w, 404, "TAG_NOT_FOUND", "标签不存在")
-			return
+			return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 		}
 		if e == nil {
 			_, e = tx.Exec(ctx, `INSERT INTO tag_rejections(chart_id,tag_id,rejected_by) VALUES($1,$2,$3)
@@ -640,10 +658,9 @@ func (s *Server) decideTagReport(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"chartId": subject.chartID, "tag": body.Tag, "status": status})
+	return operations.With(decideTagReportResponse{subject.chartID, body.Tag, status}), nil
 }
 
 // tagNames cleans the names a manager gives a tag: only the site's languages, en among them, each
@@ -695,100 +712,75 @@ func tagConflict(e error) bool {
 
 // createTag answers POST /tags {"names": {"en": "…", "zh-Hans": "…"}}, for the source's managers:
 // a new official tag at the catalog's end.
-func (s *Server) createTag(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.tagManager(w, r, true)
-	if !ok {
-		return
+func (s *Server) createTag(ctx context.Context, in *createTagInput) (*operations.Answer[Tag], error) {
+	v, err := s.tagHolder(operations.Request(ctx), true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		Names map[string]string `json:"names"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	names, ok := tagNames(body.Names)
 	if !ok {
-		problem(w, 422, "TAG_NAME_INVALID", "需要英文名，每个名字 1–"+strconv.Itoa(maxTagName)+" 个字符")
-		return
+		return nil, web.NewProblem(422, "TAG_NAME_INVALID", "需要英文名，每个名字 1–"+strconv.Itoa(maxTagName)+" 个字符")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	if _, e = tx.Exec(ctx, tagTables); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	taken, e := namesTaken(ctx, tx, names, "")
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if taken {
-		problem(w, 409, "TAG_EXISTS", "已经有这个名字的标签")
-		return
+		return nil, web.NewProblem(409, "TAG_EXISTS", "已经有这个名字的标签")
 	}
 	id, e := newTag(ctx, tx, names, tagOfficial, v.User.ID)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 201, Tag{ID: id, Names: names, Status: tagOfficial})
+	return operations.With(Tag{ID: id, Names: names, Status: tagOfficial}), nil
 }
 
 // editTag answers PATCH /tags/{tag} {"names"?, "official"?: true}, for the source's managers: new
 // names for the tag, or a pending tag made official without waiting for its players.
-func (s *Server) editTag(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.tagManager(w, r, true); !ok {
-		return
+func (s *Server) editTag(ctx context.Context, in *updateTagInput) (*operations.Answer[Tag], error) {
+	if _, err := s.tagHolder(operations.Request(ctx), true); err != nil {
+		return nil, err
 	}
-	var body struct {
-		Names    map[string]string `json:"names"`
-		Official *bool             `json:"official"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	var names map[string]string
 	if body.Names != nil {
 		var ok bool
 		if names, ok = tagNames(body.Names); !ok {
-			problem(w, 422, "TAG_NAME_INVALID", "需要英文名，每个名字 1–"+strconv.Itoa(maxTagName)+" 个字符")
-			return
+			return nil, web.NewProblem(422, "TAG_NAME_INVALID", "需要英文名，每个名字 1–"+strconv.Itoa(maxTagName)+" 个字符")
 		}
 	}
 	if body.Official != nil && !*body.Official {
-		problem(w, 422, "TAG_STATUS_INVALID", "正式标签不能改回待定")
-		return
+		return nil, web.NewProblem(422, "TAG_STATUS_INVALID", "正式标签不能改回待定")
 	}
-	ctx := r.Context()
-	id := r.PathValue("tag")
+	id := in.Tag
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	if _, e = tx.Exec(ctx, tagTables); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	var known bool
 	if e = tx.QueryRow(ctx, `SELECT true FROM tags WHERE id=$1 FOR UPDATE`, id).Scan(&known); errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "TAG_NOT_FOUND", "标签不存在")
-		return
+		return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 	}
 	if e == nil && names != nil {
 		var taken bool
 		if taken, e = namesTaken(ctx, tx, names, id); e == nil && taken {
-			problem(w, 409, "TAG_EXISTS", "已经有这个名字的标签")
-			return
+			return nil, web.NewProblem(409, "TAG_EXISTS", "已经有这个名字的标签")
 		}
 		if e == nil {
 			_, e = tx.Exec(ctx, `UPDATE tags SET names=$2 WHERE id=$1`, id, names)
@@ -805,63 +797,50 @@ func (s *Server) editTag(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if tagConflict(e) {
-		problem(w, 409, "TAG_EXISTS", "已经有这个名字的标签")
-		return
+		return nil, web.NewProblem(409, "TAG_EXISTS", "已经有这个名字的标签")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, tag)
+	return operations.With(tag), nil
 }
 
 // deleteTag answers DELETE /tags/{tag}, for the source's managers: the tag leaves the catalog and
 // every chart of both sources, with its votes, reports and rejections.
-func (s *Server) deleteTag(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.tagManager(w, r, true); !ok {
-		return
+func (s *Server) deleteTag(ctx context.Context, in *TagRef) (*struct{}, error) {
+	if _, err := s.tagHolder(operations.Request(ctx), true); err != nil {
+		return nil, err
 	}
-	done, e := s.DB.Exec(r.Context(), `DELETE FROM tags WHERE id=$1`, r.PathValue("tag"))
+	done, e := s.DB.Exec(ctx, `DELETE FROM tags WHERE id=$1`, in.Tag)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if done.RowsAffected() == 0 {
-		problem(w, 404, "TAG_NOT_FOUND", "标签不存在")
-		return
+		return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil, nil
 }
 
 // mergeTag answers POST /tags/{tag}/merge {"into": "<tag>"}, for the source's managers: every
 // vote, report and rejection of the tag, in both sources, becomes the other tag's, and the tag is
 // deleted. A player who voted for both keeps one vote; a chart the other tag was taken off stays
 // without it.
-func (s *Server) mergeTag(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.tagManager(w, r, true); !ok {
-		return
+func (s *Server) mergeTag(ctx context.Context, in *mergeTagInput) (*operations.Answer[Tag], error) {
+	if _, err := s.tagHolder(operations.Request(ctx), true); err != nil {
+		return nil, err
 	}
-	var body struct {
-		Into string `json:"into"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	from := r.PathValue("tag")
+	body := in.Body
+	from := in.Tag
 	if body.Into == "" || body.Into == from {
-		problem(w, 422, "MERGE_INVALID", "要并入另一个标签")
-		return
+		return nil, web.NewProblem(422, "MERGE_INVALID", "要并入另一个标签")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	if _, e = tx.Exec(ctx, tagTables); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	// Both rows locked in one order, whichever way two merges name them.
 	rows, e := tx.Query(ctx, `SELECT id FROM tags WHERE id IN ($1,$2) ORDER BY id FOR UPDATE`, from, body.Into)
@@ -870,12 +849,10 @@ func (s *Server) mergeTag(w http.ResponseWriter, r *http.Request) {
 		locked, e = pgx.CollectRows(rows, pgx.RowTo[string])
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if len(locked) != 2 {
-		problem(w, 404, "TAG_NOT_FOUND", "标签不存在")
-		return
+		return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 	}
 	for _, src := range netdb.Sources {
 		votes := pgx.Identifier{src, "chart_tag_votes"}.Sanitize()
@@ -890,14 +867,12 @@ func (s *Server) mergeTag(w http.ResponseWriter, r *http.Request) {
  SELECT chart_id,$2,user_id,reason,created_at,status,decided_by,decided_at FROM ` + reports + ` WHERE tag_id=$1 ON CONFLICT (chart_id,tag_id,user_id) DO NOTHING`,
 		} {
 			if _, e = tx.Exec(ctx, statement, from, body.Into); e != nil {
-				internal(w, e)
-				return
+				return nil, e
 			}
 		}
 		// Where either tag was taken off a chart, the merged one is off it.
 		if _, e = tx.Exec(ctx, `UPDATE `+votes+` SET vote=0,updated_at=now() WHERE tag_id=$1 AND vote=1 AND chart_id IN (SELECT chart_id FROM `+rejections+` WHERE tag_id=$1)`, body.Into); e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 	}
 	if _, e = tx.Exec(ctx, `DELETE FROM tags WHERE id=$1`, from); e == nil {
@@ -912,16 +887,15 @@ func (s *Server) mergeTag(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, tag)
+	return operations.With(tag), nil
 }
 
 // GameTag is a tag as the game's catalog names it.
 type GameTag struct {
 	ID    string            `json:"id"`
-	Names map[string]string `json:"names"`
+	Names map[string]string `json:"names" doc:"The tag's name by language."`
 }
 
 // gameTags lists the official tags in the catalog's order.
@@ -934,4 +908,168 @@ func gameTags(ctx context.Context, db tagQuerier) ([]GameTag, error) {
 		var t GameTag
 		return t, row.Scan(&t.ID, &t.Names)
 	})
+}
+
+// tagOperations declares the tag catalog and what is read of tags.
+func (s *Server) tagOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "createTag",
+		Method:        http.MethodPost,
+		Path:          "/tags",
+		DefaultStatus: http.StatusCreated,
+		Tags:          []string{"Tags"},
+		Summary:       "Create an official tag",
+		Description:   "Only a manager of the source. Adds an official tag at the end of the catalog (for both sources). No other tag may have any of its names, whatever the case.",
+		Responses: map[string]*huma.Response{
+			"201": {Description: "The new tag (`chartCount` 0)"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"409": operations.Problem("`TAG_EXISTS` another tag has one of the names"),
+			"422": operations.Problem("`TAG_NAME_INVALID` no `en` name, an unknown language, or a name not 1–24 characters"),
+		},
+	}, true), s.createTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateTag",
+		Method:      http.MethodPatch,
+		Path:        "/tags/{tag}",
+		Tags:        []string{"Tags"},
+		Summary:     "Rename a tag or make it official",
+		Description: "Only a manager of the source. `names`, when sent, replaces all of the tag's names; `official: true` makes a pending tag official without waiting for its players. An official tag cannot be made pending again.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The tag as saved"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`TAG_NOT_FOUND`"),
+			"409": operations.Problem("`TAG_EXISTS` another tag has one of the names"),
+			"422": operations.Problem("`TAG_NAME_INVALID`, `TAG_STATUS_INVALID` `official` was false"),
+		},
+	}, true), s.editTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "deleteTag",
+		Method:        http.MethodDelete,
+		Path:          "/tags/{tag}",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          []string{"Tags"},
+		Summary:       "Delete a tag",
+		Description:   "Only a manager of the source. The tag leaves the catalog and every chart of both sources, with its votes, reports and rejections.",
+		Responses: map[string]*huma.Response{
+			"204": {Description: "Deleted"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`TAG_NOT_FOUND`"),
+		},
+	}, true), s.deleteTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "mergeTag",
+		Method:      http.MethodPost,
+		Path:        "/tags/{tag}/merge",
+		Tags:        []string{"Tags"},
+		Summary:     "Merge a tag into another",
+		Description: "Only a manager of the source. Every vote, report and rejection of the tag, in both sources, becomes the other tag's, and the tag is deleted. A player who voted for both keeps one vote; a chart either tag was taken off stays without the merged tag. The votes taken over may make a pending target official.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The tag that stays, after the merge"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`TAG_NOT_FOUND` either tag"),
+			"422": operations.Problem("`MERGE_INVALID` `into` empty or the same tag"),
+		},
+	}, true), s.mergeTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "decideTagReport",
+		Method:      http.MethodPost,
+		Path:        "/tag-reports/decision",
+		Tags:        []string{"Tags"},
+		Summary:     "Uphold or dismiss a tag's reports",
+		Description: "Only a manager of the source. Decides every pending report of one tag on one chart. Upholding takes the tag off the chart, withdraws every vote for it and remembers the rejection, so that only a manager's vote puts it back (a pending tag left with no vote anywhere is deleted); dismissing leaves the chart as it is.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The decision"},
+			"400": operations.Problem("`DECISION_INVALID` chart, tag or decision missing"),
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`CHART_NOT_FOUND` no published chart of that ID, `TAG_NOT_FOUND` when upholding"),
+		},
+	}, true), s.decideTagReport)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "addChartTag",
+		Method:      http.MethodPost,
+		Path:        "/charts/{id}/tags",
+		Tags:        []string{"Tags"},
+		Summary:     "Tag a chart by name",
+		Description: "Any signed-in player votes that the chart has the tag of that name (matched against every tag's names in any language, whatever the case, or a tag ID). A name no tag has makes a new one, named in `en`: official from a manager of the source, pending from anyone else. A pending tag becomes official once 3 different players have used it anywhere on the site. A player may have at most 20 pending tags of their own making.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tags after the vote"},
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+			"409": operations.Problem("`TAG_LIMIT` 20 pending tags of the caller's already, `TAG_REJECTED` a manager took this tag off the chart"),
+			"422": operations.Problem("`TAG_NAME_INVALID`"),
+		},
+	}, true), s.addTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "voteChartTag",
+		Method:      http.MethodPut,
+		Path:        "/charts/{id}/tags/{tag}",
+		Tags:        []string{"Tags"},
+		Summary:     "Vote for a tag on a chart",
+		Description: "Any signed-in player says the chart has the tag (1) or takes their own vote back (0). A chart has a tag while at least one vote stands; a pending tag left with no vote anywhere is deleted. A tag a manager took off the chart is refused, unless the voter is a manager of the source, whose vote puts it back.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tags after the vote"},
+			"400": operations.Problem("`VOTE_INVALID` vote missing or not 1 or 0"),
+			"404": operations.Problem("`CHART_NOT_FOUND`, `TAG_NOT_FOUND` when voting 1"),
+			"409": operations.Problem("`TAG_REJECTED` a manager took this tag off the chart"),
+		},
+	}, true), s.voteTag)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "reportChartTag",
+		Method:        http.MethodPost,
+		Path:          "/charts/{id}/tags/{tag}/reports",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          []string{"Tags"},
+		Summary:       "Report a tag on a chart",
+		Description:   "Any signed-in player says the tag does not belong on the chart, for the source's managers to decide. Reporting again while the first report is pending replaces its reason; a report already decided stays as decided.",
+		Responses: map[string]*huma.Response{
+			"204": {Description: "Reported"},
+			"404": operations.Problem("`CHART_NOT_FOUND`, `TAG_NOT_ON_CHART` no vote for the tag stands on the chart"),
+			"422": operations.Problem("`REASON_TOO_LONG`"),
+		},
+	}, true), s.reportTag)
+	operations.Register(api, huma.Operation{
+		OperationID: "listTags",
+		Method:      http.MethodGet,
+		Path:        "/tags",
+		Tags:        []string{"Tags"},
+		Summary:     "List the tag catalog",
+		Description: "Every tag of the catalog: the official ones in the catalog's order, then the pending ones, oldest first. The catalog is the same for both sources; `chartCount` counts this source's published charts.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The catalog"},
+		},
+	}, s.tagList)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listTagReports",
+		Method:      http.MethodGet,
+		Path:        "/tag-reports",
+		Tags:        []string{"Tags"},
+		Summary:     "List tag reports",
+		Description: "Only a manager of the source. Reports that a tag does not belong on a chart, grouped by chart and tag, 30 groups a page: pending ones oldest first, decided ones most recently decided first. Only reports on published charts are listed.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of report groups"},
+			"400": operations.Problem("`QUERY_INVALID` unknown status, or page above 10000"),
+			"403": operations.Problem("`FORBIDDEN` not a manager"),
+		},
+	}, false), s.tagReports)
+	operations.Register(api, huma.Operation{
+		OperationID: "listChartTags",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}/tags",
+		Tags:        []string{"Tags"},
+		Summary:     "List a chart's tags",
+		Description: "The tags players voted onto a published chart, the most voted first. A signed-in viewer also learns which votes are theirs (`mine`), which tags they have a pending report on, and whether they decide reports.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tags"},
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, s.chartTags)
+}
+
+func init() {
+	operations.Describe(Tag{}, "A tag of the site's catalog.")
+	operations.Describe(ChartTag{}, "A tag on a chart.")
+	operations.Describe(TagReportGroup{}, "Every report of one tag on one chart in one status.")
+	operations.Describe(TagReporter{}, "A player who reported a tag, with what they said.")
+	operations.Describe(ReportedChart{}, "What the report queue shows of a chart.")
 }

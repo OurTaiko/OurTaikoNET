@@ -12,9 +12,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"golang.org/x/text/encoding/japanese"
 	"ourtaiko.dev/net/internal/kit/tja"

@@ -5,13 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
 	"slices"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"ourtaiko.dev/net/internal/files"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Collaboration is an invitation as its chart's owners see it. An accepted
@@ -19,42 +23,41 @@ import (
 // RespondedAt is when it was answered or revoked; RevokedBy who revoked it.
 type Collaboration struct {
 	ID          string             `json:"id"`
-	Status      string             `json:"status"`
+	Status      string             `json:"status" enum:"pending,accepted,declined,revoked"`
 	CreatedAt   time.Time          `json:"createdAt"`
-	RespondedAt *time.Time         `json:"respondedAt"`
+	RespondedAt *time.Time         `json:"respondedAt" nullable:"true" doc:"When it was answered or revoked; null while pending."`
 	Inviter     *NotificationActor `json:"inviter"`
 	Recipient   *NotificationActor `json:"recipient"`
-	RevokedBy   *NotificationActor `json:"revokedBy"`
+	RevokedBy   *NotificationActor `json:"revokedBy" null:"true" doc:"The owner who revoked it; null unless revoked."`
+}
+
+type listChartCollaborationsResponse struct {
+	Items []Collaboration `json:"items"`
 }
 
 // listCollaborations shows a chart's owners every invitation sent for it, so
 // an invitation is not lost once the dialog that sent it closes. Pending ones
 // come first, then the most recent; older history is cut at 100.
-func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) listCollaborations(ctx context.Context, in *ChartRef) (*operations.Answer[listChartCollaborationsResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	var owners []string
-	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart, r.PathValue("id")).Scan(&owners)
+	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !slices.Contains(owners, u.User.ID) {
-		problem(w, 403, "FORBIDDEN", "只有所有者可以查看邀请")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者可以查看邀请")
 	}
 	rows, e := s.DB.Query(ctx, `SELECT id,status,created_at,responded_at,inviter_id,recipient_id,revoked_by FROM chart_collaborations
- WHERE chart_id=$1 ORDER BY status='pending' DESC,created_at DESC,id LIMIT 100`, r.PathValue("id"))
+ WHERE chart_id=$1 ORDER BY status='pending' DESC,created_at DESC,id LIMIT 100`, in.ID)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	items := []Collaboration{}
 	users := []string{}
@@ -64,8 +67,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 		var revoker *string
 		if e = rows.Scan(&c.ID, &c.Status, &c.CreatedAt, &c.RespondedAt, &inviter, &recipient, &revoker); e != nil {
 			rows.Close()
-			internal(w, e)
-			return
+			return nil, e
 		}
 		c.Inviter, c.Recipient = &NotificationActor{ID: inviter}, &NotificationActor{ID: recipient}
 		users = append(users, inviter, recipient)
@@ -78,8 +80,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if len(users) > 0 {
 		profiles := s.publicProfiles(ctx, users)
@@ -93,7 +94,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	web.Respond(w, 200, map[string][]Collaboration{"items": items})
+	return operations.With(listChartCollaborationsResponse{items}), nil
 }
 
 // invitationsPerDay bounds the new invitations one user sends in a day, on all charts together.
@@ -206,221 +207,218 @@ func inviteOnPublish(ctx context.Context, tx pgx.Tx, chart, inviter string, reci
 	return nil
 }
 
+type inviteChartCollaboratorInput struct {
+	ChartRef
+	Body struct {
+		UserID string `json:"userId" pattern:"^[0-9a-f]{32}$" doc:"The user to invite; must have signed in to the site before."`
+	}
+}
+
+// inviteChartCollaboratorResponse is an invitation waiting for its recipient.
+type inviteChartCollaboratorResponse struct {
+	ID     string `json:"id" doc:"The invitation's ID."`
+	Status string `json:"status" const:"pending"`
+}
+
+// inviteChartCollaboratorOutput is 201 for an invitation sent, 200 for one already waiting.
+type inviteChartCollaboratorOutput struct {
+	Status int
+	Body   inviteChartCollaboratorResponse
+}
+
+type revokeChartCollaborationInput struct {
+	ChartRef
+	Invitation string `path:"invitation" doc:"Invitation ID, from the list or from the invitation's creation."`
+}
+
+type revokeChartCollaborationResponse struct {
+	Status string `json:"status" const:"revoked"`
+}
+
+type leaveChartResponse struct {
+	OwnerIDs []string `json:"ownerIds" doc:"The chart's owners after leaving, uploader first."`
+}
+
 // Invitations grant nothing until the recipient explicitly accepts. Every
 // transition locks the chart first, serializing invitations, acceptance and deletion.
-func (s *Server) inviteCollaborator(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) inviteCollaborator(ctx context.Context, in *inviteChartCollaboratorInput) (*inviteChartCollaboratorOutput, error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var req struct {
-		UserID string `json:"userId"`
-	}
-	if !decode(w, r, &req) {
-		return
-	}
+	req := in.Body
 	if !invitable(req.UserID) {
-		problem(w, 400, "USER_INVALID", "请选择有效的用户")
-		return
+		return nil, web.NewProblem(400, "USER_INVALID", "请选择有效的用户")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, r.PathValue("id")).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !slices.Contains(owners, u.User.ID) {
-		problem(w, 403, "FORBIDDEN", "只有所有者可以邀请共同创作者")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者可以邀请共同创作者")
 	}
 	if slices.Contains(owners, req.UserID) {
-		problem(w, 409, "ALREADY_OWNER", "该用户已经是所有者")
-		return
+		return nil, web.NewProblem(409, "ALREADY_OWNER", "该用户已经是所有者")
 	}
 	var exists bool
 	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)`, req.UserID).Scan(&exists)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !exists {
-		problem(w, 404, "USER_NOT_FOUND", "用户尚未加入本站")
-		return
+		return nil, web.NewProblem(404, "USER_NOT_FOUND", "用户尚未加入本站")
 	}
 	var invitation string
-	e = tx.QueryRow(ctx, `SELECT id FROM chart_collaborations WHERE chart_id=$1 AND recipient_id=$2 AND status='pending'`, r.PathValue("id"), req.UserID).Scan(&invitation)
+	e = tx.QueryRow(ctx, `SELECT id FROM chart_collaborations WHERE chart_id=$1 AND recipient_id=$2 AND status='pending'`, in.ID, req.UserID).Scan(&invitation)
 	if e == nil {
-		web.Respond(w, 200, map[string]string{"id": invitation, "status": "pending"})
-		return
+		return &inviteChartCollaboratorOutput{http.StatusOK, inviteChartCollaboratorResponse{invitation, "pending"}}, nil
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if e = lockInvitations(ctx, tx, u.User.ID); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	left, e := invitationsLeft(ctx, tx, u.User.ID)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if left < 1 {
-		problem(w, 429, "RATE_LIMITED", "今天发送的邀请过多，请稍后再试")
-		return
+		return nil, web.NewProblem(429, "RATE_LIMITED", "今天发送的邀请过多，请稍后再试")
 	}
-	invitation, e = sendInvitation(ctx, tx, r.PathValue("id"), u.User.ID, req.UserID)
+	invitation, e = sendInvitation(ctx, tx, in.ID, u.User.ID, req.UserID)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 201, map[string]string{"id": invitation, "status": "pending"})
+	return &inviteChartCollaboratorOutput{http.StatusCreated, inviteChartCollaboratorResponse{invitation, "pending"}}, nil
 }
 
 // revokeCollaboration lets any owner withdraw a pending invitation, theirs or
 // another owner's. The record stays as revoked; the recipient's notice is
 // marked read and shows the revocation, and can no longer be accepted.
-func (s *Server) revokeCollaboration(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) revokeCollaboration(ctx context.Context, in *revokeChartCollaborationInput) (*operations.Answer[revokeChartCollaborationResponse], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	// The chart lock serializes this with the recipient accepting.
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, r.PathValue("id")).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !slices.Contains(owners, u.User.ID) {
-		problem(w, 403, "FORBIDDEN", "只有所有者可以撤回邀请")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者可以撤回邀请")
 	}
 	var status string
-	e = tx.QueryRow(ctx, `SELECT status FROM chart_collaborations WHERE id=$1 AND chart_id=$2 FOR UPDATE`, r.PathValue("invitation"), r.PathValue("id")).Scan(&status)
+	e = tx.QueryRow(ctx, `SELECT status FROM chart_collaborations WHERE id=$1 AND chart_id=$2 FOR UPDATE`, in.Invitation, in.ID).Scan(&status)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "INVITATION_NOT_FOUND", "邀请不存在")
-		return
+		return nil, web.NewProblem(404, "INVITATION_NOT_FOUND", "邀请不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	switch status {
 	case "revoked":
-		web.Respond(w, 200, map[string]string{"status": status})
-		return
+		return operations.With(revokeChartCollaborationResponse{status}), nil
 	case "pending":
 	default:
-		problem(w, 409, "INVITATION_RESOLVED", "对方已经回复，不能撤回")
-		return
+		return nil, web.NewProblem(409, "INVITATION_RESOLVED", "对方已经回复，不能撤回")
 	}
-	_, e = tx.Exec(ctx, `UPDATE chart_collaborations SET status='revoked',responded_at=now(),revoked_by=$2 WHERE id=$1`, r.PathValue("invitation"), u.User.ID)
+	_, e = tx.Exec(ctx, `UPDATE chart_collaborations SET status='revoked',responded_at=now(),revoked_by=$2 WHERE id=$1`, in.Invitation, u.User.ID)
 	if e == nil {
-		_, e = tx.Exec(ctx, `UPDATE notifications SET read_at=COALESCE(read_at,now()) WHERE collaboration_id=$1`, r.PathValue("invitation"))
+		_, e = tx.Exec(ctx, `UPDATE notifications SET read_at=COALESCE(read_at,now()) WHERE collaboration_id=$1`, in.Invitation)
 	}
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]string{"status": "revoked"})
+	return operations.With(revokeChartCollaborationResponse{"revoked"}), nil
 }
 
-func (s *Server) respondCollaboration(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+type respondToCollaborationInvitationInput struct {
+	ID   string `path:"id" doc:"ID of the invitation's notification."`
+	Body struct {
+		Accept *bool `json:"accept" required:"true" nullable:"false"`
 	}
-	var req struct {
-		Accept *bool `json:"accept"`
+}
+
+type respondToCollaborationInvitationResponse struct {
+	Status string `json:"status" enum:"accepted,declined"`
+}
+
+func (s *Server) respondCollaboration(ctx context.Context, in *respondToCollaborationInvitationInput) (*operations.Answer[respondToCollaborationInvitationResponse], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	if !decode(w, r, &req) {
-		return
-	}
+	req := in.Body
 	if req.Accept == nil {
-		problem(w, 400, "REQUEST_INVALID", "缺少 accept")
-		return
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "缺少 accept")
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	var chartID, invitation string
-	e = tx.QueryRow(ctx, `SELECT chart_id,collaboration_id FROM notifications WHERE id=$1 AND recipient_id=$2 AND kind='chart_collaboration'`, r.PathValue("id"), u.User.ID).Scan(&chartID, &invitation)
+	e = tx.QueryRow(ctx, `SELECT chart_id,collaboration_id FROM notifications WHERE id=$1 AND recipient_id=$2 AND kind='chart_collaboration'`, in.ID, u.User.ID).Scan(&chartID, &invitation)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "NOTIFICATION_NOT_FOUND", "邀请不存在")
-		return
+		return nil, web.NewProblem(404, "NOTIFICATION_NOT_FOUND", "邀请不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	var owners []string
 	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, chartID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	var status, inviter string
 	e = tx.QueryRow(ctx, `SELECT status,inviter_id FROM chart_collaborations WHERE id=$1 AND recipient_id=$2 FOR UPDATE`, invitation, u.User.ID).Scan(&status, &inviter)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	desired := "declined"
 	if *req.Accept {
 		desired = "accepted"
 	}
 	if status == "revoked" {
-		problem(w, 409, "INVITATION_REVOKED", "邀请已被撤回")
-		return
+		return nil, web.NewProblem(409, "INVITATION_REVOKED", "邀请已被撤回")
 	}
 	if status != "pending" && status != desired {
-		problem(w, 409, "INVITATION_RESOLVED", "邀请已经处理")
-		return
+		return nil, web.NewProblem(409, "INVITATION_RESOLVED", "邀请已经处理")
 	}
 	joined := false
 	if status == "pending" {
 		if *req.Accept {
 			if !slices.Contains(owners, inviter) {
-				problem(w, 409, "INVITATION_INVALID", "邀请者已不是所有者")
-				return
+				return nil, web.NewProblem(409, "INVITATION_INVALID", "邀请者已不是所有者")
 			}
 			if !slices.Contains(owners, u.User.ID) {
 				_, e = tx.Exec(ctx, `UPDATE charts SET owner_ids=array_append(owner_ids,$2::text) WHERE id=$1`, chartID, u.User.ID)
@@ -432,63 +430,123 @@ func (s *Server) respondCollaboration(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if e == nil {
-		_, e = tx.Exec(ctx, `UPDATE notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND recipient_id=$2`, r.PathValue("id"), u.User.ID)
+		_, e = tx.Exec(ctx, `UPDATE notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND recipient_id=$2`, in.ID, u.User.ID)
 	}
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	// The chart counts as an upload of each of its owners: one more now.
 	if joined {
 		s.rulesAfterChartChange(ctx)
 	}
-	web.Respond(w, 200, map[string]string{"status": desired})
+	return operations.With(respondToCollaborationInvitationResponse{desired}), nil
 }
 
 // leaveChart lets an owner give up a co-owned chart. The last owner cannot
 // leave: a chart always has an owner, and a sole owner deletes it instead.
-func (s *Server) leaveChart(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) leaveChart(ctx context.Context, in *ChartRef) (*operations.Answer[leaveChartResponse], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	// The chart lock serializes this with invitations being accepted and with
 	// other owners leaving, so two owners cannot both leave a chart of two.
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, r.PathValue("id")).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !slices.Contains(owners, u.User.ID) {
-		problem(w, 403, "FORBIDDEN", "你不是这个作品的所有者")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "你不是这个作品的所有者")
 	}
 	if len(owners) < 2 {
-		problem(w, 409, "LAST_OWNER", "你是唯一的所有者，不能放弃；如不再需要可以删除作品")
-		return
+		return nil, web.NewProblem(409, "LAST_OWNER", "你是唯一的所有者，不能放弃；如不再需要可以删除作品")
 	}
-	e = tx.QueryRow(ctx, `UPDATE charts SET owner_ids=array_remove(owner_ids,$2::text) WHERE id=$1 RETURNING owner_ids`, r.PathValue("id"), u.User.ID).Scan(&owners)
+	e = tx.QueryRow(ctx, `UPDATE charts SET owner_ids=array_remove(owner_ids,$2::text) WHERE id=$1 RETURNING owner_ids`, in.ID, u.User.ID).Scan(&owners)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string][]string{"ownerIds": owners})
+	return operations.With(leaveChartResponse{owners}), nil
+}
+
+// collaborationOperations declares a chart's co-creator invitations.
+func (s *Server) collaborationOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "inviteChartCollaborator",
+		Method:        http.MethodPost,
+		Path:          "/charts/{id}/collaborations",
+		Tags:          []string{"Charts"},
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Invite a co-creator to a chart",
+		Description:   "Only the chart's owners may call it. Sends the user an invitation notification; they become an owner only once they accept it. Inviting someone who already has a pending invitation for the chart answers that invitation with `200`. A user may send at most 20 new invitations a day over all charts. Official charts belong to the system account, so nobody can invite to them.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The user already has a pending invitation for this chart",
+				Content: map[string]*huma.MediaType{"application/json": {Schema: operations.Ref("InviteChartCollaboratorResponse")}}},
+			"201": {Description: "Invitation sent"},
+			"400": operations.Problem("`USER_INVALID` (`userId` is not a user ID, or is the system account)"),
+			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (not an owner)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`, `USER_NOT_FOUND` (the user has never signed in to the site)"),
+			"409": operations.Problem("`ALREADY_OWNER`"),
+			"429": operations.Problem("`RATE_LIMITED` (20 invitations sent in the last day)"),
+		},
+	}, true), s.inviteCollaborator)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "revokeChartCollaboration",
+		Method:      http.MethodDelete,
+		Path:        "/charts/{id}/collaborations/{invitation}",
+		Tags:        []string{"Charts"},
+		Summary:     "Revoke a pending co-creator invitation",
+		Description: "Only the chart's owners may call it; any owner may revoke an invitation, their own or another owner's. The invitation stays in the list as `revoked` and can no longer be accepted. Revoking an already revoked invitation succeeds.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Revoked"},
+			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (not an owner)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`, `INVITATION_NOT_FOUND`"),
+			"409": operations.Problem("`INVITATION_RESOLVED` (the recipient has already accepted or declined)"),
+		},
+	}, true), s.revokeCollaboration)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "leaveChart",
+		Method:      http.MethodDelete,
+		Path:        "/charts/{id}/owners/me",
+		Tags:        []string{"Charts"},
+		Summary:     "Give up ownership of a co-owned chart",
+		Description: "Only an owner of the chart may call it. Removes the signed-in user from the chart's owners. The last owner cannot leave; a sole owner deletes the chart instead.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The remaining owners"},
+			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (not an owner)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+			"409": operations.Problem("`LAST_OWNER`"),
+		},
+	}, true), s.leaveChart)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listChartCollaborations",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}/collaborations",
+		Tags:        []string{"Charts"},
+		Summary:     "List a chart's co-creator invitations",
+		Description: "Only the chart's owners may call it (a source manager who is not an owner may not). Every invitation sent for the chart: pending ones first, then the most recent, at most 100.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The invitations"},
+			"403": operations.Problem("`FORBIDDEN` (not an owner)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, false), s.listCollaborations)
+}
+
+func init() {
+	operations.Describe(Collaboration{}, "A co-creator invitation as the chart's owners see it. An accepted recipient may have left the chart since.")
 }

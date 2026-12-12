@@ -7,11 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/web"
 )

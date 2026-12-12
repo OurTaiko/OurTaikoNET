@@ -15,6 +15,7 @@ import (
 	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Which parts of the 3D Don must be owned to be worn, who owns them, and how they are given
@@ -43,34 +44,40 @@ func (s *Server) donItemExists(ctx context.Context, part string, id int) (int, s
 	return 0, "", "", nil
 }
 
-// donItems is GET /api/don/items, public: {locked: [{part, id}], rules: [rule…]}, the parts that
-// must be owned to be worn and the rules that give parts.
-func (s *Server) donItems(w http.ResponseWriter, r *http.Request) {
-	locked, err := donitems.Locked(r.Context(), s.DB)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	rules, err := s.rules.List(r.Context(), rules.ItemDonItem)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, map[string]any{"locked": locked, "rules": rules})
+type listDonItemLocksResponse struct {
+	Locked []donitems.Item `json:"locked" doc:"The locked parts, ordered by part and number."`
+	Rules  []rules.Listed  "json:\"rules\" doc:\"The rules whose `item` is `don_item`, in the order they were made.\""
 }
 
-// myDonItems is GET /api/me/don/items: {owned: [{part, id, acquiredAt}]}.
-func (s *Server) myDonItems(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	owned, err := donitems.Of(r.Context(), s.DB, v.User.ID)
+// donItems is GET /api/don/items, public: the parts that must be owned to be worn and the
+// rules that give parts.
+func (s *Server) donItems(ctx context.Context, _ *struct{}) (*operations.Answer[listDonItemLocksResponse], error) {
+	locked, err := donitems.Locked(ctx, s.DB)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"owned": owned})
+	listed, err := s.rules.List(ctx, rules.ItemDonItem)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(listDonItemLocksResponse{locked, listed}), nil
+}
+
+type listMyDonItemsResponse struct {
+	Owned []donitems.Owned `json:"owned"`
+}
+
+// myDonItems is GET /api/me/don/items: the parts the player owns.
+func (s *Server) myDonItems(ctx context.Context, _ *struct{}) (*operations.Answer[listMyDonItemsResponse], error) {
+	v, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	owned, err := donitems.Of(ctx, s.DB, v.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(listMyDonItemsResponse{owned}), nil
 }
 
 // donItemOf is the part a request names by {part} and {id}, when the catalog has it.

@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/web"
 )
@@ -424,7 +425,7 @@ func testScorePlayCounts(t *testing.T, w interactionWorld) {
 	}
 	// The leaderboard has the player's best play: the one with the Ad-Libs, which the site's
 	// score counts (5+3 良 at 1000, 1+1 可 at 500, 2 drumroll hits at 100).
-	var board leaderboardResponse
+	var board getChartLeaderboardResponse
 	if code := c.do("", "GET", w.chart(w.song)+"/leaderboard", "", &board); code != 200 || len(board.Items) != 1 || board.Items[0].AdLib != [2]int64{3, 1} || board.Items[0].Mines != 2 || board.Items[0].Score.Score != 9200 {
 		t.Fatal(code, board)
 	}

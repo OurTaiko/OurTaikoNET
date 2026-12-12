@@ -25,6 +25,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"gopkg.in/yaml.v3"
+	"ourtaiko.dev/net/internal/battle"
+	profile "ourtaiko.dev/net/internal/profile/httpapi"
+	"ourtaiko.dev/net/internal/rewards"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -32,6 +35,10 @@ import (
 // Part is one part of the site whose routes are typed operations, and where version 2 puts
 // them.
 type Part struct {
+	// Dir is the part's package, from the module's root ("internal/songs/httpapi"): the one
+	// that serves these operations (operations.New). The test finds every such package and
+	// fails for one that is not a part, whose operations the document would leave out.
+	Dir string
 	// Under is the prefix of the part's paths in the document ("" for the root).
 	Under string
 	// Parameters are added in front of each of the part's operations' own: those of Under.
@@ -44,10 +51,25 @@ type Part struct {
 // first operation is added here.
 func Parts() []Part {
 	return []Part{{
+		Dir: "internal/profile/httpapi",
+		// The site's own routes, at the root.
+		Declare: profile.New(nil, profile.Config{}).Operations,
+	}, {
+		Dir:        "internal/songs/httpapi",
 		Under:      "/sources/{source}",
 		Parameters: []any{map[string]any{"$ref": "#/components/parameters/Source"}},
 		// Both sources declare the same operations; what they are needs no database.
 		Declare: songs.New(nil, songs.Config{}).Operations,
+	}, {
+		Dir: "internal/rewards",
+		// Mounted twice at the root: for the website and for the game.
+		Declare: func(api huma.API) {
+			rewards.Store{}.Operations(false, nil)(api)
+			rewards.Store{}.Operations(true, nil)(api)
+		},
+	}, {
+		Dir:     "internal/battle",
+		Declare: battle.Store{}.Operations(nil),
 	}}
 }
 
@@ -122,6 +144,9 @@ func Generate(base []byte, parts []Part) ([]byte, error) {
 			appendPair(schemas, name, schema)
 		}
 	}
+	if missing := dangling(doc, schemas); missing != "" {
+		return nil, fmt.Errorf("schema %s is referred to but in neither the base nor a part's declarations", missing)
+	}
 	root.HeadComment = header
 	doc.HeadComment = ""
 	var out bytes.Buffer
@@ -134,6 +159,26 @@ func Generate(base []byte, parts []Part) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// dangling is the first schema a reference anywhere in doc names that schemas lacks, "" when
+// every one is there.
+func dangling(doc, schemas *yaml.Node) string {
+	var walk func(*yaml.Node) string
+	walk = func(n *yaml.Node) string {
+		for i, c := range n.Content {
+			if n.Kind == yaml.MappingNode && i%2 == 0 && c.Value == "$ref" && i+1 < len(n.Content) {
+				if name, ok := strings.CutPrefix(n.Content[i+1].Value, "#/components/schemas/"); ok && value(schemas, name) == nil {
+					return name
+				}
+			}
+			if missing := walk(c); missing != "" {
+				return missing
+			}
+		}
+		return ""
+	}
+	return walk(doc)
 }
 
 // spec is a part's operations as huma describes them, each kept as YAML in huma's own order.

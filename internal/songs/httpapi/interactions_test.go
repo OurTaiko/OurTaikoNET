@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/comments"
@@ -364,7 +365,7 @@ func testNotificationCenter(t *testing.T, w interactionWorld) {
 	if code := c.do("owner", "PUT", "/api/me/notification-settings", `{"nope":false}`, nil); code != 400 {
 		t.Fatal("unknown kind accepted", code)
 	}
-	var settings struct{ Items []notificationSetting }
+	var settings struct{ Items []NotificationSetting }
 	c.do("owner", "PUT", "/api/me/notification-settings", `{"chart_comment":false}`, &settings)
 	if len(settings.Items) != len(notificationKinds) || settings.Items[1].Kind != "chart_comment" || settings.Items[1].Enabled || !settings.Items[0].Enabled {
 		t.Fatalf("settings: %+v", settings)

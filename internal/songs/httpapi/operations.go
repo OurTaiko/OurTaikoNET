@@ -16,6 +16,22 @@ import (
 // contracts/openapi.yaml is generated from these declarations (internal/apispec), under
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
+	s.commentOperations(api)
+	s.gameOperations(api)
+	s.playlistEditOperations(api)
+	s.voteOperations(api)
+	s.sessionOperations(api)
+	s.danOperations(api)
+	s.playlistOperations(api)
+	s.notificationOperations(api)
+	s.scoreOperations(api)
+	s.collaborationOperations(api)
+	s.resourceOperations(api)
+	s.versionOperations(api)
+	s.tagOperations(api)
+	s.eventOperations(api)
+	s.categoryOperations(api)
+	s.chartOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "getUploadRules",
 		Method:      http.MethodGet,
@@ -23,10 +39,10 @@ func (s *Server) Operations(api huma.API) {
 		Tags:        []string{"Uploads"},
 		Summary:     "Get the upload limits",
 		Description: "The limits and formats an upload is judged by, for a client to check files before sending them. `validationVersion` names the TJA rules in force; it is also in every error of a source route.",
-		Security:    []map[string][]string{},
+		Security:    operations.Public,
 		Responses:   map[string]*huma.Response{"200": {Description: "The rules"}},
-	}, func(context.Context, *struct{}) (*struct{ Body getUploadRulesResponse }, error) {
-		return &struct{ Body getUploadRulesResponse }{uploadRules}, nil
+	}, func(context.Context, *struct{}) (*operations.Answer[getUploadRulesResponse], error) {
+		return operations.With(uploadRules), nil
 	})
 }
 

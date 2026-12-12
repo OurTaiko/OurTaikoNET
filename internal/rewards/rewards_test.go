@@ -11,6 +11,7 @@ import (
 
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
 	"ourtaiko.dev/net/internal/requester"
+	"ourtaiko.dev/net/internal/web"
 )
 
 const player, other = "0000000000000000000000000000abcd", "0000000000000000000000000000beef"
@@ -45,17 +46,16 @@ func TestRewardsAreToldByAHeaderAndFetched(t *testing.T) {
 	}
 
 	// Auth is the site's: here, a header names the player.
-	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+	auth := func(r *http.Request, write bool) (string, error) {
 		user := r.Header.Get("Player")
 		if user == "" || (write && r.Header.Get("Csrf") != "ok") {
-			w.WriteHeader(401)
-			return "", false
+			return "", web.NewProblem(401, "UNAUTHORIZED", "请先登录")
 		}
 		requester.Note(r.Context(), user)
-		return user, true
+		return user, nil
 	}
 	mux := http.NewServeMux()
-	store.Routes(mux, "/me/rewards", auth)
+	store.Routes(mux, false, auth)
 	// Any route of the site: it only says who asked, as signing in does.
 	mux.HandleFunc("/anything", func(w http.ResponseWriter, r *http.Request) {
 		if user := r.Header.Get("Player"); user != "" {
@@ -90,7 +90,7 @@ func TestRewardsAreToldByAHeaderAndFetched(t *testing.T) {
 	}
 
 	var got struct{ Rewards []Reward }
-	w := send("GET", "/me/rewards", player, "")
+	w := send("GET", "/api/me/rewards", player, "")
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Rewards) != 3 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -127,18 +127,18 @@ func TestRewardsAreToldByAHeaderAndFetched(t *testing.T) {
 
 	// Marking: only one's own, only with the website's proof; the answer already counts it.
 	other1 := `{"ids":[` + jsonID(got.Rewards[0].ID) + `]}`
-	if w := send("POST", "/me/rewards/seen", other, other1, "Csrf", "ok"); w.Code != 200 || !strings.Contains(w.Body.String(), `"marked":0`) {
+	if w := send("POST", "/api/me/rewards/seen", other, other1, "Csrf", "ok"); w.Code != 200 || !strings.Contains(w.Body.String(), `"marked":0`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := send("POST", "/me/rewards/seen", player, other1); w.Code != 401 {
+	if w := send("POST", "/api/me/rewards/seen", player, other1); w.Code != 401 {
 		t.Fatal(w.Code)
 	}
 	for _, body := range []string{`{"ids":[]}`, `{"ids":"x"}`} {
-		if w := send("POST", "/me/rewards/seen", player, body, "Csrf", "ok"); w.Code < 400 {
+		if w := send("POST", "/api/me/rewards/seen", player, body, "Csrf", "ok"); w.Code < 400 {
 			t.Fatal(body, w.Code)
 		}
 	}
-	w = send("POST", "/me/rewards/seen", player, other1, "Csrf", "ok")
+	w = send("POST", "/api/me/rewards/seen", player, other1, "Csrf", "ok")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"marked":1`) || w.Header().Get(Header) != "2" {
 		t.Fatal(w.Code, w.Body.String(), w.Header())
 	}

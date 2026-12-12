@@ -3,8 +3,13 @@ package apispec
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,6 +42,58 @@ func TestDocumentIsGenerated(t *testing.T) {
 	}
 	if err := doc.Validate(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Every package that serves typed operations is a part: otherwise its operations would be
+// served and left out of the document.
+func TestEveryServerIsAPart(t *testing.T) {
+	document, _ := Files()
+	root := filepath.Join(filepath.Dir(document), "..")
+	parts := map[string]bool{}
+	for _, p := range Parts() {
+		parts[p.Dir] = true
+	}
+	serving := map[string]bool{}
+	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		dir, _ := filepath.Rel(root, filepath.Dir(path))
+		if dir == "internal/web/operations" || dir == "internal/apispec" {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "New" {
+					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "operations" {
+						serving[filepath.ToSlash(dir)] = true
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(serving) == 0 {
+		t.Fatal("found no package that serves typed operations")
+	}
+	for dir := range serving {
+		if !parts[dir] {
+			t.Errorf("%s serves typed operations but is not in Parts", dir)
+		}
+	}
+	for dir := range parts {
+		if !serving[dir] {
+			t.Errorf("%s is in Parts but serves no typed operations", dir)
+		}
 	}
 }
 
@@ -131,5 +188,14 @@ func TestGenerateRefusesBoth(t *testing.T) {
 	withThing := strings.Replace(testBase, "    Problem:\n", "    Thing:\n      type: object\n    Problem:\n", 1)
 	if _, err := Generate([]byte(withThing), []Part{part("/items/{id}", http.MethodGet)}); err == nil || !strings.Contains(err.Error(), "schema Thing") {
 		t.Fatalf("a schema in both: %v", err)
+	}
+}
+
+// A reference no schema answers is refused: a schema the base still refers to was removed from
+// it, and no part declares it where it can be seen.
+func TestGenerateRefusesDangling(t *testing.T) {
+	broken := strings.Replace(testBase, "    Problem:\n", "    Holder:\n      type: object\n      properties:\n        gone:\n          $ref: \"#/components/schemas/Gone\"\n    Problem:\n", 1)
+	if _, err := Generate([]byte(broken), []Part{part("/items/{id}", http.MethodGet)}); err == nil || !strings.Contains(err.Error(), "schema Gone") {
+		t.Fatalf("a dangling reference: %v", err)
 	}
 }

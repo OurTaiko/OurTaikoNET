@@ -71,23 +71,23 @@ var Courses = []string{"Easy", "Normal", "Hard", "Oni", "Edit"}
 type Rule struct {
 	ID int64 `json:"id"`
 	// Item is which kind of item: ItemTitle (TitleID) or ItemDonItem (DonPart and DonItem).
-	Item    string  `json:"item"`
-	TitleID *string `json:"titleId"`
-	DonPart *string `json:"donPart"`
-	DonItem *int    `json:"donItem"`
-	Kind    string  `json:"kind"`
-	Source  *string `json:"source"`
-	ChartID *string `json:"chartId"`
+	Item    string  "json:\"item\" enum:\"title,don_item\" doc:\"What it gives: a title (`titleId`) or a part of the Don (`donPart`, `donItem`).\""
+	TitleID *string `json:"titleId" nullable:"true"`
+	DonPart *string "json:\"donPart\" nullable:\"true\" doc:\"The Don part's kind: `cos`, `head`, `body`, `puchi`, `paint` or `background`.\""
+	DonItem *int    `json:"donItem" nullable:"true" doc:"The Don part's number."`
+	Kind    string  "json:\"kind\" enum:\"chart_clear,category_clear,dan_clear,site_login,game_login,charts_uploaded,battle_boss\" doc:\"`chart_clear`: clear `chartId` of `source` on `course` or higher with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.\""
+	Source  *string "json:\"source\" nullable:\"true\" doc:\"The source's ID (`fanmade`, `official`).\""
+	ChartID *string `json:"chartId" nullable:"true"`
 	// DanID is a DanClear rule's 段位 course in Source.
-	DanID        *string `json:"danId"`
+	DanID        *string `json:"danId" nullable:"true"`
 	CategoryFlag *int    `json:"-"`
-	Course       *string `json:"course"`
-	Clear        *int    `json:"clear"`
-	Count        *int    `json:"count"`
+	Course       *string "json:\"course\" nullable:\"true\" doc:\"The lowest course that counts: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`; null for any.\""
+	Clear        *int    "json:\"clear\" nullable:\"true\" doc:\"For chart and category rules 1–3 (cleared, full combo, all good); for `dan_clear` the verdict 1–6.\""
+	Count        *int    `json:"count" nullable:"true" doc:"How many charts (1–100000)."`
 	// Series and Stage are a BattleBoss rule's: the 演奏バトル series (as package battle names it)
 	// and the stage whose boss is to be beaten.
-	Series *string `json:"series"`
-	Stage  *int    `json:"stage"`
+	Series *string `json:"series" nullable:"true"`
+	Stage  *int    `json:"stage" nullable:"true" doc:"The stage (1–99)."`
 }
 
 // Columns are a rule's columns as Scan reads them, of a table named r.

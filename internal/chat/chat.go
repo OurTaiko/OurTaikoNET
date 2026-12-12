@@ -43,9 +43,9 @@ var (
 
 // Message is one message of a chat.
 type Message struct {
-	Seq       int64     `json:"seq"`
+	Seq       int64     `json:"seq" doc:"The message's number, in the order written over all chats; cursors and read positions are such numbers."`
 	ChatID    string    `json:"chatId"`
-	SenderID  string    `json:"senderId"`
+	SenderID  string    `json:"senderId" doc:"The account ID of the player who wrote it."`
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -56,12 +56,12 @@ type Message struct {
 type Chat struct {
 	ID          string    `json:"id"`
 	PeerID      string    `json:"-"`
-	LastMessage *Message  `json:"lastMessage"`
-	Unread      int       `json:"unread"`
-	ReadSeq     int64     `json:"readSeq"`
-	PeerReadSeq int64     `json:"peerReadSeq"`
-	Blocked     bool      `json:"blocked"`
-	CanWrite    bool      `json:"canWrite"`
+	LastMessage *Message  `json:"lastMessage" null:"true" doc:"The latest message; null when nothing has been written."`
+	Unread      int       "json:\"unread\" doc:\"How many of the peer's messages come after `readSeq`.\""
+	ReadSeq     int64     "json:\"readSeq\" doc:\"How far (a message's `seq`) the member has read.\""
+	PeerReadSeq int64     `json:"peerReadSeq" doc:"How far the peer has read."`
+	Blocked     bool      `json:"blocked" doc:"The member has blocked the peer."`
+	CanWrite    bool      `json:"canWrite" doc:"Neither has blocked the other."`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 

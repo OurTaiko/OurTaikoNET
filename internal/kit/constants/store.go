@@ -301,10 +301,10 @@ func Due(c Calibration, ok bool, now time.Time) bool {
 // difficulties[].constants): the main constant, the 75 and 99 sub-constants and the five
 // dimensions, each on 0–15.5.
 type Shown struct {
-	Route        string  `json:"route"`
-	MainConstant float64 `json:"mainConstant"`
-	SubConstant1 float64 `json:"subConstant75"`
-	SubConstant2 float64 `json:"subConstant99"`
+	Route        string  `json:"route" enum:"unbranched,normal,expert,master"`
+	MainConstant float64 `json:"mainConstant" doc:"The main constant."`
+	SubConstant1 float64 `json:"subConstant75" doc:"The 75 sub-constant."`
+	SubConstant2 float64 `json:"subConstant99" doc:"The 99 sub-constant."`
 	Stamina      float64 `json:"stamina"`
 	Handspeed    float64 `json:"handspeed"`
 	Burst        float64 `json:"burst"`

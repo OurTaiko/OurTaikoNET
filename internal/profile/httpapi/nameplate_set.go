@@ -1,13 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"regexp"
 
-	"ourtaiko.dev/net/internal/web"
+	"github.com/danielgtaylor/huma/v2"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // The plate itself, which no row holds: its layouts (states: what a plate in each state draws,
@@ -53,19 +54,18 @@ var plateLayout = func() nameplateLayout {
 // plate's own ("composition/<name>") and every part a title can be made of ("<type>/<name>"), to
 // the SHA-256 that names its file, nameplate/items/<hash>.otanim under the distribution root.
 type NameplateSet struct {
-	Version int               `json:"version"`
-	Layout  json.RawMessage   `json:"layout"`
-	Files   map[string]string `json:"files"`
+	Version int               `json:"version" doc:"Always 1."`
+	Layout  json.RawMessage   "json:\"layout\" values:\"any\" doc:\"The plate's own layout, a fixed JSON document published with the server and returned as it is; it is the arcade nameplate's layout as the game's tools baked it and its inner structure is not checked by the server beyond `states` being present. Today it holds `states` (what a plate in each state draws, in order, and where its text goes), `ranks`, `blank` and `badges` (the 段位 emblems, blank looks and seat badges its pictures have clips for) and `bandBackingClip`.\""
+	Files   map[string]string "json:\"files\" doc:\"Where each picture is: the plate's own (`composition/<name>`) and every title part (`<type>/<name>`), to the SHA-256 that names its file, `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).\""
 }
 
 // nameplateSet is GET /api/nameplate/set, readable from any website: the plate's layouts and the
 // pictures of the plate and of every part, as the site and the game draw nameplates from.
-func (s *Server) nameplateSet(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	rows, err := s.DB.Query(r.Context(), `SELECT type||'/'||name,hash FROM title_items`)
+func (s *Server) nameplateSet(ctx context.Context, in *struct{}) (*operations.Answer[NameplateSet], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
+	rows, err := s.DB.Query(ctx, `SELECT type||'/'||name,hash FROM title_items`)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	files := map[string]string{}
@@ -75,14 +75,26 @@ func (s *Server) nameplateSet(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, hash string
 		if err = rows.Scan(&id, &hash); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		files[id] = hash
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, NameplateSet{Version: 1, Layout: plateLayout.Layout, Files: files})
+	return operations.With(NameplateSet{Version: 1, Layout: plateLayout.Layout, Files: files}), nil
+}
+
+// TransformSchema says what the layout holds and what names a file (huma.SchemaTransformer).
+func (NameplateSet) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	if layout := s.Properties["layout"]; layout != nil {
+		layout.Properties = map[string]*huma.Schema{"states": {Type: "object", AdditionalProperties: true,
+			Description: "Each plate state's name to the list of things it draws, in order."}}
+	}
+	if files := s.Properties["files"]; files != nil {
+		if hash, ok := files.AdditionalProperties.(*huma.Schema); ok {
+			hash.Pattern = fileHash.String()
+		}
+	}
+	return s
 }

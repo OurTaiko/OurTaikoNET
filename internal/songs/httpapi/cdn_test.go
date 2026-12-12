@@ -6,9 +6,10 @@ import (
 	"mime"
 	"net/http/httptest"
 	"net/url"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/kit/objectstore"

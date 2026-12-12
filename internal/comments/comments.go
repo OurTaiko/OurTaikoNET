@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 	"unicode"
@@ -19,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 const (
@@ -27,6 +27,13 @@ const (
 	pageSize  = 20
 	maxThread = 1500
 )
+
+func init() {
+	operations.Named(Page{}, "CommentPage")
+	operations.Named(Flat{}, "CommentList")
+	operations.Describe(Comment{}, "One node of a comment thread. A comment deleted by its author (`deleted`) or removed by a moderator (`removed`) keeps its place while replies remain, with `authorId`, `author`, `authorAvatarPath` and `body` empty. Exactly one of `chartId`, `danId` and `announcementId` says what it hangs on; the site's comments always carry `announcementId`.")
+	operations.Describe(VoteResult{}, "A comment's tally after the viewer's vote was applied.")
+}
 
 // Burst is how many comments one user may post per minute, against reply floods.
 const Burst = 8
@@ -43,26 +50,26 @@ type Comment struct {
 	ID string `json:"id"`
 	// What the comment hangs on: one of these, the others empty. A song is named by its chart,
 	// which the website reads for its names in each language.
-	ChartID          string            `json:"chartId,omitempty"`
-	DanID            string            `json:"danId,omitempty"`
-	DanTitle         map[string]string `json:"danTitle,omitempty"`
-	AnnouncementID   string            `json:"announcementId,omitempty"`
-	ParentID         *string           `json:"parentId"`
-	Depth            int               `json:"depth"`
+	ChartID          string            `json:"chartId,omitempty" doc:"The chart of the song commented on (a source's comments only)."`
+	DanID            string            `json:"danId,omitempty" doc:"The dan course commented on (a source's comments only)."`
+	DanTitle         map[string]string `json:"danTitle,omitempty" doc:"The dan course's title by language; only on a source's comment read by itself or in a player's history."`
+	AnnouncementID   string            `json:"announcementId,omitempty" doc:"The announcement commented on (the site's comments only)."`
+	ParentID         *string           "json:\"parentId\" nullable:\"true\" doc:\"The comment replied to; `null` for a top-level comment.\""
+	Depth            int               `json:"depth" doc:"0 for a top-level comment, one more for each level of reply (at most 999)."`
 	AuthorID         string            `json:"authorId"`
-	Author           string            `json:"author"`
-	AuthorAvatarPath string            `json:"authorAvatarPath"`
-	Body             string            `json:"body"`
+	Author           string            `json:"author" doc:"The author's nickname."`
+	AuthorAvatarPath string            "json:\"authorAvatarPath\" doc:\"Path under the distribution root (see GET /distribution/source); `\\\"\\\"` for none.\""
+	Body             string            "json:\"body\" doc:\"Plain text, lines ending in `\\\\n`.\""
 	CreatedAt        time.Time         `json:"createdAt"`
-	EditedAt         *time.Time        `json:"editedAt"`
-	Deleted          bool              `json:"deleted"`
-	Removed          bool              `json:"removed"`
-	Score            int               `json:"score"`
+	EditedAt         *time.Time        "json:\"editedAt\" nullable:\"true\" doc:\"When the text was last changed; `null` if never.\""
+	Deleted          bool              `json:"deleted" doc:"Deleted by its author."`
+	Removed          bool              `json:"removed" doc:"Removed by a moderator."`
+	Score            int               "json:\"score\" doc:\"Equal to `upvotes`.\""
 	Upvotes          int               `json:"upvotes"`
 	Downvotes        int               `json:"downvotes"`
-	MyVote           int               `json:"myVote"`
-	ReplyCount       int               `json:"replyCount"`
-	Replies          []*Comment        `json:"replies"`
+	MyVote           int               `json:"myVote" enum:"1,0,-1" doc:"The viewer's own vote; 0 for none or when not signed in."`
+	ReplyCount       int               `json:"replyCount" doc:"How many direct replies it has."`
+	Replies          []*Comment        `json:"replies" doc:"The replies loaded below it, in the order asked for; always an array."`
 }
 
 // Kind is one kind of thing a host's comments hang on.
@@ -87,9 +94,9 @@ type RowScanner interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-// A Loader reads the thread r's path names with the given row lock, answering 404 itself
-// when there is none.
-type Loader func(w http.ResponseWriter, r *http.Request, db RowScanner, lock string) (Thread, bool)
+// A Loader reads the thread of the given ID (the request's path names it) with the given row
+// lock; when there is none, its error is the host's 404 (a *web.Problem).
+type Loader func(ctx context.Context, id string, db RowScanner, lock string) (Thread, error)
 
 // Writer is the signed-in player who writes, edits, deletes or votes.
 type Writer struct {
@@ -138,14 +145,12 @@ type Host struct {
 	// is on show, so comments of what was hidden or deleted stay out of sight. Title, when not
 	// empty, is a column with a 段位 course's titles in each language.
 	Joins, Shown, Title string
-	// Problems is how the host answers a request it cannot serve.
-	Problems web.Problems
-	// Viewer is the signed-in player by the website cookie alone, "" for a guest: only for
-	// showing them their own votes.
-	Viewer func(*http.Request) string
-	// Writer is the verified signed-in player, CSRF checked; it answers itself when there is
-	// none.
-	Writer func(http.ResponseWriter, *http.Request) (Writer, bool)
+	// Viewer is the signed-in player of an operation's request by the website cookie alone, ""
+	// for a guest: only for showing them their own votes.
+	Viewer func(context.Context) string
+	// Writer is the verified signed-in player of an operation's request, CSRF checked; its
+	// error is the 401 or 403 to answer when there is none.
+	Writer func(context.Context) (Writer, error)
 	// Profiles are the public names and pictures of the given players.
 	Profiles func(context.Context, []string) map[string]Profile
 	// Tell hears of each Event; nil when the host tells nobody.
@@ -241,17 +246,12 @@ var orders = map[string]string{
 	"controversial": `m.downvotes DESC,m.created_at DESC,m.id`,
 }
 
-func (h *Host) order(w http.ResponseWriter, r *http.Request) (string, string, bool) {
-	sort := r.URL.Query().Get("sort")
-	if sort == "" {
-		sort = "best"
-	}
-	order, ok := orders[sort]
-	if !ok {
-		h.Problems.Problem(w, 400, "QUERY_INVALID", "排序方式必须为 best / top / new / old / controversial")
-	}
-	return sort, order, ok
+// Sort is the order of a thread's comments and of the replies at each depth.
+type Sort struct {
+	Sort string "query:\"sort\" enum:\"best,top,new,old,controversial\" default:\"best\" doc:\"Order of the comments and of the replies at each depth. `best` and `top`: most upvotes first; `new`, `old`: by time; `controversial`: most downvotes first.\""
 }
+
+func (s Sort) order() string { return orders[s.Sort] }
 
 // attach hangs descendants (ordered by depth, then rank) below the given nodes.
 // A reply whose parent was cut off by the thread limit is left for its permalink.
@@ -299,7 +299,7 @@ func (h *Host) fillAuthors(ctx context.Context, items []*Comment) {
 
 // body normalizes line endings and surrounding space and rejects empty, overlong or
 // control-character text.
-func (h *Host) body(w http.ResponseWriter, raw string) (string, bool) {
+func (h *Host) body(raw string) (string, error) {
 	body := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n"))
 	valid := body != "" && utf8.ValidString(body) && utf8.RuneCountInString(body) <= maxRunes
 	for _, c := range body {
@@ -308,10 +308,12 @@ func (h *Host) body(w http.ResponseWriter, raw string) (string, bool) {
 		}
 	}
 	if !valid {
-		h.Problems.Problem(w, 400, "COMMENT_INVALID", "评论需为 1–10000 字的文本")
+		return body, web.NewProblem(400, "COMMENT_INVALID", "评论需为 1–10000 字的文本")
 	}
-	return body, valid
+	return body, nil
 }
+
+var errNotFound = web.NewProblem(404, "COMMENT_NOT_FOUND", "评论不存在或已删除")
 
 type state struct {
 	id, authorID   string
@@ -322,12 +324,11 @@ type state struct {
 	gone           bool
 }
 
-// lock loads the comment r's path names, of something on show, with the given row lock,
+// lock loads the comment id, of something on show, with the given row lock,
 // after locking what it hangs on the way writers do, so a comment's writers and a reply's
 // (the thread, then the parent comment) always lock in one order.
-func (h *Host) lock(w http.ResponseWriter, r *http.Request, tx pgx.Tx, lock string) (state, bool) {
+func (h *Host) lock(ctx context.Context, id string, tx pgx.Tx, lock string) (state, error) {
 	var c state
-	ctx := r.Context()
 	names := make([]string, len(h.Kinds))
 	threads := make([]*string, len(h.Kinds))
 	dest := make([]any, len(h.Kinds))
@@ -335,7 +336,7 @@ func (h *Host) lock(w http.ResponseWriter, r *http.Request, tx pgx.Tx, lock stri
 		names[i], dest[i] = kind.Column, &threads[i]
 	}
 	// A comment never moves to another thread, so this read needs no lock.
-	e := tx.QueryRow(ctx, `SELECT `+strings.Join(names, ",")+` FROM comments WHERE id=$1`, r.PathValue("id")).Scan(dest...)
+	e := tx.QueryRow(ctx, `SELECT `+strings.Join(names, ",")+` FROM comments WHERE id=$1`, id).Scan(dest...)
 	for i, id := range threads {
 		if e == nil && id != nil {
 			c.thread, c.threadID = h.Kinds[i], *id
@@ -343,70 +344,75 @@ func (h *Host) lock(w http.ResponseWriter, r *http.Request, tx pgx.Tx, lock stri
 		}
 	}
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		h.Problems.Internal(w, e)
-		return c, false
+		return c, e
 	}
 	e = tx.QueryRow(ctx, `SELECT m.id,m.author_id,m.parent_id,m.depth,m.reply_count,m.deleted_at IS NOT NULL OR m.removed_at IS NOT NULL
- FROM comments m`+h.Joins+` WHERE m.id=$1 AND `+h.Shown+` `+lock, r.PathValue("id")).
+ FROM comments m`+h.Joins+` WHERE m.id=$1 AND `+h.Shown+` `+lock, id).
 		Scan(&c.id, &c.authorID, &c.parentID, &c.depth, &c.replies, &c.gone)
 	if errors.Is(e, pgx.ErrNoRows) {
-		h.Problems.Problem(w, 404, "COMMENT_NOT_FOUND", "评论不存在或已删除")
-		return c, false
+		return c, errNotFound
 	}
-	if e != nil {
-		h.Problems.Internal(w, e)
-		return c, false
-	}
-	return c, true
+	return c, e
 }
 
 // Page is one page of a thread's top-level comments with their reply trees.
 type Page struct {
 	Items        []*Comment `json:"items"`
-	Total        int        `json:"total"`
-	CommentCount int        `json:"commentCount"`
+	Total        int        `json:"total" doc:"Top-level comments of the thread."`
+	CommentCount int        `json:"commentCount" doc:"Every comment of the thread, replies included."`
 	Page         int        `json:"page"`
-	PageSize     int        `json:"pageSize"`
-	Sort         string     `json:"sort"`
+	PageSize     int        `json:"pageSize" doc:"Always 20."`
+	Sort         string     `json:"sort" enum:"best,top,new,old,controversial" doc:"The order used."`
+}
+
+// ThreadID is the path's ID of what comments hang on.
+type ThreadID struct {
+	ID string `path:"id" doc:"The ID of what the comments hang on."`
+}
+
+// ID is the path's ID of a comment.
+type ID struct {
+	ID string `path:"id" doc:"The comment's ID."`
+}
+
+// PlayerID is the path's ID of a player.
+type PlayerID struct {
+	ID string `path:"id" doc:"The player's account ID."`
+}
+
+// ListInput is what List reads of a request.
+type ListInput struct {
+	ThreadID
+	Sort
+	operations.Page
 }
 
 // List answers one page of the top-level comments of the thread load reads, with their
 // reply trees, in the order ?sort= names.
-func (h *Host) List(load Loader) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		sort, order, ok := h.order(w, r)
-		if !ok {
-			return
-		}
-		page, ok := h.Problems.Page(w, r)
-		if !ok {
-			return
-		}
-		ctx := r.Context()
-		viewer := h.Viewer(r)
+func (h *Host) List(load Loader) func(context.Context, *ListInput) (*operations.Answer[Page], error) {
+	return func(ctx context.Context, in *ListInput) (*operations.Answer[Page], error) {
+		page, order := in.Page.Page, in.order()
+		viewer := h.Viewer(ctx)
 		// One snapshot keeps the counts, the page and its replies consistent.
 		tx, e := h.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 		if e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		defer tx.Rollback(ctx)
-		result := Page{Page: page, PageSize: pageSize, Sort: sort}
-		thread, ok := load(w, r, tx, "")
-		if !ok {
-			return
+		result := Page{Page: page, PageSize: pageSize, Sort: in.Sort.Sort}
+		thread, e := load(ctx, in.ThreadID.ID, tx, "")
+		if e != nil {
+			return nil, e
 		}
 		result.CommentCount = thread.CommentCount
 		column := thread.Kind.Column
 		if e = tx.QueryRow(ctx, `SELECT count(*) FROM comments WHERE `+column+`=$1 AND parent_id IS NULL`, thread.ID).Scan(&result.Total); e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		result.Items, e = h.read(ctx, tx, false, `SELECT `+h.columns(false)+` FROM comments m
  WHERE m.`+column+`=$2 AND m.parent_id IS NULL ORDER BY `+order+` LIMIT $3 OFFSET $4`, viewer, thread.ID, pageSize, (page-1)*pageSize)
 		if e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		if len(result.Items) > 0 {
 			roots := make([]string, len(result.Items))
@@ -416,107 +422,112 @@ func (h *Host) List(load Loader) http.HandlerFunc {
 			replies, e := h.read(ctx, tx, false, `SELECT `+h.columns(false)+` FROM comments m
  WHERE m.root_id=ANY($2) AND m.parent_id IS NOT NULL ORDER BY m.depth,`+order+` LIMIT $3`, viewer, roots, maxThread)
 			if e != nil {
-				h.Problems.Internal(w, e)
-				return
+				return nil, e
 			}
 			attach(result.Items, replies)
 		}
 		if e = tx.Commit(ctx); e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		h.fillAuthors(ctx, result.Items)
-		web.Respond(w, 200, result)
+		return operations.With(result), nil
 	}
 }
 
+// OneInput is what One reads of a request.
+type OneInput struct {
+	ID
+	Sort
+}
+
+// CommentThread is a comment with every reply below it.
+type CommentThread struct {
+	Item *Comment `json:"item"`
+	Sort string   `json:"sort" enum:"best,top,new,old,controversial" doc:"The order used."`
+}
+
 // One is a comment's permalink: the comment and all replies below it.
-func (h *Host) One(w http.ResponseWriter, r *http.Request) {
-	sort, order, ok := h.order(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	viewer := h.Viewer(r)
+func (h *Host) One(ctx context.Context, in *OneInput) (*operations.Answer[CommentThread], error) {
+	order := in.order()
+	viewer := h.Viewer(ctx)
 	tx, e := h.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	items, e := h.read(ctx, tx, true, `SELECT `+h.columns(true)+` FROM comments m`+h.Joins+`
- WHERE m.id=$2 AND `+h.Shown, viewer, r.PathValue("id"))
+ WHERE m.id=$2 AND `+h.Shown, viewer, in.ID.ID)
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	if len(items) == 0 {
-		h.Problems.Problem(w, 404, "COMMENT_NOT_FOUND", "评论不存在或已删除")
-		return
+		return nil, errNotFound
 	}
 	replies, e := h.read(ctx, tx, false, `WITH RECURSIVE below(id) AS (
  SELECT id FROM comments WHERE parent_id=$2
  UNION ALL SELECT c.id FROM comments c JOIN below b ON c.parent_id=b.id)
  SELECT `+h.columns(false)+` FROM comments m WHERE m.id IN (SELECT id FROM below) ORDER BY m.depth,`+order+` LIMIT $3`, viewer, items[0].ID, maxThread)
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	if e = tx.Commit(ctx); e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	attach(items, replies)
 	h.fillAuthors(ctx, items)
-	web.Respond(w, 200, map[string]any{"item": items[0], "sort": sort})
+	return operations.With(CommentThread{items[0], in.Sort.Sort}), nil
 }
 
+// CreateCommentRequest is a new comment.
+type CreateCommentRequest struct {
+	Body     string  "json:\"body\" doc:\"The text, 1–10000 characters after surrounding space is trimmed and line endings are made `\\\\n`; no control characters other than newline and tab.\""
+	ParentID *string "json:\"parentId,omitempty\" nullable:\"true\" doc:\"The comment replied to, of the same thread; omitted or `null` for a top-level comment.\""
+}
+
+// CreateInput is what Create reads of a request.
+type CreateInput struct {
+	ThreadID
+	Body CreateCommentRequest
+}
+
+// MaxBody is the most a request to write a comment may send.
+const MaxBody = 64 * 1024
+
 // Create posts a comment, or with parentId a reply, on the thread load reads.
-func (h *Host) Create(load Loader) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		u, ok := h.Writer(w, r)
-		if !ok {
-			return
+func (h *Host) Create(load Loader) func(context.Context, *CreateInput) (*operations.Answer[Comment], error) {
+	return func(ctx context.Context, in *CreateInput) (*operations.Answer[Comment], error) {
+		u, e := h.Writer(ctx)
+		if e != nil {
+			return nil, e
 		}
-		var req struct {
-			Body     string  `json:"body"`
-			ParentID *string `json:"parentId"`
+		req := in.Body
+		body, e := h.body(req.Body)
+		if e != nil {
+			return nil, e
 		}
-		if !h.Problems.DecodeLimit(w, r, &req, 65536) {
-			return
-		}
-		body, ok := h.body(w, req.Body)
-		if !ok {
-			return
-		}
-		ctx := r.Context()
 		tx, e := h.DB.Begin(ctx)
 		if e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		defer tx.Rollback(ctx)
 		// The lock also serializes with a deletion of the thing commented on, which locks its
 		// row FOR UPDATE.
-		thread, ok := load(w, r, tx, WriteLock)
-		if !ok {
-			return
+		thread, e := load(ctx, in.ThreadID.ID, tx, WriteLock)
+		if e != nil {
+			return nil, e
 		}
 		column := thread.Kind.Column
 		// Serialize each author's posts so the burst limit cannot be raced.
 		if _, e = tx.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, u.ID); e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		var recent int
 		if e = tx.QueryRow(ctx, `SELECT count(*) FROM comments WHERE author_id=$1 AND created_at>now()-interval '1 minute'`, u.ID).Scan(&recent); e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		if recent >= Burst {
-			w.Header().Set("Retry-After", "60")
-			h.Problems.Problem(w, 429, "RATE_LIMITED", "评论过于频繁，请稍后再试")
-			return
+			operations.Header(ctx).Set("Retry-After", "60")
+			return nil, web.NewProblem(429, "RATE_LIMITED", "评论过于频繁，请稍后再试")
 		}
 		id, depth, root := web.NewID(), 0, ""
 		// Top-level comments are told to the thread's owners, replies to the parent's author.
@@ -529,20 +540,16 @@ func (h *Host) Create(load Loader) http.HandlerFunc {
 				Scan(&parentThread, &event.Recipient, &root, &depth, &gone)
 			event.Kind = Replied
 			if errors.Is(e, pgx.ErrNoRows) || (e == nil && (parentThread == nil || *parentThread != thread.ID)) {
-				h.Problems.Problem(w, 404, "COMMENT_NOT_FOUND", "回复的评论不存在或已删除")
-				return
+				return nil, web.NewProblem(404, "COMMENT_NOT_FOUND", "回复的评论不存在或已删除")
 			}
 			if e != nil {
-				h.Problems.Internal(w, e)
-				return
+				return nil, e
 			}
 			if gone {
-				h.Problems.Problem(w, 409, "COMMENT_DELETED", "不能回复已删除的评论")
-				return
+				return nil, web.NewProblem(409, "COMMENT_DELETED", "不能回复已删除的评论")
 			}
 			if depth >= maxDepth {
-				h.Problems.Problem(w, 400, "COMMENT_TOO_DEEP", "回复层级过深")
-				return
+				return nil, web.NewProblem(400, "COMMENT_TOO_DEEP", "回复层级过深")
 			}
 			depth++
 		} else {
@@ -550,13 +557,11 @@ func (h *Host) Create(load Loader) http.HandlerFunc {
 		}
 		_, e = tx.Exec(ctx, `INSERT INTO comments(id,`+column+`,parent_id,root_id,depth,author_id,body) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, thread.ID, req.ParentID, root, depth, u.ID, body)
 		if e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		// As on Reddit, an author's own comment starts upvoted by them.
 		if _, e = tx.Exec(ctx, `INSERT INTO comment_votes(comment_id,user_id,value) VALUES($1,$2,1)`, id, u.ID); e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
 		if req.ParentID == nil {
 			for _, owner := range thread.Owners {
@@ -569,94 +574,91 @@ func (h *Host) Create(load Loader) http.HandlerFunc {
 			e = h.tell(ctx, tx, event)
 		}
 		if e != nil {
-			h.Problems.Internal(w, e)
-			return
+			return nil, e
 		}
-		h.answerOwn(w, r, tx, u, id, 201)
+		return h.answerOwn(ctx, tx, u, id)
 	}
 }
 
 // answerOwn commits and answers the writer's own comment as it now reads.
-func (h *Host) answerOwn(w http.ResponseWriter, r *http.Request, tx pgx.Tx, u Writer, id string, status int) {
-	ctx := r.Context()
+func (h *Host) answerOwn(ctx context.Context, tx pgx.Tx, u Writer, id string) (*operations.Answer[Comment], error) {
 	items, e := h.read(ctx, tx, false, `SELECT `+h.columns(false)+` FROM comments m WHERE m.id=$2`, u.ID, id)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	items[0].Author, items[0].AuthorAvatarPath = u.Nickname, u.AvatarPath
-	web.Respond(w, status, items[0])
+	return operations.With(*items[0]), nil
+}
+
+// EditInput is what Edit reads of a request.
+type EditInput struct {
+	ID
+	Body struct {
+		Body string `json:"body" doc:"The new text, under the same rules as a new comment's."`
+	}
 }
 
 // Edit changes the text of the writer's own comment.
-func (h *Host) Edit(w http.ResponseWriter, r *http.Request) {
-	u, ok := h.Writer(w, r)
-	if !ok {
-		return
+func (h *Host) Edit(ctx context.Context, in *EditInput) (*operations.Answer[Comment], error) {
+	u, e := h.Writer(ctx)
+	if e != nil {
+		return nil, e
 	}
-	var req struct {
-		Body string `json:"body"`
+	body, e := h.body(in.Body.Body)
+	if e != nil {
+		return nil, e
 	}
-	if !h.Problems.DecodeLimit(w, r, &req, 65536) {
-		return
-	}
-	body, ok := h.body(w, req.Body)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
 	tx, e := h.DB.Begin(ctx)
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	c, ok := h.lock(w, r, tx, "FOR UPDATE OF m")
-	if !ok {
-		return
+	c, e := h.lock(ctx, in.ID.ID, tx, "FOR UPDATE OF m")
+	if e != nil {
+		return nil, e
 	}
 	if c.gone {
-		h.Problems.Problem(w, 409, "COMMENT_DELETED", "评论已删除")
-		return
+		return nil, web.NewProblem(409, "COMMENT_DELETED", "评论已删除")
 	}
 	if c.authorID != u.ID {
-		h.Problems.Problem(w, 403, "FORBIDDEN", "只能编辑自己的评论")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只能编辑自己的评论")
 	}
 	if _, e = tx.Exec(ctx, `UPDATE comments SET body=$2,edited_at=now() WHERE id=$1 AND body<>$2`, c.id, body); e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
-	h.answerOwn(w, r, tx, u, c.id, 200)
+	return h.answerOwn(ctx, tx, u, c.id)
+}
+
+// Deleted is the answer of Delete.
+type Deleted struct {
+	OK     bool `json:"ok" const:"true"`
+	Purged bool `json:"purged" doc:"The comment had no replies and is gone, with any placeholders above it left only for it; false when it stays as a placeholder for its replies."`
 }
 
 // Delete lets an author delete, or a moderator remove, a comment. Without replies the row
 // disappears, together with any placeholder ancestors that only remained for this branch;
 // otherwise it becomes a placeholder.
-func (h *Host) Delete(w http.ResponseWriter, r *http.Request) {
-	u, ok := h.Writer(w, r)
-	if !ok {
-		return
+func (h *Host) Delete(ctx context.Context, in *ID) (*operations.Answer[Deleted], error) {
+	u, e := h.Writer(ctx)
+	if e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
 	tx, e := h.DB.Begin(ctx)
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	c, ok := h.lock(w, r, tx, "FOR UPDATE OF m")
-	if !ok {
-		return
+	c, e := h.lock(ctx, in.ID, tx, "FOR UPDATE OF m")
+	if e != nil {
+		return nil, e
 	}
 	column := "deleted_at"
 	if c.authorID != u.ID {
 		if !u.Moderator {
-			h.Problems.Problem(w, 403, "FORBIDDEN", "只能删除自己的评论")
-			return
+			return nil, web.NewProblem(403, "FORBIDDEN", "只能删除自己的评论")
 		}
 		column = "removed_at"
 	}
@@ -694,10 +696,9 @@ func (h *Host) Delete(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true, "purged": purged})
+	return operations.With(Deleted{true, purged}), nil
 }
 
 // Flat is a page of comments out of their threads, such as one player's.
@@ -705,53 +706,47 @@ type Flat struct {
 	Items    []*Comment `json:"items"`
 	Total    int        `json:"total"`
 	Page     int        `json:"page"`
-	PageSize int        `json:"pageSize"`
+	PageSize int        `json:"pageSize" doc:"Always 20."`
 }
 
-// ByAuthor is the public comment history of the player r's path names, newest (?sort=new) or
+// ByAuthorInput is what ByAuthor reads of a request.
+type ByAuthorInput struct {
+	PlayerID
+	Sort string "query:\"sort\" enum:\"new,top\" default:\"new\" doc:\"`new`: newest first; `top`: most upvotes first.\""
+	operations.Page
+}
+
+// ByAuthor is the public comment history of the player the path names, newest (?sort=new) or
 // top first: live comments on things on show.
-func (h *Host) ByAuthor(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (h *Host) ByAuthor(ctx context.Context, in *ByAuthorInput) (*operations.Answer[Flat], error) {
+	id := in.PlayerID.ID
 	if !account.ValidSubject(id) {
-		h.Problems.Problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, web.NewProblem(404, "USER_NOT_FOUND", "用户不存在")
 	}
 	order := "m.created_at DESC,m.id"
-	switch r.URL.Query().Get("sort") {
-	case "", "new":
-	case "top":
+	if in.Sort == "top" {
 		order = byUpvotes
-	default:
-		h.Problems.Problem(w, 400, "QUERY_INVALID", "排序方式必须为 new / top")
-		return
 	}
-	page, ok := h.Problems.Page(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	viewer := h.Viewer(r)
+	page := in.Page.Page
+	viewer := h.Viewer(ctx)
 	from := ` FROM comments m` + h.Joins + ` WHERE m.author_id=$2 AND m.deleted_at IS NULL AND m.removed_at IS NULL AND ` + h.Shown
 	tx, e := h.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	result := Flat{Page: page, PageSize: pageSize}
 	// The count does not report the viewer's votes, so the author becomes $1.
 	if e = tx.QueryRow(ctx, `SELECT count(*)`+strings.ReplaceAll(from, "$2", "$1"), id).Scan(&result.Total); e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	result.Items, e = h.read(ctx, tx, true, `SELECT `+h.columns(true)+from+` ORDER BY `+order+` LIMIT $3 OFFSET $4`, viewer, id, pageSize, (page-1)*pageSize)
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		h.Problems.Internal(w, e)
-		return
+		return nil, e
 	}
 	h.fillAuthors(ctx, result.Items)
-	web.Respond(w, 200, result)
+	return operations.With(result), nil
 }

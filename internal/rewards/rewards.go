@@ -22,10 +22,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/requester"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Header is the answer's header that says how many rewards the player has not seen.
@@ -114,8 +116,8 @@ func (c *counts) setLive(live bool) {
 // Reward is one thing a player was given, as a client shows it. Data is the kind's own.
 type Reward struct {
 	ID        int64           `json:"id"`
-	Kind      string          `json:"kind"`
-	Data      json.RawMessage `json:"data"`
+	Kind      string          "json:\"kind\" doc:\"What was given; matches `^[a-z][a-z_]{0,31}$`. Known kinds are `title`, `dan` and `don_item`; more may be added. A client shows the kinds it knows and marks the others seen with the rest.\""
+	Data      json.RawMessage "json:\"data\" values:\"any\" doc:\"The kind's own data, as it was when given; its shape is not fixed by this schema. `title`: `title` (the title: `id`, `name`, `nameTranslations`, `description`, `layers`, …), `service`, `courseTitle`, and `earned` when a rule gave it. `dan`: `index`, `verdict`, `gold`, `combo`. `don_item`: `part`, `itemId`, `service`, `courseTitle`, `earned`, and, added when fetched if the part is in the Don catalog, `name` (the part's name by language) and `3dCharaPath` (the part's icon, a path under the distribution root, see GET /distribution/source).\""
 	CreatedAt time.Time       `json:"createdAt"`
 }
 
@@ -303,56 +305,108 @@ func (s Store) Prune(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
-// Auth says who a request is from, answering it itself when nobody is (or, with write, when the
-// request may not change anything, such as a website's request without its CSRF token).
-type Auth func(w http.ResponseWriter, r *http.Request, write bool) (user string, ok bool)
+// Auth says who a request is from: a *web.Problem (401, or with write 403 for a request that may
+// not change anything, such as a website's request without its CSRF token) when nobody may ask.
+type Auth func(r *http.Request, write bool) (user string, err error)
 
-var answers = web.Problems{}
-
-// Routes is the rewards' API under prefix, for players auth signs in:
+// Routes serves the rewards' API on mux, for players auth signs in: at /api/game/rewards for the
+// game (with its token) when game, at /api/me/rewards for the website (with its session) when
+// not. The site mounts it once for each.
 //
 //	GET  <prefix>       → {"rewards": [Reward…]}, the ones not seen, oldest first
 //	POST <prefix>/seen  {"ids": [id…]} → {"marked": n}
-//
-// The site mounts it once for the website and once for the game, each with its own Auth.
-func (s Store) Routes(mux *http.ServeMux, prefix string, auth Auth) {
-	mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
-		user, ok := auth(w, r, false)
-		if !ok {
-			return
-		}
-		list, err := s.Unseen(r.Context(), user)
+func (s Store) Routes(mux *http.ServeMux, game bool, auth Auth) {
+	s.Operations(game, auth)(operations.New(mux, operations.Config{}))
+}
+
+type listRewardsResponse struct {
+	Rewards []Reward `json:"rewards" maxItems:"50"`
+}
+
+type markRewardsSeenInput struct {
+	Body struct {
+		IDs []int64 `json:"ids" minItems:"1" maxItems:"50" doc:"IDs of the rewards shown to the player."`
+	}
+}
+
+type markRewardsSeenResponse struct {
+	Marked int `json:"marked" doc:"The number of rewards this call marked seen."`
+}
+
+// Operations declares the rewards' API for the game or the website (Routes).
+func (s Store) Operations(game bool, auth Auth) func(huma.API) {
+	list := func(ctx context.Context, _ *struct{}) (*operations.Answer[listRewardsResponse], error) {
+		r := operations.Request(ctx)
+		user, err := auth(r, false)
 		if err != nil {
-			answers.Internal(w, err)
-			return
+			return nil, err
+		}
+		rewards, err := s.Unseen(ctx, user)
+		if err != nil {
+			return nil, err
 		}
 		if s.Describe != nil {
-			for i := range list {
-				list[i].Data = s.Describe(r, list[i].Kind, list[i].Data)
+			for i := range rewards {
+				rewards[i].Data = s.Describe(r, rewards[i].Kind, rewards[i].Data)
 			}
 		}
-		web.Respond(w, 200, map[string]any{"rewards": list})
-	})
-	mux.HandleFunc("POST "+prefix+"/seen", func(w http.ResponseWriter, r *http.Request) {
-		user, ok := auth(w, r, true)
-		if !ok {
-			return
-		}
-		var body struct {
-			IDs []int64 `json:"ids"`
-		}
-		if !answers.DecodeLimit(w, r, &body, 16<<10) {
-			return
-		}
-		if len(body.IDs) == 0 || len(body.IDs) > Limit {
-			answers.Problem(w, 422, "REWARDS_INVALID", "需要 1–50 个奖励 ID")
-			return
-		}
-		n, err := s.Seen(r.Context(), user, body.IDs)
+		return operations.With(listRewardsResponse{rewards}), nil
+	}
+	seen := func(ctx context.Context, in *markRewardsSeenInput) (*operations.Answer[markRewardsSeenResponse], error) {
+		user, err := auth(operations.Request(ctx), true)
 		if err != nil {
-			answers.Internal(w, err)
-			return
+			return nil, err
 		}
-		web.Respond(w, 200, map[string]int{"marked": n})
-	})
+		if len(in.Body.IDs) == 0 || len(in.Body.IDs) > Limit {
+			return nil, web.NewProblem(422, "REWARDS_INVALID", "需要 1–50 个奖励 ID")
+		}
+		n, err := s.Seen(ctx, user, in.Body.IDs)
+		if err != nil {
+			return nil, err
+		}
+		return operations.With(markRewardsSeenResponse{n}), nil
+	}
+	invalid := operations.Problem("`REWARDS_INVALID` `ids` is empty or has more than 50")
+	listOp := huma.Operation{
+		OperationID: "listMyRewards",
+		Method:      http.MethodGet,
+		Path:        "/me/rewards",
+		Tags:        []string{"Rewards"},
+		Summary:     "List unseen rewards",
+		Description: "What the signed-in player was given and has not seen yet, oldest first, at most 50. Fetch it when an answer's `X-Pending-Rewards` header is above 0, show the rewards, then mark them with `POST /me/rewards/seen` and fetch again while the header stays above 0.",
+		Responses:   map[string]*huma.Response{"200": {Description: "The unseen rewards."}},
+	}
+	seenOp := huma.Operation{
+		OperationID:  "markMyRewardsSeen",
+		Method:       http.MethodPost,
+		Path:         "/me/rewards/seen",
+		Tags:         []string{"Rewards"},
+		MaxBodyBytes: 16 << 10,
+		Summary:      "Mark rewards seen",
+		Description:  "Marks rewards of the signed-in player as seen. IDs of other players' rewards, of rewards already seen or of none are passed over without an error. The body may be at most 16 KiB.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "How many rewards were marked by this call."},
+			"422": invalid,
+		},
+	}
+	if game {
+		listOp.OperationID, listOp.Path, listOp.Tags = "listGameRewards", "/game/rewards", []string{"Game"}
+		listOp.Summary = "List the player's unseen rewards"
+		listOp.Description = "What the signed-in player was given and has not seen yet (titles, 段位 badges, Don parts…), oldest first, at most 50 per call. Every answer to a request with a valid game token carries the header `X-Pending-Rewards: <n>`; a game that sees more than 0 fetches the rewards here, shows them and marks them seen with `POST /game/rewards/seen`. The same rewards are at `/me/rewards` for the website."
+		seenOp.OperationID, seenOp.Path, seenOp.Tags = "markGameRewardsSeen", "/game/rewards/seen", []string{"Game"}
+		seenOp.Summary = "Mark rewards as seen"
+		seenOp.Description = "Marks the signed-in player's rewards of these IDs seen. IDs of other players' rewards, or of ones already seen, are passed over. A game marks the kinds it cannot draw as well. The body is at most 16 KiB."
+		listOp.Security, seenOp.Security = operations.GameToken, operations.GameToken
+		listOp.Responses["401"], seenOp.Responses["401"] = operations.Unauthorized, operations.Unauthorized
+	} else {
+		listOp, seenOp = operations.WithSession(listOp, false), operations.WithSession(seenOp, true)
+	}
+	return func(api huma.API) {
+		operations.Register(api, listOp, list)
+		operations.Register(api, seenOp, seen)
+	}
+}
+
+func init() {
+	operations.Describe(Reward{}, "One thing a player was given, as a client shows it.")
 }

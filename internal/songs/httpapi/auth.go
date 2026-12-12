@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // User is someone signed in, as the account center describes them; what IsAdmin means here
@@ -77,40 +80,90 @@ func (s *Server) gameSession(r *http.Request) (session, error) {
 	return v, signin.RecordActivity(r.Context(), s.DB, v.User.ID, false, rules.GameLogin)
 }
 func (s *Server) required(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
+	v, e := s.signedIn(r, csrf)
+	return v, !answered(w, e)
+}
+
+var (
+	errSignIn = web.NewProblem(http.StatusUnauthorized, "UNAUTHORIZED", "请先登录")
+	errCSRF   = web.NewProblem(http.StatusForbidden, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
+)
+
+// signedIn is who request r is from, as an operation's error: 401 when nobody is signed in and,
+// with csrf, 403 when a website's request lacks the session's CSRF token.
+func (s *Server) signedIn(r *http.Request, csrf bool) (session, error) {
 	v, e := s.current(r)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return v, errSignIn
+	}
 	if e != nil {
-		if errors.Is(e, pgx.ErrNoRows) {
-			problem(w, 401, "UNAUTHORIZED", "请先登录")
-		} else {
-			internal(w, e)
-		}
-		return v, false
+		return v, e
 	}
 	// A game signs in with a token, not a cookie: there is nothing for CSRF to protect.
 	if csrf && !isGameRequest(r) && r.Header.Get("X-CSRF-Token") != v.CSRF {
-		problem(w, 403, "CSRF_INVALID", "会话已更新，请刷新页面后重试")
-		return v, false
+		return v, errCSRF
 	}
-	return v, true
-}
-func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	v, e := s.current(r)
-	if errors.Is(e, pgx.ErrNoRows) {
-		web.Respond(w, 200, map[string]any{"user": nil, "csrfToken": ""})
-		return
-	}
-	if e != nil {
-		internal(w, e)
-		return
-	}
-	web.Respond(w, 200, map[string]any{"user": account.Show(v.User), "csrfToken": v.CSRF})
+	return v, nil
 }
 
-// Require is who a request is from, for routes outside this server (such as package rewards'):
-// the game by its token on a path under /api/game/, the website by its session elsewhere.
-// It answers the request itself when nobody is signed in, or, with write, when a website's
-// request lacks its CSRF token.
-func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
-	v, ok := s.required(w, r, write)
-	return v.User.ID, ok
+// user is signedIn for an operation's handler.
+func (s *Server) user(ctx context.Context, csrf bool) (session, error) {
+	return s.signedIn(operations.Request(ctx), csrf)
+}
+
+// answered answers err, a problem or an internal error, unless it is nil; it says whether it
+// answered.
+func answered(w http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	if p, ok := err.(*web.Problem); ok {
+		problem(w, p.Status, p.Code, p.Message)
+	} else {
+		internal(w, err)
+	}
+	return true
+}
+
+// getSourceMeResponse is who is signed in on the source's website, if anyone.
+type getSourceMeResponse struct {
+	User      *account.Shown `json:"user" null:"true" doc:"Null when nobody is signed in."`
+	CSRFToken string         `json:"csrfToken" doc:"The session's CSRF token; empty for a guest."`
+}
+
+func (s *Server) me(ctx context.Context, _ *struct{}) (*operations.Answer[getSourceMeResponse], error) {
+	v, e := s.current(operations.Request(ctx))
+	if errors.Is(e, pgx.ErrNoRows) {
+		return operations.With(getSourceMeResponse{}), nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	shown := account.Show(v.User)
+	return operations.With(getSourceMeResponse{&shown, v.CSRF}), nil
+}
+
+// Signed is who a request is from, for a part of the site that only needs to know who asks
+// (package rewards, package battle): the game by its token on a path under /api/game/, the
+// website by its session elsewhere. A *web.Problem when nobody is signed in, or, with write,
+// when a website's request lacks its CSRF token.
+func (s *Server) Signed(r *http.Request, write bool) (string, error) {
+	v, err := s.signedIn(r, write)
+	return v.User.ID, err
+}
+
+// sessionOperations declares who is signed in.
+func (s *Server) sessionOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "getSourceMe",
+		Method:      http.MethodGet,
+		Path:        "/me",
+		Tags:        []string{"Sign-in"},
+		Summary:     "Get the signed-in user in a source",
+		Description: "Who the website session belongs to, as this source sees them: `isAdmin` says whether the user is a manager of this source (may edit or delete anyone's charts here and, on `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`. `csrfToken` is the value every non-GET request made with the session must send in the `X-CSRF-Token` header.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The signed-in user, or `user: null` for a guest"},
+		},
+	}, s.me)
 }

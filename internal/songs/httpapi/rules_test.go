@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"slices"
 	"strings"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"

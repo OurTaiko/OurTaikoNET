@@ -11,11 +11,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/songs/teststore"
 	"ourtaiko.dev/net/internal/web"

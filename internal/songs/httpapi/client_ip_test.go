@@ -2,8 +2,9 @@ package httpapi
 
 import (
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	"ourtaiko.dev/net/internal/web"
 )

@@ -10,12 +10,15 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/files"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Notification kinds the server emits, in the order the settings page lists
@@ -112,9 +115,9 @@ func notifyUpvoteMilestone(ctx context.Context, db execer, kind, recipient strin
 }
 
 type NotificationActor struct {
-	ID         string `json:"id"`
+	ID         string `json:"id" doc:"User ID."`
 	Nickname   string `json:"nickname"`
-	AvatarPath string `json:"avatarPath"`
+	AvatarPath string `json:"avatarPath" doc:"The user's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none."`
 }
 
 // NotificationChart is the song a notice is about, by its ID: the website reads the chart for
@@ -124,33 +127,43 @@ type NotificationChart struct {
 }
 type NotificationDan struct {
 	ID    string            `json:"id"`
-	Title map[string]string `json:"title"`
+	Title map[string]string `json:"title" nullable:"true" doc:"The course's title in each language."`
 }
 type NotificationComment struct {
 	ID       string  `json:"id"`
-	ParentID *string `json:"parentId"`
-	Excerpt  string  `json:"excerpt"`
+	ParentID *string `json:"parentId" nullable:"true"`
+	Excerpt  string  `json:"excerpt" doc:"The first 200 characters of the comment."`
 }
 type Notification struct {
 	ID        string               `json:"id"`
-	Kind      string               `json:"kind"`
+	Kind      string               "json:\"kind\" doc:\"What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `dan_change_result` or `chart_collaboration`. Clients should pass over kinds they do not know.\""
 	CreatedAt time.Time            `json:"createdAt"`
 	Read      bool                 `json:"read"`
-	Actor     *NotificationActor   `json:"actor"`
-	Chart     *NotificationChart   `json:"chart"`
-	Dan       *NotificationDan     `json:"dan"`
-	Comment   *NotificationComment `json:"comment"`
-	Data      map[string]any       `json:"data"`
+	Actor     *NotificationActor   `json:"actor" null:"true" doc:"Who did it; null when nobody is named."`
+	Chart     *NotificationChart   `json:"chart" null:"true"`
+	Dan       *NotificationDan     `json:"dan" null:"true"`
+	Comment   *NotificationComment `json:"comment" null:"true"`
+	Data      map[string]any       "json:\"data\" doc:\"Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).\""
 }
 type NotificationPage struct {
 	Items    []Notification `json:"items"`
-	Total    int            `json:"total"`
-	Unread   int            `json:"unread"`
+	Total    int            `json:"total" doc:"Notices matching the filter."`
+	Unread   int            `json:"unread" doc:"The caller's unread notices, whatever the filter."`
 	Page     int            `json:"page"`
-	PageSize int            `json:"pageSize"`
+	PageSize int            `json:"pageSize" const:"20"`
 }
 
 const notificationPageSize = 20
+
+// listNotificationsInput is GET /me/notifications's.
+type listNotificationsInput struct {
+	Filter string `query:"filter" enum:"all,unread" default:"all"`
+	operations.Page
+}
+
+type countUnreadNotificationsResponse struct {
+	Count int `json:"count"`
+}
 
 // Notices about charts that are no longer public or comments that were deleted
 // stay stored but are not shown; n is the notice, $1 the recipient.
@@ -159,29 +172,19 @@ const visibleNotification = `n.recipient_id=$1
  AND (n.dan_id IS NULL OR EXISTS(SELECT 1 FROM dan_courses d WHERE d.id=n.dan_id AND d.status='published'))
  AND (n.comment_id IS NULL OR EXISTS(SELECT 1 FROM comments m WHERE m.id=n.comment_id AND m.deleted_at IS NULL AND m.removed_at IS NULL))`
 
-func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) listNotifications(ctx context.Context, in *listNotificationsInput) (*operations.Answer[NotificationPage], error) {
+	u, e := s.user(ctx, false)
+	if e != nil {
+		return nil, e
 	}
-	page, ok := answers.Page(w, r)
-	if !ok {
-		return
-	}
+	page := in.Page.Page
 	filter := visibleNotification
-	switch r.URL.Query().Get("filter") {
-	case "", "all":
-	case "unread":
+	if in.Filter == "unread" {
 		filter += ` AND n.read_at IS NULL`
-	default:
-		problem(w, 400, "QUERY_INVALID", "筛选必须为 all / unread")
-		return
 	}
-	ctx := r.Context()
 	tx, e := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	result := NotificationPage{Items: []Notification{}, Page: page, PageSize: notificationPageSize}
@@ -190,15 +193,13 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		result.Total = result.Unread
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	rows, e := tx.Query(ctx, `SELECT n.id,n.kind,n.created_at,n.read_at IS NOT NULL,n.actor_id,n.chart_id,n.dan_id,d.title,n.comment_id,m.parent_id,left(m.body,200),n.data || CASE WHEN i.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('status',i.status) END
 	 FROM notifications n LEFT JOIN dan_courses d ON d.id=n.dan_id LEFT JOIN comments m ON m.id=n.comment_id LEFT JOIN chart_collaborations i ON i.id=n.collaboration_id
 	 WHERE `+filter+` ORDER BY n.created_at DESC,n.id LIMIT $2 OFFSET $3`, u.User.ID, notificationPageSize, (page-1)*notificationPageSize)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	actors := []string{}
 	for rows.Next() {
@@ -208,8 +209,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		var danTitle []byte
 		if e = rows.Scan(&n.ID, &n.Kind, &n.CreatedAt, &n.Read, &actor, &chartID, &danID, &danTitle, &commentID, &parentID, &excerpt, &n.Data); e != nil {
 			rows.Close()
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if actor != nil {
 			n.Actor = &NotificationActor{ID: *actor}
@@ -232,8 +232,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if len(actors) > 0 {
 		profiles := s.publicProfiles(ctx, actors)
@@ -244,166 +243,187 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	web.Respond(w, 200, result)
+	return operations.With(result), nil
 }
 
-func (s *Server) unreadNotifications(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) unreadNotifications(ctx context.Context, _ *struct{}) (*operations.Answer[countUnreadNotificationsResponse], error) {
+	u, e := s.user(ctx, false)
+	if e != nil {
+		return nil, e
 	}
 	var count int
-	if e := s.DB.QueryRow(r.Context(), `SELECT count(*) FROM notifications n WHERE `+visibleNotification+` AND n.read_at IS NULL`, u.User.ID).Scan(&count); e != nil {
-		internal(w, e)
-		return
+	if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM notifications n WHERE `+visibleNotification+` AND n.read_at IS NULL`, u.User.ID).Scan(&count); e != nil {
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]int{"count": count})
+	return operations.With(countUnreadNotificationsResponse{count}), nil
 }
 
 // readAllNotifications marks the listed notices read, or all of them when the
 // request names none.
-func (s *Server) readAllNotifications(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+// NotificationRef names one of the caller's notices.
+type NotificationRef struct {
+	ID string `path:"id" doc:"Notification ID."`
+}
+
+type markNotificationsReadInput struct {
+	Body struct {
+		IDs []string `json:"ids" required:"false" nullable:"true" maxItems:"100" doc:"Notices to mark read; leave out (or null) for all. An empty array marks none."`
 	}
-	var req struct {
-		IDs []string `json:"ids"`
+}
+
+func (s *Server) readAllNotifications(ctx context.Context, in *markNotificationsReadInput) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	if !decode(w, r, &req) {
-		return
+	ids := in.Body.IDs
+	if len(ids) > 100 {
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "一次最多标记 100 条通知")
 	}
-	if len(req.IDs) > 100 {
-		problem(w, 400, "REQUEST_INVALID", "一次最多标记 100 条通知")
-		return
-	}
-	var e error
-	if req.IDs == nil {
-		_, e = s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL`, u.User.ID)
+	if ids == nil {
+		_, err = s.DB.Exec(ctx, `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL`, u.User.ID)
 	} else {
-		_, e = s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL AND id=ANY($2)`, u.User.ID, req.IDs)
+		_, err = s.DB.Exec(ctx, `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL AND id=ANY($2)`, u.User.ID, ids)
 	}
-	if e != nil {
-		internal(w, e)
-		return
+	if err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
-func (s *Server) markNotification(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+type markNotificationInput struct {
+	NotificationRef
+	Body struct {
+		Read *bool `json:"read" required:"true" nullable:"false"`
 	}
-	var req struct {
-		Read *bool `json:"read"`
+}
+
+func (s *Server) markNotification(ctx context.Context, in *markNotificationInput) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	if !decode(w, r, &req) {
-		return
+	if in.Body.Read == nil {
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "缺少 read")
 	}
-	if req.Read == nil {
-		problem(w, 400, "REQUEST_INVALID", "缺少 read")
-		return
-	}
-	tag, e := s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=CASE WHEN $3 THEN COALESCE(read_at,now()) END WHERE id=$1 AND recipient_id=$2`, r.PathValue("id"), u.User.ID, *req.Read)
-	if e != nil {
-		internal(w, e)
-		return
+	tag, err := s.DB.Exec(ctx, `UPDATE notifications SET read_at=CASE WHEN $3 THEN COALESCE(read_at,now()) END WHERE id=$1 AND recipient_id=$2`, in.ID, u.User.ID, *in.Body.Read)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "NOTIFICATION_NOT_FOUND", "通知不存在")
-		return
+		return nil, web.NewProblem(404, "NOTIFICATION_NOT_FOUND", "通知不存在")
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
-func (s *Server) dismissNotification(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) dismissNotification(ctx context.Context, in *NotificationRef) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	tag, e := s.DB.Exec(r.Context(), `DELETE FROM notifications n WHERE id=$1 AND recipient_id=$2 AND NOT EXISTS(SELECT 1 FROM chart_collaborations i WHERE i.id=n.collaboration_id AND i.status='pending')`, r.PathValue("id"), u.User.ID)
-	if e != nil {
-		internal(w, e)
-		return
+	tag, err := s.DB.Exec(ctx, `DELETE FROM notifications n WHERE id=$1 AND recipient_id=$2 AND NOT EXISTS(SELECT 1 FROM chart_collaborations i WHERE i.id=n.collaboration_id AND i.status='pending')`, in.ID, u.User.ID)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "NOTIFICATION_NOT_FOUND", "通知不存在")
-		return
+		return nil, web.NewProblem(404, "NOTIFICATION_NOT_FOUND", "通知不存在")
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
-type notificationSetting struct {
-	Kind    string `json:"kind"`
+// NotificationSetting is whether a player gets a kind of notice.
+type NotificationSetting struct {
+	Kind    string `json:"kind" schema:"MutableNotificationKind"`
 	Enabled bool   `json:"enabled"`
 }
 
-func (s *Server) writeNotificationSettings(w http.ResponseWriter, r *http.Request, user string) {
-	rows, e := s.DB.Query(r.Context(), `SELECT kind FROM notification_mutes WHERE user_id=$1`, user)
+// NotificationSettings is every mutable kind of notice, in the order the settings page lists
+// them, with whether the player gets it.
+type NotificationSettings struct {
+	Items []NotificationSetting `json:"items" doc:"Every mutable kind, in the order the settings page lists them."`
+}
+
+// settingsOf is every mutable kind of notice with whether user has it on.
+func (s *Server) settingsOf(ctx context.Context, user string) (NotificationSettings, error) {
+	rows, e := s.DB.Query(ctx, `SELECT kind FROM notification_mutes WHERE user_id=$1`, user)
 	if e != nil {
-		internal(w, e)
-		return
+		return NotificationSettings{}, e
 	}
 	muted, e := pgx.CollectRows(rows, pgx.RowTo[string])
 	if e != nil {
-		internal(w, e)
-		return
+		return NotificationSettings{}, e
 	}
-	items := make([]notificationSetting, len(notificationKinds))
+	items := make([]NotificationSetting, len(notificationKinds))
 	for i, kind := range notificationKinds {
-		items[i] = notificationSetting{kind, !slices.Contains(muted, kind)}
+		items[i] = NotificationSetting{kind, !slices.Contains(muted, kind)}
 	}
-	web.Respond(w, 200, map[string]any{"items": items})
+	return NotificationSettings{items}, nil
 }
 
-func (s *Server) notificationSettings(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if ok {
-		s.writeNotificationSettings(w, r, u.User.ID)
+func (s *Server) notificationSettings(ctx context.Context, _ *struct{}) (*operations.Answer[NotificationSettings], error) {
+	u, e := s.user(ctx, false)
+	if e != nil {
+		return nil, e
+	}
+	settings, e := s.settingsOf(ctx, u.User.ID)
+	if e != nil {
+		return nil, e
+	}
+	return operations.With(settings), nil
+}
+
+// NotificationSettingsPatch is {"<kind>": true|false, ...}; omitted kinds keep their setting.
+type NotificationSettingsPatch map[string]bool
+
+// Schema describes the patch as a map from mutable kinds.
+func (NotificationSettingsPatch) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{
+		Type:                 "object",
+		Description:          "A map of notification kind to whether it is enabled.",
+		AdditionalProperties: &huma.Schema{Type: "boolean"},
+		Extensions:           map[string]any{"propertyNames": operations.Ref("MutableNotificationKind")},
 	}
 }
 
-// updateNotificationSettings takes {"<kind>": true|false, ...}; omitted kinds keep
-// their setting. Turning a kind off stops new notices; existing ones remain.
-func (s *Server) updateNotificationSettings(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+type updateNotificationSettingsInput struct {
+	Body NotificationSettingsPatch
+}
+
+// updateNotificationSettings turns kinds on or off. Turning a kind off stops new notices;
+// existing ones remain.
+func (s *Server) updateNotificationSettings(ctx context.Context, in *updateNotificationSettingsInput) (*operations.Answer[NotificationSettings], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var req map[string]bool
-	if !decode(w, r, &req) {
-		return
-	}
-	for kind := range req {
+	for kind := range in.Body {
 		if !slices.Contains(notificationKinds, kind) {
-			problem(w, 400, "NOTIFICATION_KIND_INVALID", "未知的通知类型")
-			return
+			return nil, web.NewProblem(400, "NOTIFICATION_KIND_INVALID", "未知的通知类型")
 		}
 	}
-	ctx := r.Context()
-	tx, e := s.DB.Begin(ctx)
-	if e != nil {
-		internal(w, e)
-		return
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	for kind, enabled := range req {
+	for kind, enabled := range in.Body {
 		if enabled {
-			_, e = tx.Exec(ctx, `DELETE FROM notification_mutes WHERE user_id=$1 AND kind=$2`, u.User.ID, kind)
+			_, err = tx.Exec(ctx, `DELETE FROM notification_mutes WHERE user_id=$1 AND kind=$2`, u.User.ID, kind)
 		} else {
-			_, e = tx.Exec(ctx, `INSERT INTO notification_mutes(user_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, u.User.ID, kind)
+			_, err = tx.Exec(ctx, `INSERT INTO notification_mutes(user_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, u.User.ID, kind)
 		}
-		if e != nil {
-			internal(w, e)
-			return
+		if err != nil {
+			return nil, err
 		}
 	}
-	if e = tx.Commit(ctx); e != nil {
-		internal(w, e)
-		return
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
 	}
-	s.writeNotificationSettings(w, r, u.User.ID)
+	settings, err := s.settingsOf(ctx, u.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(settings), nil
 }
 
 // PruneNotifications drops read notices after 90 days and unread ones after a year.
@@ -431,4 +451,112 @@ func (s *Server) RunNotificationPrune(ctx context.Context) {
 // execer is the pool or a transaction.
 type execer interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func init() {
+	operations.Describe(NotificationChart{}, "The chart a notice is about, by its ID alone.")
+}
+
+// notificationOperations declares the signed-in player's notices.
+func (s *Server) notificationOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "markNotificationsRead",
+		Method:      http.MethodPost,
+		Path:        "/me/notifications/read",
+		Tags:        []string{"Notifications"},
+		Summary:     "Mark notifications read",
+		Description: "Requires sign-in. Marks the listed notices read, or every unread notice of the caller when `ids` is absent or null. IDs that are not the caller's are ignored.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"400": operations.Problem("`REQUEST_INVALID` more than 100 IDs"),
+		},
+	}, true), s.readAllNotifications)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "markNotification",
+		Method:      http.MethodPatch,
+		Path:        "/me/notifications/{id}",
+		Tags:        []string{"Notifications"},
+		Summary:     "Mark one notification read or unread",
+		Description: "Requires sign-in. Sets one of the caller's notices read or unread.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"400": operations.Problem("`REQUEST_INVALID` `read` missing"),
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND`"),
+		},
+	}, true), s.markNotification)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "dismissNotification",
+		Method:      http.MethodDelete,
+		Path:        "/me/notifications/{id}",
+		Tags:        []string{"Notifications"},
+		Summary:     "Dismiss a notification",
+		Description: "Requires sign-in. Deletes one of the caller's notices. A collaboration invitation that is still pending cannot be dismissed (it answers 404); respond to it first.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND` no such notice of the caller's, or a pending invitation"),
+		},
+	}, true), s.dismissNotification)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "respondToCollaborationInvitation",
+		Method:      http.MethodPost,
+		Path:        "/me/notifications/{id}/respond",
+		Tags:        []string{"Notifications"},
+		Summary:     "Accept or decline a collaboration invitation",
+		Description: "Requires sign-in. Answers the invitation a notice of kind `chart_collaboration` carries: accepting makes the caller an owner of the chart. The notice is marked read. Repeating the same answer is accepted and changes nothing.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The invitation's status now."},
+			"400": operations.Problem("`REQUEST_INVALID` `accept` missing"),
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND` no such invitation notice of the caller's, `CHART_NOT_FOUND` the chart is no longer published"),
+			"409": operations.Problem("`INVITATION_REVOKED`, `INVITATION_RESOLVED` already answered the other way, `INVITATION_INVALID` the inviter is no longer an owner"),
+		},
+	}, true), s.respondCollaboration)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateNotificationSettings",
+		Method:      http.MethodPut,
+		Path:        "/me/notification-settings",
+		Tags:        []string{"Notifications"},
+		Summary:     "Update your notification settings",
+		Description: "Requires sign-in. Turns kinds of notice on or off; kinds left out keep their setting. Turning a kind off stops new notices; existing ones remain.",
+		RequestBody: &huma.RequestBody{Content: map[string]*huma.MediaType{"application/json": {
+			Example: map[string]bool{"chart_upvotes": false, "comment_reply": true},
+		}}},
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Every mutable kind with its setting now."},
+			"400": operations.Problem("`NOTIFICATION_KIND_INVALID` a key is not a mutable kind"),
+		},
+	}, true), s.updateNotificationSettings)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listNotifications",
+		Method:      http.MethodGet,
+		Path:        "/me/notifications",
+		Tags:        []string{"Notifications"},
+		Summary:     "List your notifications",
+		Description: "Requires sign-in. The caller's notices in this source, newest first, 20 a page. Notices about a chart or course that is no longer published, or a comment that was deleted, are not shown.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of notices."},
+			"400": operations.Problem("`QUERY_INVALID` unknown `filter` or bad `page`"),
+		},
+	}, false), s.listNotifications)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "countUnreadNotifications",
+		Method:      http.MethodGet,
+		Path:        "/me/notifications/unread",
+		Tags:        []string{"Notifications"},
+		Summary:     "Count your unread notifications",
+		Description: "Requires sign-in. How many of the caller's visible notices in this source are unread.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The unread count."},
+		},
+	}, false), s.unreadNotifications)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "getNotificationSettings",
+		Method:      http.MethodGet,
+		Path:        "/me/notification-settings",
+		Tags:        []string{"Notifications"},
+		Summary:     "Get your notification settings",
+		Description: "Requires sign-in. Which kinds of notice the caller receives in this source. Kinds about the caller's own content (`upload_result`, `playlist_removed`, `dan_change_result`, `chart_collaboration`) are not listed and cannot be muted.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Every mutable kind with its setting."},
+		},
+	}, false), s.notificationSettings)
 }

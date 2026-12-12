@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -21,18 +20,18 @@ import (
 // Announcement is one of them.
 type Announcement struct {
 	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Body        string    `json:"body"`
-	Pinned      bool      `json:"pinned"`
+	Title       string    `json:"title" doc:"One line, 1–80 characters. Plain text."`
+	Body        string    "json:\"body\" doc:\"Markdown source, at most 4000 characters, lines ending in `\\\\n`. Render it without running HTML.\""
+	Pinned      bool      `json:"pinned" doc:"Pinned announcements are listed first."`
 	PublishedAt time.Time `json:"publishedAt"`
 	// How many comments are under it, replies among them.
-	CommentCount int `json:"commentCount"`
+	CommentCount int `json:"commentCount" doc:"How many comments are under it, replies included."`
 }
 
 // AnnouncementPage is one page of them, in the order they are shown.
 type AnnouncementPage struct {
 	Items    []Announcement `json:"items"`
-	Total    int            `json:"total"`
+	Total    int            `json:"total" doc:"How many announcements there are in all."`
 	Page     int            `json:"page"`
 	PageSize int            `json:"pageSize"`
 }
@@ -47,71 +46,6 @@ const (
 
 	announcementColumns = `id,title,body,pinned,published_at,comment_count`
 )
-
-// announcements is GET /api/announcements, public: pinned ones first, then the newest,
-// ?pageSize= (1 to 50, 20 when there is none) of them at a time from ?page=.
-func (s *Server) announcements(w http.ResponseWriter, r *http.Request) {
-	page, ok := answers.Page(w, r)
-	if !ok {
-		return
-	}
-	pageSize := defaultAnnouncementPageSize
-	if raw := r.URL.Query().Get("pageSize"); raw != "" {
-		var err error
-		if pageSize, err = strconv.Atoi(raw); err != nil || pageSize < 1 || pageSize > maxAnnouncementPageSize {
-			problem(w, 400, "QUERY_INVALID", "每页数量必须在 1 到 50 之间")
-			return
-		}
-	}
-	ctx := r.Context()
-	// One reading of the table, so the count and the page are of the same moment.
-	rows, err := s.DB.Query(ctx, `WITH shown AS (SELECT `+announcementColumns+` FROM net.announcements)
- SELECT (SELECT count(*) FROM shown),page.* FROM (SELECT NULL) one
- LEFT JOIN LATERAL (SELECT * FROM shown ORDER BY pinned DESC,published_at DESC,id LIMIT $1 OFFSET $2) page ON true`,
-		pageSize, (page-1)*pageSize)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	defer rows.Close()
-	answer := AnnouncementPage{Items: []Announcement{}, Page: page, PageSize: pageSize}
-	for rows.Next() {
-		// A page past the end is one row of the count alone.
-		var (
-			id, title, body *string
-			pinned          *bool
-			publishedAt     *time.Time
-			commentCount    *int
-		)
-		if err = rows.Scan(&answer.Total, &id, &title, &body, &pinned, &publishedAt, &commentCount); err != nil {
-			internal(w, err)
-			return
-		}
-		if id != nil {
-			answer.Items = append(answer.Items, Announcement{ID: *id, Title: *title, Body: *body, Pinned: *pinned, PublishedAt: *publishedAt, CommentCount: *commentCount})
-		}
-	}
-	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, answer)
-}
-
-// announcement is GET /api/announcements/{id}, public: that one.
-func (s *Server) announcement(w http.ResponseWriter, r *http.Request) {
-	rows, _ := s.DB.Query(r.Context(), `SELECT `+announcementColumns+` FROM net.announcements WHERE id=$1`, r.PathValue("id"))
-	found, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Announcement])
-	if errors.Is(err, pgx.ErrNoRows) {
-		problem(w, 404, "ANNOUNCEMENT_NOT_FOUND", "公告不存在")
-		return
-	}
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	web.Respond(w, 200, found)
-}
 
 // announcementInput is what the administrator writes of an announcement.
 type announcementInput struct {

@@ -7,16 +7,20 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"ourtaiko.dev/net/internal/files"
+
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/rewards/grants"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Title is one title. Layers is how a nameplate wearing it looks; Style is the band of the six
@@ -30,13 +34,13 @@ import (
 type Title struct {
 	ID               string          `json:"id"`
 	Name             string          `json:"name"`
-	NameTranslations json.RawMessage `json:"nameTranslations"`
+	NameTranslations json.RawMessage "json:\"nameTranslations\" values:\"string\" doc:\"The name in other languages (`zh-Hans`, `en`, `ja`, `ko`).\""
 	Description      string          `json:"description"`
-	Obtain           string          `json:"obtain"`
-	Style            string          `json:"style"`
+	Obtain           string          `json:"obtain" doc:"How the title is obtained, in the title managers' words; set when a title is made public."`
+	Style            string          "json:\"style\" doc:\"The band that game versions released before the layers draw for the title, one of the six they know (`wood`, `teal`, `wood2`, `purple`, `gold`, `rainbow`). A title saved now gets `wood`, `gold`, `purple` or `rainbow`, the nearest to its own band.\""
 	Layers           Layers          `json:"layers"`
-	Visibility       string          `json:"visibility"`
-	OwnerID          *string         `json:"ownerId"`
+	Visibility       string          `json:"visibility" enum:"private,public"`
+	OwnerID          *string         `json:"ownerId" nullable:"true" doc:"The player who made it; null for the titles the title managers make themselves."`
 }
 
 const private, public = "private", "public"
@@ -50,10 +54,10 @@ const private, public = "private", "public"
 // whole plate instead of cutting it to the band. Of a request only IDs and EffectOverflow are
 // read.
 type Layers struct {
-	Band           string      `json:"band"`
-	Effect         *string     `json:"effect"`
-	Icon           *string     `json:"icon"`
-	EffectOverflow bool        `json:"effectOverflow"`
+	Band           string      "json:\"band\" doc:\"The band's name, `band/<name>`.\""
+	Effect         *string     "json:\"effect\" nullable:\"true\" doc:\"The effect's name, `effect/<name>`; null for none.\""
+	Icon           *string     "json:\"icon\" nullable:\"true\" doc:\"The icon's name, `icon/<name>`; null for none.\""
+	EffectOverflow bool        `json:"effectOverflow" doc:"Whether the effect is drawn over the whole plate instead of being cut to the band."`
 	IDs            LayerIDs    `json:"ids"`
 	Hashes         LayerHashes `json:"hashes"`
 }
@@ -61,16 +65,16 @@ type Layers struct {
 // LayerIDs are the layers' parts by number (title_items.id), none where there is no layer.
 type LayerIDs struct {
 	Band   int  `json:"band"`
-	Effect *int `json:"effect"`
-	Icon   *int `json:"icon"`
+	Effect *int `json:"effect" nullable:"true" doc:"Null where there is no effect."`
+	Icon   *int `json:"icon" nullable:"true" doc:"Null where there is no icon."`
 }
 
 // LayerHashes are the SHA-256 of each layer's file (title_items.hash), none where there is no
 // layer.
 type LayerHashes struct {
 	Band   string  `json:"band"`
-	Effect *string `json:"effect"`
-	Icon   *string `json:"icon"`
+	Effect *string `json:"effect" nullable:"true"`
+	Icon   *string `json:"icon" nullable:"true"`
 }
 
 // into is where a row's layerColumns go.
@@ -109,10 +113,10 @@ func wearable(ctx context.Context, db queryer, ids LayerIDs) (style string, know
 // emblem has two layers, like a song's crown: Gold (verdict 4–6) colours the text, Combo picks
 // the ring: 0 銀粋, 1 金粋 (full combo), 2 虹粋 (all 良).
 type DanBadge struct {
-	Index      int       `json:"index"`
-	Verdict    int       `json:"verdict"`
-	Gold       bool      `json:"gold"`
-	Combo      int       `json:"combo"`
+	Index      int       `json:"index" doc:"The 段位's number: 6 (五級) to 24 (達人)."`
+	Verdict    int       `json:"verdict" doc:"The best verdict: 1–3 red, 4–6 gold; within each, pass, full combo, all good."`
+	Gold       bool      `json:"gold" doc:"Verdict 4–6."`
+	Combo      int       `json:"combo" doc:"The emblem's ring: 0 pass, 1 full combo, 2 all good."`
 	AchievedAt time.Time `json:"achievedAt"`
 }
 
@@ -129,11 +133,11 @@ func (d *DanBadge) tiers() {
 // Nameplate is what a player wears, as the game and the websites draw it.
 type Nameplate struct {
 	UserID     string    `json:"userId"`
-	Nickname   string    `json:"nickname"`
-	AvatarPath string    `json:"avatarPath"`
-	Title      *Title    `json:"title"`
-	Dan        *DanBadge `json:"dan"`
-	ShowDan    bool      `json:"showDan"`
+	Nickname   string    `json:"nickname" doc:"Empty when the account center was not asked or did not answer."`
+	AvatarPath string    `json:"avatarPath" doc:"The avatar's path under the distribution root (see GET /distribution/source); may be empty."`
+	Title      *Title    `json:"title" null:"true" doc:"The title chosen, while the player still holds it; null for none."`
+	Dan        *DanBadge `json:"dan" null:"true" doc:"The player's highest 段位; null when they have none or hide it."`
+	ShowDan    bool      `json:"showDan" doc:"Whether the player shows their 段位 (true until they choose otherwise)."`
 }
 
 var titleID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -229,102 +233,115 @@ func (s *Server) nameplate(ctx context.Context, db queryer, id string) (Nameplat
 	return plate, nil
 }
 
+// PlayerRef is the path's ID of a player.
+type PlayerRef struct {
+	ID string `path:"id" doc:"The player's account ID (32 lowercase hexadecimal digits)."`
+}
+
 // userNameplate is GET /api/users/{id}/nameplate, public: the game reads it for each
 // signed-in seat. Nickname and avatar are empty while the account center does not answer.
-func (s *Server) userNameplate(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	id := r.PathValue("id")
-	if !account.ValidSubject(id) {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+func (s *Server) userNameplate(ctx context.Context, in *PlayerRef) (*operations.Answer[Nameplate], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
+	if !account.ValidSubject(in.ID) {
+		return nil, errNoUser
 	}
-	plate, err := s.nameplate(r.Context(), s.DB, id)
+	plate, err := s.nameplate(ctx, s.DB, in.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	p, _, _ := s.profile(r.Context(), id)
+	p, _, _ := s.profile(ctx, in.ID)
 	plate.Nickname, plate.AvatarPath = p.Nickname, files.Path(p.AvatarURL)
-	web.Respond(w, 200, plate)
+	return operations.With(plate), nil
+}
+
+var errNoUser = web.NewProblem(http.StatusNotFound, "USER_NOT_FOUND", "用户不存在")
+
+type listNameplatesResponse struct {
+	Nameplates map[string]Nameplate `json:"nameplates" doc:"Each requested player's ID to their nameplate."`
 }
 
 // nameplates is GET /api/nameplates?ids=a,b,…: up to 100 players' titles and 段位 at once,
 // for the other OurTaiko websites to draw next to the names they show (their own nicknames; this
 // asks the account center nothing). Readable from any website.
-func (s *Server) nameplates(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+func (s *Server) nameplates(ctx context.Context, in *struct {
+	IDs string `query:"ids" doc:"Comma-separated account IDs, at most 100 distinct ones; empty entries and repeats are skipped."`
+}) (*operations.Answer[listNameplatesResponse], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
 	seen := map[string]bool{}
 	plates := map[string]Nameplate{}
-	for _, id := range ids {
+	for id := range strings.SplitSeq(in.IDs, ",") {
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
 		if !account.ValidSubject(id) || len(seen) > 100 {
-			problem(w, 400, "QUERY_INVALID", "需要至多 100 个用户 ID")
-			return
+			return nil, web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "需要至多 100 个用户 ID")
 		}
-		plate, err := s.nameplate(r.Context(), s.DB, id)
+		plate, err := s.nameplate(ctx, s.DB, id)
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		plates[id] = plate
 	}
-	web.Respond(w, 200, map[string]any{"nameplates": plates})
+	return operations.With(listNameplatesResponse{plates}), nil
+}
+
+// ProfileUser is the player of a profile and their totals.
+type ProfileUser struct {
+	ID         string `json:"id"`
+	Nickname   string `json:"nickname" doc:"Empty while the account center does not answer."`
+	AvatarPath string `json:"avatarPath" doc:"The avatar's path under the distribution root (see GET /distribution/source); may be empty."`
+	PlayerTotals
+}
+
+type getUserResponse struct {
+	Follows           Follows     `json:"follows"`
+	User              ProfileUser `json:"user"`
+	Nameplate         Nameplate   `json:"nameplate"`
+	Sources           []Source    `json:"sources" doc:"The song sources, in display order."`
+	ProfilesAvailable bool        `json:"profilesAvailable" doc:"Whether the account center answered."`
+	TotalsAvailable   bool        `json:"totalsAvailable" doc:"Whether the totals could be added up; when false they are all zero or null."`
 }
 
 // userProfile is GET /api/users/{id}: who the player is, what they did on all sources together,
 // their nameplate, who follows them (follows; followed is whether the viewer does) and the
 // services shown. 404 when the account center knows no such active user.
 // The page outlives its numbers: when they cannot be added up, totalsAvailable says so.
-func (s *Server) userProfile(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (s *Server) userProfile(ctx context.Context, in *PlayerRef) (*operations.Answer[getUserResponse], error) {
+	id := in.ID
 	if !account.ValidSubject(id) || id == account.SystemUserID {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
-	p, found, answered := s.profile(r.Context(), id)
+	p, found, answered := s.profile(ctx, id)
 	if answered && !found && s.Config.SSO != nil {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
-	plate, err := s.nameplate(r.Context(), s.DB, id)
+	plate, err := s.nameplate(ctx, s.DB, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	plate.Nickname, plate.AvatarPath = p.Nickname, files.Path(p.AvatarURL)
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	request := operations.Header(ctx).Get("X-Request-ID")
+	limited, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	totals, err := s.playerTotals(ctx, id)
+	totals, err := s.playerTotals(limited, id)
 	if err != nil {
-		log.Printf("request=%s player totals: %v", w.Header().Get("X-Request-ID"), err)
+		log.Printf("request=%s player totals: %v", request, err)
 		totals = PlayerTotals{}
 	}
 	// Who follows them, and whether the viewer does. The page is whole without it.
-	var viewer string
-	if v, e := s.current(r); e == nil {
-		viewer = v.User.ID
-	}
-	follows, followsErr := s.follows(ctx, id, viewer)
+	follows, followsErr := s.follows(limited, id, s.viewer(ctx))
 	if followsErr != nil {
-		log.Printf("request=%s follows: %v", w.Header().Get("X-Request-ID"), followsErr)
+		log.Printf("request=%s follows: %v", request, followsErr)
 	}
-	web.Respond(w, 200, map[string]any{
-		"follows": follows,
-		"user": struct {
-			ID         string `json:"id"`
-			Nickname   string `json:"nickname"`
-			AvatarPath string `json:"avatarPath"`
-			PlayerTotals
-		}{id, p.Nickname, files.Path(p.AvatarURL), totals},
-		"nameplate":         plate,
-		"sources":           s.sourcesAt(r.Context()),
-		"profilesAvailable": answered,
-		"totalsAvailable":   err == nil,
-	})
+	return operations.With(getUserResponse{
+		Follows:           follows,
+		User:              ProfileUser{id, p.Nickname, files.Path(p.AvatarURL), totals},
+		Nameplate:         plate,
+		Sources:           s.sourcesAt(ctx),
+		ProfilesAvailable: answered,
+		TotalsAvailable:   err == nil,
+	}), nil
 }
 
 // ListedTitle is a title in a list of titles: with how many players hold it, its maker's
@@ -332,9 +349,9 @@ func (s *Server) userProfile(w http.ResponseWriter, r *http.Request) {
 // of it is pending.
 type ListedTitle struct {
 	Title
-	Holders   int    `json:"holders"`
-	OwnerName string `json:"ownerName"`
-	Pending   bool   `json:"pending"`
+	Holders   int    `json:"holders" doc:"How many players hold it."`
+	OwnerName string `json:"ownerName" doc:"Its maker's nickname as the site keeps it; empty without a maker, or one never seen."`
+	Pending   bool   `json:"pending" doc:"Whether a review of it is pending."`
 }
 
 var listedTitles = `SELECT ` + titleColumns + `,(SELECT count(*) FROM user_titles u WHERE u.title_id=t.id),COALESCE(o.nickname,''),
@@ -358,23 +375,27 @@ func listTitles(ctx context.Context, db queryer, query string, args ...any) ([]L
 	return titles, rows.Err()
 }
 
+type listTitlesResponse struct {
+	Titles     []ListedTitle       `json:"titles" doc:"Every public title."`
+	Rules      []rules.Listed      `json:"rules" doc:"Every reward rule (those giving titles and those giving parts of the Don), in the order they were made."`
+	Categories map[string][]string `json:"categories" doc:"Each source's ID to its category IDs, which a category rule names."`
+}
+
 // titleCatalog is GET /api/titles: every public title, the managers' own first, readable from any
 // website; the rules that give titles and parts of the Don by themselves (package rules); and
 // each source's category IDs, what a rule of a category names. A private title is not in it: it
 // is seen on its maker's nameplate and in their own list (myTitles).
-func (s *Server) titleCatalog(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	titles, err := listTitles(r.Context(), s.DB, listedTitles+` WHERE t.visibility='public' ORDER BY t.owner_id IS NOT NULL,t.created_at,t.id`)
+func (s *Server) titleCatalog(ctx context.Context, in *struct{}) (*operations.Answer[listTitlesResponse], error) {
+	operations.Header(ctx).Set("Access-Control-Allow-Origin", "*")
+	titles, err := listTitles(ctx, s.DB, listedTitles+` WHERE t.visibility='public' ORDER BY t.owner_id IS NOT NULL,t.created_at,t.id`)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	listed, err := s.rules.List(r.Context(), "")
+	listed, err := s.rules.List(ctx, "")
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"titles": titles, "rules": listed, "categories": s.rules.Categories()})
+	return operations.With(listTitlesResponse{titles, listed, s.rules.Categories()}), nil
 }
 
 // adminTitles is GET /api/admin/titles: every title there is, private ones too (a private title
@@ -391,185 +412,221 @@ func (s *Server) adminTitles(w http.ResponseWriter, r *http.Request) {
 	web.Respond(w, 200, map[string]any{"titles": titles})
 }
 
+type listUserTitlesResponse struct {
+	Titles []HeldTitle `json:"titles"`
+}
+
 // HeldTitle is a title a player holds and what gave it.
 type HeldTitle struct {
 	Title       Title     `json:"title"`
 	GrantedAt   time.Time `json:"grantedAt"`
-	Service     string    `json:"service"`
-	CourseTitle string    `json:"courseTitle"`
+	Service     string    "json:\"service\" doc:\"What gave it: `rule` (a reward rule), `admin` (a manager, by hand) or a source's name; empty when no award is recorded (a title the player made).\""
+	CourseTitle string    `json:"courseTitle" doc:"The title of the 段位 course that gave it; empty otherwise."`
 }
 
-func (s *Server) userTitles(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (s *Server) userTitles(ctx context.Context, in *PlayerRef) (*operations.Answer[listUserTitlesResponse], error) {
+	id := in.ID
 	if !account.ValidSubject(id) {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT `+titleColumns+`,u.granted_at,COALESCE(a.service,''),COALESCE(a.course_title,'')
+	rows, err := s.DB.Query(ctx, `SELECT `+titleColumns+`,u.granted_at,COALESCE(a.service,''),COALESCE(a.course_title,'')
  FROM user_titles u JOIN titles t ON t.id=u.title_id`+layerJoins("t")+` LEFT JOIN awards a ON a.id=u.award_id
  WHERE u.user_id=$1 ORDER BY u.granted_at DESC,t.id`, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	held := []HeldTitle{}
 	for rows.Next() {
 		var h HeldTitle
 		if h.Title, err = scanTitle(rows, &h.GrantedAt, &h.Service, &h.CourseTitle); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		held = append(held, h)
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"titles": held})
+	return operations.With(listUserTitlesResponse{held}), nil
+}
+
+type listUserDansResponse struct {
+	Badges  []DanBadge    `json:"badges" doc:"One badge per 段位 reached, highest first."`
+	History []AwardRecord `json:"history" doc:"At most 50 attempts, newest first."`
 }
 
 // AwardRecord is one 段位 attempt that asked for awards.
 type AwardRecord struct {
-	Service     string          `json:"service"`
-	CourseTitle string          `json:"courseTitle"`
-	Official    bool            `json:"official"`
-	Verdict     int             `json:"verdict"`
-	Dan         *int            `json:"dan"`
-	Granted     json.RawMessage `json:"granted"`
+	Service     string          `json:"service" doc:"The source the attempt was made on."`
+	CourseTitle string          `json:"courseTitle" doc:"The course's title."`
+	Official    bool            `json:"official" doc:"Whether the course is an official one."`
+	Verdict     int             `json:"verdict" doc:"0 failed, 1–3 red, 4–6 gold."`
+	Dan         *int            `json:"dan" nullable:"true" doc:"The 段位 the course stands for (official courses only)."`
+	Granted     json.RawMessage "json:\"granted\" values:\"any\" doc:\"What the attempt gave, returned as stored. For a 段位 attempt it is `{dan, titles}`: `dan` is null or `{index, verdict, previous, upgraded}` (the badge after the attempt, the verdict held before or null, and whether the badge went up); `titles` is always an empty array.\""
 	CreatedAt   time.Time       `json:"createdAt"`
 }
 
-func (s *Server) userDans(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (s *Server) userDans(ctx context.Context, in *PlayerRef) (*operations.Answer[listUserDansResponse], error) {
+	id := in.ID
 	if !account.ValidSubject(id) {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, errNoUser
 	}
 	badges := []DanBadge{}
-	rows, err := s.DB.Query(r.Context(), `SELECT dan,verdict,achieved_at FROM user_dans WHERE user_id=$1 ORDER BY dan DESC`, id)
+	rows, err := s.DB.Query(ctx, `SELECT dan,verdict,achieved_at FROM user_dans WHERE user_id=$1 ORDER BY dan DESC`, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	for rows.Next() {
 		var d DanBadge
 		if err = rows.Scan(&d.Index, &d.Verdict, &d.AchievedAt); err != nil {
 			rows.Close()
-			internal(w, err)
-			return
+			return nil, err
 		}
 		d.tiers()
 		badges = append(badges, d)
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	history := []AwardRecord{}
-	rows, err = s.DB.Query(r.Context(), `SELECT service,course_title,official,verdict,dan,granted,created_at FROM awards WHERE user_id=$1 AND service NOT IN ('admin','rule') ORDER BY created_at DESC,id DESC LIMIT 50`, id)
+	rows, err = s.DB.Query(ctx, `SELECT service,course_title,official,verdict,dan,granted,created_at FROM awards WHERE user_id=$1 AND service NOT IN ('admin','rule') ORDER BY created_at DESC,id DESC LIMIT 50`, id)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a AwardRecord
 		var granted []byte
 		if err = rows.Scan(&a.Service, &a.CourseTitle, &a.Official, &a.Verdict, &a.Dan, &granted, &a.CreatedAt); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		a.Granted = granted
 		history = append(history, a)
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"badges": badges, "history": history})
+	return operations.With(listUserDansResponse{badges, history}), nil
+}
+
+type updateMyNameplateInput struct {
+	Body struct {
+		TitleID *string `json:"titleId,omitempty" nullable:"true" doc:"A title the player holds; null or absent for none."`
+		ShowDan *bool   `json:"showDan" nullable:"false" doc:"Whether the plate shows the player's highest 段位."`
+	}
 }
 
 // wearNameplate is PUT /api/me/nameplate {titleId: string|null, showDan}: one of the
 // player's own titles, or none.
-func (s *Server) wearNameplate(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) wearNameplate(ctx context.Context, in *updateMyNameplateInput) (*operations.Answer[Nameplate], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body struct {
-		TitleID *string `json:"titleId"`
-		ShowDan *bool   `json:"showDan"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	if body.ShowDan == nil {
-		problem(w, 400, "REQUEST_INVALID", "需要 showDan")
-		return
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "需要 showDan")
 	}
 	if body.TitleID != nil {
 		var held bool
-		if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM user_titles WHERE user_id=$1 AND title_id=$2)`, v.User.ID, *body.TitleID).Scan(&held); err != nil {
-			internal(w, err)
-			return
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_titles WHERE user_id=$1 AND title_id=$2)`, v.User.ID, *body.TitleID).Scan(&held); err != nil {
+			return nil, err
 		}
 		if !held {
-			problem(w, 422, "TITLE_NOT_HELD", "你还没有获得这个称号")
-			return
+			return nil, web.NewProblem(422, "TITLE_NOT_HELD", "你还没有获得这个称号")
 		}
 	}
-	_, err := s.DB.Exec(r.Context(), `INSERT INTO nameplates(user_id,title_id,show_dan,updated_at) VALUES($1,$2,$3,now())
+	_, err = s.DB.Exec(ctx, `INSERT INTO nameplates(user_id,title_id,show_dan,updated_at) VALUES($1,$2,$3,now())
  ON CONFLICT(user_id) DO UPDATE SET title_id=EXCLUDED.title_id,show_dan=EXCLUDED.show_dan,updated_at=now()`, v.User.ID, body.TitleID, *body.ShowDan)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	plate, err := s.nameplate(r.Context(), s.DB, v.User.ID)
+	plate, err := s.nameplate(ctx, s.DB, v.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	plate.Nickname, plate.AvatarPath = v.User.Nickname, files.Path(v.User.AvatarURL)
-	web.Respond(w, 200, plate)
+	return operations.With(plate), nil
 }
 
-// titleBody is a title as the website sends it.
-type titleBody struct {
-	Name             string            `json:"name"`
-	NameTranslations map[string]string `json:"nameTranslations"`
-	Description      string            `json:"description"`
-	Layers           *Layers           `json:"layers"`
+// TitleBody is a title as the website sends it.
+type TitleBody struct {
+	Name             string            `json:"name" maxLength:"40" doc:"Trimmed; 1 to 40 characters."`
+	NameTranslations map[string]string "json:\"nameTranslations,omitempty\" doc:\"The name in other languages; keys `zh-Hans`, `en`, `ja`, `ko` only, each at most 40 characters.\""
+	Description      string            `json:"description,omitempty" maxLength:"500"`
+	Layers           *LayersInput      `json:"layers"`
+}
+
+// TransformSchema names the languages a name may be translated into (huma.SchemaTransformer).
+func (TitleBody) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	if t := s.Properties["nameTranslations"]; t != nil {
+		t.Properties, t.AdditionalProperties = map[string]*huma.Schema{}, false
+		for _, language := range []string{"zh-Hans", "en", "ja", "ko"} {
+			t.Properties[language] = &huma.Schema{Type: "string", MaxLength: new(40)}
+		}
+	}
+	return s
+}
+
+// LayersInput is the parts a request picks for a title: of Layers only IDs and EffectOverflow
+// are read, the rest is accepted (a title's layers as they were answered) and ignored.
+type LayersInput struct {
+	IDs            LayerIDsInput   `json:"ids"`
+	EffectOverflow bool            `json:"effectOverflow,omitempty" doc:"Draw the effect over the whole plate. Ignored (false) without an effect."`
+	Band           json.RawMessage `json:"band,omitempty" hidden:"true"`
+	Effect         json.RawMessage `json:"effect,omitempty" hidden:"true"`
+	Icon           json.RawMessage `json:"icon,omitempty" hidden:"true"`
+	Hashes         json.RawMessage `json:"hashes,omitempty" hidden:"true"`
+}
+
+// LayerIDsInput is LayerIDs as a request picks them.
+type LayerIDsInput struct {
+	Band   int  `json:"band" minimum:"1" doc:"A band part cut for a player's plate."`
+	Effect *int `json:"effect,omitempty" nullable:"true" doc:"An effect part cut for a player's plate, or none."`
+	Icon   *int `json:"icon,omitempty" nullable:"true" doc:"An icon part cut for a player's plate, or none."`
 }
 
 // look gives the parts a request picks and whether it says which: a band at least. Whether there
 // are such parts is wearable's to say. Without an effect nothing overflows.
-func (b *titleBody) look() (Layers, bool) {
+func (b *TitleBody) look() (Layers, bool) {
 	if b.Layers == nil || b.Layers.IDs.Band <= 0 {
 		return Layers{}, false
 	}
-	ids := b.Layers.IDs
+	ids := LayerIDs(b.Layers.IDs)
 	return Layers{IDs: ids, EffectOverflow: b.Layers.EffectOverflow && ids.Effect != nil}, true
 }
 
 // wearable answers for parts no title may be made of (TITLE_PART_UNKNOWN); else it gives the
 // style older games draw for them.
 func (s *Server) wearable(w http.ResponseWriter, r *http.Request, db queryer, l Layers) (string, bool) {
-	style, known, err := wearable(r.Context(), db, l.IDs)
-	if err != nil {
+	style, err := wearableStyle(r.Context(), db, l)
+	if p, ok := err.(*web.Problem); ok {
+		problem(w, p.Status, p.Code, p.Message)
+	} else if err != nil {
 		internal(w, err)
-		return "", false
 	}
-	if !known {
-		problem(w, 422, "TITLE_PART_UNKNOWN", "称号的组件不存在")
+	return style, err == nil
+}
+
+var (
+	errTitleInvalid = web.NewProblem(http.StatusUnprocessableEntity, "TITLE_INVALID", "称号信息无效")
+	errTitleParts   = web.NewProblem(http.StatusUnprocessableEntity, "TITLE_PART_UNKNOWN", "称号的组件不存在")
+	errNoTitle      = web.NewProblem(http.StatusNotFound, "TITLE_NOT_FOUND", "称号不存在")
+)
+
+// wearableStyle is wearable as an operation's error.
+func wearableStyle(ctx context.Context, db queryer, l Layers) (string, error) {
+	style, known, err := wearable(ctx, db, l.IDs)
+	if err == nil && !known {
+		err = errTitleParts
 	}
-	return style, known
+	return style, err
 }
 
 // text checks the name, its translations and the description, and gives the translations as
 // stored.
-func (b *titleBody) text() ([]byte, bool) {
+func (b *TitleBody) text() ([]byte, bool) {
 	b.Name = strings.TrimSpace(b.Name)
 	valid := b.Name != "" && utf8.RuneCountInString(b.Name) <= 40 && utf8.RuneCountInString(b.Description) <= 500
 	for language, name := range b.NameTranslations {
@@ -604,7 +661,7 @@ func (s *Server) saveTitle(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var body struct {
-		titleBody
+		TitleBody
 		Obtain string `json:"obtain"`
 	}
 	if !decode(w, r, &body) {
@@ -669,47 +726,42 @@ func (s *Server) deleteTitle(w http.ResponseWriter, r *http.Request) {
 	web.Respond(w, 200, map[string]bool{"ok": true})
 }
 
+type createMyTitleInput struct {
+	Body TitleBody
+}
+
 // createOwnTitle is POST /api/me/titles {name, nameTranslations, description, layers}: the
 // player makes a title. It is private and they hold it at once. Its id is made here.
-func (s *Server) createOwnTitle(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) createOwnTitle(ctx context.Context, in *createMyTitleInput) (*operations.Answer[Title], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body titleBody
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	translations, valid := body.text()
 	layers, looks := body.look()
 	if !valid || !looks {
-		problem(w, 422, "TITLE_INVALID", "称号信息无效")
-		return
+		return nil, errTitleInvalid
 	}
-	style, ok := s.wearable(w, r, s.DB, layers)
-	if !ok {
-		return
+	style, err := wearableStyle(ctx, s.DB, layers)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	// A player's titles one at a time, so two requests cannot both take the last place.
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('titles:'||$1,0))`, v.User.ID); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	var count int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM titles WHERE owner_id=$1 AND visibility='private'`, v.User.ID).Scan(&count); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if count >= playerTitleLimit {
-		problem(w, 409, "TITLE_LIMIT_REACHED", "每人最多 5 个私有称号")
-		return
+		return nil, web.NewProblem(409, "TITLE_LIMIT_REACHED", "每人最多 5 个私有称号")
 	}
 	t, err := scanTitle(tx.QueryRow(ctx, written(`INSERT INTO titles AS t(id,name,name_translations,description,style,band_id,effect_id,icon_id,effect_overflow,visibility,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'private',$10)`), web.NewID(), body.Name, translations, body.Description, style, layers.IDs.Band, layers.IDs.Effect, layers.IDs.Icon, layers.EffectOverflow, v.User.ID))
 	if err == nil {
@@ -719,10 +771,9 @@ func (s *Server) createOwnTitle(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 201, t)
+	return operations.With(t), nil
 }
 
 // lockOwnTitle reads the title id that maker made in order to change it, holding its row so that
@@ -736,49 +787,49 @@ func lockOwnTitle(ctx context.Context, tx pgx.Tx, id, maker string) (t Title, pe
 	return t, pending, err
 }
 
+// TitleRef is the path's ID of a title.
+type TitleRef struct {
+	ID string `path:"id" doc:"The title's ID."`
+}
+
+type updateMyTitleInput struct {
+	TitleRef
+	Body TitleBody
+}
+
 // saveOwnTitle is PUT /api/me/titles/{id}, with the body of createOwnTitle: the maker changes a
 // private title, as often as they like, but not while a review of it is pending. A public one
 // changes by a review of the change (requestReview).
-func (s *Server) saveOwnTitle(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) saveOwnTitle(ctx context.Context, in *updateMyTitleInput) (*operations.Answer[Title], error) {
+	v, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	var body titleBody
-	if !decode(w, r, &body) {
-		return
-	}
-	ctx := r.Context()
+	body := in.Body
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	t, pending, err := lockOwnTitle(ctx, tx, r.PathValue("id"), v.User.ID)
+	t, pending, err := lockOwnTitle(ctx, tx, in.ID, v.User.ID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		problem(w, 404, "TITLE_NOT_FOUND", "称号不存在")
-		return
+		return nil, errNoTitle
 	case err != nil:
-		internal(w, err)
-		return
+		return nil, err
 	case t.Visibility == public:
-		problem(w, 409, "TITLE_PUBLIC", "公开称号要提交更改申请，由称号管理员审核")
-		return
+		return nil, web.NewProblem(409, "TITLE_PUBLIC", "公开称号要提交更改申请，由称号管理员审核")
 	case pending:
-		problem(w, 409, "TITLE_REVIEW_PENDING", "称号正在审核，撤回申请后才能修改")
-		return
+		return nil, web.NewProblem(409, "TITLE_REVIEW_PENDING", "称号正在审核，撤回申请后才能修改")
 	}
 	translations, valid := body.text()
 	layers, looks := body.look()
 	if !valid || !looks {
-		problem(w, 422, "TITLE_INVALID", "称号信息无效")
-		return
+		return nil, errTitleInvalid
 	}
-	style, ok := s.wearable(w, r, tx, layers)
-	if !ok {
-		return
+	style, err := wearableStyle(ctx, tx, layers)
+	if err != nil {
+		return nil, err
 	}
 	t, err = scanTitle(tx.QueryRow(ctx, written(`UPDATE titles t SET name=$2,name_translations=$3,description=$4,style=$5,band_id=$6,effect_id=$7,icon_id=$8,effect_overflow=$9 WHERE t.id=$1`),
 		t.ID, body.Name, translations, body.Description, style, layers.IDs.Band, layers.IDs.Effect, layers.IDs.Icon, layers.EffectOverflow))
@@ -786,83 +837,79 @@ func (s *Server) saveOwnTitle(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, t)
+	return operations.With(t), nil
 }
 
 // deleteOwnTitle is DELETE /api/me/titles/{id}: the maker removes a private title, and with it
 // a pending request for its review. A public title, which other players may hold, only a title
 // manager removes.
-func (s *Server) deleteOwnTitle(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, true)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	tag, err := s.DB.Exec(ctx, `DELETE FROM titles WHERE id=$1 AND owner_id=$2 AND visibility='private'`, r.PathValue("id"), v.User.ID)
+func (s *Server) deleteOwnTitle(ctx context.Context, in *TitleRef) (*operations.Answer[operations.OK], error) {
+	v, err := s.user(ctx, true)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
+	}
+	tag, err := s.DB.Exec(ctx, `DELETE FROM titles WHERE id=$1 AND owner_id=$2 AND visibility='private'`, in.ID, v.User.ID)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
 		var made bool
-		if err = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM titles WHERE id=$1 AND owner_id=$2)`, r.PathValue("id"), v.User.ID).Scan(&made); err != nil {
-			internal(w, err)
-		} else if made {
-			problem(w, 403, "TITLE_PUBLIC", "公开称号只有称号管理员可以删除")
-		} else {
-			problem(w, 404, "TITLE_NOT_FOUND", "称号不存在")
+		if err = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM titles WHERE id=$1 AND owner_id=$2)`, in.ID, v.User.ID).Scan(&made); err != nil {
+			return nil, err
 		}
-		return
+		if made {
+			return nil, web.NewProblem(403, "TITLE_PUBLIC", "公开称号只有称号管理员可以删除")
+		}
+		return nil, errNoTitle
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
 // OwnTitle is a title the player made, with the latest request for its review, if there was one.
 type OwnTitle struct {
 	ListedTitle
-	Review *Review `json:"review"`
+	Review *Review `json:"review" null:"true" doc:"The latest request for its review; null when there never was one."`
+}
+
+type listMyTitlesResponse struct {
+	Titles []OwnTitle `json:"titles"`
+	Limit  int        `json:"limit" doc:"How many private titles a player may keep (5)."`
+	Used   int        `json:"used" doc:"How many private titles the player has now."`
 }
 
 // myTitles is GET /api/me/titles: the titles the player made, newest first, each with its latest
 // review, and how many of their places for private titles are taken (used of limit).
-func (s *Server) myTitles(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) myTitles(ctx context.Context, in *struct{}) (*operations.Answer[listMyTitlesResponse], error) {
+	v, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	listed, err := listTitles(ctx, tx, listedTitles+` WHERE t.owner_id=$1 ORDER BY t.created_at DESC,t.id`, v.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (r.title_id) `+reviewColumns+` FROM title_reviews r`+layerJoins("r")+` WHERE r.user_id=$1 ORDER BY r.title_id,r.created_at DESC,r.id`, v.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	latest := map[string]*Review{}
 	for rows.Next() {
 		review, err := scanReview(rows)
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		latest[review.TitleID] = &review
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	titles, used := []OwnTitle{}, 0
 	for _, t := range listed {
@@ -871,7 +918,7 @@ func (s *Server) myTitles(w http.ResponseWriter, r *http.Request) {
 		}
 		titles = append(titles, OwnTitle{ListedTitle: t, Review: latest[t.ID]})
 	}
-	web.Respond(w, 200, map[string]any{"titles": titles, "limit": playerTitleLimit, "used": used})
+	return operations.With(listMyTitlesResponse{titles, playerTitleLimit, used}), nil
 }
 
 type grantBody struct {
@@ -918,4 +965,79 @@ func (s *Server) revokeTitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.Respond(w, 200, map[string]bool{"ok": true})
+}
+
+func init() {
+	operations.Named(rules.Listed{}, "RewardRule")
+	operations.Named(rules.Chart{}, "RewardRuleChart")
+	operations.Named(rules.Dan{}, "RewardRuleDan")
+	operations.Describe(rules.Listed{}, "A rule that gives an item (a title or a part of the Don) by itself, once, to each player who meets its conditions. Which fields are set depends on `kind`; the others are null.")
+	operations.Describe(rules.Chart{}, "The chart of a `chart_clear` rule.")
+	operations.Describe(rules.Dan{}, "The 段位 course of a `dan_clear` rule. Nobody meets the rule while it is gone or not fixed.")
+	operations.Describe(ListedTitle{}, "A title in a list of titles.")
+	operations.Describe(HeldTitle{}, "A title a player holds and what gave it.")
+	operations.Describe(AwardRecord{}, "One 段位 attempt that asked for awards.")
+	operations.Describe(TitleItem{}, "A part titles are made of. Its file is `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).")
+	operations.Describe(TitlePreset{}, "A look a title's maker starts from.")
+	operations.Describe(NameplateSet{}, "Everything a nameplate is drawn from.")
+}
+
+// titleOperations declares the title catalog, its parts, and the titles and 段位 players hold.
+func (s *Server) titleOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listTitles",
+		Method:      http.MethodGet,
+		Path:        "/titles",
+		Tags:        []string{"Titles"},
+		Summary:     "List the public title catalog",
+		Description: "Every public title (the title managers' own first, then by creation), the rules that give titles and parts of the Don by themselves, and each source's category IDs, which a category rule names. Private titles are not listed. Readable from any website (`Access-Control-Allow-Origin: *`).",
+		Security:    operations.Public,
+		Responses:   map[string]*huma.Response{"200": {Description: "The title catalog"}},
+	}, s.titleCatalog)
+	operations.Register(api, huma.Operation{
+		OperationID: "listTitleItems",
+		Method:      http.MethodGet,
+		Path:        "/title/items",
+		Tags:        []string{"Titles"},
+		Summary:     "List title parts and presets",
+		Description: "Every part a title can be made of (bands, effects, icons) and every preset look a title's maker can start from, each in the order they were added. Readable from any website (`Access-Control-Allow-Origin: *`).",
+		Security:    operations.Public,
+		Responses:   map[string]*huma.Response{"200": {Description: "The parts and presets"}},
+	}, s.titleItems)
+	operations.Register(api, huma.Operation{
+		OperationID: "listUserTitles",
+		Method:      http.MethodGet,
+		Path:        "/users/{id}/titles",
+		Tags:        []string{"Titles"},
+		Summary:     "List the titles a player holds",
+		Description: "The titles the player holds, most recently granted first, each with what gave it.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The held titles"},
+			"404": operations.Problem("`USER_NOT_FOUND` (malformed ID)"),
+		},
+	}, s.userTitles)
+	operations.Register(api, huma.Operation{
+		OperationID: "listUserDans",
+		Method:      http.MethodGet,
+		Path:        "/users/{id}/dans",
+		Tags:        []string{"Players"},
+		Summary:     "List a player's dan badges",
+		Description: "The player's best result of each 段位 (highest first) and their latest 50 段位 attempts that asked for awards (newest first).",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The player's badges and attempt history"},
+			"404": operations.Problem("`USER_NOT_FOUND` (malformed ID)"),
+		},
+	}, s.userDans)
+	operations.Register(api, huma.Operation{
+		OperationID: "getNameplateSet",
+		Method:      http.MethodGet,
+		Path:        "/nameplate/set",
+		Tags:        []string{"Nameplates"},
+		Summary:     "Get the nameplate layout and files",
+		Description: "Everything a nameplate is drawn from: the plate's layouts, and where the pictures of the plate and of every title part are. Readable from any website (`Access-Control-Allow-Origin: *`).",
+		Security:    operations.Public,
+		Responses:   map[string]*huma.Response{"200": {Description: "The nameplate set"}},
+	}, s.nameplateSet)
 }

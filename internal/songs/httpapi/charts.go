@@ -10,97 +10,98 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/kit/audio"
 	"ourtaiko.dev/net/internal/kit/constants"
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Chart is one song, the same on both song sources. Its JSON has the fields of the chart's
 // own source: see MarshalJSON.
 type Chart struct {
-	ID string `json:"id"`
+	ID string `json:"id" pattern:"^[0-9a-f]{32}$" doc:"The chart's ID."`
 	// NumberID is the chart's short number, also accepted by GET /charts/{id}.
-	NumberID int64 `json:"numberId"`
+	NumberID int64 "json:\"numberId\" doc:\"The chart's short number, also accepted by `GET /sources/{source}/charts/{id}`.\""
 	// NijiiroID is the song's Nijiiro ID, unique among charts and found by
 	// GET /charts/{id}?by=nijiiro; null when unknown.
-	NijiiroID *int32 `json:"nijiiroId"`
+	NijiiroID *int32 "json:\"nijiiroId\" nullable:\"true\" doc:\"The song's Nijiiro ID, unique among the source's charts and found with `?by=nijiiro`; null when unknown. Only official charts can be given one.\""
 	// OfficialID is null when unknown. Official source only.
-	OfficialID *string             `json:"officialId"`
-	OwnerIDs   []string            `json:"ownerIds"`
-	Owners     []NotificationActor `json:"owners"`
+	OfficialID *string             "json:\"officialId\" required:\"false\" nullable:\"true\" doc:\"Official source only. The official game's song identifier (letters, digits, `.`, `_`, `-`, at most 64); null when unknown.\""
+	OwnerIDs   []string            "json:\"ownerIds\" doc:\"User IDs of the chart's owners, the uploader first. Every official chart is owned by the system account `00000000000000000000000000000000`.\""
+	Owners     []NotificationActor "json:\"owners\" doc:\"The owners in the order of `ownerIds`, with names and avatars. The system account has an empty nickname; a user whose profile cannot be read is shown as a placeholder name.\""
 	// Deprecated: original author only; authorization uses OwnerIDs.
-	OwnerID string `json:"ownerId"`
+	OwnerID string "json:\"ownerId\" deprecated:\"true\" doc:\"The first owner (the uploader) only; use `ownerIds`.\""
 	// Author is who uploaded the chart, AuthorAvatarPath their avatar's file (package files),
 	// empty when they have none or SSO is unavailable.
-	Author           string `json:"author"`
-	AuthorAvatarPath string `json:"authorAvatarPath"`
-	Description      string `json:"description"`
+	Author           string `json:"author" doc:"The uploader's nickname; empty for the system account."`
+	AuthorAvatarPath string `json:"authorAvatarPath" doc:"The uploader's avatar, a path under the distribution root, see GET /distribution/source; empty when they have none."`
+	Description      string `json:"description" doc:"The uploader's notes on the chart, at most 4000 bytes; may contain line breaks."`
 	// Votes and comments; MyVote is only filled for the signed-in detail view.
-	Score        int `json:"score"`
+	Score        int "json:\"score\" doc:\"The chart's vote score; equal to `upvotes`.\""
 	Upvotes      int `json:"upvotes"`
-	Downvotes    int `json:"downvotes"`
+	Downvotes    int "json:\"downvotes\" doc:\"Number of \\\"what?\\\" votes (`-1`); they take nothing off the score.\""
 	CommentCount int `json:"commentCount"`
 	// PlayCount is how many scores the chart has, over all its blocks; the scores of replaced
 	// files count too.
-	PlayCount int       `json:"playCount"`
-	MyVote    int       `json:"myVote"`
+	PlayCount int       `json:"playCount" doc:"How many scores the chart has over all its blocks, including scores of replaced files."`
+	MyVote    int       `json:"myVote" enum:"-1,0,1" doc:"The signed-in viewer's vote; filled only when a single chart is answered to a website session, otherwise 0."`
 	CreatedAt time.Time `json:"createdAt"`
 	// UpdateAt is when the chart or anything about it last changed.
-	UpdateAt    time.Time `json:"updateAt"`
-	Duration    float64   `json:"duration"`
-	DemoEnd     float64   `json:"demoEnd"`
-	CategoryIDs []string  `json:"categoryIds"`
+	UpdateAt    time.Time `json:"updateAt" doc:"When the chart or anything about it last changed."`
+	Duration    float64   `json:"duration" doc:"Length of the audio in seconds; 0 for a song without files."`
+	DemoEnd     float64   "json:\"demoEnd\" doc:\"End of the preview range in seconds (after `demoStart`, at most 1215; may lie past the end of the audio).\""
+	CategoryIDs []string  "json:\"categoryIds\" doc:\"IDs of the chart's categories (`GET /sources/{source}/categories`); sorted by ID on `fanmade`, in catalog order on `official`.\""
 	// Tags are the IDs of the official tags players put on the chart (tags.go), the most voted
 	// first. Its pending tags are told by GET /charts/{id}/tags alone.
-	Tags []string `json:"tags"`
+	Tags []string `json:"tags" doc:"IDs of the official tags players put on the chart, the most voted first."`
 	// EventID is the event the chart was entered in when it was uploaded (GET /events names
 	// it); left out when it is in none.
-	EventID   string `json:"eventId,omitempty"`
-	TJAName   string `json:"tjaName"`
-	AudioName string `json:"audioName"`
+	EventID   string `json:"eventId,omitempty" doc:"The event the chart was entered in when it was uploaded; left out when it is in none."`
+	TJAName   string `json:"tjaName" doc:"The TJA's uploaded file name; empty for a song without files."`
+	AudioName string `json:"audioName" doc:"The audio's uploaded file name; empty for a song without files."`
 	// The stored file's hash: object key and download check, not the chart's identity (that is
 	// each block's chartHash). Not in the JSON; the resource manifest carries it as sha256.
 	TJAHash string `json:"-"`
 	// TJASize is the stored TJA's size in bytes. Official source only.
-	TJASize   int64  `json:"tjaSize"`
-	AudioHash string `json:"audioHash"`
-	AudioSize int64  `json:"audioSize"`
-	CoverHash string `json:"coverHash,omitempty"`
+	TJASize   int64  `json:"tjaSize" required:"false" doc:"Official source only. Size of the stored TJA in bytes; 0 for a song without files."`
+	AudioHash string `json:"audioHash" doc:"SHA-256 (hex) of the stored audio; empty for a song without files."`
+	AudioSize int64  `json:"audioSize" doc:"Size of the stored audio in bytes."`
+	CoverHash string `json:"coverHash,omitempty" doc:"SHA-256 (hex) of the stored cover (WebP); left out when the chart has no cover."`
 	// SongCoverPath is the cover's file (package files), the only way a cover is read.
-	SongCoverPath string `json:"songCoverPath,omitempty"`
+	SongCoverPath string `json:"songCoverPath,omitempty" doc:"The cover's file, a path under the distribution root, see GET /distribution/source; left out when the chart has no cover."`
 	// HasFiles is false for a song registered without a TJA and audio, which only the
 	// official source accepts: it has no blocks, no duration, and the file fields are empty.
 	// Official source only.
-	HasFiles bool `json:"hasFiles"`
+	HasFiles bool `json:"hasFiles" required:"false" doc:"Official source only. False for a song registered without a TJA and audio."`
 	// PreviewPath is where the song-select clip is stored, AudioPreview the range of the
 	// whole audio that stands for it. Fanmade source only.
-	PreviewPath  string        `json:"previewPath,omitempty"`
+	PreviewPath  string        `json:"previewPath,omitempty" doc:"Fanmade source only. The song-select preview clip (Ogg), a path under the distribution root, see GET /distribution/source; left out until the clip has been cut."`
 	AudioPreview *AudioPreview `json:"audioPreview,omitempty"`
 	TJAKey       string        `json:"-"`
 	AudioKey     string        `json:"-"`
 	// Background movie (BGMOVIE), transcoded; empty when the chart has none.
-	MovieHash string `json:"movieHash,omitempty"`
+	MovieHash string `json:"movieHash,omitempty" doc:"SHA-256 (hex) of the stored background movie (BGMOVIE, H.264 MP4 without sound); left out when the chart has none."`
 	// ScenePreset is the stage preset the chart's TJA names (SCENEPRESET), which the game plays
 	// it on before any folder's; empty for none. PATCH /charts/{id} changes it in the file.
-	ScenePreset string `json:"scenePreset"`
-	MovieSize   int64  `json:"movieSize,omitempty"`
+	ScenePreset string `json:"scenePreset" doc:"The stage preset the chart's TJA names (SCENEPRESET), which the game plays it on; empty for none."`
+	MovieSize   int64  `json:"movieSize,omitempty" doc:"Size of the stored movie in bytes; left out when the chart has none."`
 	MovieKey    string `json:"-"`
 	// Background image (BGIMAGE), stored as WebP; empty when the chart has none.
-	BackgroundHash string `json:"bgimageHash,omitempty"`
-	BackgroundSize int64  `json:"bgimageSize,omitempty"`
+	BackgroundHash string `json:"bgimageHash,omitempty" doc:"SHA-256 (hex) of the stored background image (BGIMAGE, WebP); left out when the chart has none."`
+	BackgroundSize int64  `json:"bgimageSize,omitempty" doc:"Size of the stored background image in bytes; left out when the chart has none."`
 	BackgroundKey  string `json:"-"`
 	// Lyric file (LYRICS), stored as UTF-8; empty when the chart has none. LyricsFormat is its
 	// extension (lrc, srt, vtt, ass or ssa), which says how the game reads it.
-	LyricsHash   string `json:"lyricsHash,omitempty"`
-	LyricsSize   int64  `json:"lyricsSize,omitempty"`
-	LyricsFormat string `json:"lyricsFormat,omitempty"`
+	LyricsHash   string `json:"lyricsHash,omitempty" doc:"SHA-256 (hex) of the stored lyric file (LYRICS, UTF-8 text); left out when the chart has none."`
+	LyricsSize   int64  `json:"lyricsSize,omitempty" doc:"Size of the stored lyric file in bytes; left out when the chart has none."`
+	LyricsFormat string `json:"lyricsFormat,omitempty" enum:"lrc,srt,vtt,ass,ssa" doc:"The lyric file's format; left out when the chart has none."`
 	LyricsKey    string `json:"-"`
 	// Only in an upload's own response: optional files that were left out.
-	FailedFiles []fileFailure `json:"failedFiles,omitempty"`
+	FailedFiles []fileFailure `json:"failedFiles,omitempty" doc:"Only in the answer of an upload or file replacement itself, the optional files that could not be used and were left out."`
 	tja.Metadata
 	// official is whether the chart was read from the official source.
 	official bool
@@ -132,10 +133,10 @@ func (c Chart) MarshalJSON() ([]byte, error) {
 // Times are in seconds; SHA-256 and byte size remain Chart.AudioHash/AudioSize.
 type AudioPreview struct {
 	// Path is the audio's file (package files).
-	Path            string  `json:"path"`
-	ContentType     string  `json:"contentType"`
+	Path            string  `json:"path" doc:"The full audio's file, a path under the distribution root, see GET /distribution/source."`
+	ContentType     string  "json:\"contentType\" doc:\"`audio/ogg` or `audio/mpeg`.\""
 	StartSeconds    float64 `json:"startSeconds"`
-	DurationSeconds float64 `json:"durationSeconds"`
+	DurationSeconds float64 `json:"durationSeconds" doc:"At most 15, less when the audio ends sooner."`
 }
 
 func audioPreview(c Chart) *AudioPreview {
@@ -232,6 +233,14 @@ func chartID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
+// ChartRef is a route's chart: path parameter id.
+type ChartRef struct {
+	ID string `path:"id" doc:"The chart's ID (32 lowercase hex digits)."`
+}
+
+// errChartGone is CHART_NOT_FOUND as the routes of a chart's own say it.
+var errChartGone = web.NewProblem(http.StatusNotFound, "CHART_NOT_FOUND", "谱面不存在或已删除")
+
 // validID reports whether id has the form of every random ID here (charts, courses,
 // playlists): 32 lowercase hex digits.
 func validID(id string) bool {
@@ -281,22 +290,6 @@ func keywordNumber(q string) int64 {
 	return -1
 }
 
-func (s *Server) list(w http.ResponseWriter, r *http.Request) {
-	owner := r.URL.Query().Get("owner")
-	if owner != "" && !account.ValidSubject(owner) {
-		problem(w, 400, "QUERY_INVALID", "用户标识无效")
-		return
-	}
-	s.search(w, r, owner)
-}
-func (s *Server) mine(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	s.search(w, r, u.User.ID)
-}
-
 // How many charts a page of the chart list has when the client does not say, on both sources,
 // and the most a client can ask for.
 const (
@@ -304,112 +297,186 @@ const (
 	maxChartPageSize     = 100
 )
 
+// ChartFilters are the chart list's query parameters, on GET /charts and GET /me/charts.
+type ChartFilters struct {
+	operations.Page
+	PageSize int    `query:"pageSize" minimum:"1" maximum:"100" default:"24" doc:"Charts per page."`
+	Q        string "query:\"q\" maxLength:\"200\" doc:\"Keyword, trimmed, at most 200 bytes. Matches (case-insensitive substring) the title, subtitle, any translation of either, the official ID, or any block's maker. A positive whole number also matches the chart with that number ID or Nijiiro ID.\""
+	Category string "query:\"category\" doc:\"Only charts in this category (an ID from `GET /sources/{source}/categories`).\""
+	Tag      string `query:"tag" doc:"Only charts carrying this official tag (tag ID) with at least one upvote for it."`
+	Event    string `query:"event" doc:"Only charts entered in this event (event ID of this source)."`
+	Course   string `query:"course" enum:"Easy,Normal,Hard,Oni,Edit" doc:"Only charts that have a block of this course."`
+	Level    int    "query:\"level\" minimum:\"1\" maximum:\"10\" doc:\"Only charts that have a block of this star level (on the `course` block, when both are given).\""
+	Nijiiro  string "query:\"nijiiro\" enum:\"yes,no\" doc:\"`yes`: only charts with a Nijiiro ID; `no`: only charts without one.\""
+	Files    string "query:\"files\" enum:\"yes,no\" doc:\"`yes`: only charts that have a TJA and audio; `no`: only songs registered without files (these exist on the official source only).\""
+	With     string "query:\"with\" enum:\"constants\" doc:\"`constants` adds each block's difficulty constants (`difficulties[].constants`) to the items.\""
+	Order    string "query:\"order\" enum:\"default,nijiiro,title,bpm,level,updated,hot,top,comments,relevance,random\" default:\"default\" doc:\"Sort order. `default`: newest published first. `nijiiro`: Nijiiro ID ascending, charts without one last. `title`: title A–Z (case-insensitive). `bpm`: BPM descending. `level`: highest star level descending (among the blocks matching the block filters). `updated`: most recently changed first. `hot`: upvotes weighed logarithmically against age (a tenfold of upvotes equals one week). `top`: most upvotes first. `comments`: most comments first. `relevance`: for a keyword search, a chart named exactly as `q` first, then one whose name begins with it (title or any title translation), then by upvotes. `random`: a fresh random draw on every request (not stable across pages).\""
+	DiscoveryParams
+}
+
+// listChartsInput is GET /charts's: the filters, and whose charts.
+type listChartsInput struct {
+	Owner string `query:"owner" pattern:"^[0-9a-f]{32}$" doc:"Only charts this user is an owner of (user ID, 32 lowercase hex digits)."`
+	ChartFilters
+}
+
+// listChartsResponse is one page of the chart list, on GET /charts and GET /me/charts.
+type listChartsResponse struct {
+	Items    []Chart `json:"items"`
+	Total    int     `json:"total" doc:"Number of charts matching the filters, over all pages."`
+	Page     int     `json:"page" doc:"The page answered."`
+	PageSize int     `json:"pageSize" doc:"The page size used."`
+}
+
+func (s *Server) list(ctx context.Context, in *listChartsInput) (*operations.Answer[listChartsResponse], error) {
+	return s.search(ctx, &in.ChartFilters, in.Owner)
+}
+
+func (s *Server) mine(ctx context.Context, in *ChartFilters) (*operations.Answer[listChartsResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return s.search(ctx, in, u.User.ID)
+}
+
+// chartOperations declares the source's songs.
+func (s *Server) chartOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateChart",
+		Method:      http.MethodPatch,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Edit a chart's metadata",
+		Description: "Only the chart's owners and the source's managers may call it. Changes what the site says of a chart; omitted fields keep their value. The chart's blocks and scores are untouched. `movieOffset` and `scenePreset` are also rewritten in the stored TJA (so `tjaSize` and the TJA's hash in the resource manifest change); changing the preview range re-cuts the preview clip. Answers the chart as `GET /sources/{source}/charts/{id}` does.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart after the change"},
+			"403": operations.Problem("`CSRF_INVALID` (missing or stale `X-CSRF-Token`), `FORBIDDEN` (neither an owner nor a manager)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+			"409": operations.Problem("`NIJIIRO_ID_TAKEN` (another chart has this Nijiiro ID)"),
+			"422": operations.Problem("`METADATA_INVALID` (title, subtitle or BPM), `METADATA_LOCKED` (BPM on a chart with files; preview range or scene preset on a song without files), `DESCRIPTION_INVALID`, `CATEGORIES_INVALID`, `IDENTIFIER_INVALID` (malformed, or any identifier on the fanmade source), `PREVIEW_RANGE_INVALID`, `TJA_MOVIE_OFFSET_INVALID`, `MOVIE_NOT_FOUND` (`movieOffset` on a chart without a movie), `SCENE_PRESET_INVALID`, `TRANSLATIONS_INVALID`, `MAKERS_INVALID`"),
+		},
+	}, true), s.editMetadata)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "deleteChart",
+		Method:      http.MethodDelete,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Delete a chart",
+		Description: "Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Deleted"},
+			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, true), s.remove)
+	operations.Register(api, huma.Operation{
+		OperationID: "getChart",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Get one chart",
+		Description: "A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer's vote. `{id}` is the chart's ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart"},
+			"400": operations.Problem("`QUERY_INVALID` (`by` is not one of its values)"),
+			"404": operations.Problem("`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)"),
+		},
+	}, s.detail)
+	operations.Register(api, huma.Operation{
+		OperationID: "listCharts",
+		Method:      http.MethodGet,
+		Path:        "/charts",
+		Tags:        []string{"Charts"},
+		Summary:     "List and search published charts",
+		Description: "Pages the source's published charts. Every filter and order exists on both sources. All filters combine with AND. The block filters (`course`, `level`, `minConstant`, `maxConstant`, `minNotes`, `maxNotes`, `focus`, `played`) must all hold on one and the same block (course × side) of a chart. Items are the list form of a chart: `myVote` is always 0 and blocks carry `constants` only with `with=constants`. Anyone may call it; `played` and `following` need a website session.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of charts"},
+			"400": operations.Problem("`QUERY_INVALID` (a parameter is out of range, not one of its values, names an unknown category, tag or event, or a min bound exceeds its max)"),
+			"401": operations.Problem("`UNAUTHORIZED` (`played` or `following` was given without a website session)"),
+		},
+	}, s.list)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listMyCharts",
+		Method:      http.MethodGet,
+		Path:        "/me/charts",
+		Tags:        []string{"Charts"},
+		Summary:     "List the signed-in user's charts",
+		Description: "The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of the user's charts"},
+			"400": operations.Problem("`QUERY_INVALID` (as on `GET /sources/{source}/charts`)"),
+		},
+	}, false), s.mine)
+}
+
+func init() {
+	operations.Describe(Chart{}, "One song of a source with its chart blocks. The same object is answered by every route that answers a single chart, and (without `myVote`, and without block constants unless asked) as a list item. The two sources differ in three places: a `fanmade` chart never has `officialId`, `hasFiles` and `tjaSize`; an `official` chart never has `previewPath` and `audioPreview`. On `official` a song may be registered without files (`hasFiles: false`): it has no blocks, `duration` 0, and empty file fields.")
+	operations.Describe(AudioPreview{}, "Fanmade source only. The range of the chart's whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.")
+	operations.Named(fileFailure{}, "FileFailure")
+	operations.Describe(fileFailure{}, "An optional file that was left out of a published chart.")
+	operations.Describe(NotificationActor{}, "A user as shown beside something they did or own.")
+	operations.Describe(tja.Difficulty{}, "One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.")
+	operations.Named(constants.Shown{}, "DifficultyConstants")
+	operations.Describe(constants.Shown{}, "One route's published difficulty constants, each on a scale of 0–15.5.")
+}
+
 // search pages the chart list, pageSize charts at a time. Filters: keyword, owner, category, tag,
 // event, BPM, length, when it was published, course, star level, main constant, note count, focus
 // and what the viewer has yet to do on the same block (discoveryFilters), whether it has a
 // Nijiiro ID, and whether it has files. Every filter and order is there on both sources; which
 // of them a source's website offers is the website's business.
-func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
-	query := r.URL.Query()
-	q := strings.TrimSpace(query.Get("q"))
+func (s *Server) search(ctx context.Context, in *ChartFilters, owner string) (*operations.Answer[listChartsResponse], error) {
+	invalid := func(message string) error { return web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", message) }
+	q := strings.TrimSpace(in.Q)
 	if len(q) > 200 {
-		problem(w, 400, "QUERY_INVALID", "搜索内容过长")
-		return
+		return nil, invalid("搜索内容过长")
 	}
-	page, _ := strconv.Atoi(query.Get("page"))
-	if page < 1 {
-		page = 1
-	}
-	if page > 10000 {
-		problem(w, 400, "QUERY_INVALID", "页码超出范围")
-		return
-	}
-	pageSize := defaultChartPageSize
-	if raw := query.Get("pageSize"); raw != "" {
-		var e error
-		if pageSize, e = strconv.Atoi(raw); e != nil || pageSize < 1 || pageSize > maxChartPageSize {
-			problem(w, 400, "QUERY_INVALID", "每页数量必须在 1 到 100 之间")
-			return
-		}
-	}
+	page, pageSize := in.Page.Page, in.PageSize
 	var flag CategoryFlags
-	if id := query.Get("category"); id != "" {
+	if id := in.Category; id != "" {
 		var ok bool
 		if flag, ok = s.source().categoryFlag(id); !ok {
-			problem(w, 400, "QUERY_INVALID", "分类不存在")
-			return
+			return nil, invalid("分类不存在")
 		}
 	}
-	tag := query.Get("tag")
+	tag := in.Tag
 	if tag != "" {
-		known, e := officialTag(r.Context(), s.DB, tag)
+		known, e := officialTag(ctx, s.DB, tag)
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if !known {
-			problem(w, 400, "QUERY_INVALID", "标签不存在")
-			return
+			return nil, invalid("标签不存在")
 		}
 	}
-	event := query.Get("event")
+	event := in.Event
 	if event != "" {
-		known, e := knownEvent(r.Context(), s.DB, s.source().schema(), event)
+		known, e := knownEvent(ctx, s.DB, s.source().schema(), event)
 		if e != nil {
-			internal(w, e)
-			return
+			return nil, e
 		}
 		if !known {
-			problem(w, 400, "QUERY_INVALID", "活动不存在")
-			return
+			return nil, invalid("活动不存在")
 		}
 	}
-	course := query.Get("course")
-	switch course {
-	case "", "Easy", "Normal", "Hard", "Oni", "Edit":
-	default:
-		problem(w, 400, "QUERY_INVALID", "难度必须为 Easy / Normal / Hard / Oni / Edit")
-		return
-	}
-	level := 0
-	if raw := query.Get("level"); raw != "" {
-		var e error
-		if level, e = strconv.Atoi(raw); e != nil || level < 1 || level > 10 {
-			problem(w, 400, "QUERY_INVALID", "星数必须在 1 到 10 之间")
-			return
-		}
-	}
-	mapped := query.Get("nijiiro")
-	if mapped != "" && mapped != "yes" && mapped != "no" {
-		problem(w, 400, "QUERY_INVALID", "nijiiro 必须为 yes / no")
-		return
-	}
-	files := query.Get("files")
-	if files != "" && files != "yes" && files != "no" {
-		problem(w, 400, "QUERY_INVALID", "files 必须为 yes / no")
-		return
-	}
-	with := query.Get("with")
-	if with != "" && with != "constants" {
-		problem(w, 400, "QUERY_INVALID", "with 必须为 constants")
-		return
-	}
-	filters, ok := readDiscoveryFilters(query)
+	course, level, mapped, files := in.Course, in.Level, in.Nijiiro, in.Files
+	filters, ok := readDiscoveryFilters(in.DiscoveryParams)
 	if !ok {
-		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态、关注或新人筛选无效")
-		return
+		return nil, invalid("BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态、关注或新人筛选无效")
 	}
 	var viewer string
 	if filters.played != "" || filters.following {
-		if viewer = s.viewer(r); viewer == "" {
-			problem(w, 401, "UNAUTHORIZED", "请先登录")
-			return
+		if viewer = s.viewer(operations.Request(ctx)); viewer == "" {
+			return nil, errSignIn
 		}
 	}
 	args := []any{q, owner, int(flag), course, level, mapped, keywordNumber(q), files, tag, event}
 	discovery, block := filters.match(&args, viewer)
 	ordering := ` ORDER BY c.created_at DESC,c.id DESC`
-	switch query.Get("order") {
+	switch in.Order {
 	case "", "default":
 	case "nijiiro":
 		ordering = ` ORDER BY c.nijiiro_id ASC NULLS LAST,c.id ASC`
@@ -439,9 +506,6 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 	// A fresh draw each time: for picking a chart, not for paging through them.
 	case "random":
 		ordering = ` ORDER BY random()`
-	default:
-		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments / relevance / random")
-		return
 	}
 	where := ` WHERE ` + publishedChart + ` AND ` + keywordClause("$1", "$7") + `
  AND ($2='' OR c.owner_ids @> ARRAY[$2::text])
@@ -451,31 +515,27 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
  AND ($9='' OR EXISTS(SELECT 1 FROM chart_tag_votes v WHERE v.chart_id=c.id AND v.tag_id=$9 AND v.vote=1))
  AND ($10='' OR EXISTS(SELECT 1 FROM chart_events ce WHERE ce.chart_id=c.id AND ce.event_id=$10))` + discovery
 	var total int
-	if e := s.DB.QueryRow(r.Context(), `SELECT count(*) FROM charts c`+where, args...).Scan(&total); e != nil {
-		internal(w, e)
-		return
+	if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM charts c`+where, args...).Scan(&total); e != nil {
+		return nil, e
 	}
 	paging := " LIMIT $" + strconv.Itoa(len(args)+1) + " OFFSET $" + strconv.Itoa(len(args)+2)
-	rows, e := s.DB.Query(r.Context(), chartSelect+where+ordering+paging, append(args, pageSize, (page-1)*pageSize)...)
+	rows, e := s.DB.Query(ctx, chartSelect+where+ordering+paging, append(args, pageSize, (page-1)*pageSize)...)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	items, e := s.readCharts(rows)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	s.chartNames(r.Context(), items)
+	s.chartNames(ctx, items)
 	// A list is the smaller form, without constants, unless it is asked for them
 	// (with=constants): the website's list mode writes each block's constant beside it.
-	if with == "constants" {
-		if e = addConstants(r.Context(), s.DB, items); e != nil {
-			internal(w, e)
-			return
+	if in.With == "constants" {
+		if e = addConstants(ctx, s.DB, items); e != nil {
+			return nil, e
 		}
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
+	return operations.With(listChartsResponse{items, total, page, pageSize}), nil
 }
 
 // nijiiroID reads a Nijiiro ID as text: a positive int4 without leading zeros.
@@ -484,12 +544,18 @@ func nijiiroID(raw string) (int32, bool) {
 	return int32(n), e == nil && n > 0 && raw[0] != '0' && raw[0] != '+'
 }
 
+// getChartInput names a chart in one of three ways.
+type getChartInput struct {
+	ID string "path:\"id\" doc:\"Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.\""
+	By string "query:\"by\" enum:\"number,id,nijiiro\" doc:\"What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.\""
+}
+
 // detail answers GET /charts/{id}: by=number looks {id} up as the chart's number, by=id as its
 // ID, by=nijiiro as its Nijiiro ID, and without by its form decides between ID and number.
-func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
-	raw, column := r.PathValue("id"), ""
+func (s *Server) detail(ctx context.Context, in *getChartInput) (*operations.Answer[Chart], error) {
+	raw, column := in.ID, ""
 	var value any = raw
-	by := r.URL.Query().Get("by")
+	by := in.By
 	if by == "" {
 		// Without by, the form tells: an ID has 32 hex digits, a number at most 19.
 		by = "number"
@@ -508,24 +574,22 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		if n, ok := nijiiroID(raw); ok {
 			column, value = "c.nijiiro_id", n
 		}
-	default:
-		problem(w, 400, "QUERY_INVALID", "by 只能是 number、id 或 nijiiro")
-		return
 	}
 	e := pgx.ErrNoRows
 	var c Chart
 	if column != "" {
-		c, e = s.chartWhere(r.Context(), column, value)
+		c, e = s.chartWhere(ctx, column, value)
 	}
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
-		return
+		return nil, errChartGone
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	s.respondChart(w, r, 200, c)
+	if e = s.addDetail(operations.Request(ctx), &c); e != nil {
+		return nil, e
+	}
+	return operations.With(c), nil
 }
 
 // respondChart answers a request with one chart. Every route that answers with a single chart
@@ -589,60 +653,55 @@ func canManage(u User, c Chart) bool {
 // managed answers a request to change a chart: the signed-in user and the published chart
 // the path names, when the user may manage it.
 func (s *Server) managed(w http.ResponseWriter, r *http.Request) (session, Chart, bool) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return u, Chart{}, false
-	}
-	c, e := s.chart(r.Context(), r.PathValue("id"))
-	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
-		return u, c, false
-	}
+	u, c, e := s.managedChart(r, r.PathValue("id"))
+	return u, c, !answered(w, e)
+}
+
+// managedChart is managed as an operation's error, for the chart of that ID.
+func (s *Server) managedChart(r *http.Request, id string) (session, Chart, error) {
+	u, e := s.signedIn(r, true)
 	if e != nil {
-		internal(w, e)
-		return u, c, false
+		return u, Chart{}, e
 	}
-	if !canManage(u.User, c) {
-		problem(w, 403, "FORBIDDEN", "只有所有者或管理员可以修改谱面")
-		return u, c, false
+	c, e := s.chart(r.Context(), id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return u, c, errChartGone
 	}
-	return u, c, true
+	if e == nil && !canManage(u.User, c) {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有所有者或管理员可以修改谱面")
+	}
+	return u, c, e
 }
 
 // remove answers DELETE /charts/{id}, for the chart's owners and the source's managers. The chart
 // is only marked deleted: no reader shows it, while its files, scores and all that refers to it
 // stay, and setting its status back to published brings it back whole (README, "Deleting a
 // chart").
-func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) remove(ctx context.Context, in *ChartRef) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	c, e := s.chart(r.Context(), r.PathValue("id"))
+	c, e := s.chart(ctx, in.ID)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !canManage(u.User, c) {
-		problem(w, 403, "FORBIDDEN", "只有所有者或管理员可以删除谱面")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者或管理员可以删除谱面")
 	}
 	// The row lock waits for a score being submitted, which holds the row FOR SHARE.
-	tag, e := s.DB.Exec(r.Context(), `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+publishedChart, c.ID)
+	tag, e := s.DB.Exec(ctx, `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+publishedChart, c.ID)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在")
 	}
-	s.rulesAfterChartChange(r.Context())
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	s.rulesAfterChartChange(ctx)
+	return operations.Done()
 }
 
 // playlistCharts reads published charts in the order of ids.

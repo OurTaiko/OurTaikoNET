@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
+
+	"ourtaiko.dev/net/internal/apidoc"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"ourtaiko.dev/net/internal/account"
