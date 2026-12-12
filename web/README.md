@@ -46,6 +46,10 @@ have yet to play, clear, full combo or play all good, which is left out of the r
 visitor. The library's "random chart" button opens one chart drawn by the server from those the
 search and filters match (`src/kit/components/random-chart.tsx`).
 
+A song without a picture gets a drawn cover: its category's colour, the drum's ring and its
+name (`SongCover`'s `title`, and the chart page's `ChartCover`), the same every time for the
+same song. Small covers, as in the rows, leave the name out.
+
 The floating Don stays between the fixed navigation bars, including after a resize or when
 restoring a position saved on a different screen. Dragging it saves the new position.
 Tempo labels in cards, details and upload previews show at most three decimal places.

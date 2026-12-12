@@ -29,6 +29,7 @@ export function SongTile({ source, chart }: { source: SourceId; chart: ChartBase
     >
       <SongCover
         image={coverOf(chart)}
+        title={text.title}
         categoryIds={chart.categoryIds}
         bpm={chart.bpm}
         duration={chart.duration}
