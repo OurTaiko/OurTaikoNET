@@ -19,6 +19,33 @@ The site has three areas, told apart by how the address starts: the two song sou
 
 The API of a source is under `/api/v1/sources/<source>/`. Signing in is the whole site's: `/api/v1/auth/…`.
 
+## Finding charts
+
+A non-empty public search shows results for the current library and a link to the other
+library with its count. The count comes from the same chart list API with `pageSize=1`.
+If this library has no matches and the other has exactly one, the title links straight to
+that chart. The search still works if the other library is unavailable. Clearing the search,
+looking at one owner's charts, managing uploads and embedded lists do not ask both sources.
+
+Both the result link and the menu switch carry the submitted keyword, course, star level,
+shared category, tag, main constant range, BPM range, focus and common sort order to page one. A source's own categories, event,
+file and Nijiiro filters stay behind. Links to individual charts, playlists and scores are
+still scoped to their original source. Deploy the updated chart list service before the web app. The advanced range and focus fields apply together, with the same rules on both sources (see Song discovery in the root README).
+
+The floating Don stays between the fixed navigation bars, including after a resize or when
+restoring a position saved on a different screen. Dragging it saves the new position.
+Tempo labels in cards, details and upload previews show at most three decimal places.
+The original BPM is retained for editing and playback.
+
+On a chart page, empty notes take no space. The wide layout pairs the facts with the
+difficulties if notes are absent. Management actions keep their original access rules.
+
+The player overview shows up to six groups from the first page of recent plays (up to 50
+for the selected source or both). It shows the latest play, with the count and best score
+within this sample for repeated blocks. Expand a group for the earlier score links. Source,
+chart, block, course and side must agree. Old versions and plays without a reliable block ID
+are shown individually. All scores still opens the full history.
+
 ## Running
 
 ```sh

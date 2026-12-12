@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import type { ComponentProps } from 'react'
 import { ChoiceSelect } from '@sitekit/components/choice-select'
 import { ChartSearch as SharedChartSearch } from '@sitekit/components/chart-search'
-import type { ChartFilters as SharedChartFilters } from '@sitekit/components/chart-search'
+import type { ChartFilters as SharedChartFilters } from '@sitekit/chart-filters'
 
 export const chartOrders = [
   'hot',

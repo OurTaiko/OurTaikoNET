@@ -36,6 +36,8 @@
     },
     "songs": "{{n}} 曲",
     "loadFailed": "楽曲を読み込めませんでした。",
+    "hotCharts": "人気の創作譜面",
+    "allHotCharts": "すべて見る",
     "recentCharts": "最近の譜面",
     "openChart": "譜面を見る",
     "previousChart": "前へ",
@@ -96,6 +98,8 @@
     "favorites": "お気に入り {{n}}",
     "overview": {
       "recent": "最近のプレイ",
+      "recentWindow": "直近 {{n}} 回のプレイを集計",
+      "recentGroup": "この譜面で {{n}} 回 · 最高 {{peak}}",
       "both": "両方",
       "allScores": "すべてのスコア",
       "allTitles": "すべての称号",

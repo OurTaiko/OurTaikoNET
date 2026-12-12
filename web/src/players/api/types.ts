@@ -130,6 +130,8 @@ export type Course = 'Easy' | 'Normal' | 'Hard' | 'Oni' | 'Edit'
 export type ScoreRow = {
   id: string
   songId: string | number
+  /** The block within this source, supplied by the merged scores endpoint. */
+  difficultyId?: number
   course: Course
   side: 'single' | 'p1' | 'p2'
   good: number

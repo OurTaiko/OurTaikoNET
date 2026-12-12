@@ -36,6 +36,8 @@
     },
     "songs": "{{n}}곡",
     "loadFailed": "곡을 불러오지 못했습니다.",
+    "hotCharts": "인기 창작 채보",
+    "allHotCharts": "전체 보기",
     "recentCharts": "최근 채보",
     "openChart": "채보 보기",
     "previousChart": "이전",
@@ -96,6 +98,8 @@
     "favorites": "즐겨찾기 {{n}}",
     "overview": {
       "recent": "최근 플레이",
+      "recentWindow": "최근 플레이 {{n}}회 기준",
+      "recentGroup": "이 채보 {{n}}회 · 최고 {{peak}}",
       "both": "전체",
       "allScores": "모든 점수",
       "allTitles": "모든 칭호",

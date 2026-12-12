@@ -2,16 +2,13 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { RelativeTime } from '@sitekit/comments'
-import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
-import { chartText } from '@sitekit/chart-language'
 import { cn } from '@sitekit/lib/utils'
 import type { SourceId } from '@sitekit/source'
 import type { Nameplate as Plate } from '@players/api/types'
-import { Crown } from '@sitekit/components/score-marks'
 import { TitleBand } from '@players/components/nameplate'
-import { SongTile, SourceTag, sources } from '@players/components/song-tile'
+import { RecentPlayList } from '@players/components/recent-play-list'
+import { SongTile, sources } from '@players/components/song-tile'
 import { chartSources } from '@players/pages/user-works'
 import { danName, verdictKey } from '@players/dan'
 import { DanEmblem } from '@sitekit/components/nameplate-art'
@@ -20,7 +17,6 @@ import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
 
 export type Section = 'scores' | 'charts' | 'titles' | 'dans'
-const isSource = (id: string): id is SourceId => sources.some((source) => source === id)
 
 /** A part of the overview: a heading, a way to the tab that has all of it, and a few of it. */
 function Panel({
@@ -56,13 +52,12 @@ function Panel({
 }
 
 function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [source, setSource] = useState<'all' | SourceId>('all')
   const recent = useQuery(
     playerQueries.scores(id, { view: 'all', sort: 'recent', source, page: 1 }),
   )
-  const plays = recent.data
-  const language = i18n.resolvedLanguage ?? 'zh-Hans'
+  const plays = recent.isPlaceholderData ? undefined : recent.data
   return (
     <Panel
       title={t('profile.overview.recent')}
@@ -97,38 +92,7 @@ function RecentPlays({ id, onMore }: { id: string; onMore: () => void }) {
       ) : plays.items.length === 0 ? (
         <p className="py-8 text-muted-foreground text-sm text-center">{t('scores.empty')}</p>
       ) : (
-        <ul className="divide-y" data-testid="recent-plays">
-          {plays.items.slice(0, 6).map((row) => {
-            const title = chartText(row, i18n.resolvedLanguage).title
-            return (
-              <li key={row.source + row.id} className="flex items-center gap-3 py-2.5 min-w-0">
-                {isSource(row.source) && <SourceTag source={row.source} />}
-                <div className="flex-1 space-y-0.5 min-w-0">
-                  <a
-                    href={row.scoreUrl}
-                    className="block font-semibold text-sm hover:underline truncate"
-                  >
-                    {title}
-                  </a>
-                  <p className="text-muted-foreground text-xs truncate">
-                    {t(`courses.${row.course}`)}
-                    {row.side !== 'single' && ` · ${row.side.toUpperCase()}`}
-                    {' · '}
-                    <RelativeTime value={row.submittedAt} />
-                  </p>
-                </div>
-                <LevelBox course={row.course} level={row.level} name={t(`courses.${row.course}`)} />
-                <Crown status={row.ClearStatus} />
-                <span className="sm:w-[5.5rem] font-mono font-semibold text-sm text-right tabular-nums shrink-0">
-                  {row.score.toLocaleString(formatLocale(language))}
-                </span>
-                <span className="hidden sm:inline w-28 font-mono text-muted-foreground text-xs text-right tabular-nums whitespace-nowrap shrink-0">
-                  {row.good} / {row.ok} / {row.bad}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+        <RecentPlayList rows={plays.items} />
       )}
     </Panel>
   )

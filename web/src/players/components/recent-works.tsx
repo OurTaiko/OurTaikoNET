@@ -13,7 +13,9 @@ import { cn } from '@sitekit/lib/utils'
 import type { SourceId } from '@sitekit/source'
 import { Notice } from '@players/notice'
 import { CarouselBar, useCarousel } from './carousel'
-import { SourceTag, coverOf, songPage } from './song-tile'
+import { SourceTag, coverOf, songPage, sources } from './song-tile'
+
+export const recentLimit = 10
 
 export type Work = { source: SourceId; chart: ChartBase }
 
@@ -119,7 +121,7 @@ export function RecentWorks({
     })
   }, [current, count])
 
-  if (loading) return <Skeleton className="rounded-[28px] w-full h-[17rem] sm:h-[23.5rem]" />
+  if (loading) return <Skeleton className="rounded-[28px] w-full h-[20.5rem] sm:h-[27rem]" />
   if (!count)
     return (
       <section className="bg-card shadow-elev-1 p-6 rounded-[28px]">
@@ -134,9 +136,23 @@ export function RecentWorks({
       className="@container flex flex-col bg-card shadow-elev-1 rounded-[28px] min-w-0 overflow-hidden"
       {...carousel.hold}
     >
-      <h2 id="recent-works-heading" className="sr-only">
-        {t('home.recentCharts')}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-3">
+        <h2 id="recent-works-heading" className="text-xl font-extrabold tracking-tight">
+          {t('home.recentCharts')}
+        </h2>
+        <div className="flex gap-2">
+          {sources.map((source) => (
+            <a
+              key={source}
+              data-accent={source}
+              href={`/${source}/`}
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+            >
+              {t(`shell.${source}`)}
+            </a>
+          ))}
+        </div>
+      </div>
       <div
         className="flex-1 grid touch-pan-y"
         aria-live={carousel.moving ? 'off' : 'polite'}

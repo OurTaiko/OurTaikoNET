@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "譜面の検索と絞り込み",
     "latestCharts": "新着譜面",
     "loadingCharts": "譜面を読み込み中",
+    "noMatchesInSource": "{{source}}に一致する譜面はありません",
     "noMatchingCharts": "一致する譜面がありません",
     "clearFilters": "絞り込みを解除",
     "moreFilters": "絞り込み",
@@ -417,7 +418,6 @@
     "backToHome": "ホームに戻る",
     "chartNumber": "番号",
     "notes": "メモ",
-    "noNotesYet": "メモはまだありません。",
     "createdAt": "作成日時",
     "noChartsYet": "まだ譜面が公開されていません",
     "deleteChartText": "削除すると、譜面とそのスコア・コメントは表示されなくなり、ダウンロードやプレイもできなくなります。データは保持されるので、誤って削除した場合は管理者に復元を依頼してください。",
@@ -916,6 +916,16 @@
   "ourtaikoProfile": {
     "view": "OurTaiko Profile ですべてのスコア・称号・段位を見る",
     "nav": "マイ Profile"
+  },
+  "discovery": {
+    "min": "下限",
+    "max": "上限",
+    "focus": "譜面傾向",
+    "any": "傾向を問わない",
+    "apply": "絞り込む",
+    "invalidConstant": "主定数は 0～15.5 の範囲で小数第1位まで入力してください。下限は上限以下にしてください。",
+    "invalidBpm": "BPM は正の数を小数第3位まで入力してください。下限は上限以下にしてください。",
+    "hint": "5項目のうち最も高い項目が対象です（同率を含む）。分岐譜面では、いずれかのルートで難易度の全条件を満たす必要があります。"
   },
   "constants": {
     "title": "譜面定数",

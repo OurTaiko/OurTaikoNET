@@ -89,7 +89,20 @@ The home page recommends a few playlists the site's administrator chose (`intern
 - `PUT /api/v1/admin/featured-playlists {"items": […]}`, the site's administrator → the same. The list sent replaces the one kept; an empty list recommends nothing. 422 `FEATURED_INVALID` (more than 6, an unknown source, an id that is no stored playlist's, one named twice, a note over 40 characters or of several lines), 422 `FEATURED_PLAYLIST_UNAVAILABLE` (a playlist that does not exist or is private).
 - `GET /api/v1/sources/<source>/playlists?ids=a,b` (public, at most 12) → the public ones of the playlists named, as the playlist list gives them (without songs), in the order named. One that is private or gone is left out.
 
-The website shows them under the newest charts (`web/src/players/components/featured-playlists.tsx`): one at a time, moving on by itself as the newest charts do (`carousel.tsx` is what both share), with every song of the one shown in a list that scrolls by itself, as the community's activity does, and, on a wide page, all the playlists beside it. It asks for the list, then each source once for its playlists, then the songs of the one shown (not of the others until they are shown). The administrator sets them at `/manage/featured` (`web/src/players/pages/featured.tsx`).
+The home page shows the selected playlists below the recent and popular charts (`web/src/players/components/featured-playlists.tsx`). Only recent works rotate by default. Visitors can start playlist rotation and community scrolling separately. The track list scrolls manually. The popular Fanmade selection uses the existing `order=hot` ranking (upvotes and age), skipping charts already in the recent slides. It is not a weekly play count. It asks for the list, then each source once for its playlists, then the songs of the one shown (not of the others until they are shown). The administrator sets them at `/manage/featured` (`web/src/players/pages/featured.tsx`).
+
+## Song discovery
+
+On both sources, chart lists accept these optional query parameters before pagination.
+The list and total use the same conditions, with each song counted once.
+
+| Parameters | Meaning |
+|---|---|
+| `minBpm`, `maxBpm` | Positive base BPM, up to three decimal places. Excludes missing tempo. |
+| `minConstant`, `maxConstant` | Main difficulty constant, 0 through 15.5, one decimal place. |
+| `focus` | One of `stamina`, `handspeed`, `burst`, `rhythm`, `complex`. The highest positive dimension on a route, including ties. |
+
+Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course and stars must match the same block, and the constant and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
 
 ## A play's own page
 
@@ -174,7 +187,7 @@ Players comment under an announcement as they do under a song (`internal/comment
 - `GET /api/v1/announcements/<id>/comments?sort=best&page=1` (public) and `POST` of `{"body", "parentId"?}` (a signed-in player) → as a song's comments, each comment with `announcementId`.
 - `GET /api/v1/comments/<id>?sort=` (a comment with everything under it), `PATCH {"body"}`, `DELETE`, `PUT /api/v1/comments/<id>/vote {"value": 1 | 0 | -1}` → as the same routes of a song source, for the site's own comments.
 
-The home page shows the first three titles beside the newest charts, over the community's activity (`web/src/players/components/announcements.tsx`); on a narrow page they come first. With none, or when they cannot be read, the corner is not there. A title opens the announcement over the page (`web/src/players/components/announcement-dialog.tsx`): what it says on the left, its comments on the right, each scrolling by itself, one under the other on a narrow page. Which one is open, and which comment is singled out, is in the address (`?announcement=<id>&comment=<id>`), so the way back closes it and a comment's link opens it. `/announcements` (`web/src/players/pages/announcements.tsx`) lists them all, each with how many comments it has, and opens them the same way; the Markdown parser is a part of its own that pages load when they first show such a text. The administrator writes them at `/manage/announcements` (`web/src/players/pages/announcements-admin.tsx`), with the text as it will read shown under what is typed.
+The home page shows the first three titles beside the newest charts, over the community's activity (`web/src/players/components/announcements.tsx`); on a phone only the first one appears, with a link to all announcements. With none, or when they cannot be read, the corner is not there. A title opens the announcement over the page (`web/src/players/components/announcement-dialog.tsx`): what it says on the left, its comments on the right, each scrolling by itself, one under the other on a narrow page. Which one is open, and which comment is singled out, is in the address (`?announcement=<id>&comment=<id>`), so the way back closes it and a comment's link opens it. `/announcements` (`web/src/players/pages/announcements.tsx`) lists them all, each with how many comments it has, and opens them the same way; the Markdown parser is a part of its own that pages load when they first show such a text. The administrator writes them at `/manage/announcements` (`web/src/players/pages/announcements-admin.tsx`), with the text as it will read shown under what is typed.
 
 ## Titles: private and public
 

@@ -1,8 +1,8 @@
 // The signed-in player's own 3D Don, standing in a corner of every page (the look they chose on
 // their page, from the public bucket). A click makes it jump to the middle of the screen: their
 // nameplate below it, and above it three ways on: their playlists, their page, their charts. A
-// click outside, Escape or the Don again sends it back. In its corner it can be dragged anywhere
-// on the screen, and it stays where it is put (remembered in this browser, measured from the
+// click outside, Escape or the Don again sends it back. In its corner it can be dragged between
+// the navigation bars, and it stays where it is put (remembered in this browser, measured from the
 // bottom right corner so it keeps its place when the window changes size). Loaded lazily by the
 // frame, so three.js
 // comes only with a signed-in player; it draws nothing until the catalog and look are read.
@@ -21,12 +21,12 @@ import { readDonCatalog, type ServedDonCatalog } from '../don3d/catalog-request'
 import { cn } from '../lib/utils'
 import { visit } from '../navigation'
 import type { SourceId } from '../source'
+import { buddyPosition, type Spot, type Viewport } from './buddy-position'
 
 // The Don is laid out once, at its size in the middle, and scaled down in the corner, so moving it
 // is a transform and never a new layout. It is drawn with the pixels of the size it rests at: the
 // middle's while open and while it goes back, the corner's once there.
 const BIG = 260 // its height in the middle
-const SMALL = 120 // and in the corner
 // Its frame, in the game's layout units: the feet just above the bottom edge, and room on both
 // sides and above for the widest and tallest costumes and the puchichara (the game's DonPreview
 // keeps 240 a side; a narrower frame cut costumes off at its edges).
@@ -38,7 +38,6 @@ const PLATE_GAP = 4
 const DRAG_START = 6 // a press that moves less than this is still a click
 
 // Where the player put the Don: how far its box is from the right and bottom edges.
-type Spot = { right: number; bottom: number }
 const SPOT_KEY = 'ourtaiko.buddy.spot'
 function readSpot(): Spot | null {
   try {
@@ -57,7 +56,6 @@ function keepSpot(spot: Spot) {
     // Private windows and blocked storage: it stays put until the page is left.
   }
 }
-const within = (value: number, most: number) => Math.min(Math.max(value, 0), Math.max(most, 0))
 
 type Look = { catalog: ServedDonCatalog; look: DonLook }
 // The same for every area's frame (the frame is drawn anew when the area changes).
@@ -78,12 +76,12 @@ const lookQuery = (userId: string) =>
     retry: false, // an extra on every page: without it the page is as it was
   })
 
-type Viewport = { width: number; height: number; wide: boolean }
 function useViewport(): Viewport {
   const read = () => ({
     width: window.innerWidth,
     height: window.innerHeight,
-    wide: window.matchMedia('(min-width: 1024px)').matches,
+    wide: window.matchMedia('(min-width: 64rem)').matches,
+    rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
   })
   const [viewport, setViewport] = useState(read)
   useEffect(() => {
@@ -164,19 +162,18 @@ export default function DonBuddy({
 
   // Where the Don stands: in the corner (above the phone's bottom bar), or in the middle with the
   // buttons over it and the plate under it, the three centred together.
-  const { width, height, wide } = viewport
+  const { width, height } = viewport
   const plateWidth = Math.min(360, width - 32)
   const plateHeight = (plateWidth * 81) / 329
   const column = BUTTONS + BIG + PLATE_GAP + plateHeight
   const top = Math.max(16, (height - column) / 2)
-  const most = { x: width - SMALL * WIDE, y: height - SMALL }
-  const away = spot ?? { right: wide ? 24 : 16, bottom: wide ? 24 : 92 }
-  const corner = { x: within(most.x - away.right, most.x), y: within(most.y - away.bottom, most.y) }
+  const corner = buddyPosition(viewport, WIDE, spot, dragAt)
   const centre = { x: (width - BIG * WIDE) / 2, y: top + BUTTONS }
-  const at = open ? centre : (dragAt ?? corner)
-  const scale = open ? 1 : SMALL / BIG
+  const at = open ? centre : corner
+  const scale = open ? 1 : corner.size / BIG
+  // Only the trip to the centre and back should animate, never a resize or drag.
   const move = (curve: string) =>
-    still || dragAt ? 'none' : `transform ${JUMP_MS}ms cubic-bezier(${curve})`
+    still || dragAt || (!open && small) ? 'none' : `transform ${JUMP_MS}ms cubic-bezier(${curve})`
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     dragged.current = false
@@ -197,16 +194,15 @@ export default function DonBuddy({
     const dy = event.clientY - from.y
     if (!dragged.current && Math.hypot(dx, dy) < DRAG_START) return
     dragged.current = true
-    setDragAt({ x: within(from.fromX + dx, most.x), y: within(from.fromY + dy, most.y) })
+    setDragAt({ x: from.fromX + dx, y: from.fromY + dy })
   }
   const onPointerEnd = (event: PointerEvent<HTMLButtonElement>) => {
     if (press.current?.pointer !== event.pointerId) return
     press.current = null
     if (!dragAt) return
     if (event.type === 'pointerup') {
-      const put = { right: most.x - dragAt.x, bottom: most.y - dragAt.y }
-      setSpot(put)
-      keepSpot(put)
+      setSpot(corner.spot)
+      keepSpot(corner.spot)
     }
     setDragAt(null)
   }
@@ -338,7 +334,7 @@ export default function DonBuddy({
                 look={don.look}
                 motion={motion}
                 frame={frame}
-                displayScale={small ? SMALL / BIG : 1}
+                displayScale={small ? corner.size / BIG : 1}
                 className="size-full pointer-events-none"
               />
             </button>

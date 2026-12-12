@@ -13,7 +13,8 @@ import { DialogClose } from './components/ui/dialog'
 import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
-import { readChartFilters } from './components/chart-search'
+import { SearchSources } from './components/search-sources'
+import { readChartFilters } from './chart-filters'
 import { Skeleton } from './components/ui/skeleton'
 import { Card } from './components/ui/card'
 import { UserAvatar } from './components/user-avatar'
@@ -37,6 +38,7 @@ import {
 import { api, jsonRequest } from './api/client'
 import type { ChartBase, Vote, VoteResult } from './api/types'
 import { SiteChartCard, formatDuration } from './components/chart-card'
+import { formatBpm } from './components/song-cover'
 import { blockName, isSupportedCourse, sideName, slotKey, supportsChart } from './courses'
 import { defaultDifficulty, hasConstants } from './chart-difficulty'
 import { DifficultyConstants, formatConstant } from './difficulty-constants'
@@ -108,7 +110,7 @@ export function Library({
   const q = params.get('q') || '',
     owner = mine ? '' : ownerId || params.get('owner') || '',
     page = Math.min(10000, Math.max(1, Math.floor(Number(params.get('page')) || 1)))
-  const filters: Record<string, string> = {
+  const filters = {
     ...readChartFilters(params, site.chartOrders),
     ...site.readExtraFilters?.(params),
   }
@@ -143,6 +145,7 @@ export function Library({
       }
       return next
     })
+  const publicSearch = !mine && !owner && !embedded && !!q.trim()
   const filtered = !!q || Object.entries(filters).some(([key, value]) => key !== 'order' && value)
   return (
     <>
@@ -173,10 +176,15 @@ export function Library({
       <div className="flex flex-wrap items-center justify-between gap-3 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2_span]:text-muted-foreground">
         <h2 className="text-base font-extrabold">
           {q ? t('messages.searchResults', { query: q }) : orderLabels[filters.order]}
-          {!searchPending && !loading && !error && data && <span>{data.total}</span>}
+          {!publicSearch && !searchPending && !loading && !error && data && (
+            <span>{data.total}</span>
+          )}
         </h2>
         {q && <span className="text-sm text-muted-foreground">{orderLabels[filters.order]}</span>}
       </div>
+      {publicSearch && !searchPending && (
+        <SearchSources params={params} total={loading ? undefined : data?.total} />
+      )}
       {error ? (
         <Notice>{error}</Notice>
       ) : !data ? (
@@ -203,7 +211,9 @@ export function Library({
         <EmptyState
           title={
             filtered
-              ? t('messages.noMatchingCharts')
+              ? publicSearch
+                ? t('messages.noMatchesInSource', { source: t(`shell.${SOURCE}`) })
+                : t('messages.noMatchingCharts')
               : mine || owner
                 ? t('messages.noPublishedChartsYet')
                 : t('messages.noChartsYet')
@@ -292,7 +302,7 @@ function ChartNotes({ description, className }: { description: string; className
         {t('messages.notes')}
       </h2>
       <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground wrap-anywhere">
-        {description || t('messages.noNotesYet')}
+        {description}
       </p>
     </section>
   )
@@ -483,6 +493,7 @@ export function Detail() {
     : defaultDifficulty(chart.difficulties)
   const chosenDifficulty = chart.difficulties.find((d) => slotKey(d) === course)
   const showConstants = hasConstants(chart.difficulties)
+  const hasNotes = !!chart.description.trim()
   // The API decides; this only hides controls that would be refused.
   const isOwner = isChartOwner(chart, session.user?.id)
   const canManage = isOwner || !!session.user?.isAdmin
@@ -713,13 +724,14 @@ export function Detail() {
         </Tabs>
         <div
           className={cn(
-            'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-span-2 lg:row-start-1',
+            'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1',
+            (hasNotes || canManage) && 'lg:row-span-2',
             section !== 'info' && 'max-lg:hidden',
           )}
         >
-          {/* Where this column is wide it is two by two: the facts beside the notes, the difficulties
-              beside the constants of the one chosen. On a phone the notes come between the facts and the
-              difficulties; on a narrower desktop column they stay under the cover. */}
+          {/* On wide screens, pair the facts with notes or, when absent, difficulties.
+              An unpaired final card takes the full row. On narrower desktops the notes
+              move under the cover; on phones they follow the facts. */}
           <div className="grid gap-5 @min-[73.25rem]/detail:grid-cols-2">
             <section aria-labelledby="chart-information-heading" className={detailCardClassName}>
               <h2 id="chart-information-heading" className="pb-2 text-lg font-extrabold">
@@ -730,7 +742,7 @@ export function Detail() {
                   <dt>{t('messages.chartNumber')}</dt>
                   <dd className="tabular-nums">{chart.numberId}</dd>
                   <dt>BPM</dt>
-                  <dd className="tabular-nums">{chart.bpm > 0 ? chart.bpm : '—'}</dd>
+                  <dd className="tabular-nums">{formatBpm(chart.bpm) ?? '—'}</dd>
                   <dt>{t('messages.duration')}</dt>
                   <dd className="tabular-nums">
                     {hasFiles ? formatDuration(chart.duration) : '—'}
@@ -776,16 +788,24 @@ export function Detail() {
                 </dl>
               </div>
             </section>
-            <ChartNotes
-              description={chart.description}
-              className="hidden max-lg:block @min-[73.25rem]/detail:block"
-            />
-            {difficultyCard('chart-difficulties-heading', 'max-lg:hidden')}
+            {hasNotes && (
+              <ChartNotes
+                description={chart.description}
+                className="hidden max-lg:block @min-[73.25rem]/detail:block"
+              />
+            )}
+            {difficultyCard(
+              'chart-difficulties-heading',
+              cn(
+                'max-lg:hidden',
+                hasNotes && !showConstants && '@min-[73.25rem]/detail:col-span-2',
+              ),
+            )}
             {showConstants && (
               <DifficultyConstants
                 key={course}
                 difficulty={chosenDifficulty}
-                className="max-lg:hidden"
+                className={cn('max-lg:hidden', !hasNotes && '@min-[73.25rem]/detail:col-span-2')}
               />
             )}
           </div>
@@ -793,14 +813,17 @@ export function Detail() {
         {/* From lg these go under the cover, where the other column leaves room. */}
         <div
           className={cn(
-            'flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-2',
+            'flex min-w-0 flex-col gap-5 empty:hidden lg:col-start-1 lg:row-start-2',
+            !canManage && 'max-lg:hidden @min-[73.25rem]/detail:hidden',
             section !== 'info' && 'max-lg:hidden',
           )}
         >
-          <ChartNotes
-            description={chart.description}
-            className="max-lg:hidden @min-[73.25rem]/detail:hidden"
-          />
+          {hasNotes && (
+            <ChartNotes
+              description={chart.description}
+              className="max-lg:hidden @min-[73.25rem]/detail:hidden"
+            />
+          )}
           {canManage && (
             <section
               aria-labelledby="chart-manage-heading"

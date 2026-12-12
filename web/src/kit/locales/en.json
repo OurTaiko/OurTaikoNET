@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "Search and filter charts",
     "latestCharts": "Latest charts",
     "loadingCharts": "Loading charts",
+    "noMatchesInSource": "No matches in {{source}}",
     "noMatchingCharts": "No matching charts",
     "clearFilters": "Clear filters",
     "moreFilters": "Filters",
@@ -417,7 +418,6 @@
     "backToHome": "Back to home",
     "chartNumber": "Number",
     "notes": "Notes",
-    "noNotesYet": "No notes yet.",
     "createdAt": "Created",
     "noChartsYet": "No charts published yet",
     "deleteChartText": "The chart and its scores and comments will no longer be shown, and it can no longer be downloaded or played. Its data is kept: if you delete it by mistake, ask an administrator to restore it.",
@@ -928,6 +928,16 @@
   "ourtaikoProfile": {
     "view": "All scores, titles and dan on OurTaiko Profile",
     "nav": "My Profile"
+  },
+  "discovery": {
+    "min": "Min",
+    "max": "Max",
+    "focus": "Strongest skill",
+    "any": "Any skill",
+    "apply": "Apply filters",
+    "invalidConstant": "Use 0–15.5 with at most one decimal place. The minimum cannot exceed the maximum.",
+    "invalidBpm": "Use a positive BPM with up to three decimal places. The minimum cannot exceed the maximum.",
+    "hint": "The highest skill counts, including ties. On branching charts, one route must meet all difficulty filters."
   },
   "constants": {
     "title": "Difficulty constant",

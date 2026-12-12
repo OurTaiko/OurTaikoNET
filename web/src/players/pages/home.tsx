@@ -10,7 +10,8 @@ import { Announcements } from '@players/components/announcements'
 import { CommunityActivity } from '@players/components/community-activity'
 import { FeaturedPlaylists } from '@players/components/featured-playlists'
 import { Friends } from '@players/components/friends'
-import { RecentWorks } from '@players/components/recent-works'
+import { HotWorks } from '@players/components/hot-works'
+import { RecentWorks, recentLimit } from '@players/components/recent-works'
 import { sources } from '@players/components/song-tile'
 import { Welcome } from '@players/components/welcome'
 import { playerQueries } from '@players/queries'
@@ -37,9 +38,11 @@ export function HomePage() {
   const newest = sources.map((source) => {
     const library = libraries[source]
     return library && library !== 'failed'
-      ? library.items.slice(0, 10).map((chart) => ({ source, chart }))
+      ? library.items.slice(0, recentLimit).map((chart) => ({ source, chart }))
       : []
   })
+  const works = newestOf(newest, recentLimit, (work) => work.chart.createdAt)
+  const recentIds = works.filter(({ source }) => source === 'fanmade').map(({ chart }) => chart.id)
   const loading = sources.some((source) => !libraries[source])
   return (
     <div className="space-y-8">
@@ -47,11 +50,14 @@ export function HomePage() {
       <h1 className="sr-only">{t('shell.home')}</h1>
       <Welcome />
       <div className="gap-4 grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <RecentWorks
-          works={newestOf(newest, 10, (work) => work.chart.createdAt)}
-          loading={loading}
-          failed={sources.every((source) => libraries[source] === 'failed')}
-        />
+        <div className="flex min-w-0 flex-col gap-4">
+          <RecentWorks
+            works={works}
+            loading={loading && !works.length}
+            failed={sources.every((source) => libraries[source] === 'failed')}
+          />
+          <HotWorks recentIds={recentIds} />
+        </div>
         {/* Beside the newest charts on a wide page, the announcements over the activity; on a
             narrow one each is a row of its own and the announcements come first. */}
         <div className="xl:flex xl:flex-col xl:gap-4 contents min-w-0 xl:min-h-[23.5rem]">

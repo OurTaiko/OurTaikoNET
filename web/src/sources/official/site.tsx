@@ -42,12 +42,7 @@ export const site: Site = {
     <ChartSearch
       {...props}
       filters={{
-        order: filters.order,
-        category: filters.category,
-        tag: filters.tag,
-        event: filters.event,
-        course: filters.course,
-        level: filters.level,
+        ...filters,
         nijiiro: filters.nijiiro,
         files: filters.files,
       }}

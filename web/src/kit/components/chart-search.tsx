@@ -8,6 +8,7 @@ import {
   HashIcon,
   SortDescendingIcon,
 } from '@phosphor-icons/react'
+import { DiscoveryFiltersForm } from './discovery-filters-form'
 import { ChoiceSelect } from './choice-select'
 import { SearchInput } from './search-input'
 import { categoryName, useCategories } from '../categories'
@@ -15,33 +16,7 @@ import { tagName, useTags } from '../tags'
 import { useEvents } from '../events'
 import { cn } from '../lib/utils'
 import { categoryColor } from '../category-colors'
-
-export const filterCourses = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit'] as const
-/** The chart list's filters both sites have; '' is no filter (and the newest first). */
-export type ChartFilters = {
-  order: string
-  category: string
-  tag: string
-  /** The event (SiteEvent id) the charts were entered in. */
-  event: string
-  course: string
-  level: string
-}
-
-/** The shared filters as the address has them, values the API would refuse dropped. */
-export function readChartFilters(params: URLSearchParams, orders: readonly string[]): ChartFilters {
-  const order = params.get('order') || ''
-  const course = params.get('course') || ''
-  const level = Number(params.get('level'))
-  return {
-    order: orders.includes(order) ? order : '',
-    category: params.get('category') || '',
-    tag: params.get('tag') || '',
-    event: params.get('event') || '',
-    course: (filterCourses as readonly string[]).includes(course) ? course : '',
-    level: Number.isInteger(level) && level >= 1 && level <= 10 ? String(level) : '',
-  }
-}
+import { filterCourses, type ChartFilters } from '../chart-filters'
 
 /** A filter's choice as a chip of the rows under the search box, with its charts counted. */
 function FilterChip({
@@ -281,6 +256,7 @@ export function ChartSearch({
           />
           {children}
         </div>
+        <DiscoveryFiltersForm filters={filters} onChange={onChange} />
       </div>
     </div>
   )

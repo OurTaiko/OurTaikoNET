@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "搜索和筛选谱面",
     "latestCharts": "最新发布",
     "loadingCharts": "正在加载谱面",
+    "noMatchesInSource": "{{source}}曲库中没有符合条件的谱面",
     "noMatchingCharts": "还没有找到对应谱面",
     "clearFilters": "清除筛选",
     "moreFilters": "更多筛选",
@@ -417,7 +418,6 @@
     "backToHome": "回首页",
     "chartNumber": "编号",
     "notes": "备注",
-    "noNotesYet": "还没有备注。",
     "createdAt": "创建时间",
     "noChartsYet": "尚未发布作品",
     "deleteChartText": "删除后，谱面和它的成绩、评论都不再显示，也不能再下载或游玩。数据会保留，误删可以联系管理员恢复。",
@@ -916,6 +916,16 @@
   "ourtaikoProfile": {
     "view": "在 OurTaiko Profile 查看全部成绩、称号与段位",
     "nav": "我的 Profile"
+  },
+  "discovery": {
+    "min": "最低",
+    "max": "最高",
+    "focus": "谱面倾向",
+    "any": "不限倾向",
+    "apply": "应用筛选",
+    "invalidConstant": "主定数范围为 0–15.5，最多一位小数，下限不能高于上限。",
+    "invalidBpm": "BPM 须大于 0，最多三位小数，下限不能高于上限。",
+    "hint": "倾向取五维最高项，并列时均可匹配。分歧谱面只需有一条路线同时满足所有难度条件。"
   },
   "constants": {
     "title": "难度定数",

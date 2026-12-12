@@ -113,6 +113,7 @@
     "searchAndFilterCharts": "채보 검색 및 필터",
     "latestCharts": "최신 게시물",
     "loadingCharts": "채보 불러오는 중",
+    "noMatchesInSource": "{{source}}에 일치하는 채보가 없습니다",
     "noMatchingCharts": "일치하는 채보가 없습니다",
     "clearFilters": "필터 지우기",
     "moreFilters": "필터",
@@ -417,7 +418,6 @@
     "backToHome": "홈으로",
     "chartNumber": "번호",
     "notes": "메모",
-    "noNotesYet": "아직 메모가 없습니다.",
     "createdAt": "생성 일시",
     "noChartsYet": "아직 공개된 채보가 없습니다",
     "deleteChartText": "삭제하면 채보와 그 기록, 댓글이 더 이상 표시되지 않으며 다운로드하거나 플레이할 수 없습니다. 데이터는 보관되므로 실수로 삭제했다면 관리자에게 복구를 요청하세요.",
@@ -916,6 +916,16 @@
   "ourtaikoProfile": {
     "view": "OurTaiko Profile에서 모든 점수·칭호·단위 보기",
     "nav": "내 Profile"
+  },
+  "discovery": {
+    "min": "최소",
+    "max": "최대",
+    "focus": "채보 성향",
+    "any": "모든 성향",
+    "apply": "필터 적용",
+    "invalidConstant": "주 상수는 0~15.5 사이로 소수점 첫째 자리까지 입력하세요. 최솟값은 최댓값 이하여야 합니다.",
+    "invalidBpm": "BPM은 양수로 소수점 셋째 자리까지 입력하세요. 최솟값은 최댓값 이하여야 합니다.",
+    "hint": "다섯 항목 중 가장 높은 항목을 기준으로 하며 동점도 포함합니다. 분기 채보는 하나의 경로에서 난이도 조건을 모두 충족해야 합니다."
   },
   "constants": {
     "title": "난이도 상수",

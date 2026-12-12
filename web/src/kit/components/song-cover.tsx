@@ -7,6 +7,14 @@ import { cn } from '../lib/utils'
 export const coverChip =
   'inline-flex items-center bg-black/75 px-1.5 rounded-md h-5 font-semibold text-[0.6875rem] text-white tabular-nums'
 
+// Only round the label. Playback and editing use the original tempo.
+const tempo = new Intl.NumberFormat('en', { maximumFractionDigits: 3, useGrouping: false })
+
+export function formatBpm(bpm?: number) {
+  if (bpm === undefined || !Number.isFinite(bpm) || bpm <= 0) return undefined
+  return bpm < 0.001 ? '<0.001' : tempo.format(bpm)
+}
+
 export function formatDuration(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 }
@@ -38,6 +46,7 @@ export function SongCover({
   marks?: ReactNode
 }) {
   const cover = useCardCover(image)
+  const bpmLabel = formatBpm(bpm)
   return (
     <div
       className={cn(
@@ -62,7 +71,7 @@ export function SongCover({
         />
       )}
       <div className="top-2 left-2 absolute flex flex-col items-start gap-1 max-w-[calc(100%-1rem)]">
-        {!!bpm && bpm > 0 && <span className={coverChip}>{bpm} BPM</span>}
+        {bpmLabel && <span className={coverChip}>{bpmLabel} BPM</span>}
         {children}
       </div>
       <div className="top-2 right-2 absolute">

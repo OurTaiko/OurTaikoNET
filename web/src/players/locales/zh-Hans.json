@@ -36,6 +36,8 @@
     },
     "songs": "{{n}} 首",
     "loadFailed": "歌曲加载失败。",
+    "hotCharts": "热门自制",
+    "allHotCharts": "全部热门",
     "recentCharts": "最近作品",
     "openChart": "查看谱面",
     "previousChart": "上一个",
@@ -96,6 +98,8 @@
     "favorites": "{{n}} 次收藏",
     "overview": {
       "recent": "最近游玩",
+      "recentWindow": "按最近 {{n}} 次游玩统计",
+      "recentGroup": "本谱 {{n}} 次 · 最高 {{peak}}",
       "both": "全部",
       "allScores": "全部成绩",
       "allTitles": "全部称号",

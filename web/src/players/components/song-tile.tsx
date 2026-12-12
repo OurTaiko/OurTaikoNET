@@ -10,7 +10,7 @@ export { SourceTag }
 
 // These pages belong to no source, so they say which source's API and pages they mean.
 export const sources: SourceId[] = ['fanmade', 'official']
-export const sourceApi = (source: SourceId) => `/api/v2/sources/${source}`
+export { sourceApi } from '@sitekit/api/config'
 export const songPage = (source: SourceId, id: string) => `/${source}/charts/${id}`
 /** A play's own page, on the source it was played on. */
 export const scorePage = (source: SourceId, id: string) =>

@@ -52,3 +52,10 @@ describe('API addresses', () => {
     )
   })
 })
+
+it('can count matches on the other source without changing the active source', () => {
+  const query = { q: '吸哈2000', page: 1, pageSize: 1 }
+  const address = endpoints.chartList(query, false, 'official')
+  expect(address).toBe('/api/v2/sources/official/charts?q=%E5%90%B8%E5%93%882000&page=1&pageSize=1')
+  expect(endpoints.chartList(query)).toMatch(/^\/api\/v2\/sources\/fanmade\/charts\?/)
+})

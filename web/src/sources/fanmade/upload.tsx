@@ -4,6 +4,7 @@ import { i18n } from '@sitekit/i18n'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@sitekit/components/ui/tabs'
 import { ChartAudioPlayer } from '@sitekit/components/audio-player'
+import { formatBpm } from '@sitekit/components/song-cover'
 import { Card } from '@sitekit/components/ui/card'
 import { Label } from '@sitekit/components/ui/label'
 import { Input } from '@sitekit/components/ui/input'
@@ -844,7 +845,7 @@ export function UploadPage({
               </div>
               {metadata ? (
                 <>
-                  <p className="text-sm text-muted-foreground">{metadata.bpm} BPM</p>
+                  <p className="text-sm text-muted-foreground">{formatBpm(metadata.bpm)} BPM</p>
                   <h3 className="text-base font-extrabold">
                     {chartText(metadata, i18n.resolvedLanguage).title}
                   </h3>

@@ -36,6 +36,8 @@
     },
     "songs": "{{n}} songs",
     "loadFailed": "The songs could not be loaded.",
+    "hotCharts": "Trending fanmade charts",
+    "allHotCharts": "View all",
     "recentCharts": "Recent charts",
     "openChart": "Open chart",
     "previousChart": "Previous",
@@ -96,6 +98,8 @@
     "favorites": "{{n}} favorites",
     "overview": {
       "recent": "Recent plays",
+      "recentWindow": "Based on the last {{n}} plays",
+      "recentGroup": "{{n}} plays · Best in this set {{peak}}",
       "both": "Both",
       "allScores": "All scores",
       "allTitles": "All titles",

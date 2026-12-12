@@ -352,7 +352,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const choose = (next: SourceId) => {
     rememberSource(next)
     if (!area || next === area) return
-    visit(`/${next}${twinPath(path, canUpload(next))}`)
+    visit(`/${next}${twinPath(path, canUpload(next), location.search)}`)
   }
 
   const entry = (item: Item) => (
@@ -578,8 +578,10 @@ export function Frame({ children }: { children: ReactNode }) {
       // scripts did not load.
       onSubmit={(event) => {
         event.preventDefault()
-        const q = new FormData(event.currentTarget).get('q')
-        visit(`/${source}/${q ? `?q=${encodeURIComponent(String(q))}` : ''}`)
+        const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+        event.currentTarget.reset()
+        setSearching(false)
+        visit(`/${source}/${q ? `?q=${encodeURIComponent(q)}` : ''}`)
       }}
       role="search"
       className={cn(
@@ -601,6 +603,7 @@ export function Frame({ children }: { children: ReactNode }) {
           variant="ghost"
           size="icon-sm"
           className="-mr-3"
+          type="button"
           aria-label={t('shell.closeSearch')}
           onClick={() => setSearching(false)}
         >

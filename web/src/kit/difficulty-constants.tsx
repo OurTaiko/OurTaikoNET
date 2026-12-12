@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { dimensions } from './discovery-filters'
 import { cn } from './lib/utils'
 import { CourseLabel } from './components/difficulty-badges'
 import { blockName } from './courses'
@@ -10,11 +11,15 @@ import type { Difficulty, DifficultyConstants as Constants } from './api/types'
 // branching block shows its master route first and can switch to the others.
 
 const maxValue = 15.5
-const dimensions = ['stamina', 'handspeed', 'burst', 'rhythm', 'complex'] as const
 type Dimension = (typeof dimensions)[number]
 
 /** A constant as it is written: one decimal place. */
-export const formatConstant = (value: number) => value.toFixed(1)
+const decimal = new Intl.NumberFormat('en', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+})
+export const formatConstant = (value: number) => decimal.format(value)
 const format = formatConstant
 
 export function DifficultyConstants({

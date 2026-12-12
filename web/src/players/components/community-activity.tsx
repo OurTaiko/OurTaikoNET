@@ -14,7 +14,7 @@ import { cn } from '@sitekit/lib/utils'
 import type { Activity } from '@players/api/types'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
-import { prefersStill, useDrift } from './carousel'
+import { useDrift } from './carousel'
 import { SourceTag, scorePage, songPage } from './song-tile'
 
 // The crown's colours, as on a player's scores: cleared, full combo, all good.
@@ -103,7 +103,7 @@ export function CommunityActivity() {
   const { t } = useTranslation()
   const activity = useQuery(playerQueries.activity())
   const items = activity.data?.items ?? (activity.isError ? 'failed' : null)
-  const [paused, setPaused] = useState(prefersStill)
+  const [paused, setPaused] = useState(true)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -138,8 +138,8 @@ export function CommunityActivity() {
         <div
           ref={box}
           className={cn(
-            'absolute inset-0 px-3 pt-2 pb-3 overflow-y-auto [scrollbar-width:none]',
-            loops && 'activity-fade',
+            'absolute inset-0 px-3 pt-2 pb-3 overflow-y-auto [scrollbar-width:thin]',
+            loops && !paused && 'activity-fade',
           )}
           onPointerEnter={(event) => event.pointerType === 'mouse' && setHovered(true)}
           onPointerLeave={() => setHovered(false)}
@@ -164,7 +164,7 @@ export function CommunityActivity() {
               <Row key={key(item)} item={item} />
             ))}
           </ul>
-          {loops && (
+          {loops && !paused && (
             // The same rows again, only to scroll into: a pointer can use them, a keyboard and a
             // screen reader have the first.
             <ul ref={copy} aria-hidden="true">
