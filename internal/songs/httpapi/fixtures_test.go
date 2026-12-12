@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -227,7 +228,7 @@ type testClient struct {
 // with a website session.
 func newTestClient(t *testing.T, s *Server) testClient {
 	t.Helper()
-	c := testClient{t, s.Handler(), map[string]string{}, &atomic.Int64{}, s.sessionCookie()}
+	c := testClient{t, apidoc.Source(t, s.Handler()), map[string]string{}, &atomic.Int64{}, s.sessionCookie()}
 	for name, u := range testUsers {
 		if _, err := s.DB.Exec(context.Background(), `INSERT INTO test_sso_users(id,username,password_hash,is_admin) VALUES($1,$2,'unused',$3)`, u.ID, u.Nickname, u.Admin); err != nil {
 			t.Fatal(err)

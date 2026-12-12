@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func TestEveryAnswerSaysWhatWasGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	player := strings.Repeat("7", 32)
 	cookie, _, err := a.Players.OpenSession(ctx, player, "tok:"+player, "refresh", time.Now().Add(time.Hour))
 	if err != nil {
@@ -155,7 +156,7 @@ func TestABattleSaveThatBeatsABossIsToldAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	player := strings.Repeat("7", 32)
 	if _, _, err = a.Players.OpenSession(ctx, player, "tok:"+player, "refresh", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)

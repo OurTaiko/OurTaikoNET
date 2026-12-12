@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestSignInAndWritesAtAnotherOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := origins.Handler(app.Handler())
+	h := origins.Handler(apidoc.Source(t, app.Handler()))
 	serve := func(r *http.Request, host string) *httptest.ResponseRecorder {
 		r.Host = host
 		w := httptest.NewRecorder()

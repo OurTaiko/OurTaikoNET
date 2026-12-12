@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func testBackgroundMovie(t *testing.T, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	audio, err := os.ReadFile("../../kit/audio/testdata/vorbis.ogg")
 	if err != nil {
 		t.Fatal(err)

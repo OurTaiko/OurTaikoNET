@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func TestPlayersDressTheirDon(t *testing.T) {
 	pool := testDB(t)
 	testDonItems(t, pool)
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 
 	// Nobody has chosen: the plain Don, whose one file is costume 0.
 	var answer DonAnswer
@@ -167,7 +168,7 @@ func TestAnAdministratorAddsAPartOfTheDon(t *testing.T) {
 	pool := testDB(t)
 	testDonItems(t, pool)
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	file := `"file":{"sha256":"` + hashOf("aa") + `","size":12,"extension":"glb"}`
 	icon := `"icon":{"sha256":"` + hashOf("bb") + `","size":3}`
 	c.json("POST", "/api/admin/don/items", `{"part":"cos",`+file+`}`, 401, nil)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,7 +130,7 @@ func TestAwardsTitlesAndNameplates(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	key, err := RegisterService(ctx, pool, "fanmade", "OurTaiko Fanmade")
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +225,7 @@ func TestAwardsTitlesAndNameplates(t *testing.T) {
 		worn.Title.Layers.Band != "band/lumen-title-gold" || worn.Title.Layers.Effect == nil || *worn.Title.Layers.Effect != "effect/lumen-title-gold" || worn.Title.Layers.Icon != nil {
 		t.Fatal("worn", worn)
 	}
-	public := &client{t: t, handler: app.Handler()}
+	public := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	var plate Nameplate
 	public.json("GET", "/api/users/"+player+"/nameplate", "", 200, &plate)
 	if plate.Title == nil || plate.Title.ID != "kidou" || !plate.Dan.Gold || plate.Dan.Index != 21 || plate.Nickname != "本地开发用户" {
@@ -280,7 +281,7 @@ func TestPlayersMakeTheirOwnTitles(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.json("POST", "/api/me/titles", `{"name":"x",`+c.look("lumen-title-wood", "", "", false)+`}`, 401, nil)
 	c.json("GET", "/api/me/titles", "", 401, nil)
 	c.signIn()
@@ -433,7 +434,7 @@ func reviewWorld(t *testing.T) (pool *pgxpool.Pool, maker, boss *client) {
 	app := New(pool, Config{Origin: origin, SSO: accounts, Groups: true})
 	open := func(user string) *client {
 		t.Helper()
-		c := &client{t: t, handler: app.Handler()}
+		c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 		cookie, _, err := app.OpenSession(ctx, user, user, "refresh", time.Now().Add(time.Hour))
 		if err != nil {
 			t.Fatal(err)
@@ -679,7 +680,7 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		// A source this database does not have: reported, and the others still show.
 		{ID: "down", Name: "Down", Site: "https://down.test"},
 	}
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, Sources: sources}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Sources: sources}).Handler())}
 	type page struct {
 		Items   []SourceScore
 		Total   int
@@ -798,7 +799,7 @@ func TestTheWebsiteIsServedWithItsPageRoutes(t *testing.T) {
 		"index.html":         {Data: []byte("<!doctype html><title>Profile</title>")},
 		"assets/app-1234.js": {Data: []byte("console.log(1)")},
 	}
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, Site: site}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Site: site}).Handler())}
 	for _, path := range []string{"/", "/users/" + player, "/me"} {
 		w := c.do("GET", path, "", nil)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "<title>Profile</title>") || w.Header().Get("Cache-Control") != "no-cache" {
@@ -829,7 +830,7 @@ func str(item *string) string {
 // arcade's set had when they were first written, and what was made since.
 func TestPartsAndPresetsAreListed(t *testing.T) {
 	pool := testDB(t)
-	c := &client{t: t, handler: New(pool, Config{Origin: origin}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin}).Handler())}
 	var listed struct {
 		Items   []TitleItem
 		Presets []TitlePreset
@@ -897,7 +898,7 @@ func TestPartsAndPresetsAreListed(t *testing.T) {
 // and of every part.
 func TestTheNameplateSetSaysWhatAPlateIsDrawnFrom(t *testing.T) {
 	pool := testDB(t)
-	c := &client{t: t, handler: New(pool, Config{Origin: origin}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin}).Handler())}
 	var set struct {
 		Version int
 		Layout  struct {

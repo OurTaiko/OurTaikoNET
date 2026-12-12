@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func TestTheWebsiteCountsItsVisits(t *testing.T) {
 	// Every address the test asks from is in one country.
 	app := New(testDB(t), Config{Origin: origin, DevUserID: player, Now: func() time.Time { return now },
 		Country: func(netip.Addr) string { return "JP" }})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	browser := map[string]string{"User-Agent": safari}
 	var summary visits.Summary
 	read := func() visits.Summary {

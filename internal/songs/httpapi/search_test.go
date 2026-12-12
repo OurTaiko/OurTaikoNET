@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestPublicGameSearch(t *testing.T) {
 		}
 	}
 	s := testServer(t, pool, Config{Origin: "http://localhost"})
-	handler := s.Handler()
+	handler := apidoc.Source(t, s.Handler())
 	// The game filters by keyword, difficulty and star level in one bulk list;
 	// the website pages the same filters, and a category.
 	for _, tc := range []struct {

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 		// A source this database does not have: left out, and the others still show.
 		{ID: "down", Name: "Down", Site: "https://down.test"},
 	}
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, Sources: sources, DevUserID: player}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Sources: sources, DevUserID: player}).Handler())}
 	var feed struct{ Items []Activity }
 	c.json("GET", "/api/activity", "", 200, &feed)
 	got := []string{}
@@ -83,7 +84,7 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 		block := chart("official", strings.Repeat(string(rune('a'+i)), 32), other, "2025-12-01T00:00:00Z", "published")
 		play("official", fmt.Sprint("m", i), player, block, 1, fmt.Sprintf("2026-02-0%dT00:00:00Z", i+1))
 	}
-	c = &client{t: t, handler: New(pool, Config{Origin: origin, Sources: sources}).Handler()}
+	c = &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Sources: sources}).Handler())}
 	c.json("GET", "/api/activity", "", 200, &feed)
 	got = got[:0]
 	for _, item := range feed.Items {

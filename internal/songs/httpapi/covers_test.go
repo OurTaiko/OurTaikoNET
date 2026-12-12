@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -51,7 +52,7 @@ func testCoverLifecycle(t *testing.T, useWebP, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	type part struct {
 		field, name string
 		data        []byte

@@ -3,13 +3,14 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 )
 
 func TestTheAdministratorAnnounces(t *testing.T) {
 	pool := testDB(t)
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, DevUserID: player}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, DevUserID: player}).Handler())}
 
 	var page AnnouncementPage
 	// The titles shown, in order.

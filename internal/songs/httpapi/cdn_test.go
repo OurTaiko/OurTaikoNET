@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http/httptest"
 	"net/url"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func TestCDNResourcesAndRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := New(pool, Config{Objects: remote})
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/charts/cdn-song/resources", nil))
 	var payload struct {

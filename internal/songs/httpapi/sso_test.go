@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestSSOMigrationGuardAndLiveProfile(t *testing.T) {
 		t.Fatal(e)
 	}
 	app := testServer(t, pool, Config{Origin: "http://localhost"})
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	token := seedWebSession(t, app, id)
 	// A player's row is their id, when they first signed in and were last active, where they
 	// were last seen signed in (the website, the game), their user groups, and a copy of what
@@ -91,7 +92,7 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 func TestSSOCallbackBindingAndEncryption(t *testing.T) {
 	pool := testDB(t, Fanmade)
 	app := testServer(t, pool, Config{Origin: "http://localhost"})
-	h := app.Handler()
+	h := apidoc.Source(t, app.Handler())
 	state, binding := web.NewID()+web.NewID(), web.NewID()+web.NewID()
 	_, e := pool.Exec(context.Background(), `INSERT INTO oidc_flows VALUES($1,$2,'nonce','verifier','/upload',now()+interval '5 minutes')`, web.Hash(state), web.Hash(binding))
 	if e != nil {

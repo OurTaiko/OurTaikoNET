@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,7 +95,7 @@ func TestPreviewLifecycle(t *testing.T) {
 					r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: token})
 				}
 				w := httptest.NewRecorder()
-				app.Handler().ServeHTTP(w, r)
+				apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 				return w
 			}
 			if w := call(`{"demoEnd":0.3}`, "", "csrf"); w.Code != 401 {
@@ -122,7 +123,7 @@ func TestPreviewLifecycle(t *testing.T) {
 			}
 			// Lists expose the current preview location; the full audio endpoint stays separate.
 			w = httptest.NewRecorder()
-			app.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/charts", nil))
+			apidoc.Source(t, app.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/charts", nil))
 			if w.Code != 200 || !strings.Contains(w.Body.String(), `"previewPath"`) {
 				t.Fatal(w.Code, w.Body.String())
 			}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"reflect"
 	"strings"
 	"testing"
@@ -120,7 +121,7 @@ func TestScoreReplayCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := seedWebSession(t, app, user)
-	server := httptest.NewServer(app.Handler())
+	server := httptest.NewServer(apidoc.Source(t, app.Handler()))
 	defer server.Close()
 	call := func(path, body, key string, want int) Score {
 		t.Helper()
@@ -412,7 +413,7 @@ func TestScoreReplayIsReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	game := New(s.DB, Config{Source: Official, Storage: t.TempDir(), Origin: "http://localhost", DevUserID: testUsers["alice"].ID})
-	handler, token := game.Handler(), game.devGameToken()
+	handler, token := apidoc.Source(t, game.Handler()), game.devGameToken()
 	post := func(key string, score int, extra string) Score {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/api/game/scores", strings.NewReader(fmt.Sprintf(`{"difficultyId":%d,"good":5,"ok":1,"bad":0,"score":%d,"drumroll":2,"max_combo":6%s}`, oni, score, extra)))

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestDanAttemptNamesItsScores(t *testing.T) {
 		t.Fatal(err)
 	}
 	game := New(s.DB, Config{Source: Official, Storage: t.TempDir(), Origin: "http://localhost", DevUserID: testUsers["alice"].ID})
-	handler, token := game.Handler(), game.devGameToken()
+	handler, token := apidoc.Source(t, game.Handler()), game.devGameToken()
 	n := 0
 	send := func(path, key, body string, status int, out any) {
 		t.Helper()

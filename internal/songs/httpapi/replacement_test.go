@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -53,7 +54,7 @@ func testChartReplacement(t *testing.T, remote bool) {
 		defer f.Close()
 		return io.ReadAll(f)
 	}
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	audio, err := os.ReadFile("../../kit/audio/testdata/cbr.mp3")
 	if err != nil {
 		t.Fatal(err)

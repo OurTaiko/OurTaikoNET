@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func testAudioUploadAndDownload(t *testing.T, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	for _, name := range []string{"cbr.mp3", "vorbis.ogg"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := os.ReadFile("../../kit/audio/testdata/" + name)

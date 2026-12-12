@@ -15,7 +15,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const document = "../../contracts/openapi.yaml"
+var documentPath = File()
+
+func TestDocumentIsValid(t *testing.T) {
+	if err := Valid(Document(t)); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Where routes are registered with a pattern written out ("GET /api/charts/{id}"), and where
 // version 2 puts each package's routes: a song source's under /sources/{source}, the rest at
@@ -110,7 +116,7 @@ func registered(t *testing.T, dir, under string) map[string]string {
 // documented reads the operations of the document.
 func documented(t *testing.T) map[string]string {
 	t.Helper()
-	raw, err := os.ReadFile(document)
+	raw, err := os.ReadFile(documentPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +126,7 @@ func documented(t *testing.T) map[string]string {
 		} `yaml:"paths"`
 	}
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("%s: %v", document, err)
+		t.Fatalf("%s: %v", documentPath, err)
 	}
 	routes, ids := map[string]string{}, map[string]string{}
 	for path, item := range doc.Paths {
@@ -141,7 +147,7 @@ func documented(t *testing.T) map[string]string {
 		}
 	}
 	if len(routes) == 0 {
-		t.Fatalf("%s describes no routes", document)
+		t.Fatalf("%s describes no routes", documentPath)
 	}
 	return routes
 }
@@ -185,9 +191,9 @@ func TestDocumentHasTheRoutesTheCodeHas(t *testing.T) {
 	sort.Strings(missing)
 	sort.Strings(stale)
 	if len(missing) > 0 {
-		t.Errorf("registered in the code, not in %s (describe them, or list them in undocumented with the reason):\n  %s", document, strings.Join(missing, "\n  "))
+		t.Errorf("registered in the code, not in %s (describe them, or list them in undocumented with the reason):\n  %s", documentPath, strings.Join(missing, "\n  "))
 	}
 	if len(stale) > 0 {
-		t.Errorf("in %s, not registered in the code:\n  %s", document, strings.Join(stale, "\n  "))
+		t.Errorf("in %s, not registered in the code:\n  %s", documentPath, strings.Join(stale, "\n  "))
 	}
 }

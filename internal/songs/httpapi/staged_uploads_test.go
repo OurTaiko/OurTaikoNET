@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,7 +62,7 @@ func TestStagedUploads(t *testing.T) {
 		}
 		r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: cookies[player]})
 		w := httptest.NewRecorder()
-		app.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 		return w
 	}
 	stage := func(p part) string {

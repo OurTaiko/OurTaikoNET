@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,7 +73,7 @@ func TestWebSessionRenewal(t *testing.T) {
 	issuer = remote.URL
 	app.Config.SSO.Config.Issuer = issuer
 	app.Config.SSO.HTTP = remote.Client()
-	h := app.Handler()
+	h := apidoc.Source(t, app.Handler())
 	seed := func() string {
 		t.Helper()
 		cookie := web.NewID() + web.NewID()

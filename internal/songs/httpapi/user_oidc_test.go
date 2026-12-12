@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestUserOIDCLoginAndSessionAreAtomic(t *testing.T) {
 		req := httptest.NewRequest("GET", "/api/auth/sso/callback?state="+state+"&code="+id, nil)
 		req.AddCookie(&http.Cookie{Name: "ourtaiko_oidc", Value: binding})
 		response := httptest.NewRecorder()
-		app.Handler().ServeHTTP(response, req)
+		apidoc.Source(t, app.Handler()).ServeHTTP(response, req)
 		return response
 	}
 	id := web.NewID()

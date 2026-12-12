@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ func TestTheHomePageRecommendsPlaylists(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	sources := []Source{{ID: "fanmade"}, {ID: "official"}}
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, Sources: sources, DevUserID: player}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Sources: sources, DevUserID: player}).Handler())}
 	if _, err := pool.Exec(ctx, `INSERT INTO net.users(id) VALUES ($1)`, other); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"testing"
@@ -48,7 +49,7 @@ func TestUserActivityMigrationAndAuthentication(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+bearer)
 		}
 		w := httptest.NewRecorder()
-		app.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 		return w
 	}
 	w := call("POST", "/api/game/login", `{"username":"ActivityUser","password":"wrong"}`, "", "")

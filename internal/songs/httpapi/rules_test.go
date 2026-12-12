@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"slices"
 	"strings"
 	"testing"
@@ -81,7 +82,7 @@ func TestRulesGiveTitles(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+token)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, s.Handler()).ServeHTTP(w, r)
 		// The answer is the score alone: rewards are not told in it.
 		if w.Code != 201 || strings.Contains(w.Body.String(), "granted") {
 			t.Fatal(w.Code, w.Body.String())

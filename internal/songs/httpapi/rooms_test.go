@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -182,7 +183,7 @@ func TestGameIdentity(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/game/login", strings.NewReader(credentials))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		server.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, server.Handler()).ServeHTTP(w, r)
 		json.Unmarshal(w.Body.Bytes(), &login)
 		return w.Code
 	}

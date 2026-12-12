@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,7 +49,7 @@ func TestSubmitScore(t *testing.T) {
 		t.Fatal(err)
 	}
 	slot := fmt.Sprintf(`"difficultyId":%d`, oni)
-	handler := testServer(t, pool, Config{Origin: origin}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: origin}).Handler())
 	nativeToken := strings.Repeat("c", 64)
 	if _, err = pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,'89b6ef3a5cb57b6e04f74711d15a8a5f','',now()+interval '1 day')`, web.Hash("game:"+nativeToken)); err != nil {
 		t.Fatal(err)
@@ -346,7 +347,7 @@ func testScorePlayCounts(t *testing.T, w interactionWorld) {
 	}
 	// The game signs in with a game token; a local server without an account center has one for DEV_USER_ID.
 	game := New(s.DB, Config{Source: s.source(), Storage: t.TempDir(), Origin: "http://localhost", DevUserID: testUsers["alice"].ID})
-	handler, token := game.Handler(), game.devGameToken()
+	handler, token := apidoc.Source(t, game.Handler()), game.devGameToken()
 	n := 0
 	send := func(method, path, key, body string) *httptest.ResponseRecorder {
 		t.Helper()

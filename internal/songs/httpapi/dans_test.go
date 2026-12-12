@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -54,7 +55,12 @@ func TestDanCourses(t *testing.T) {
 		mu.Lock()
 		asked = append(asked, request)
 		mu.Unlock()
-		web.Respond(w, 200, map[string]any{"granted": map[string]any{"titles": []any{}, "dan": request.Dan}, "nameplate": map[string]any{"userId": request.UserID}})
+		// As the players' part answers an award (profile/httpapi, Granted).
+		var dan any
+		if request.Dan != nil {
+			dan = map[string]any{"index": *request.Dan, "verdict": request.Verdict, "previous": nil, "upgraded": true}
+		}
+		web.Respond(w, 200, map[string]any{"granted": map[string]any{"titles": []any{}, "dan": dan}, "nameplate": map[string]any{"userId": request.UserID}})
 	}))
 	defer profile.Close()
 	client, err := NewProfile(ProfileConfig{URL: profile.URL, ServiceID: "fanmade", ServiceKey: strings.Repeat("k", 64)})
@@ -62,7 +68,7 @@ func TestDanCourses(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := testServer(t, pool, Config{Origin: origin, Profile: client})
-	handler := s.Handler()
+	handler := apidoc.Source(t, s.Handler())
 	game := map[string]string{}
 	for _, user := range []string{carol} {
 		token := web.NewID() + web.NewID()

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 )
 
@@ -44,7 +45,7 @@ func TestUserScores(t *testing.T) {
 	add("b1", player, beta, "Oni", 700, 2, true, "2026-01-03T00:00:00Z")
 	add("x1", player, hidden, "Oni", 999, 3, true, "2026-01-04T00:00:00Z")
 	add("o1", other, alpha, "Oni", 100, 0, true, "2026-01-05T00:00:00Z")
-	handler := testServer(t, pool, Config{}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{}).Handler())
 	type page struct {
 		Items    []UserScore
 		Total    int
@@ -174,7 +175,7 @@ func TestScoreDetail(t *testing.T) {
 	add("p4low", users[3], chart, 600, true, "2026-01-07T00:00:00Z", "")
 	add("p4old", users[3], chart, 999, false, "2025-12-01T00:00:00Z", "")
 	add("h1", users[0], hidden, 999, true, "2026-01-08T00:00:00Z", "")
-	handler := testServer(t, pool, Config{}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{}).Handler())
 	get := func(id string, status int) scoreDetail {
 		t.Helper()
 		w := httptest.NewRecorder()

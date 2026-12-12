@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func testAudioStreamHTTP(t *testing.T, remote bool) {
 	if remote {
 		cfg.Objects = teststore.New(t)
 	}
-	handler := New(pool, cfg).Handler()
+	handler := apidoc.Source(t, New(pool, cfg).Handler())
 	mustExec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {
