@@ -17,6 +17,7 @@ import (
 // /sources/{source}.
 func (s *Server) Operations(api huma.API) {
 	s.commentOperations(api)
+	s.notificationOperations(api)
 	s.scoreOperations(api)
 	s.collaborationOperations(api)
 	s.resourceOperations(api)

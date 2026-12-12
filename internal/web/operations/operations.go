@@ -28,7 +28,7 @@
 //     of an unexported one (Register refuses it).
 //   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
 //     scalars only); a json.RawMessage raw:"<JSON type>", values:"<type of its values>" when it
-//     holds an object, or schema:"<name>" when the document has a schema for it (tagged).
+//     holds an object; schema:"<name>" names the document's schema for a field (tagged).
 package operations
 
 import (
@@ -275,8 +275,9 @@ func described(registry huma.Registry) {
 //   - raw:"<type>", a json.RawMessage holding a value of that JSON type (string, number…);
 //   - values:"<type>", a json.RawMessage holding an object: an object of values of that type
 //     (any: of any), such as the translations of a name kept as their JSON;
-//   - schema:"<name>", a json.RawMessage holding a value the document describes as the schema
-//     of that name, generated or in contracts/openapi.base.yaml (with null:"true", or null).
+//   - schema:"<name>", a field (often a json.RawMessage) whose value the document describes as
+//     the schema of that name, generated or in contracts/openapi.base.yaml (with null:"true",
+//     or null).
 func tagged(registry huma.Registry) {
 	for name, s := range registry.Map() {
 		t := registry.TypeFromRef("#/components/schemas/" + name)

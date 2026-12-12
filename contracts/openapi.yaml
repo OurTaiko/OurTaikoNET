@@ -1173,131 +1173,6 @@ components:
           type: integer
           const: 500
           description: How many charts a playlist may hold.
-    Notification:
-      type: object
-      required:
-        - id
-        - kind
-        - createdAt
-        - read
-        - actor
-        - chart
-        - dan
-        - comment
-        - data
-      properties:
-        id:
-          type: string
-        kind:
-          type: string
-          description: "What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `dan_change_result` or `chart_collaboration`. Clients should pass over kinds they do not know."
-        createdAt:
-          type: string
-          format: date-time
-        read:
-          type: boolean
-        actor:
-          description: Who did it; null when nobody is named.
-          oneOf:
-            - $ref: "#/components/schemas/NotificationActor"
-            - type: "null"
-        chart:
-          oneOf:
-            - $ref: "#/components/schemas/NotificationChart"
-            - type: "null"
-        dan:
-          oneOf:
-            - $ref: "#/components/schemas/NotificationDan"
-            - type: "null"
-        comment:
-          oneOf:
-            - $ref: "#/components/schemas/NotificationComment"
-            - type: "null"
-        data:
-          type: object
-          additionalProperties: true
-          description: "Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`)."
-    NotificationChart:
-      type: object
-      description: The chart a notice is about, by its ID alone.
-      required:
-        - id
-      properties:
-        id:
-          type: string
-    NotificationComment:
-      type: object
-      required:
-        - id
-        - parentId
-        - excerpt
-      properties:
-        id:
-          type: string
-        parentId:
-          type:
-            - string
-            - "null"
-        excerpt:
-          type: string
-          description: The first 200 characters of the comment.
-    NotificationDan:
-      type: object
-      required:
-        - id
-        - title
-      properties:
-        id:
-          type: string
-        title:
-          type:
-            - object
-            - "null"
-          description: The course's title in each language.
-          additionalProperties:
-            type: string
-    NotificationPage:
-      type: object
-      required:
-        - items
-        - total
-        - unread
-        - page
-        - pageSize
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Notification"
-        total:
-          type: integer
-          description: Notices matching the filter.
-        unread:
-          type: integer
-          description: The caller's unread notices, whatever the filter.
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 20
-    NotificationSettings:
-      type: object
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          description: Every mutable kind, in the order the settings page lists them.
-          items:
-            type: object
-            required:
-              - kind
-              - enabled
-            properties:
-              kind:
-                $ref: "#/components/schemas/MutableNotificationKind"
-              enabled:
-                type: boolean
     Playlist:
       type: object
       description: An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's is a word, and it has no owner and cannot be edited or kept as a favorite.
@@ -5244,6 +5119,15 @@ components:
         - page
         - pageSize
       type: object
+    CountUnreadNotificationsResponse:
+      additionalProperties: false
+      properties:
+        count:
+          format: int64
+          type: integer
+      required:
+        - count
+      type: object
     Difficulty:
       additionalProperties: false
       description: 'One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.'
@@ -6058,6 +5942,51 @@ components:
         - maxKbps
         - audio
       type: object
+    Notification:
+      additionalProperties: false
+      properties:
+        actor:
+          description: Who did it; null when nobody is named.
+          oneOf:
+            - $ref: '#/components/schemas/NotificationActor'
+            - type: "null"
+        chart:
+          oneOf:
+            - $ref: '#/components/schemas/NotificationChart'
+            - type: "null"
+        comment:
+          oneOf:
+            - $ref: '#/components/schemas/NotificationComment'
+            - type: "null"
+        createdAt:
+          format: date-time
+          type: string
+        dan:
+          oneOf:
+            - $ref: '#/components/schemas/NotificationDan'
+            - type: "null"
+        data:
+          additionalProperties: {}
+          description: 'Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).'
+          type: object
+        id:
+          type: string
+        kind:
+          description: 'What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `dan_change_result` or `chart_collaboration`. Clients should pass over kinds they do not know.'
+          type: string
+        read:
+          type: boolean
+      required:
+        - id
+        - kind
+        - createdAt
+        - read
+        - actor
+        - chart
+        - dan
+        - comment
+        - data
+      type: object
     NotificationActor:
       additionalProperties: false
       description: A user as shown beside something they did or own.
@@ -6074,6 +6003,99 @@ components:
         - id
         - nickname
         - avatarPath
+      type: object
+    NotificationChart:
+      additionalProperties: false
+      description: The chart a notice is about, by its ID alone.
+      properties:
+        id:
+          type: string
+      required:
+        - id
+      type: object
+    NotificationComment:
+      additionalProperties: false
+      properties:
+        excerpt:
+          description: The first 200 characters of the comment.
+          type: string
+        id:
+          type: string
+        parentId:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - parentId
+        - excerpt
+      type: object
+    NotificationDan:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        title:
+          additionalProperties:
+            type: string
+          description: The course's title in each language.
+          type:
+            - object
+            - "null"
+      required:
+        - id
+        - title
+      type: object
+    NotificationPage:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Notification'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          const: 20
+          format: int64
+          type: integer
+        total:
+          description: Notices matching the filter.
+          format: int64
+          type: integer
+        unread:
+          description: The caller's unread notices, whatever the filter.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - unread
+        - page
+        - pageSize
+      type: object
+    NotificationSetting:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        kind:
+          $ref: '#/components/schemas/MutableNotificationKind'
+      required:
+        - kind
+        - enabled
+      type: object
+    NotificationSettings:
+      additionalProperties: false
+      properties:
+        items:
+          description: Every mutable kind, in the order the settings page lists them.
+          items:
+            $ref: '#/components/schemas/NotificationSetting'
+          type: array
+      required:
+        - items
       type: object
     ReplayListing:
       additionalProperties: false
@@ -8545,66 +8567,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/me/notifications:
-    get:
-      operationId: listNotifications
-      tags:
-        - Notifications
-      summary: List your notifications
-      description: Requires sign-in. The caller's notices in this source, newest first, 20 a page. Notices about a chart or course that is no longer published, or a comment that was deleted, are not shown.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: filter
-          in: query
-          schema:
-            type: string
-            enum:
-              - all
-              - unread
-            default: all
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of notices.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/NotificationPage"
-        "400":
-          description: "`QUERY_INVALID` unknown `filter` or bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-  /sources/{source}/me/notifications/unread:
-    get:
-      operationId: countUnreadNotifications
-      tags:
-        - Notifications
-      summary: Count your unread notifications
-      description: Requires sign-in. How many of the caller's visible notices in this source are unread.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The unread count.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - count
-                properties:
-                  count:
-                    type: integer
-        "401":
-          $ref: "#/components/responses/Unauthorized"
   /sources/{source}/me/notifications/read:
     post:
       operationId: markNotificationsRead
@@ -8818,25 +8780,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/me/notification-settings:
-    get:
-      operationId: getNotificationSettings
-      tags:
-        - Notifications
-      summary: Get your notification settings
-      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds about the caller's own content (`upload_result`, `playlist_removed`, `dan_change_result`, `chart_collaboration`) are not listed and cannot be muted.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: Every mutable kind with its setting.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/NotificationSettings"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
     put:
       operationId: updateNotificationSettings
       tags:
@@ -8883,6 +8826,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    get:
+      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds about the caller's own content (`upload_result`, `playlist_removed`, `dan_change_result`, `chart_collaboration`) are not listed and cannot be muted.
+      operationId: getNotificationSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettings'
+          description: Every mutable kind with its setting.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: Get your notification settings
+      tags:
+        - Notifications
+      parameters:
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/playlists:
     get:
       operationId: listPlaylists
@@ -14504,6 +14466,72 @@ paths:
       summary: List the signed-in user's charts
       tags:
         - Charts
+  /sources/{source}/me/notifications:
+    get:
+      description: Requires sign-in. The caller's notices in this source, newest first, 20 a page. Notices about a chart or course that is no longer published, or a comment that was deleted, are not shown.
+      operationId: listNotifications
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - explode: false
+          in: query
+          name: filter
+          schema:
+            default: all
+            enum:
+              - all
+              - unread
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+          description: One page of notices.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `filter` or bad `page`'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List your notifications
+      tags:
+        - Notifications
+  /sources/{source}/me/notifications/unread:
+    get:
+      description: Requires sign-in. How many of the caller's visible notices in this source are unread.
+      operationId: countUnreadNotifications
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountUnreadNotificationsResponse'
+          description: The unread count.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: Count your unread notifications
+      tags:
+        - Notifications
+      parameters:
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/replays:
     get:
       description: Anyone may call it. The plays whose recording is kept, on the current files of published charts, so each can be played back over the chart as it is now; 20 rows a page. `GET /sources/{source}/scores/{id}/replay` gives a row's recording.
