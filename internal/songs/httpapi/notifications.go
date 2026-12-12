@@ -260,76 +260,75 @@ func (s *Server) unreadNotifications(ctx context.Context, _ *struct{}) (*operati
 
 // readAllNotifications marks the listed notices read, or all of them when the
 // request names none.
-func (s *Server) readAllNotifications(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+// NotificationRef names one of the caller's notices.
+type NotificationRef struct {
+	ID string `path:"id" doc:"Notification ID."`
+}
+
+type markNotificationsReadInput struct {
+	Body struct {
+		IDs []string `json:"ids" required:"false" nullable:"true" maxItems:"100" doc:"Notices to mark read; leave out (or null) for all. An empty array marks none."`
 	}
-	var req struct {
-		IDs []string `json:"ids"`
+}
+
+func (s *Server) readAllNotifications(ctx context.Context, in *markNotificationsReadInput) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	if !decode(w, r, &req) {
-		return
+	ids := in.Body.IDs
+	if len(ids) > 100 {
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "一次最多标记 100 条通知")
 	}
-	if len(req.IDs) > 100 {
-		problem(w, 400, "REQUEST_INVALID", "一次最多标记 100 条通知")
-		return
-	}
-	var e error
-	if req.IDs == nil {
-		_, e = s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL`, u.User.ID)
+	if ids == nil {
+		_, err = s.DB.Exec(ctx, `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL`, u.User.ID)
 	} else {
-		_, e = s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL AND id=ANY($2)`, u.User.ID, req.IDs)
+		_, err = s.DB.Exec(ctx, `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL AND id=ANY($2)`, u.User.ID, ids)
 	}
-	if e != nil {
-		internal(w, e)
-		return
+	if err != nil {
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
-func (s *Server) markNotification(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+type markNotificationInput struct {
+	NotificationRef
+	Body struct {
+		Read *bool `json:"read" required:"true" nullable:"false"`
 	}
-	var req struct {
-		Read *bool `json:"read"`
-	}
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.Read == nil {
-		problem(w, 400, "REQUEST_INVALID", "缺少 read")
-		return
-	}
-	tag, e := s.DB.Exec(r.Context(), `UPDATE notifications SET read_at=CASE WHEN $3 THEN COALESCE(read_at,now()) END WHERE id=$1 AND recipient_id=$2`, r.PathValue("id"), u.User.ID, *req.Read)
-	if e != nil {
-		internal(w, e)
-		return
-	}
-	if tag.RowsAffected() == 0 {
-		problem(w, 404, "NOTIFICATION_NOT_FOUND", "通知不存在")
-		return
-	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
 }
 
-func (s *Server) dismissNotification(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) markNotification(ctx context.Context, in *markNotificationInput) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	tag, e := s.DB.Exec(r.Context(), `DELETE FROM notifications n WHERE id=$1 AND recipient_id=$2 AND NOT EXISTS(SELECT 1 FROM chart_collaborations i WHERE i.id=n.collaboration_id AND i.status='pending')`, r.PathValue("id"), u.User.ID)
-	if e != nil {
-		internal(w, e)
-		return
+	if in.Body.Read == nil {
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "缺少 read")
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE notifications SET read_at=CASE WHEN $3 THEN COALESCE(read_at,now()) END WHERE id=$1 AND recipient_id=$2`, in.ID, u.User.ID, *in.Body.Read)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "NOTIFICATION_NOT_FOUND", "通知不存在")
-		return
+		return nil, web.NewProblem(404, "NOTIFICATION_NOT_FOUND", "通知不存在")
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
+}
+
+func (s *Server) dismissNotification(ctx context.Context, in *NotificationRef) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	tag, err := s.DB.Exec(ctx, `DELETE FROM notifications n WHERE id=$1 AND recipient_id=$2 AND NOT EXISTS(SELECT 1 FROM chart_collaborations i WHERE i.id=n.collaboration_id AND i.status='pending')`, in.ID, u.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, web.NewProblem(404, "NOTIFICATION_NOT_FOUND", "通知不存在")
+	}
+	return operations.Done()
 }
 
 // NotificationSetting is whether a player gets a kind of notice.
@@ -342,15 +341,6 @@ type NotificationSetting struct {
 // them, with whether the player gets it.
 type NotificationSettings struct {
 	Items []NotificationSetting `json:"items" doc:"Every mutable kind, in the order the settings page lists them."`
-}
-
-func (s *Server) writeNotificationSettings(w http.ResponseWriter, r *http.Request, user string) {
-	settings, e := s.settingsOf(r.Context(), user)
-	if e != nil {
-		internal(w, e)
-		return
-	}
-	web.Respond(w, 200, settings)
 }
 
 // settingsOf is every mutable kind of notice with whether user has it on.
@@ -382,46 +372,58 @@ func (s *Server) notificationSettings(ctx context.Context, _ *struct{}) (*operat
 	return operations.With(settings), nil
 }
 
-// updateNotificationSettings takes {"<kind>": true|false, ...}; omitted kinds keep
-// their setting. Turning a kind off stops new notices; existing ones remain.
-func (s *Server) updateNotificationSettings(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+// NotificationSettingsPatch is {"<kind>": true|false, ...}; omitted kinds keep their setting.
+type NotificationSettingsPatch map[string]bool
+
+// Schema describes the patch as a map from mutable kinds.
+func (NotificationSettingsPatch) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{
+		Type:                 "object",
+		Description:          "A map of notification kind to whether it is enabled.",
+		AdditionalProperties: &huma.Schema{Type: "boolean"},
+		Extensions:           map[string]any{"propertyNames": operations.Ref("MutableNotificationKind")},
 	}
-	var req map[string]bool
-	if !decode(w, r, &req) {
-		return
+}
+
+type updateNotificationSettingsInput struct {
+	Body NotificationSettingsPatch
+}
+
+// updateNotificationSettings turns kinds on or off. Turning a kind off stops new notices;
+// existing ones remain.
+func (s *Server) updateNotificationSettings(ctx context.Context, in *updateNotificationSettingsInput) (*operations.Answer[NotificationSettings], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	for kind := range req {
+	for kind := range in.Body {
 		if !slices.Contains(notificationKinds, kind) {
-			problem(w, 400, "NOTIFICATION_KIND_INVALID", "未知的通知类型")
-			return
+			return nil, web.NewProblem(400, "NOTIFICATION_KIND_INVALID", "未知的通知类型")
 		}
 	}
-	ctx := r.Context()
-	tx, e := s.DB.Begin(ctx)
-	if e != nil {
-		internal(w, e)
-		return
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	for kind, enabled := range req {
+	for kind, enabled := range in.Body {
 		if enabled {
-			_, e = tx.Exec(ctx, `DELETE FROM notification_mutes WHERE user_id=$1 AND kind=$2`, u.User.ID, kind)
+			_, err = tx.Exec(ctx, `DELETE FROM notification_mutes WHERE user_id=$1 AND kind=$2`, u.User.ID, kind)
 		} else {
-			_, e = tx.Exec(ctx, `INSERT INTO notification_mutes(user_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, u.User.ID, kind)
+			_, err = tx.Exec(ctx, `INSERT INTO notification_mutes(user_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, u.User.ID, kind)
 		}
-		if e != nil {
-			internal(w, e)
-			return
+		if err != nil {
+			return nil, err
 		}
 	}
-	if e = tx.Commit(ctx); e != nil {
-		internal(w, e)
-		return
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
 	}
-	s.writeNotificationSettings(w, r, u.User.ID)
+	settings, err := s.settingsOf(ctx, u.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return operations.With(settings), nil
 }
 
 // PruneNotifications drops read notices after 90 days and unread ones after a year.
@@ -457,6 +459,72 @@ func init() {
 
 // notificationOperations declares the signed-in player's notices.
 func (s *Server) notificationOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "markNotificationsRead",
+		Method:      http.MethodPost,
+		Path:        "/me/notifications/read",
+		Tags:        []string{"Notifications"},
+		Summary:     "Mark notifications read",
+		Description: "Requires sign-in. Marks the listed notices read, or every unread notice of the caller when `ids` is absent or null. IDs that are not the caller's are ignored.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"400": operations.Problem("`REQUEST_INVALID` more than 100 IDs"),
+		},
+	}, true), s.readAllNotifications)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "markNotification",
+		Method:      http.MethodPatch,
+		Path:        "/me/notifications/{id}",
+		Tags:        []string{"Notifications"},
+		Summary:     "Mark one notification read or unread",
+		Description: "Requires sign-in. Sets one of the caller's notices read or unread.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"400": operations.Problem("`REQUEST_INVALID` `read` missing"),
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND`"),
+		},
+	}, true), s.markNotification)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "dismissNotification",
+		Method:      http.MethodDelete,
+		Path:        "/me/notifications/{id}",
+		Tags:        []string{"Notifications"},
+		Summary:     "Dismiss a notification",
+		Description: "Requires sign-in. Deletes one of the caller's notices. A collaboration invitation that is still pending cannot be dismissed (it answers 404); respond to it first.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Done."},
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND` no such notice of the caller's, or a pending invitation"),
+		},
+	}, true), s.dismissNotification)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "respondToCollaborationInvitation",
+		Method:      http.MethodPost,
+		Path:        "/me/notifications/{id}/respond",
+		Tags:        []string{"Notifications"},
+		Summary:     "Accept or decline a collaboration invitation",
+		Description: "Requires sign-in. Answers the invitation a notice of kind `chart_collaboration` carries: accepting makes the caller an owner of the chart. The notice is marked read. Repeating the same answer is accepted and changes nothing.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The invitation's status now."},
+			"400": operations.Problem("`REQUEST_INVALID` `accept` missing"),
+			"404": operations.Problem("`NOTIFICATION_NOT_FOUND` no such invitation notice of the caller's, `CHART_NOT_FOUND` the chart is no longer published"),
+			"409": operations.Problem("`INVITATION_REVOKED`, `INVITATION_RESOLVED` already answered the other way, `INVITATION_INVALID` the inviter is no longer an owner"),
+		},
+	}, true), s.respondCollaboration)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateNotificationSettings",
+		Method:      http.MethodPut,
+		Path:        "/me/notification-settings",
+		Tags:        []string{"Notifications"},
+		Summary:     "Update your notification settings",
+		Description: "Requires sign-in. Turns kinds of notice on or off; kinds left out keep their setting. Turning a kind off stops new notices; existing ones remain.",
+		RequestBody: &huma.RequestBody{Content: map[string]*huma.MediaType{"application/json": {
+			Example: map[string]bool{"chart_upvotes": false, "comment_reply": true},
+		}}},
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Every mutable kind with its setting now."},
+			"400": operations.Problem("`NOTIFICATION_KIND_INVALID` a key is not a mutable kind"),
+		},
+	}, true), s.updateNotificationSettings)
 	operations.Register(api, operations.WithSession(huma.Operation{
 		OperationID: "listNotifications",
 		Method:      http.MethodGet,

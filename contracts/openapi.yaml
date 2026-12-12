@@ -6008,6 +6008,26 @@ components:
         - view
         - sort
       type: object
+    MarkNotificationInputBody:
+      additionalProperties: false
+      properties:
+        read:
+          type: boolean
+      required:
+        - read
+      type: object
+    MarkNotificationsReadInputBody:
+      additionalProperties: false
+      properties:
+        ids:
+          description: Notices to mark read; leave out (or null) for all. An empty array marks none.
+          items:
+            type: string
+          maxItems: 100
+          type:
+            - array
+            - "null"
+      type: object
     MergeTagInputBody:
       additionalProperties: false
       properties:
@@ -6574,6 +6594,25 @@ components:
         - sha256
         - size
         - contentType
+      type: object
+    RespondToCollaborationInvitationInputBody:
+      additionalProperties: false
+      properties:
+        accept:
+          type: boolean
+      required:
+        - accept
+      type: object
+    RespondToCollaborationInvitationResponse:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+            - accepted
+            - declined
+          type: string
+      required:
+        - status
       type: object
     RevokeChartCollaborationResponse:
       additionalProperties: false
@@ -8406,284 +8445,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/me/notifications/read:
-    post:
-      operationId: markNotificationsRead
-      tags:
-        - Notifications
-      summary: Mark notifications read
-      description: Requires sign-in. Marks the listed notices read, or every unread notice of the caller when `ids` is absent or null. IDs that are not the caller's are ignored.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                ids:
-                  type:
-                    - array
-                    - "null"
-                  maxItems: 100
-                  description: Notices to mark read; leave out (or null) for all. An empty array marks none.
-                  items:
-                    type: string
-      responses:
-        "200":
-          description: Done.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Ok"
-        "400":
-          description: "`REQUEST_INVALID` more than 100 IDs"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/me/notifications/{id}:
-    patch:
-      operationId: markNotification
-      tags:
-        - Notifications
-      summary: Mark one notification read or unread
-      description: Requires sign-in. Sets one of the caller's notices read or unread.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Notification ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - read
-              properties:
-                read:
-                  type: boolean
-      responses:
-        "200":
-          description: Done.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Ok"
-        "400":
-          description: "`REQUEST_INVALID` `read` missing"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`NOTIFICATION_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: dismissNotification
-      tags:
-        - Notifications
-      summary: Dismiss a notification
-      description: Requires sign-in. Deletes one of the caller's notices. A collaboration invitation that is still pending cannot be dismissed (it answers 404); respond to it first.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Notification ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Done.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Ok"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`NOTIFICATION_NOT_FOUND` no such notice of the caller's, or a pending invitation"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/me/notifications/{id}/respond:
-    post:
-      operationId: respondToCollaborationInvitation
-      tags:
-        - Notifications
-      summary: Accept or decline a collaboration invitation
-      description: "Requires sign-in. Answers the invitation a notice of kind `chart_collaboration` carries: accepting makes the caller an owner of the chart. The notice is marked read. Repeating the same answer is accepted and changes nothing."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: ID of the invitation's notification.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - accept
-              properties:
-                accept:
-                  type: boolean
-      responses:
-        "200":
-          description: The invitation's status now.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - status
-                properties:
-                  status:
-                    type: string
-                    enum:
-                      - accepted
-                      - declined
-        "400":
-          description: "`REQUEST_INVALID` `accept` missing"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`NOTIFICATION_NOT_FOUND` no such invitation notice of the caller's, `CHART_NOT_FOUND` the chart is no longer published"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`INVITATION_REVOKED`, `INVITATION_RESOLVED` already answered the other way, `INVITATION_INVALID` the inviter is no longer an owner"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/me/notification-settings:
-    put:
-      operationId: updateNotificationSettings
-      tags:
-        - Notifications
-      summary: Update your notification settings
-      description: Requires sign-in. Turns kinds of notice on or off; kinds left out keep their setting. Turning a kind off stops new notices; existing ones remain.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: A map of notification kind to whether it is enabled.
-              propertyNames:
-                $ref: "#/components/schemas/MutableNotificationKind"
-              additionalProperties:
-                type: boolean
-            example:
-              comment_reply: true
-              chart_upvotes: false
-      responses:
-        "200":
-          description: Every mutable kind with its setting now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/NotificationSettings"
-        "400":
-          description: "`NOTIFICATION_KIND_INVALID` a key is not a mutable kind"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds about the caller's own content (`upload_result`, `playlist_removed`, `dan_change_result`, `chart_collaboration`) are not listed and cannot be muted.
-      operationId: getNotificationSettings
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationSettings'
-          description: Every mutable kind with its setting.
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-      security:
-        - session: []
-      summary: Get your notification settings
-      tags:
-        - Notifications
-      parameters:
-        - $ref: '#/components/parameters/Source'
   /sources/{source}/playlists:
     post:
       operationId: createPlaylist
@@ -14337,6 +14098,72 @@ paths:
       summary: List the signed-in user's charts
       tags:
         - Charts
+  /sources/{source}/me/notification-settings:
+    get:
+      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds about the caller's own content (`upload_result`, `playlist_removed`, `dan_change_result`, `chart_collaboration`) are not listed and cannot be muted.
+      operationId: getNotificationSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettings'
+          description: Every mutable kind with its setting.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: Get your notification settings
+      tags:
+        - Notifications
+      parameters:
+        - $ref: '#/components/parameters/Source'
+    put:
+      description: Requires sign-in. Turns kinds of notice on or off; kinds left out keep their setting. Turning a kind off stops new notices; existing ones remain.
+      operationId: updateNotificationSettings
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            example:
+              chart_upvotes: false
+              comment_reply: true
+            schema:
+              additionalProperties:
+                type: boolean
+              description: A map of notification kind to whether it is enabled.
+              propertyNames:
+                $ref: '#/components/schemas/MutableNotificationKind'
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettings'
+          description: Every mutable kind with its setting now.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`NOTIFICATION_KIND_INVALID` a key is not a mutable kind'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: Update your notification settings
+      tags:
+        - Notifications
   /sources/{source}/me/notifications:
     get:
       description: Requires sign-in. The caller's notices in this source, newest first, 20 a page. Notices about a chart or course that is no longer published, or a comment that was deleted, are not shown.
@@ -14383,6 +14210,45 @@ paths:
       summary: List your notifications
       tags:
         - Notifications
+  /sources/{source}/me/notifications/read:
+    post:
+      description: Requires sign-in. Marks the listed notices read, or every unread notice of the caller when `ids` is absent or null. IDs that are not the caller's are ignored.
+      operationId: markNotificationsRead
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotificationsReadInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Done.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_INVALID` more than 100 IDs'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: Mark notifications read
+      tags:
+        - Notifications
   /sources/{source}/me/notifications/unread:
     get:
       description: Requires sign-in. How many of the caller's visible notices in this source are unread.
@@ -14403,6 +14269,155 @@ paths:
         - Notifications
       parameters:
         - $ref: '#/components/parameters/Source'
+  /sources/{source}/me/notifications/{id}:
+    delete:
+      description: Requires sign-in. Deletes one of the caller's notices. A collaboration invitation that is still pending cannot be dismissed (it answers 404); respond to it first.
+      operationId: dismissNotification
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: Notification ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Notification ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Done.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`NOTIFICATION_NOT_FOUND` no such notice of the caller''s, or a pending invitation'
+      security:
+        - session: []
+      summary: Dismiss a notification
+      tags:
+        - Notifications
+    patch:
+      description: Requires sign-in. Sets one of the caller's notices read or unread.
+      operationId: markNotification
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: Notification ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Notification ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotificationInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Done.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_INVALID` `read` missing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`NOTIFICATION_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Mark one notification read or unread
+      tags:
+        - Notifications
+  /sources/{source}/me/notifications/{id}/respond:
+    post:
+      description: 'Requires sign-in. Answers the invitation a notice of kind `chart_collaboration` carries: accepting makes the caller an owner of the chart. The notice is marked read. Repeating the same answer is accepted and changes nothing.'
+      operationId: respondToCollaborationInvitation
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: ID of the invitation's notification.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: ID of the invitation's notification.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RespondToCollaborationInvitationInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespondToCollaborationInvitationResponse'
+          description: The invitation's status now.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_INVALID` `accept` missing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`NOTIFICATION_NOT_FOUND` no such invitation notice of the caller''s, `CHART_NOT_FOUND` the chart is no longer published'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`INVITATION_REVOKED`, `INVITATION_RESOLVED` already answered the other way, `INVITATION_INVALID` the inviter is no longer an owner'
+      security:
+        - session: []
+      summary: Accept or decline a collaboration invitation
+      tags:
+        - Notifications
   /sources/{source}/me/playlists:
     get:
       description: Requires sign-in. The caller's own playlists (private ones too, most recently updated first) and the public playlists they keep as favorites (most recently kept first), without songs, and the limits that apply. With `chart`, each owned playlist also says whether it contains that chart.
