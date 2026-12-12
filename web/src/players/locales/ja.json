@@ -97,6 +97,19 @@
     "noComments": "コメントはまだありません。",
     "favorites": "お気に入り {{n}}",
     "overview": {
+      "stats": {
+        "title": "プレイデータ",
+        "blocks": "プレイした譜面",
+        "cleared": "クリア",
+        "fullCombo": "フルコンボ",
+        "allGood": "全良",
+        "trend": "直近30日",
+        "trendTotal": "{{n}} 回プレイ",
+        "day": "{{date}}：{{n}} 回",
+        "levels": "★ごとの達成状況",
+        "level": "★{{n}}",
+        "played": "{{n}} 譜面"
+      },
       "recent": "最近のプレイ",
       "recentWindow": "直近 {{n}} 回のプレイを集計",
       "recentGroup": "この譜面で {{n}} 回 · 最高 {{peak}}",

@@ -97,6 +97,19 @@
     "noComments": "还没有评论。",
     "favorites": "{{n}} 次收藏",
     "overview": {
+      "stats": {
+        "title": "游玩数据",
+        "blocks": "已游玩谱面",
+        "cleared": "通关",
+        "fullCombo": "全连",
+        "allGood": "全良",
+        "trend": "最近 30 天",
+        "trendTotal": "{{n}} 次游玩",
+        "day": "{{date}}：{{n}} 次",
+        "levels": "各星级完成情况",
+        "level": "★{{n}}",
+        "played": "{{n}} 张"
+      },
       "recent": "最近游玩",
       "recentWindow": "按最近 {{n}} 次游玩统计",
       "recentGroup": "本谱 {{n}} 次 · 最高 {{peak}}",

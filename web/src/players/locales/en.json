@@ -97,6 +97,19 @@
     "noComments": "No comments yet.",
     "favorites": "{{n}} favorites",
     "overview": {
+      "stats": {
+        "title": "Play stats",
+        "blocks": "Charts played",
+        "cleared": "Cleared",
+        "fullCombo": "Full combo",
+        "allGood": "All good",
+        "trend": "Last 30 days",
+        "trendTotal": "{{n}} plays",
+        "day": "{{date}}: {{n}} plays",
+        "levels": "By star level",
+        "level": "★{{n}}",
+        "played": "{{n}} played"
+      },
       "recent": "Recent plays",
       "recentWindow": "Based on the last {{n}} plays",
       "recentGroup": "{{n}} plays · Best in this set {{peak}}",

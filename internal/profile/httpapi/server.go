@@ -165,6 +165,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/nameplate-art/catalog", s.nameplateArtAnswer)
 	mux.HandleFunc("GET /api/nameplates", s.nameplates)
 	mux.HandleFunc("GET /api/users/{id}/scores", s.userScores)
+	mux.HandleFunc("GET /api/users/{id}/stats", s.playerStats)
 	mux.HandleFunc("GET /api/users/{id}/titles", s.userTitles)
 	mux.HandleFunc("GET /api/users/{id}/dans", s.userDans)
 	mux.HandleFunc("GET /api/chats", s.listChats)

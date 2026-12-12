@@ -7,6 +7,7 @@ import { cn } from '@sitekit/lib/utils'
 import type { SourceId } from '@sitekit/source'
 import type { Nameplate as Plate } from '@players/api/types'
 import { TitleBand } from '@players/components/nameplate'
+import { PlayerStatsPanel } from '@players/components/player-stats'
 import { RecentPlayList } from '@players/components/recent-play-list'
 import { SongTile, sources } from '@players/components/song-tile'
 import { chartSources } from '@players/pages/user-works'
@@ -228,7 +229,10 @@ export function OverviewTab({
 }) {
   return (
     <div className="items-start gap-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <RecentPlays id={id} onMore={() => onOpen('scores')} />
+      <div className="space-y-4 min-w-0">
+        <PlayerStatsPanel id={id} />
+        <RecentPlays id={id} onMore={() => onOpen('scores')} />
+      </div>
       <div className="space-y-4 min-w-0">
         <Titles id={id} plate={plate} onMore={() => onOpen('titles')} />
         <DanRanks id={id} onMore={() => onOpen('dans')} />

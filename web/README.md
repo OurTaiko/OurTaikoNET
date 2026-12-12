@@ -62,6 +62,10 @@ within this sample for repeated blocks. Expand a group for the earlier score lin
 chart, block, course and side must agree. Old versions and plays without a reliable block ID
 are shown individually. All scores still opens the full history.
 
+Over the recent plays the overview sums up every play (`GET /api/v2/users/<id>/stats`): charts
+played and those cleared, full-comboed and played all good, a bar for each of the last 30 days,
+and the same crowns for each star level. A player without plays has no such panel.
+
 ## Running
 
 ```sh

@@ -20,6 +20,7 @@ import type {
   HeldTitle,
   ListedTitle,
   MyTitles,
+  PlayerStats,
   PublicProfile,
   ScorePage,
   ScoreSort,
@@ -55,6 +56,7 @@ export const playerKeys = {
   scores: (id: string, filter: ScoreFilter) =>
     // No course and an empty one are the same list.
     [...playerKeys.user(id), 'scores', { ...filter, course: filter.course || '' }] as const,
+  stats: (id: string) => [...playerKeys.user(id), 'stats'] as const,
   heldTitles: (id: string) => [...playerKeys.user(id), 'titles'] as const,
   dans: (id: string) => [...playerKeys.user(id), 'dans'] as const,
   don: (id: string, mine: boolean) => [...playerKeys.user(id), 'don', mine] as const,
@@ -97,6 +99,12 @@ export const playerQueries = {
         withTotals(await api<ProfileAnswer>(endpoints.user(id), { signal })),
       // Its numbers count what is done on the pages of the sources.
       staleTime: askedOnEachOpening,
+    }),
+  /** A player's plays summed up: crowns, star levels and the last 30 days. */
+  stats: (id: string) =>
+    queryOptions({
+      queryKey: playerKeys.stats(id),
+      queryFn: ({ signal }) => api<PlayerStats>(endpoints.userStats(id), { signal }),
     }),
   /** A page of a player's scores; the page before stays on show until the next one comes. */
   scores: (id: string, filter: ScoreFilter) => {

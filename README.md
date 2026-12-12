@@ -110,6 +110,18 @@ Bounds are inclusive at display precision. Omit either end for an open range. In
 
 `order=random` gives the matching charts in a fresh random order on every request: for drawing one (`pageSize=1`), as the website's "random chart" button does, not for paging through them.
 
+## A player's plays summed up
+
+`GET /api/v2/users/<id>/stats` (public, like the score lists; `internal/profile/httpapi/player_stats.go`) sums up a player's plays on every source:
+
+- `plays`: every play on a published chart.
+- `blocks`, `cleared`, `fullCombo`, `allGood`: chart blocks by the best clear reached on them, each block once; one played all good is also among the full combos and the cleared. The blocks follow the best view of the score lists: plays of a block's current files, or of replaced files while it has none of the current ones.
+- `levels`: the same four numbers for each star level with a play, hardest first.
+- `days`: the plays of each of the last 30 days (UTC), oldest first, days without a play included.
+- `sources`: each source's `plays` and four numbers; one that cannot be read has `error` and is left out of the sums.
+
+404 `USER_NOT_FOUND` for an ID that is not a player's. The player's page shows it over their recent plays (`web/src/players/components/player-stats.tsx`).
+
 ## A play's own page
 
 Each play has a page of its own on its source, `/<source>/scores/<score id>` (`web/src/kit/score-page.tsx`): the song and block, the score with its rank (`scoreRank`) and crown, the judgements, the play options of its recording, its place on the block's leaderboard, the player's other plays of the block, and the recording itself. The chart page keeps the leaderboard, whose rows link here; a player's score list and the home page's activity link here too. `?play=1` opens the recording; the older `/<source>/charts/<id>?replay=<score id>` moves there.

@@ -127,6 +127,17 @@ export type PublicProfile = {
 }
 
 export type Course = 'Easy' | 'Normal' | 'Hard' | 'Oni' | 'Edit'
+/** Chart blocks by the best clear reached on them; all good is also among the two before it. */
+export type Crowns = { blocks: number; cleared: number; fullCombo: number; allGood: number }
+/** GET /users/{id}/stats: a player's plays on every source, summed up. */
+export type PlayerStats = Crowns & {
+  plays: number
+  /** Hardest first; only star levels with a play. */
+  levels: (Crowns & { level: number })[]
+  /** The last 30 days (UTC), oldest first, each of them. */
+  days: { date: string; plays: number }[]
+  sources: (Crowns & { id: string; plays: number; error?: string })[]
+}
 export type ScoreRow = {
   id: string
   songId: string | number
