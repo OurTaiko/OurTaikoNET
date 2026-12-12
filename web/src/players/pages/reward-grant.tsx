@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CheckIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
@@ -16,18 +16,22 @@ import {
 import {
   blankRule,
   conditionOf,
+  ruleFormOfCondition,
   RuleKinds,
   RuleSentence,
   type RuleForm,
 } from '@players/components/rule-sentence'
 import { Notice } from '@players/notice'
 import {
+  maxGrantItems,
   pastedPlayers,
   previewGrant,
   rewardKeys,
   rewardOfKey,
   rewardPages,
+  rewardQueries,
   rulesAddress,
+  type GrantAgain,
   type Reward,
 } from '@players/rewards'
 import { useSession } from '@players/session'
@@ -46,12 +50,14 @@ const card = 'rounded-3xl bg-card p-5 sm:p-6'
 const audiences = ['players', 'everyone', 'holders', 'condition'] as const
 type AudienceKind = (typeof audiences)[number]
 const maxPlayers = 500
-const maxItems = 20
+/** A player chosen: what the page shows of them. */
+type Chosen = Pick<PublicUser, 'id' | 'nickname' | 'avatarPath'>
 
 /**
  * /manage/rewards/grant: what to give (several items at once), to whom, and what the players
  * are told. Beside it the page says what confirming will do, counted by the server, before
- * anything is given. The items chosen are in the address (?items=).
+ * anything is given. The items chosen are in the address (?items=). Come to from a grant of
+ * the history ("give again"), the page starts filled in as that grant was.
  */
 export function RewardGrantPage() {
   const { t } = useTranslation()
@@ -60,14 +66,26 @@ export function RewardGrantPage() {
   const [params, setParams] = useSearchParams()
   const library = useRewardLibrary()
   const { busy, run } = useRun()
-  const [kind, setKind] = useState<AudienceKind>('players')
-  const [players, setPlayers] = useState<PublicUser[]>([])
+  const again = (useLocation().state as GrantAgain | null)?.again
+  const [kind, setKind] = useState<AudienceKind>(again?.audience ?? 'players')
+  // null: nobody was chosen or dropped here yet, so the players are those of the grant given again.
+  const [picked, setPlayers] = useState<Chosen[] | null>(null)
   const [pasted, setPasted] = useState('')
   const [pasting, setPasting] = useState(false)
-  const [of, setOf] = useState<Reward | null>(null)
-  const [rule, setRule] = useState<RuleForm>(blankRule)
-  const [notify, setNotify] = useState(true)
-  const [note, setNote] = useState('')
+  const [ofRef, setOf] = useState<RewardRef | null>(again?.audienceDetail.item ?? null)
+  const [rule, setRule] = useState<RuleForm>(() =>
+    again?.audienceDetail.condition
+      ? ruleFormOfCondition(again.audienceDetail.condition)
+      : blankRule,
+  )
+  const [notify, setNotify] = useState(again?.notify ?? true)
+  const [note, setNote] = useState(again?.note ?? '')
+  const before = useQuery({
+    ...rewardQueries.receivers(again?.id ?? 0),
+    enabled: again?.audience === 'players' && !!session.user?.isAdmin,
+  })
+  const players: Chosen[] = picked ?? before.data ?? []
+  const of = ofRef ? (library.find(ofRef) ?? null) : null
   const [later, setLater] = useState(false)
   const [finding, setFinding] = useState<'item' | 'holders' | null>(null)
 
@@ -148,17 +166,12 @@ export function RewardGrantPage() {
       role="radio"
       aria-checked={kind === name}
       onClick={() => setKind(name)}
-      className="flex min-h-24 flex-col gap-1 rounded-2xl border-2 p-4 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-secondary/50"
+      className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-4 font-medium outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-secondary/50 aria-checked:font-semibold"
     >
-      <span className="flex items-center gap-2 font-semibold">
-        {kind === name && (
-          <CheckIcon aria-hidden="true" weight="bold" className="size-4 text-primary" />
-        )}
-        {t(`rewardCentre.audience.${name}`)}
-      </span>
-      <span className="text-sm text-muted-foreground">
-        {t(`rewardCentre.audienceHint.${name}`)}
-      </span>
+      {kind === name && (
+        <CheckIcon aria-hidden="true" weight="bold" className="size-4 text-primary" />
+      )}
+      {t(`rewardCentre.audience.${name}`)}
     </button>
   )
   return (
@@ -172,7 +185,9 @@ export function RewardGrantPage() {
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
           {t('rewardCentre.grant')}
         </h1>
-        <p className="max-w-prose text-muted-foreground">{t('rewardCentre.grantIntro')}</p>
+        <p className="max-w-prose text-muted-foreground">
+          {t(again ? 'rewardCentre.againIntro' : 'rewardCentre.grantIntro')}
+        </p>
       </header>
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999] basis-[34rem] flex-col gap-4">
@@ -210,7 +225,7 @@ export function RewardGrantPage() {
               <Button
                 variant="outline"
                 className="min-h-12 rounded-full border-dashed"
-                disabled={chosen.length >= maxItems}
+                disabled={chosen.length >= maxGrantItems}
                 onClick={() => setFinding('item')}
               >
                 <PlusIcon aria-hidden="true" />
@@ -224,13 +239,12 @@ export function RewardGrantPage() {
             <h2 id="grant-who" className="text-xl font-semibold">
               {t('rewardCentre.who')}
             </h2>
-            <div
-              role="radiogroup"
-              aria-labelledby="grant-who"
-              className="grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-3"
-            >
+            <div role="radiogroup" aria-labelledby="grant-who" className="flex flex-wrap gap-2">
               {audiences.map(radio)}
             </div>
+            <p className="-mt-1 max-w-prose text-sm text-muted-foreground">
+              {t(`rewardCentre.audienceHint.${kind}`)}
+            </p>
 
             {kind === 'players' && (
               <div className="grid gap-5 lg:grid-cols-2">
@@ -418,18 +432,20 @@ export function RewardGrantPage() {
                   const count = counts.items[n]
                   if (!count) return null
                   return (
-                    <li key={item.key} className="flex flex-col">
-                      <span className="text-3xl leading-tight font-bold tabular-nums">
+                    <li key={item.key} className="flex items-baseline gap-3">
+                      <span className="min-w-16 shrink-0 text-2xl leading-tight font-bold tabular-nums">
                         {t('rewardCentre.people', { count: count.give, n: count.give })}
                       </span>
-                      <span className="font-medium">
-                        {t('rewardCentre.willGet', { item: item.name })}
-                      </span>
-                      {count.skip > 0 && (
-                        <span className="text-sm opacity-80">
-                          {t('rewardCentre.skipped', { n: count.skip })}
+                      <span className="flex min-w-0 flex-col">
+                        <span className="font-medium">
+                          {t('rewardCentre.willGet', { item: item.name })}
                         </span>
-                      )}
+                        {count.skip > 0 && (
+                          <span className="text-sm opacity-80">
+                            {t('rewardCentre.skipped', { n: count.skip })}
+                          </span>
+                        )}
+                      </span>
                     </li>
                   )
                 })}
@@ -469,12 +485,25 @@ export function RewardGrantPage() {
           }
           all={library.all}
           catalog={library.catalog}
-          taken={(item) => finding === 'item' && chosen.some((other) => other.key === item.key)}
+          many={finding === 'item'}
+          full={chosen.length >= maxGrantItems}
+          picked={(item) =>
+            finding === 'item'
+              ? chosen.some((other) => other.key === item.key)
+              : item.key === of?.key
+          }
           onDismiss={() => setFinding(null)}
           onChoose={(item) => {
-            if (finding === 'item') choose([...chosen, item])
-            else setOf(item)
-            setFinding(null)
+            if (finding === 'item')
+              choose(
+                chosen.some((other) => other.key === item.key)
+                  ? chosen.filter((other) => other.key !== item.key)
+                  : [...chosen, item],
+              )
+            else {
+              setOf(item.ref)
+              setFinding(null)
+            }
           }}
         />
       )}

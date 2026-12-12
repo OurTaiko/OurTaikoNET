@@ -8,6 +8,7 @@ import {
   rewardLibrary,
   rewardOfKey,
   rewardPages,
+  rewardRange,
 } from './rewards'
 
 const title = (id: string, visibility: 'public' | 'private') =>
@@ -73,18 +74,36 @@ describe('the library', () => {
     })
     expect(all.find((item) => item.key === 'don:paint:2')?.picture).toBe(file)
   })
-  it('is narrowed by kind, lock, rules and words', () => {
+  it('is narrowed by kind, standing and words', () => {
     const keys = (filter: Partial<Parameters<typeof filterRewards>[1]>) =>
-      filterRewards(all, { kind: 'all', locked: false, ruled: false, text: '', ...filter }).map(
-        (item) => item.key,
-      )
+      filterRewards(all, { kind: 'all', state: 'all', text: '', ...filter }).map((item) => item.key)
     expect(keys({ kind: 'title' })).toEqual(['title:event'])
     // What must be held to be used: every title, and the locked parts.
-    expect(keys({ locked: true })).toEqual(['title:event', 'don:puchi:10000', 'don:background:1'])
-    expect(keys({ ruled: true })).toEqual(['title:event'])
+    expect(keys({ state: 'held' })).toEqual(['title:event', 'don:puchi:10000', 'don:background:1'])
+    expect(keys({ state: 'ruled' })).toEqual(['title:event'])
+    expect(keys({ state: 'open' })).toEqual(['don:cos:30', 'don:paint:2'])
+    // Must be held, nobody holds it, no rule gives it: no player can come by it.
+    expect(keys({ state: 'stuck' })).toEqual(['don:background:1'])
     expect(keys({ text: '猫鼓' })).toEqual(['don:background:1'])
     expect(keys({ text: '10000' })).toEqual(['don:puchi:10000'])
     expect(keys({ text: ' EVENT ' })).toEqual(['title:event'])
+  })
+})
+
+describe('a range of the library', () => {
+  const all = rewardLibrary([title('event', 'public')], catalog, standings, 'zh-Hans')
+  const keys = (from: string, to: string) => rewardRange(all, from, to).map((item) => item.key)
+  it('is everything between two items, whichever comes first', () => {
+    expect(keys('don:cos:30', 'don:paint:2')).toEqual([
+      'don:cos:30',
+      'don:puchi:10000',
+      'don:paint:2',
+    ])
+    expect(keys('don:paint:2', 'don:cos:30')).toEqual(keys('don:cos:30', 'don:paint:2'))
+  })
+  it('is the one item when the other is not listed', () => {
+    expect(keys('title:gone', 'don:cos:30')).toEqual(['don:cos:30'])
+    expect(keys('don:cos:30', 'title:gone')).toEqual([])
   })
 })
 

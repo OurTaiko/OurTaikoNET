@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { LockIcon } from '@phosphor-icons/react'
+import { CheckIcon, LockIcon } from '@phosphor-icons/react'
 import type { RewardRef } from '@players/api/types'
 import type { Catalog } from '@players/don-catalog'
 import { TitleBand } from '@players/components/nameplate'
@@ -21,6 +21,8 @@ import {
 } from '@players/rewards'
 import { useTitles } from '@players/pages/titles'
 import { SearchInput } from '@sitekit/components/search-input'
+import { Button } from '@sitekit/components/ui/button'
+import { DialogClose } from '@sitekit/components/ui/dialog'
 import { donImage, donSource } from '@sitekit/don3d'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
@@ -60,10 +62,13 @@ export function RewardPicture({
   reward,
   catalog,
   className,
+  large = false,
 }: {
   reward: Reward
   catalog: Catalog | null
   className?: string
+  /** The box is a tile's: a title's band is as wide as it. */
+  large?: boolean
 }) {
   const box = cn(
     'flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted',
@@ -72,7 +77,10 @@ export function RewardPicture({
   if (reward.title)
     return (
       <span className={cn(box, 'px-1')}>
-        <TitleBand title={reward.title} className="max-h-6 max-w-full" />
+        <TitleBand
+          title={reward.title}
+          className={large ? 'w-full max-w-full' : 'max-h-6 max-w-full'}
+        />
       </span>
     )
   if (reward.picture && catalog)
@@ -168,20 +176,28 @@ export function KindChips({
 /** How many items a list shows before it asks to show more. */
 export const listed = 60
 
-/** Finds an item of the library by name or number, to choose it. */
+/**
+ * Finds items of the library by name or number, to choose them. With `many` the dialog stays
+ * open: an item chosen is marked, and choosing it again drops it.
+ */
 export function RewardSearch({
   title,
   all,
   catalog,
-  taken,
+  picked,
+  many = false,
+  full = false,
   onChoose,
   onDismiss,
 }: {
   title: string
   all: Reward[]
   catalog: Catalog | null
-  /** The items that cannot be chosen (chosen already). */
-  taken: (reward: Reward) => boolean
+  /** The items chosen already. */
+  picked: (reward: Reward) => boolean
+  many?: boolean
+  /** No more can be chosen; what is chosen can still be dropped. */
+  full?: boolean
   onChoose: (reward: Reward) => void
   onDismiss: () => void
 }) {
@@ -190,11 +206,22 @@ export function RewardSearch({
   const [typing, setTyping] = useState(false)
   const [kind, setKind] = useState<RewardKind | 'all'>('all')
   // What must be held first: a part that is anyone's is seldom what is given.
-  const found = filterRewards(all, { kind, locked: false, ruled: false, text }).sort(
+  const found = filterRewards(all, { kind, state: 'all', text }).sort(
     (a, b) => Number(b.locked) - Number(a.locked),
   )
   return (
-    <Modal title={title} onDismiss={onDismiss} className="sm:max-w-2xl">
+    <Modal
+      title={title}
+      onDismiss={onDismiss}
+      className="sm:max-w-2xl"
+      actions={
+        many ? (
+          <DialogClose render={<Button type="button" />}>
+            {t('rewardCentre.pickedDone')}
+          </DialogClose>
+        ) : null
+      }
+    >
       <div className="space-y-3">
         <SearchInput
           value={text}
@@ -210,19 +237,34 @@ export function RewardSearch({
           </p>
         ) : (
           <ul className={cn('max-h-96 space-y-1 overflow-y-auto', typing && 'opacity-60')}>
-            {found.slice(0, listed).map((reward) => (
-              <li key={reward.key}>
-                <button
-                  type="button"
-                  disabled={taken(reward)}
-                  onClick={() => onChoose(reward)}
-                  className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
-                >
-                  <RewardName reward={reward} catalog={catalog} className="flex-1" />
-                  {reward.kind !== 'title' && reward.locked && <LockMark />}
-                </button>
-              </li>
-            ))}
+            {found.slice(0, listed).map((reward) => {
+              const on = picked(reward)
+              return (
+                <li key={reward.key}>
+                  <button
+                    type="button"
+                    aria-pressed={many ? on : undefined}
+                    disabled={many ? full && !on : on}
+                    onClick={() => onChoose(reward)}
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-pressed:bg-secondary/60"
+                  >
+                    <RewardName reward={reward} catalog={catalog} className="flex-1" />
+                    {reward.kind !== 'title' && reward.locked && <LockMark />}
+                    {many && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'flex size-6 shrink-0 items-center justify-center rounded-full border-2',
+                          on && 'border-primary bg-primary text-primary-foreground',
+                        )}
+                      >
+                        {on && <CheckIcon weight="bold" className="size-3.5" />}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
         {found.length > listed && (

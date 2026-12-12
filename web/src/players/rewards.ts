@@ -10,6 +10,7 @@ import type {
   GrantPreview,
   GrantReceiver,
   ListedTitle,
+  RewardGrant,
   RewardGrantPage,
   RewardHolderPage,
   RewardRef,
@@ -109,29 +110,54 @@ export function rewardLibrary(
   return out
 }
 
+/**
+ * How an item stands, to narrow the library by: `held` must be held to be used (every title, and
+ * the locked parts), `open` is a part that is anyone's, `ruled` is given by a rule, and `stuck`
+ * must be held but nobody holds it and no rule gives it, so no player can come by it.
+ */
+export const rewardStates = ['held', 'ruled', 'stuck', 'open', 'all'] as const
+export type RewardState = (typeof rewardStates)[number]
+
+export const inState = (item: Reward, state: RewardState) =>
+  state === 'all' ||
+  (state === 'held' && item.locked) ||
+  (state === 'open' && !item.locked) ||
+  (state === 'ruled' && item.rules > 0) ||
+  (state === 'stuck' && item.locked && item.holders === 0 && item.rules === 0)
+
 export type LibraryFilter = {
   kind: RewardKind | 'all'
-  locked: boolean
-  ruled: boolean
+  state: RewardState
   text: string
 }
 
-/**
- * The items a filter leaves: of a kind, that must be held to be used (every title, and the locked
- * parts), given by a rule, with the words in their name.
- */
+/** The items a filter leaves: of a kind, standing a way, with the words in their name. */
 export function filterRewards(all: Reward[], filter: LibraryFilter): Reward[] {
   const text = filter.text.trim().toLowerCase()
   return all.filter(
     (item) =>
       (filter.kind === 'all' || item.kind === filter.kind) &&
-      (!filter.locked || item.locked) &&
-      (!filter.ruled || item.rules > 0) &&
+      inState(item, filter.state) &&
       (!text ||
         item.name.toLowerCase().includes(text) ||
         item.key.toLowerCase().includes(text) ||
         (item.ref.kind === 'don_item' && String(item.ref.id) === text)),
   )
+}
+
+/** How many items one grant may give (the backend's limit). */
+export const maxGrantItems = 20
+
+/**
+ * The items between two of a list, both included, in the list's order: what a click with Shift
+ * held chooses. Only `to` when `from` is not in the list.
+ */
+export function rewardRange(shown: Reward[], from: string, to: string): Reward[] {
+  const a = shown.findIndex((item) => item.key === from)
+  const b = shown.findIndex((item) => item.key === to)
+  if (b < 0) return []
+  if (a < 0) return [shown[b]!]
+  return shown.slice(Math.min(a, b), Math.max(a, b) + 1)
 }
 
 /** A kind's name, and an item's kind and number in words ("小伙伴 10000 号", "称号"). */
@@ -237,6 +263,12 @@ export const rulesAddress = (ref: RewardRef) =>
   ref.kind === 'title'
     ? endpoints.adminTitleRules(ref.titleId)
     : endpoints.adminDonRules(ref.part, ref.id)
+
+/**
+ * What the history hands the grant page (as the navigation's state) to give once more: the
+ * grant whose items, audience, note and notice the page starts from.
+ */
+export type GrantAgain = { again: RewardGrant }
 
 /** The pages of the reward centre. */
 export const rewardPages = {

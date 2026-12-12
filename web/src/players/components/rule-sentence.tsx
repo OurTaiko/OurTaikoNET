@@ -82,6 +82,24 @@ export const ruleFormOf = (rule: RewardRule, language: string): RuleForm => ({
 })
 
 /**
+ * The form filled in with the conditions of an earlier grant, to ask for them again. The
+ * conditions carry no names: a song or a course shows by its ID.
+ */
+export const ruleFormOfCondition = (condition: RuleCondition): RuleForm => ({
+  ...blankRule,
+  kind: condition.kind,
+  source: condition.source ?? blankRule.source,
+  chart: condition.chartId ? { id: condition.chartId, name: condition.chartId } : null,
+  dan: condition.danId ? { id: condition.danId, name: condition.danId } : null,
+  category: condition.category ?? '',
+  course: condition.course ?? '',
+  clear: String(condition.clear ?? 1),
+  count: condition.count === undefined ? '' : String(condition.count),
+  series: condition.series ?? blankRule.series,
+  stage: condition.stage === undefined ? '' : String(condition.stage),
+})
+
+/**
  * The conditions a form stands for, as the backend takes them, or what is still missing: a song,
  * a course, a count, a series, a stage.
  */

@@ -2,7 +2,15 @@ import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { GiftIcon, LightningIcon, PlusIcon } from '@phosphor-icons/react'
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowLeftIcon,
+  CheckIcon,
+  GiftIcon,
+  PlusIcon,
+  UserPlusIcon,
+  XIcon,
+} from '@phosphor-icons/react'
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type {
@@ -13,29 +21,24 @@ import type {
   RuleGiven,
 } from '@players/api/types'
 import type { Catalog } from '@players/don-catalog'
-import {
-  KindChips,
-  listed,
-  LockMark,
-  RewardName,
-  RewardPicture,
-  useRewardLibrary,
-} from '@players/components/reward-parts'
+import { RewardLibrary, RewardTray } from '@players/components/reward-library'
+import { RewardName, RewardPicture, useRewardLibrary } from '@players/components/reward-parts'
 import { Notice } from '@players/notice'
 import { refreshDonCatalog } from '@players/queries'
 import { ruleText } from '@players/reward-rules'
 import {
-  filterRewards,
   rewardKey,
   rewardPages,
   rewardQueries,
   rewardWhat,
   rulesOf,
+  type GrantAgain,
   type Reward,
-  type RewardKind,
 } from '@players/rewards'
 import { useSession } from '@players/session'
 import { useRun } from '@players/use-run'
+import type { PublicUser } from '@sitekit/api/types'
+import { UserSearch } from '@sitekit/collaborations'
 import { PlayerLink } from '@sitekit/components/player-link'
 import { SearchInput } from '@sitekit/components/search-input'
 import { Button, buttonVariants } from '@sitekit/components/ui/button'
@@ -62,8 +65,9 @@ function useWhen() {
 
 /**
  * /manage/rewards, for the title managers: everything that can be given (the titles and the
- * parts of the 3D Don) in one library, and for the item chosen its lock, the rules that give it by
- * themselves and who holds it; and, on its other tab, what was given.
+ * parts of the 3D Don) in one library, to open one item (its lock, the rules that give it by
+ * themselves and who holds it) or to mark several and act on them at once; and, on its other tab,
+ * what was given.
  */
 export function RewardCentrePage() {
   const { t } = useTranslation()
@@ -72,7 +76,6 @@ export function RewardCentrePage() {
   if (session.loading) return null
   if (!session.user?.isAdmin) return <Navigate to="/" replace />
   const history = params.get('tab') === 'history'
-  const chosen = params.get('item') ?? ''
   const tab = (name: 'library' | 'history', label: string) => (
     <button
       type="button"
@@ -85,16 +88,11 @@ export function RewardCentrePage() {
     </button>
   )
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end gap-x-6 gap-y-4">
-        <div className="min-w-0 flex-1 basis-80 space-y-1.5">
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {t('shell.rewardCentre')}
-          </h1>
-          <p className="max-w-prose text-muted-foreground">
-            {history ? t('rewardCentre.historyIntro') : t('rewardCentre.intro')}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <h1 className="min-w-0 flex-1 basis-48 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          {t('shell.rewardCentre')}
+        </h1>
         <div
           role="tablist"
           aria-label={t('shell.rewardCentre')}
@@ -104,28 +102,34 @@ export function RewardCentrePage() {
           {tab('history', t('rewardCentre.tabs.history'))}
         </div>
         <Link
-          to={rewardPages.grant(chosen ? [chosen] : [])}
+          to={rewardPages.grant([])}
           className={cn(buttonVariants({ size: 'lg' }), 'rounded-full')}
         >
           <GiftIcon aria-hidden="true" />
           {t('rewardCentre.grant')}
         </Link>
       </header>
-      {history ? <History /> : <Library chosen={chosen} />}
+      {history ? <History /> : <Library />}
     </div>
   )
 }
 
-function Library({ chosen }: { chosen: string }) {
+/** What is marked in the library, kept while the tab is open: it outlives a visit to another page. */
+const markedStore = 'ourtaiko.rewards.marked'
+const readMarked = (): string[] => {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(markedStore) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((key) => typeof key === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function Library() {
   const { t } = useTranslation()
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const library = useRewardLibrary()
-  const [text, setText] = useState('')
-  const [typing, setTyping] = useState(false)
-  const [kind, setKind] = useState<RewardKind | 'all'>('all')
-  const [locked, setLocked] = useState(true)
-  const [ruled, setRuled] = useState(false)
-  const [more, setMore] = useState(1)
+  const [marked, setMarked] = useState(readMarked)
   const [adding, setAdding] = useState(false)
   const all = library.all
   if (!all)
@@ -134,114 +138,52 @@ function Library({ chosen }: { chosen: string }) {
     ) : (
       <Skeleton className="h-96 w-full rounded-3xl" />
     )
-  const shown = filterRewards(all, { kind, locked, ruled, text })
-  const item = all.find((reward) => reward.key === chosen)
-  const anyones = all.filter((reward) => !reward.locked).length
+  const mark = (keys: string[]) => {
+    setMarked(keys)
+    sessionStorage.setItem(markedStore, JSON.stringify(keys))
+  }
+  const open = (key: string) => setParams(key ? { item: key } : {}, { replace: true })
+  const item = all.find((reward) => reward.key === params.get('item'))
+  const on = new Set(marked)
+  // What is marked and still in the library, in the library's order.
+  const items = all.filter((reward) => on.has(reward.key))
   return (
-    <div className="flex flex-wrap items-start gap-6">
-      <section
-        aria-label={t('rewardCentre.tabs.library')}
-        className={cn(card, 'flex w-full max-w-md min-w-0 flex-1 basis-88 flex-col gap-4')}
-      >
-        <SearchInput
-          value={text}
-          onSearch={setText}
-          onPendingChange={setTyping}
-          label={t('rewardCentre.search')}
-          placeholder={t('rewardCentre.searchPlaceholder')}
+    <>
+      <div className="flex items-start gap-5">
+        <RewardLibrary
+          all={all}
+          catalog={library.catalog}
+          open={item?.key ?? ''}
+          marked={marked}
+          narrow={!!item}
+          onOpen={open}
+          onMark={mark}
+          onAdd={() => setAdding(true)}
         />
-        <KindChips all={all} value={kind} onChange={setKind} />
-        <div
-          role="group"
-          aria-label={t('rewardCentre.byState')}
-          className="flex flex-wrap gap-2 border-t pt-4"
-        >
-          <button
-            type="button"
-            className={chip}
-            aria-pressed={locked}
-            onClick={() => setLocked(!locked)}
-          >
-            {t('rewardCentre.onlyHeld')}
-            <span className="opacity-70">{all.filter((reward) => reward.locked).length}</span>
-          </button>
-          <button
-            type="button"
-            className={chip}
-            aria-pressed={ruled}
-            onClick={() => setRuled(!ruled)}
-          >
-            {t('rewardCentre.onlyRuled')}
-            <span className="opacity-70">{all.filter((reward) => reward.rules > 0).length}</span>
-          </button>
-        </div>
-        {shown.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {t('rewardCentre.noMatch')}
-          </p>
-        ) : (
-          <ul className={cn('flex flex-col gap-1', typing && 'opacity-60')} data-testid="rewards">
-            {shown.slice(0, listed * more).map((reward) => (
-              <li key={reward.key}>
-                <button
-                  type="button"
-                  aria-current={reward.key === chosen}
-                  onClick={() => setParams({ item: reward.key }, { replace: true })}
-                  className="flex w-full items-center gap-3.5 rounded-2xl border-2 border-transparent px-3 py-2.5 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:border-primary aria-[current=true]:bg-secondary/50"
-                >
-                  <RewardPicture reward={reward} catalog={library.catalog} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-semibold">{reward.name}</span>
-                    <span
-                      className={cn(
-                        'truncate text-xs text-muted-foreground',
-                        reward.locked && reward.holders === 0 && 'font-medium text-destructive',
-                      )}
-                    >
-                      {rewardWhat(t, reward.ref)}
-                      {reward.locked &&
-                        t('rewardCentre.heldBy', { count: reward.holders, n: reward.holders })}
-                    </span>
-                  </span>
-                  {reward.rules > 0 && (
-                    <LightningIcon
-                      aria-label={t('rewardCentre.ruled')}
-                      weight="fill"
-                      className="size-4 shrink-0 text-primary"
-                    />
-                  )}
-                  {reward.kind !== 'title' && reward.locked && <LockMark />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {shown.length > listed * more && (
-          <Button variant="outline" onClick={() => setMore(more + 1)}>
-            {t('rewardCentre.showMore', { n: shown.length - listed * more })}
-          </Button>
-        )}
-        {locked && anyones > 0 && (
-          <p className="rounded-2xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-            {t('rewardCentre.anyones', { n: anyones })}
-          </p>
-        )}
-        <Button variant="ghost" className="self-start" onClick={() => setAdding(true)}>
-          <PlusIcon aria-hidden="true" />
-          {t('donItems.addHeading')}
-        </Button>
-      </section>
-      <div className="min-w-0 flex-[999] basis-[34rem]">
-        {item ? (
-          <Chosen key={item.key} item={item} rules={library.rules} catalog={library.catalog} />
-        ) : (
-          <p className={cn(card, 'py-16 text-center text-muted-foreground')}>
-            {t('rewardCentre.choose')}
-          </p>
+        {item && (
+          <div className="min-w-0 flex-1">
+            <Chosen
+              key={item.key}
+              item={item}
+              rules={library.rules}
+              catalog={library.catalog}
+              marked={on.has(item.key)}
+              onMark={() =>
+                mark(
+                  on.has(item.key) ? marked.filter((k) => k !== item.key) : [...marked, item.key],
+                )
+              }
+              onClose={() => open('')}
+            />
+          </div>
         )}
       </div>
+      {!item && items.length === 0 && (
+        <p className="max-w-prose px-1 text-sm text-muted-foreground">{t('rewardCentre.intro')}</p>
+      )}
+      <RewardTray items={items} catalog={library.catalog} onClear={() => mark([])} />
       {adding && <AddPart onDismiss={() => setAdding(false)} />}
-    </div>
+    </>
   )
 }
 
@@ -307,21 +249,28 @@ function AddPart({ onDismiss }: { onDismiss: () => void }) {
   )
 }
 
-/** The item chosen: what it is, its lock, what gives it by itself, and who holds it. */
+/** The item open: what it is, its lock, what gives it by itself, and who holds it. */
 function Chosen({
   item,
   rules,
   catalog,
+  marked,
+  onMark,
+  onClose,
 }: {
   item: Reward
   rules: RewardRule[]
   catalog: Catalog | null
+  marked: boolean
+  onMark: () => void
+  onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'zh-Hans'
   const session = useSession()
   const { busy, run } = useRun()
   const { confirm } = useNotification()
+  const [giving, setGiving] = useState(false)
   const own = rulesOf(rules, item.ref)
   const holders = useQuery(rewardQueries.holders(item.ref, '', 1))
   const wearing = holders.data?.wearing ?? 0
@@ -348,94 +297,110 @@ function Chosen({
         api(endpoints.adminRule(rule.id), jsonRequest('DELETE', {}, session.csrfToken)),
       )
   }
+  const starter =
+    'inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50'
   return (
     <section aria-label={item.name} className="flex flex-col gap-4">
-      <div className={cn(card, 'flex flex-wrap items-center gap-6')}>
-        <RewardPicture reward={item} catalog={catalog} className="size-32 rounded-3xl" />
-        <div className="min-w-0 flex-1 basis-64 space-y-1.5">
-          <h2 className="text-2xl font-bold sm:text-3xl">{item.name}</h2>
-          <p className="text-muted-foreground">{rewardWhat(t, item.ref)}</p>
-          <p className="pt-1">
-            {item.locked ? (
-              <>
-                <strong className="font-bold">
-                  {t('rewardCentre.holders', { count: item.holders, n: item.holders })}
-                </strong>
-                {part && wearing > 0 && t('rewardCentre.wearing', { n: wearing })}
-              </>
-            ) : (
-              t('rewardCentre.anyone')
-            )}
-          </p>
-        </div>
-        <div className="flex flex-1 basis-48 flex-col gap-2.5 sm:max-w-56">
-          <Link
-            to={rewardPages.grant([item.key])}
-            className={cn(buttonVariants({ size: 'lg' }), 'rounded-full')}
-          >
-            {t('rewardCentre.grantThis')}
-          </Link>
-          <Link
-            to={rewardPages.rule(item.key)}
-            className={cn(buttonVariants({ size: 'lg', variant: 'secondary' }), 'rounded-full')}
-          >
-            {t('rewardCentre.ruleThis')}
-          </Link>
-        </div>
-      </div>
-
-      {part && (
-        <div className={cn(card, 'flex flex-wrap items-center gap-x-6 gap-y-4')}>
-          <div className="min-w-0 flex-1 basis-72">
-            <h3 id="reward-lock" className="text-lg font-semibold">
-              {t('rewardCentre.lock')}
-            </h3>
-            <p className="mt-1 max-w-prose text-muted-foreground">
-              {item.locked ? t('rewardCentre.lockOn') : t('rewardCentre.lockOff')}
+      <Button variant="ghost" className="self-start lg:hidden" onClick={onClose}>
+        <ArrowLeftIcon aria-hidden="true" />
+        {t('rewardCentre.tabs.library')}
+      </Button>
+      <div className={cn(card, 'relative flex flex-col gap-5')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('rewardCentre.close')}
+          className="absolute top-3 right-3 hidden rounded-full lg:inline-flex"
+          onClick={onClose}
+        >
+          <XIcon aria-hidden="true" weight="bold" />
+        </Button>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4 lg:pr-10">
+          <RewardPicture reward={item} catalog={catalog} className="size-24 rounded-3xl" />
+          <div className="min-w-0 flex-1 basis-56 space-y-1">
+            <h2 className="text-2xl font-bold">{item.name}</h2>
+            <p className="text-muted-foreground">{rewardWhat(t, item.ref)}</p>
+            <p>
+              {item.locked ? (
+                <>
+                  <strong className="font-bold">
+                    {t('rewardCentre.holders', { count: item.holders, n: item.holders })}
+                  </strong>
+                  {part && wearing > 0 && t('rewardCentre.wearing', { n: wearing })}
+                </>
+              ) : (
+                t('rewardCentre.anyone')
+              )}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={item.locked}
-            aria-labelledby="reward-lock"
-            disabled={busy}
-            onClick={() => lock(!item.locked)}
-            className="group relative h-11 w-16 shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
-          >
-            <span className="absolute inset-x-1 top-1.5 h-8 rounded-full bg-input group-aria-checked:bg-primary" />
-            <span className="absolute top-2.5 left-2 size-6 rounded-full bg-card transition-[left] group-aria-checked:left-8 motion-reduce:transition-none" />
-          </button>
         </div>
-      )}
+        <div className="flex flex-wrap gap-2">
+          <Button className="rounded-full" onClick={() => setGiving(true)}>
+            <UserPlusIcon aria-hidden="true" />
+            {t('rewardCentre.giveOne')}
+          </Button>
+          <Link
+            to={rewardPages.grant([item.key])}
+            className={cn(buttonVariants({ variant: 'secondary' }), 'rounded-full')}
+          >
+            <GiftIcon aria-hidden="true" />
+            {t('rewardCentre.grantThis')}
+          </Link>
+          <Button variant="outline" className="rounded-full" aria-pressed={marked} onClick={onMark}>
+            {marked ? (
+              <CheckIcon aria-hidden="true" weight="bold" />
+            ) : (
+              <PlusIcon aria-hidden="true" />
+            )}
+            {t(marked ? 'rewardCentre.markedThis' : 'rewardCentre.markThis')}
+          </Button>
+        </div>
+        {part && (
+          <div className="flex items-center gap-x-5 border-t pt-4">
+            <div className="min-w-0 flex-1">
+              <h3 id="reward-lock" className="font-semibold">
+                {t('rewardCentre.lock')}
+              </h3>
+              <p className="mt-0.5 max-w-prose text-sm text-muted-foreground">
+                {item.locked ? t('rewardCentre.lockOn') : t('rewardCentre.lockOff')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={item.locked}
+              aria-labelledby="reward-lock"
+              disabled={busy}
+              onClick={() => lock(!item.locked)}
+              className="group relative h-11 w-16 shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+            >
+              <span className="absolute inset-x-1 top-1.5 h-8 rounded-full bg-input group-aria-checked:bg-primary" />
+              <span className="absolute top-2.5 left-2 size-6 rounded-full bg-card transition-[left] group-aria-checked:left-8 motion-reduce:transition-none" />
+            </button>
+          </div>
+        )}
+      </div>
 
-      <div className={cn(card, 'flex flex-col gap-4')}>
+      <div className={cn(card, 'flex flex-col gap-3')}>
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h3 className="flex-1 basis-48 text-lg font-semibold">{t('rewardCentre.auto')}</h3>
           <span className="text-sm text-muted-foreground">{t('rewardCentre.autoHint')}</span>
         </div>
         {own.length === 0 ? (
-          <div className="flex flex-col gap-3 rounded-2xl border-2 border-dashed border-primary/40 bg-secondary/40 p-5">
-            <p className="font-semibold text-secondary-foreground">
-              {t(item.locked ? 'rewardCentre.noRules' : 'rewardCentre.noRulesAnyone')}
-            </p>
-            <p className="text-sm">{t('rewardCentre.startWith')}</p>
-            <div className="flex flex-wrap gap-2">
-              {(['site_login', 'game_login', 'chart_clear', 'dan_clear'] as const).map((kind) => (
-                <Link
-                  key={kind}
-                  to={`${rewardPages.rule(item.key)}&kind=${kind}`}
-                  className="inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-card px-4 font-medium text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {t(`rewardCentre.starters.${kind}`)}
-                </Link>
-              ))}
-            </div>
-          </div>
+          <p
+            className={cn(
+              'text-sm',
+              item.locked && item.holders === 0
+                ? 'font-medium text-destructive'
+                : 'text-muted-foreground',
+            )}
+          >
+            {t(item.locked ? 'rewardCentre.noRules' : 'rewardCentre.noRulesAnyone')}
+          </p>
         ) : (
           <ul className="divide-y" data-testid="reward-rules">
             {own.map((rule) => (
-              <li key={rule.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <li key={rule.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
                 <span className="min-w-0 flex-1 basis-64">{ruleText(rule, t, language)}</span>
                 <Link
                   to={rewardPages.rule(item.key, rule.id)}
@@ -455,10 +420,100 @@ function Chosen({
             ))}
           </ul>
         )}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted-foreground">{t('rewardCentre.startWith')}</span>
+          {(['site_login', 'game_login', 'chart_clear', 'dan_clear'] as const).map((kind) => (
+            <Link key={kind} to={`${rewardPages.rule(item.key)}&kind=${kind}`} className={starter}>
+              {t(`rewardCentre.starters.${kind}`)}
+            </Link>
+          ))}
+          <Link
+            to={rewardPages.rule(item.key)}
+            className={cn(starter, 'border-transparent text-link')}
+          >
+            {t('rewardCentre.otherRule')}
+          </Link>
+        </div>
       </div>
 
       {item.locked && <Holders item={item} />}
+      {giving && <GiveOne item={item} onDismiss={() => setGiving(false)} />}
     </section>
+  )
+}
+
+/**
+ * One item given to one player, found by name, without leaving the item: the commonest thing a
+ * manager is asked for. It is a grant like any other, to see and take back in the history.
+ */
+function GiveOne({ item, onDismiss }: { item: Reward; onDismiss: () => void }) {
+  const { t } = useTranslation()
+  const session = useSession()
+  const { busy, run } = useRun()
+  const [notify, setNotify] = useState(true)
+  const [given, setGiven] = useState<string[]>([])
+  const [error, setError] = useState('')
+  // What the last click did, said in the dialog itself: the next player is one click away.
+  const [said, setSaid] = useState('')
+  const give = async (user: PublicUser) => {
+    const name = user.nickname || t('profile.unknownPlayer')
+    let got = 0
+    setSaid('')
+    const failure = await run(
+      async () => {
+        const made = await api<{ given: number[] }>(
+          endpoints.adminRewardGrants,
+          jsonRequest(
+            'POST',
+            {
+              items: [item.ref],
+              audience: { kind: 'players', players: [user.id] },
+              notify,
+              note: '',
+            },
+            session.csrfToken,
+          ),
+        )
+        got = made.given[0] ?? 0
+      },
+      undefined,
+      true,
+    )
+    setError(failure)
+    if (failure) return
+    setGiven([...given, user.id])
+    setSaid(t(got > 0 ? 'rewardCentre.gaveOne' : 'rewardCentre.hadOne', { name, item: item.name }))
+  }
+  return (
+    <Modal
+      title={t('rewardCentre.giveOneTitle', { item: item.name })}
+      busy={busy}
+      onDismiss={onDismiss}
+      className="sm:max-w-xl"
+    >
+      <div className="space-y-3">
+        {error && <Notice>{error}</Notice>}
+        {said && <Notice kind="info">{said}</Notice>}
+        <UserSearch
+          disabled={busy}
+          pressed={(id) => given.includes(id)}
+          note={(user) => (given.includes(user.id) ? t('rewardCentre.givenMark') : null)}
+          onChoose={(user) => {
+            if (!given.includes(user.id)) void give(user)
+          }}
+        />
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            checked={notify}
+            onChange={(e) => setNotify(e.target.checked)}
+          />
+          <span className="font-medium">{t('rewardCentre.notify')}</span>
+        </label>
+        <p className="text-muted-foreground">{t('rewardCentre.giveOneHint')}</p>
+      </div>
+    </Modal>
   )
 }
 
@@ -673,6 +728,8 @@ function History() {
   const [by, setBy] = useState<'managers' | 'rules'>('managers')
   const [page, setPage] = useState(1)
   const [looking, setLooking] = useState<RewardGrant | null>(null)
+  const [text, setText] = useState('')
+  const [typing, setTyping] = useState(false)
   const read = useQuery(rewardQueries.grants(page))
   if (!read.data)
     return read.error ? (
@@ -717,9 +774,26 @@ function History() {
   }
   const rule = (given: RuleGiven) =>
     library.rules.find((candidate) => candidate.id === given.ruleId)
+  const named = (item: RewardRef) => library.find(item)?.name ?? rewardKey(item)
+  // The grants of this page that say the words: in an item's name, the note, or who gave.
+  const words = text.trim().toLowerCase()
+  const grants = read.data.grants.filter(
+    (grant) =>
+      !words ||
+      [grant.note, giver(grant), ...grant.items.map(named)].some((said) =>
+        said.toLowerCase().includes(words),
+      ),
+  )
+  const given = read.data.rules.filter(
+    (one) => !words || named(one.item).toLowerCase().includes(words),
+  )
   return (
     <div className="space-y-4">
-      <div role="group" aria-label={t('rewardCentre.bySource')} className="flex flex-wrap gap-2">
+      <div
+        role="group"
+        aria-label={t('rewardCentre.bySource')}
+        className="flex flex-wrap items-center gap-2"
+      >
         <button
           type="button"
           className={chip}
@@ -738,17 +812,28 @@ function History() {
           {t('rewardCentre.byRules')}
           <span className="opacity-70">{read.data.rules.length}</span>
         </button>
+        <div className="ml-auto flex w-full min-w-0 sm:w-96">
+          <SearchInput
+            value={text}
+            onSearch={setText}
+            onPendingChange={setTyping}
+            label={t('rewardCentre.findGrant')}
+            placeholder={t('rewardCentre.findGrant')}
+          />
+        </div>
       </div>
       <section
         aria-label={t('rewardCentre.tabs.history')}
-        className={cn(card, read.isPlaceholderData && 'opacity-60')}
+        className={cn(card, (typing || read.isPlaceholderData) && 'opacity-60')}
       >
         {by === 'managers' ? (
-          read.data.grants.length === 0 ? (
-            <p className="py-10 text-center text-muted-foreground">{t('rewardCentre.noGrants')}</p>
+          grants.length === 0 ? (
+            <p className="py-10 text-center text-muted-foreground">
+              {t(words ? 'rewardCentre.noGrantFound' : 'rewardCentre.noGrants')}
+            </p>
           ) : (
             <ul className="divide-y" data-testid="reward-grants">
-              {read.data.grants.map((grant) => (
+              {grants.map((grant) => (
                 <li
                   key={grant.id}
                   className={cn(
@@ -782,10 +867,18 @@ function History() {
                         t('rewardCentre.revokedAt', { when: when(grant.revokedAt) })}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => setLooking(grant)}>
                       {t('rewardCentre.seePlayers')}
                     </Button>
+                    <Link
+                      to={rewardPages.grant(grant.items.map(rewardKey))}
+                      state={{ again: grant } satisfies GrantAgain}
+                      className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                    >
+                      <ArrowCounterClockwiseIcon aria-hidden="true" />
+                      {t('rewardCentre.again')}
+                    </Link>
                     {!grant.revokedAt && (
                       <Button
                         size="sm"
@@ -802,11 +895,13 @@ function History() {
               ))}
             </ul>
           )
-        ) : read.data.rules.length === 0 ? (
-          <p className="py-10 text-center text-muted-foreground">{t('rewardCentre.noRuleGiven')}</p>
+        ) : given.length === 0 ? (
+          <p className="py-10 text-center text-muted-foreground">
+            {t(words ? 'rewardCentre.noGrantFound' : 'rewardCentre.noRuleGiven')}
+          </p>
         ) : (
           <ul className="divide-y" data-testid="reward-rule-given">
-            {read.data.rules.map((given) => {
+            {given.map((given) => {
               const still = rule(given)
               return (
                 <li key={given.ruleId} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
@@ -847,7 +942,7 @@ function History() {
           grant={looking}
           name={(n) => {
             const ref = looking.items[n]
-            return ref ? (library.find(ref)?.name ?? rewardKey(ref)) : ''
+            return ref ? named(ref) : ''
           }}
           onDismiss={() => setLooking(null)}
         />
