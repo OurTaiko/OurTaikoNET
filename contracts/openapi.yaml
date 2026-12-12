@@ -287,16 +287,6 @@ components:
           items:
             type: string
             pattern: ^[a-z0-9_]{1,64}$
-    ChartTagsResponse:
-      type: object
-      required:
-        - tags
-      properties:
-        tags:
-          type: array
-          items:
-            $ref: "#/components/schemas/ChartTag"
-          description: The chart's tags, the most voted first, with `mine` for the caller.
     CreateChartRequest:
       type: object
       description: The form of a new chart. File fields may each appear once, as a part with a file name; text fields once, without a file name; any other field is refused. A text field is at most 4000 bytes (`difficultyMakers` 64 KiB).
@@ -567,45 +557,6 @@ components:
         maker:
           type: string
           description: Trimmed; at most 500 bytes, no control characters; may be empty.
-    EventInput:
-      type: object
-      description: What a manager says of an event.
-      required:
-        - name
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 80
-          description: Trimmed; 1–80 characters.
-        description:
-          type: string
-          maxLength: 4000
-          default: ""
-          description: Markdown; trimmed, line endings normalised, at most 4000 characters.
-        startsAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: Null or absent for no limit; must be before `endsAt` when both are set.
-        endsAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-        requirements:
-          type: array
-          items:
-            type: string
-            enum:
-              - bilibili_account
-          default: []
-          description: What entrants must meet; duplicates are dropped.
-        singleEntry:
-          type: boolean
-          default: false
-          description: Take one chart of each uploader and no more.
     GameCatalog:
       type: object
       description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
@@ -4289,6 +4240,17 @@ components:
         - emailVerified
         - isAdmin
       type: object
+    AddChartTagInputBody:
+      additionalProperties: false
+      properties:
+        name:
+          description: The tag's name, trimmed; 1–24 characters, no control characters.
+          maxLength: 24
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
     AudioPreview:
       additionalProperties: false
       description: 'Fanmade source only. The range of the chart''s whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.'
@@ -4646,6 +4608,17 @@ components:
         - count
         - mine
       type: object
+    ChartTagsResponse:
+      additionalProperties: false
+      properties:
+        tags:
+          description: The chart's tags, the most voted first, with `mine` for the caller.
+          items:
+            $ref: '#/components/schemas/ChartTag'
+          type: array
+      required:
+        - tags
+      type: object
     ChartVersion:
       additionalProperties: false
       description: One update of a chart's files.
@@ -4741,6 +4714,57 @@ components:
           type: integer
       required:
         - count
+      type: object
+    CreateEventRequest:
+      additionalProperties: false
+      properties:
+        description:
+          description: Markdown; trimmed, line endings normalised, at most 4000 characters.
+          maxLength: 4000
+          type: string
+        endsAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          description: The event's ID, unique across the site.
+          pattern: ^[a-z0-9][a-z0-9-]{0,31}$
+          type: string
+        name:
+          description: Trimmed; 1–80 characters.
+          maxLength: 80
+          minLength: 1
+          type: string
+        requirements:
+          default: []
+          description: What entrants must meet; duplicates are dropped.
+          items:
+            enum:
+              - bilibili_account
+            type: string
+          type: array
+        singleEntry:
+          default: false
+          description: Take one chart of each uploader and no more.
+          type: boolean
+        startsAt:
+          description: Null or absent for no limit; must be before `endsAt` when both are set.
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - name
+      type: object
+    CreateTagInputBody:
+      additionalProperties: false
+      properties:
+        names:
+          $ref: '#/components/schemas/TagNames'
+      required:
+        - names
       type: object
     DanChange:
       additionalProperties: false
@@ -5055,6 +5079,42 @@ components:
         - course
         - side
       type: object
+    DecideTagReportInputBody:
+      additionalProperties: false
+      properties:
+        chartId:
+          description: The chart's ID.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        tag:
+          description: The tag's ID.
+          type: string
+        uphold:
+          description: true upholds the reports; false dismisses them.
+          type: boolean
+      required:
+        - chartId
+        - tag
+        - uphold
+      type: object
+    DecideTagReportResponse:
+      additionalProperties: false
+      properties:
+        chartId:
+          type: string
+        status:
+          enum:
+            - upheld
+            - dismissed
+          type: string
+        tag:
+          description: The tag's ID.
+          type: string
+      required:
+        - chartId
+        - tag
+        - status
+      type: object
     Difficulty:
       additionalProperties: false
       description: 'One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.'
@@ -5266,6 +5326,45 @@ components:
         - subtitle
         - titleTranslations
         - status
+      type: object
+    EventInput:
+      additionalProperties: false
+      description: What a manager says of an event.
+      properties:
+        description:
+          description: Markdown; trimmed, line endings normalised, at most 4000 characters.
+          maxLength: 4000
+          type: string
+        endsAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          description: Trimmed; 1–80 characters.
+          maxLength: 80
+          minLength: 1
+          type: string
+        requirements:
+          default: []
+          description: What entrants must meet; duplicates are dropped.
+          items:
+            enum:
+              - bilibili_account
+            type: string
+          type: array
+        singleEntry:
+          default: false
+          description: Take one chart of each uploader and no more.
+          type: boolean
+        startsAt:
+          description: Null or absent for no limit; must be before `endsAt` when both are set.
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - name
       type: object
     EventRequirement:
       additionalProperties: false
@@ -5887,6 +5986,15 @@ components:
         - view
         - sort
       type: object
+    MergeTagInputBody:
+      additionalProperties: false
+      properties:
+        into:
+          description: ID of the tag that stays; not the tag in the path.
+          type: string
+      required:
+        - into
+      type: object
     MovieOutput:
       additionalProperties: false
       properties:
@@ -6364,6 +6472,14 @@ components:
         - hasReplay
         - scoreRank
       type: object
+    ReportChartTagInputBody:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Optional; trimmed, at most 500 characters.
+          maxLength: 500
+          type: string
+      type: object
     ReportedChart:
       additionalProperties: false
       description: What the report queue shows of a chart.
@@ -6702,6 +6818,16 @@ components:
         - nickname
         - avatarPath
       type: object
+    UpdateTagInputBody:
+      additionalProperties: false
+      properties:
+        names:
+          $ref: '#/components/schemas/TagNames'
+        official:
+          const: true
+          description: Only `true` is accepted.
+          type: boolean
+      type: object
     UserScore:
       additionalProperties: false
       description: One row of a player's score list.
@@ -6832,6 +6958,18 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+      type: object
+    VoteChartTagInputBody:
+      additionalProperties: false
+      properties:
+        vote:
+          enum:
+            - 1
+            - 0
+          format: int64
+          type: integer
+      required:
+        - vote
       type: object
   responses:
     Problem:
@@ -10174,721 +10312,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/tags:
-    post:
-      operationId: createTag
-      tags:
-        - Tags
-      summary: Create an official tag
-      description: Only a manager of the source. Adds an official tag at the end of the catalog (for both sources). No other tag may have any of its names, whatever the case.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - names
-              properties:
-                names:
-                  $ref: "#/components/schemas/TagNames"
-      responses:
-        "201":
-          description: The new tag (`chartCount` 0)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Tag"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TAG_EXISTS` another tag has one of the names"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TAG_NAME_INVALID` no `en` name, an unknown language, or a name not 1–24 characters"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: 'Every tag of the catalog: the official ones in the catalog''s order, then the pending ones, oldest first. The catalog is the same for both sources; `chartCount` counts this source''s published charts.'
-      operationId: listTags
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListTagsResponse'
-          description: The catalog
-      security: []
-      summary: List the tag catalog
-      tags:
-        - Tags
-      parameters:
-        - $ref: '#/components/parameters/Source'
-  /sources/{source}/tags/{tag}:
-    patch:
-      operationId: updateTag
-      tags:
-        - Tags
-      summary: Rename a tag or make it official
-      description: "Only a manager of the source. `names`, when sent, replaces all of the tag's names; `official: true` makes a pending tag official without waiting for its players. An official tag cannot be made pending again."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: tag
-          in: path
-          required: true
-          description: The tag's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                names:
-                  $ref: "#/components/schemas/TagNames"
-                official:
-                  type: boolean
-                  const: true
-                  description: Only `true` is accepted.
-      responses:
-        "200":
-          description: The tag as saved
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Tag"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TAG_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TAG_EXISTS` another tag has one of the names"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TAG_NAME_INVALID`, `TAG_STATUS_INVALID` `official` was false"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteTag
-      tags:
-        - Tags
-      summary: Delete a tag
-      description: Only a manager of the source. The tag leaves the catalog and every chart of both sources, with its votes, reports and rejections.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: tag
-          in: path
-          required: true
-          description: The tag's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "204":
-          description: Deleted
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TAG_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/tags/{tag}/merge:
-    post:
-      operationId: mergeTag
-      tags:
-        - Tags
-      summary: Merge a tag into another
-      description: Only a manager of the source. Every vote, report and rejection of the tag, in both sources, becomes the other tag's, and the tag is deleted. A player who voted for both keeps one vote; a chart either tag was taken off stays without the merged tag. The votes taken over may make a pending target official.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: tag
-          in: path
-          required: true
-          description: The tag's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - into
-              properties:
-                into:
-                  type: string
-                  description: ID of the tag that stays; not the tag in the path.
-      responses:
-        "200":
-          description: The tag that stays, after the merge
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Tag"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TAG_NOT_FOUND` either tag"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`MERGE_INVALID` `into` empty or the same tag"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/tag-reports/decision:
-    post:
-      operationId: decideTagReport
-      tags:
-        - Tags
-      summary: Uphold or dismiss a tag's reports
-      description: Only a manager of the source. Decides every pending report of one tag on one chart. Upholding takes the tag off the chart, withdraws every vote for it and remembers the rejection, so that only a manager's vote puts it back (a pending tag left with no vote anywhere is deleted); dismissing leaves the chart as it is.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - chartId
-                - tag
-                - uphold
-              properties:
-                chartId:
-                  type: string
-                  pattern: ^[0-9a-f]{32}$
-                  description: The chart's ID.
-                tag:
-                  type: string
-                  description: The tag's ID.
-                uphold:
-                  type: boolean
-                  description: true upholds the reports; false dismisses them.
-      responses:
-        "200":
-          description: The decision
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - chartId
-                  - tag
-                  - status
-                properties:
-                  chartId:
-                    type: string
-                  tag:
-                    type: string
-                    description: The tag's ID.
-                  status:
-                    type: string
-                    enum:
-                      - upheld
-                      - dismissed
-        "400":
-          description: "`DECISION_INVALID` chart, tag or decision missing"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND` no published chart of that ID, `TAG_NOT_FOUND` when upholding"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/tags:
-    post:
-      operationId: addChartTag
-      tags:
-        - Tags
-      summary: Tag a chart by name
-      description: "Any signed-in player votes that the chart has the tag of that name (matched against every tag's names in any language, whatever the case, or a tag ID). A name no tag has makes a new one, named in `en`: official from a manager of the source, pending from anyone else. A pending tag becomes official once 3 different players have used it anywhere on the site. A player may have at most 20 pending tags of their own making."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The chart's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - name
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 24
-                  description: The tag's name, trimmed; 1–24 characters, no control characters.
-      responses:
-        "200":
-          description: The chart's tags after the vote
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ChartTagsResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TAG_LIMIT` 20 pending tags of the caller's already, `TAG_REJECTED` a manager took this tag off the chart"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TAG_NAME_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: The tags players voted onto a published chart, the most voted first. A signed-in viewer also learns which votes are theirs (`mine`), which tags they have a pending report on, and whether they decide reports.
-      operationId: listChartTags
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: The chart's ID (32 lowercase hex digits).
-          in: path
-          name: id
-          required: true
-          schema:
-            description: The chart's ID (32 lowercase hex digits).
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListChartTagsResponse'
-          description: The chart's tags
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND`'
-      security:
-        - {}
-        - session: []
-      summary: List a chart's tags
-      tags:
-        - Tags
-  /sources/{source}/charts/{id}/tags/{tag}:
-    put:
-      operationId: voteChartTag
-      tags:
-        - Tags
-      summary: Vote for a tag on a chart
-      description: Any signed-in player says the chart has the tag (1) or takes their own vote back (0). A chart has a tag while at least one vote stands; a pending tag left with no vote anywhere is deleted. A tag a manager took off the chart is refused, unless the voter is a manager of the source, whose vote puts it back.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The chart's ID.
-          schema:
-            type: string
-        - name: tag
-          in: path
-          required: true
-          description: The tag's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - vote
-              properties:
-                vote:
-                  type: integer
-                  enum:
-                    - 1
-                    - 0
-      responses:
-        "200":
-          description: The chart's tags after the vote
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ChartTagsResponse"
-        "400":
-          description: "`VOTE_INVALID` vote missing or not 1 or 0"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `TAG_NOT_FOUND` when voting 1"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TAG_REJECTED` a manager took this tag off the chart"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/tags/{tag}/reports:
-    post:
-      operationId: reportChartTag
-      tags:
-        - Tags
-      summary: Report a tag on a chart
-      description: Any signed-in player says the tag does not belong on the chart, for the source's managers to decide. Reporting again while the first report is pending replaces its reason; a report already decided stays as decided.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The chart's ID.
-          schema:
-            type: string
-        - name: tag
-          in: path
-          required: true
-          description: The tag's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                reason:
-                  type: string
-                  maxLength: 500
-                  description: Optional; trimmed, at most 500 characters.
-      responses:
-        "204":
-          description: Reported
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `TAG_NOT_ON_CHART` no vote for the tag stands on the chart"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`REASON_TOO_LONG`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/events:
-    post:
-      operationId: createEvent
-      tags:
-        - Events
-      summary: Create an event
-      description: Only a manager of the source. Creates a charting event of this source under an ID that never changes.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              allOf:
-                - type: object
-                  required:
-                    - id
-                  properties:
-                    id:
-                      type: string
-                      pattern: ^[a-z0-9][a-z0-9-]{0,31}$
-                      description: The event's ID, unique across the site.
-                - $ref: "#/components/schemas/EventInput"
-      responses:
-        "201":
-          description: The event as the caller finds it
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Event"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`EVENT_EXISTS` the ID is taken"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`EVENT_INVALID` ID, name or description length, start not before end, or unknown requirement"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: The source's events, the newest first, past ones included, each with what it asks of entrants. A signed-in viewer also learns which requirements they meet and whether they have a chart entered. The only kind of event yet is a charting event, entered with a new chart as it is uploaded (field `eventId` of the chart upload).
-      operationId: listEvents
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListEventsResponse'
-          description: The events
-      security:
-        - {}
-        - session: []
-      summary: List events
-      tags:
-        - Events
-      parameters:
-        - $ref: '#/components/parameters/Source'
-  /sources/{source}/events/{event}:
-    put:
-      operationId: updateEvent
-      tags:
-        - Events
-      summary: Replace an event
-      description: Only a manager of the source. Replaces everything the event says but its ID; a field left out is cleared. Charts already entered stay entered, whatever the event asks afterwards.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: event
-          in: path
-          required: true
-          description: The event's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EventInput"
-      responses:
-        "200":
-          description: The event as saved
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Event"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`EVENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`EVENT_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteEvent
-      tags:
-        - Events
-      summary: Delete an event
-      description: Only a manager of the source. An event that charts were entered in cannot be deleted.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: event
-          in: path
-          required: true
-          description: The event's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "204":
-          description: Deleted
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` not a manager, `CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`EVENT_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`EVENT_HAS_ENTRIES`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: One event of this source, as the list has it.
-      operationId: getEvent
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: The event's ID.
-          in: path
-          name: event
-          required: true
-          schema:
-            description: The event's ID.
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Event'
-          description: The event
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`EVENT_NOT_FOUND`'
-      security:
-        - {}
-        - session: []
-      summary: Get an event
-      tags:
-        - Events
   /sources/{source}/game/login:
     post:
       operationId: loginGame
@@ -13821,6 +13244,215 @@ paths:
       summary: Get a chart's resource manifest
       tags:
         - Chart files
+  /sources/{source}/charts/{id}/tags:
+    get:
+      description: The tags players voted onto a published chart, the most voted first. A signed-in viewer also learns which votes are theirs (`mine`), which tags they have a pending report on, and whether they decide reports.
+      operationId: listChartTags
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListChartTagsResponse'
+          description: The chart's tags
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: List a chart's tags
+      tags:
+        - Tags
+    post:
+      description: 'Any signed-in player votes that the chart has the tag of that name (matched against every tag''s names in any language, whatever the case, or a tag ID). A name no tag has makes a new one, named in `en`: official from a manager of the source, pending from anyone else. A pending tag becomes official once 3 different players have used it anywhere on the site. A player may have at most 20 pending tags of their own making.'
+      operationId: addChartTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddChartTagInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartTagsResponse'
+          description: The chart's tags after the vote
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_LIMIT` 20 pending tags of the caller''s already, `TAG_REJECTED` a manager took this tag off the chart'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NAME_INVALID`'
+      security:
+        - session: []
+      summary: Tag a chart by name
+      tags:
+        - Tags
+  /sources/{source}/charts/{id}/tags/{tag}:
+    put:
+      description: Any signed-in player says the chart has the tag (1) or takes their own vote back (0). A chart has a tag while at least one vote stands; a pending tag left with no vote anywhere is deleted. A tag a manager took off the chart is refused, unless the voter is a manager of the source, whose vote puts it back.
+      operationId: voteChartTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+        - description: The tag's ID.
+          in: path
+          name: tag
+          required: true
+          schema:
+            description: The tag's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteChartTagInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartTagsResponse'
+          description: The chart's tags after the vote
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` vote missing or not 1 or 0'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `TAG_NOT_FOUND` when voting 1'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_REJECTED` a manager took this tag off the chart'
+      security:
+        - session: []
+      summary: Vote for a tag on a chart
+      tags:
+        - Tags
+  /sources/{source}/charts/{id}/tags/{tag}/reports:
+    post:
+      description: Any signed-in player says the tag does not belong on the chart, for the source's managers to decide. Reporting again while the first report is pending replaces its reason; a report already decided stays as decided.
+      operationId: reportChartTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+        - description: The tag's ID.
+          in: path
+          name: tag
+          required: true
+          schema:
+            description: The tag's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportChartTagInputBody'
+        required: true
+      responses:
+        "204":
+          description: Reported
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `TAG_NOT_ON_CHART` no vote for the tag stands on the chart'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REASON_TOO_LONG`'
+      security:
+        - session: []
+      summary: Report a tag on a chart
+      tags:
+        - Tags
   /sources/{source}/charts/{id}/versions:
     get:
       description: 'The chart''s update history, newest first: one entry each time its TJA or audio was replaced by different files. A chart never updated is version 1 and has no entries.'
@@ -14209,6 +13841,193 @@ paths:
       summary: Comment on a dan course
       tags:
         - Comments
+  /sources/{source}/events:
+    get:
+      description: The source's events, the newest first, past ones included, each with what it asks of entrants. A signed-in viewer also learns which requirements they meet and whether they have a chart entered. The only kind of event yet is a charting event, entered with a new chart as it is uploaded (field `eventId` of the chart upload).
+      operationId: listEvents
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListEventsResponse'
+          description: The events
+      security:
+        - {}
+        - session: []
+      summary: List events
+      tags:
+        - Events
+      parameters:
+        - $ref: '#/components/parameters/Source'
+    post:
+      description: Only a manager of the source. Creates a charting event of this source under an ID that never changes.
+      operationId: createEvent
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: The event as the caller finds it
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_EXISTS` the ID is taken'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_INVALID` ID, name or description length, start not before end, or unknown requirement'
+      security:
+        - session: []
+      summary: Create an event
+      tags:
+        - Events
+  /sources/{source}/events/{event}:
+    delete:
+      description: Only a manager of the source. An event that charts were entered in cannot be deleted.
+      operationId: deleteEvent
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The event's ID.
+          in: path
+          name: event
+          required: true
+          schema:
+            description: The event's ID.
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_HAS_ENTRIES`'
+      security:
+        - session: []
+      summary: Delete an event
+      tags:
+        - Events
+    get:
+      description: One event of this source, as the list has it.
+      operationId: getEvent
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The event's ID.
+          in: path
+          name: event
+          required: true
+          schema:
+            description: The event's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: The event
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_NOT_FOUND`'
+      security:
+        - {}
+        - session: []
+      summary: Get an event
+      tags:
+        - Events
+    put:
+      description: Only a manager of the source. Replaces everything the event says but its ID; a field left out is cleared. Charts already entered stay entered, whatever the event asks afterwards.
+      operationId: updateEvent
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The event's ID.
+          in: path
+          name: event
+          required: true
+          schema:
+            description: The event's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: The event as saved
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_NOT_FOUND`'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`EVENT_INVALID`'
+      security:
+        - session: []
+      summary: Replace an event
+      tags:
+        - Events
   /sources/{source}/events/{event}/entries:
     get:
       description: Only a manager of the source. Every chart entered in the event, the first entered first, with who entered it and the platform accounts the event asked of them. Deleted charts are left out; hidden ones are listed with their status.
@@ -14822,6 +14641,257 @@ paths:
       security:
         - session: []
       summary: List tag reports
+      tags:
+        - Tags
+  /sources/{source}/tag-reports/decision:
+    post:
+      description: Only a manager of the source. Decides every pending report of one tag on one chart. Upholding takes the tag off the chart, withdraws every vote for it and remembers the rejection, so that only a manager's vote puts it back (a pending tag left with no vote anywhere is deleted); dismissing leaves the chart as it is.
+      operationId: decideTagReport
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideTagReportInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecideTagReportResponse'
+          description: The decision
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DECISION_INVALID` chart, tag or decision missing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND` no published chart of that ID, `TAG_NOT_FOUND` when upholding'
+      security:
+        - session: []
+      summary: Uphold or dismiss a tag's reports
+      tags:
+        - Tags
+  /sources/{source}/tags:
+    get:
+      description: 'Every tag of the catalog: the official ones in the catalog''s order, then the pending ones, oldest first. The catalog is the same for both sources; `chartCount` counts this source''s published charts.'
+      operationId: listTags
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTagsResponse'
+          description: The catalog
+      security: []
+      summary: List the tag catalog
+      tags:
+        - Tags
+      parameters:
+        - $ref: '#/components/parameters/Source'
+    post:
+      description: Only a manager of the source. Adds an official tag at the end of the catalog (for both sources). No other tag may have any of its names, whatever the case.
+      operationId: createTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTagInputBody'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+          description: The new tag (`chartCount` 0)
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_EXISTS` another tag has one of the names'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NAME_INVALID` no `en` name, an unknown language, or a name not 1–24 characters'
+      security:
+        - session: []
+      summary: Create an official tag
+      tags:
+        - Tags
+  /sources/{source}/tags/{tag}:
+    delete:
+      description: Only a manager of the source. The tag leaves the catalog and every chart of both sources, with its votes, reports and rejections.
+      operationId: deleteTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The tag's ID.
+          in: path
+          name: tag
+          required: true
+          schema:
+            description: The tag's ID.
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Delete a tag
+      tags:
+        - Tags
+    patch:
+      description: 'Only a manager of the source. `names`, when sent, replaces all of the tag''s names; `official: true` makes a pending tag official without waiting for its players. An official tag cannot be made pending again.'
+      operationId: updateTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The tag's ID.
+          in: path
+          name: tag
+          required: true
+          schema:
+            description: The tag's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTagInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+          description: The tag as saved
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_EXISTS` another tag has one of the names'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NAME_INVALID`, `TAG_STATUS_INVALID` `official` was false'
+      security:
+        - session: []
+      summary: Rename a tag or make it official
+      tags:
+        - Tags
+  /sources/{source}/tags/{tag}/merge:
+    post:
+      description: Only a manager of the source. Every vote, report and rejection of the tag, in both sources, becomes the other tag's, and the tag is deleted. A player who voted for both keeps one vote; a chart either tag was taken off stays without the merged tag. The votes taken over may make a pending target official.
+      operationId: mergeTag
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The tag's ID.
+          in: path
+          name: tag
+          required: true
+          schema:
+            description: The tag's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeTagInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+          description: The tag that stays, after the merge
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` not a manager, `CSRF_INVALID`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TAG_NOT_FOUND` either tag'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`MERGE_INVALID` `into` empty or the same tag'
+      security:
+        - session: []
+      summary: Merge a tag into another
       tags:
         - Tags
   /sources/{source}/upload-rules:

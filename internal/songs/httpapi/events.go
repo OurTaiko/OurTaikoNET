@@ -198,15 +198,8 @@ type listEventEntriesResponse struct {
 	Items []EventEntry `json:"items"`
 }
 
-// eventManager answers a request for the work of an event's holders with who it is from, or
-// answers it itself for anyone else. The holders are the source's managers.
-func (s *Server) eventManager(w http.ResponseWriter, r *http.Request, csrf bool) (session, bool) {
-	v, e := s.eventHolder(r, csrf)
-	return v, !answered(w, e)
-}
-
 // eventHolder is who a request for the work of an event's holders is from, as an operation's
-// error: 401 or 403 for anyone but the source's managers.
+// error: 401 or 403 for anyone but the source's managers, who hold the events.
 func (s *Server) eventHolder(r *http.Request, csrf bool) (session, error) {
 	v, e := s.signedIn(r, csrf)
 	if e == nil && !v.User.IsAdmin {
@@ -223,134 +216,133 @@ const (
 	maxEventDescription = 4000
 )
 
-// eventInput is what a manager says of an event; the ID is told apart, since it never changes.
-type eventInput struct {
-	Name         string     `json:"name"`
-	Description  string     `json:"description"`
-	StartsAt     *time.Time `json:"startsAt"`
-	EndsAt       *time.Time `json:"endsAt"`
-	Requirements []string   `json:"requirements"`
-	SingleEntry  bool       `json:"singleEntry"`
+// EventInput is what a manager says of an event; the ID is told apart, since it never changes.
+type EventInput struct {
+	Name         string     `json:"name" minLength:"1" maxLength:"80" doc:"Trimmed; 1–80 characters."`
+	Description  string     `json:"description" required:"false" maxLength:"4000" default:"" doc:"Markdown; trimmed, line endings normalised, at most 4000 characters."`
+	StartsAt     *time.Time "json:\"startsAt\" required:\"false\" nullable:\"true\" doc:\"Null or absent for no limit; must be before `endsAt` when both are set.\""
+	EndsAt       *time.Time `json:"endsAt" required:"false" nullable:"true"`
+	Requirements []string   `json:"requirements" required:"false" enum:"bilibili_account" default:"[]" doc:"What entrants must meet; duplicates are dropped."`
+	SingleEntry  bool       `json:"singleEntry" required:"false" default:"false" doc:"Take one chart of each uploader and no more."`
 }
 
-// clean puts the input as it is kept, or answers what is wrong with it and reports false.
-func (in *eventInput) clean(w http.ResponseWriter) bool {
+// clean puts the input as it is kept, or says what is wrong with it.
+func (in *EventInput) clean() error {
+	invalid := func(message string) error {
+		return web.NewProblem(http.StatusUnprocessableEntity, "EVENT_INVALID", message)
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(in.Description, "\r\n", "\n"), "\r", "\n"))
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > maxEventName || utf8.RuneCountInString(in.Description) > maxEventDescription {
-		problem(w, 422, "EVENT_INVALID", "活动名称需要 1–80 个字符，说明最多 4000 个字符")
-		return false
+		return invalid("活动名称需要 1–80 个字符，说明最多 4000 个字符")
 	}
 	if in.StartsAt != nil && in.EndsAt != nil && !in.StartsAt.Before(*in.EndsAt) {
-		problem(w, 422, "EVENT_INVALID", "开始时间必须早于结束时间")
-		return false
+		return invalid("开始时间必须早于结束时间")
 	}
 	asked := []string{}
 	for _, kind := range in.Requirements {
 		if _, known := requirements[kind]; !known {
-			problem(w, 422, "EVENT_INVALID", "没有这种参与要求")
-			return false
+			return invalid("没有这种参与要求")
 		}
 		if !slices.Contains(asked, kind) {
 			asked = append(asked, kind)
 		}
 	}
 	in.Requirements = asked
-	return true
+	return nil
+}
+
+// createEventRequest is a new event: its ID and what a manager says of it.
+type createEventRequest struct {
+	ID string `json:"id" pattern:"^[a-z0-9][a-z0-9-]{0,31}$" doc:"The event's ID, unique across the site."`
+	EventInput
+}
+
+type createEventInput struct {
+	Body createEventRequest
+}
+
+type updateEventInput struct {
+	EventRef
+	Body EventInput
 }
 
 // createEvent answers POST /events {"id","name","description","startsAt","endsAt","requirements","singleEntry"},
 // for the source's managers: a new charting event of this source.
-func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.eventManager(w, r, true)
-	if !ok {
-		return
+func (s *Server) createEvent(ctx context.Context, in *createEventInput) (*operations.Answer[Event], error) {
+	v, e := s.eventHolder(operations.Request(ctx), true)
+	if e != nil {
+		return nil, e
 	}
-	var body struct {
-		ID string `json:"id"`
-		eventInput
-	}
-	if !decode(w, r, &body) {
-		return
-	}
+	body := in.Body
 	if !eventIDPattern.MatchString(body.ID) {
-		problem(w, 422, "EVENT_INVALID", "活动 ID 只能用小写字母、数字和连字符，最多 32 个字符")
-		return
+		return nil, web.NewProblem(http.StatusUnprocessableEntity, "EVENT_INVALID", "活动 ID 只能用小写字母、数字和连字符，最多 32 个字符")
 	}
-	if !body.clean(w) {
-		return
+	if e = body.clean(); e != nil {
+		return nil, e
 	}
-	_, e := s.DB.Exec(r.Context(), `INSERT INTO net.events(id,kind,source,name,description,starts_at,ends_at,requirements,single_entry) VALUES($1,'charting',$2,$3,$4,$5,$6,$7,$8)`,
+	_, e = s.DB.Exec(ctx, `INSERT INTO net.events(id,kind,source,name,description,starts_at,ends_at,requirements,single_entry) VALUES($1,'charting',$2,$3,$4,$5,$6,$7,$8)`,
 		body.ID, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements, body.SingleEntry)
 	var taken *pgconn.PgError
 	if errors.As(e, &taken) && taken.Code == "23505" {
-		problem(w, 409, "EVENT_EXISTS", "已经有这个 ID 的活动")
-		return
+		return nil, web.NewProblem(http.StatusConflict, "EVENT_EXISTS", "已经有这个 ID 的活动")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	event, e := s.eventOf(r.Context(), body.ID, &v.User)
+	event, e := s.eventOf(ctx, body.ID, &v.User)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 201, event)
+	return operations.With(event), nil
 }
 
 // saveEvent answers PUT /events/{event} {"name","description","startsAt","endsAt","requirements","singleEntry"},
 // for the source's managers: the whole of what an event says. Charts already entered stay
 // entered, whatever the event asks afterwards and however many of them are one uploader's.
-func (s *Server) saveEvent(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.eventManager(w, r, true)
-	if !ok {
-		return
+func (s *Server) saveEvent(ctx context.Context, in *updateEventInput) (*operations.Answer[Event], error) {
+	v, e := s.eventHolder(operations.Request(ctx), true)
+	if e != nil {
+		return nil, e
 	}
-	var body eventInput
-	if !decode(w, r, &body) || !body.clean(w) {
-		return
+	body := in.Body
+	if e = body.clean(); e != nil {
+		return nil, e
 	}
-	id := r.PathValue("event")
-	done, e := s.DB.Exec(r.Context(), `UPDATE net.events SET name=$3,description=$4,starts_at=$5,ends_at=$6,requirements=$7,single_entry=$8 WHERE id=$1 AND source=$2`,
+	id := in.Event
+	done, e := s.DB.Exec(ctx, `UPDATE net.events SET name=$3,description=$4,starts_at=$5,ends_at=$6,requirements=$7,single_entry=$8 WHERE id=$1 AND source=$2`,
 		id, s.source().schema(), body.Name, body.Description, body.StartsAt, body.EndsAt, body.Requirements, body.SingleEntry)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if done.RowsAffected() == 0 {
-		problem(w, 404, "EVENT_NOT_FOUND", "活动不存在")
-		return
+		return nil, errNoEvent
 	}
-	event, e := s.eventOf(r.Context(), id, &v.User)
+	event, e := s.eventOf(ctx, id, &v.User)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, event)
+	return operations.With(event), nil
 }
 
 // deleteEvent answers DELETE /events/{event}, for the source's managers. An event charts were
 // entered in stays: its entries are what happened.
-func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.eventManager(w, r, true); !ok {
-		return
+func (s *Server) deleteEvent(ctx context.Context, in *EventRef) (*struct{}, error) {
+	if _, e := s.eventHolder(operations.Request(ctx), true); e != nil {
+		return nil, e
 	}
-	done, e := s.DB.Exec(r.Context(), `DELETE FROM net.events WHERE id=$1 AND source=$2`, r.PathValue("event"), s.source().schema())
+	done, e := s.DB.Exec(ctx, `DELETE FROM net.events WHERE id=$1 AND source=$2`, in.Event, s.source().schema())
 	var held *pgconn.PgError
 	if errors.As(e, &held) && held.Code == "23503" {
-		problem(w, 409, "EVENT_HAS_ENTRIES", "已经有谱面参与的活动不能删除")
-		return
+		return nil, web.NewProblem(http.StatusConflict, "EVENT_HAS_ENTRIES", "已经有谱面参与的活动不能删除")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if done.RowsAffected() == 0 {
-		problem(w, 404, "EVENT_NOT_FOUND", "活动不存在")
-		return
+		return nil, errNoEvent
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil, nil
 }
 
 // EventEntryChart is the chart of an event's entry.
@@ -521,6 +513,50 @@ func enterEvent(ctx context.Context, tx pgx.Tx, chart, event, user string, accou
 
 // eventOperations declares the source's events.
 func (s *Server) eventOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "createEvent",
+		Method:        http.MethodPost,
+		Path:          "/events",
+		DefaultStatus: http.StatusCreated,
+		Tags:          []string{"Events"},
+		Summary:       "Create an event",
+		Description:   "Only a manager of the source. Creates a charting event of this source under an ID that never changes.",
+		Responses: map[string]*huma.Response{
+			"201": {Description: "The event as the caller finds it"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"409": operations.Problem("`EVENT_EXISTS` the ID is taken"),
+			"422": operations.Problem("`EVENT_INVALID` ID, name or description length, start not before end, or unknown requirement"),
+		},
+	}, true), s.createEvent)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateEvent",
+		Method:      http.MethodPut,
+		Path:        "/events/{event}",
+		Tags:        []string{"Events"},
+		Summary:     "Replace an event",
+		Description: "Only a manager of the source. Replaces everything the event says but its ID; a field left out is cleared. Charts already entered stay entered, whatever the event asks afterwards.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The event as saved"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`EVENT_NOT_FOUND`"),
+			"422": operations.Problem("`EVENT_INVALID`"),
+		},
+	}, true), s.saveEvent)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "deleteEvent",
+		Method:        http.MethodDelete,
+		Path:          "/events/{event}",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          []string{"Events"},
+		Summary:       "Delete an event",
+		Description:   "Only a manager of the source. An event that charts were entered in cannot be deleted.",
+		Responses: map[string]*huma.Response{
+			"204": {Description: "Deleted"},
+			"403": operations.Problem("`FORBIDDEN` not a manager, `CSRF_INVALID`"),
+			"404": operations.Problem("`EVENT_NOT_FOUND`"),
+			"409": operations.Problem("`EVENT_HAS_ENTRIES`"),
+		},
+	}, true), s.deleteEvent)
 	operations.Register(api, huma.Operation{
 		OperationID: "listEvents",
 		Method:      http.MethodGet,
@@ -565,4 +601,5 @@ func init() {
 	operations.Describe(Event{}, "An event of the source as the viewer finds it.")
 	operations.Describe(EventRequirement{}, "One thing an event asks of whoever enters.")
 	operations.Describe(EventEntry{}, "One chart entered in an event, as the event's holders see it.")
+	operations.Describe(EventInput{}, "What a manager says of an event.")
 }
