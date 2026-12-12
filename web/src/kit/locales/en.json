@@ -1068,6 +1068,11 @@
     "lyricsUnreadable": "The lyric file’s encoding could not be detected, or it is empty or over 1 MiB"
   },
   "shell": {
+    "buddySetting": "Floating Don",
+    "buddyShown": "Show",
+    "buddyHidden": "Hide",
+    "buddyReset": "Reset position",
+    "buddyHint": "Drag the Don anywhere between the navigation bars. Resetting puts it back in the bottom right corner.",
     "searchAll": "Search songs, playlists, players",
     "recentSearches": "Recent searches",
     "clearSearches": "Clear",

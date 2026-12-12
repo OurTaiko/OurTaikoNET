@@ -1056,6 +1056,11 @@
     "lyricsUnreadable": "无法识别歌词文件的编码，或文件为空、超过 1 MiB"
   },
   "shell": {
+    "buddySetting": "悬浮咚酱",
+    "buddyShown": "显示",
+    "buddyHidden": "隐藏",
+    "buddyReset": "复位位置",
+    "buddyHint": "咚酱可以拖到两条导航栏之间的任意位置；复位后回到右下角。",
     "searchAll": "搜索歌曲、歌单、玩家",
     "recentSearches": "最近搜索",
     "clearSearches": "清除",

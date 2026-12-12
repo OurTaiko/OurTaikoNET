@@ -1056,6 +1056,11 @@
     "lyricsUnreadable": "가사 파일의 인코딩을 알 수 없거나, 비어 있거나 1 MiB를 넘습니다"
   },
   "shell": {
+    "buddySetting": "플로팅 동이",
+    "buddyShown": "표시",
+    "buddyHidden": "숨김",
+    "buddyReset": "위치 초기화",
+    "buddyHint": "동이는 내비게이션 바 사이 어디로든 끌어 놓을 수 있습니다. 초기화하면 오른쪽 아래로 돌아갑니다.",
     "searchAll": "곡, 플레이리스트, 플레이어 검색",
     "recentSearches": "최근 검색",
     "clearSearches": "지우기",

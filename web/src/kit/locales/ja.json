@@ -1056,6 +1056,11 @@
     "lyricsUnreadable": "歌詞ファイルの文字コードを判別できないか、空または 1 MiB を超えています"
   },
   "shell": {
+    "buddySetting": "フローティングどんちゃん",
+    "buddyShown": "表示",
+    "buddyHidden": "非表示",
+    "buddyReset": "位置をリセット",
+    "buddyHint": "どんちゃんはナビゲーションバーの間の好きな位置にドラッグできます。リセットすると右下に戻ります。",
     "searchAll": "曲・プレイリスト・プレイヤーを検索",
     "recentSearches": "最近の検索",
     "clearSearches": "消去",

@@ -22,6 +22,7 @@ import { cn } from '../lib/utils'
 import { visit } from '../navigation'
 import type { SourceId } from '../source'
 import { buddyPosition, type Spot, type Viewport } from './buddy-position'
+import { SPOT_KEY } from './buddy-setting'
 
 // The Don is laid out once, at its size in the middle, and scaled down in the corner, so moving it
 // is a transform and never a new layout. It is drawn with the pixels of the size it rests at: the
@@ -38,7 +39,6 @@ const PLATE_GAP = 4
 const DRAG_START = 6 // a press that moves less than this is still a click
 
 // Where the player put the Don: how far its box is from the right and bottom edges.
-const SPOT_KEY = 'ourtaiko.buddy.spot'
 function readSpot(): Spot | null {
   try {
     const kept = JSON.parse(window.localStorage.getItem(SPOT_KEY) ?? 'null') as Partial<Spot> | null

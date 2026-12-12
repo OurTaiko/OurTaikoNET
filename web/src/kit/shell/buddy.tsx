@@ -2,6 +2,7 @@
 // shown), so it keeps moving when a link crosses from one area to another and the area's frame
 // is drawn anew. Each frame tells it who is signed in once its session is known; while a new
 // area's session is still loading, the Don stays as it was.
+import { useBuddyResets, useBuddyShown } from './buddy-setting'
 import { Suspense, lazy, useEffect, useSyncExternalStore } from 'react'
 import type { SourceId } from '../source'
 
@@ -67,11 +68,14 @@ export function FrameBuddy() {
     },
     () => hiders > 0,
   )
-  if (!current) return null
+  // The player's own choice (the settings sheet): hidden, it is not even fetched.
+  const shown = useBuddyShown()
+  const resets = useBuddyResets()
+  if (!current || !shown) return null
   return (
     <div className={hidden ? 'hidden' : 'contents'}>
       <Suspense fallback={null}>
-        <DonBuddy user={current} source={current.source} />
+        <DonBuddy key={resets} user={current} source={current.source} />
       </Suspense>
     </div>
   )

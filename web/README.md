@@ -57,6 +57,8 @@ same song. Small covers, as in the rows, leave the name out.
 
 The floating Don stays between the fixed navigation bars, including after a resize or when
 restoring a position saved on a different screen. Dragging it saves the new position.
+The settings sheet lets a signed-in player hide it (it is then not fetched at all) or send it
+back to its corner (`src/kit/shell/buddy-setting.ts`).
 Tempo labels in cards, details and upload previews show at most three decimal places.
 The original BPM is retained for editing and playback.
 
