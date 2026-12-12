@@ -159,7 +159,7 @@ func testBackgroundMovie(t *testing.T, remote bool) {
 	if code := remove(partial.ID); code != 200 {
 		t.Fatal("delete", code)
 	}
-	app.cleanupReplacedFiles()
+	purge(t, app, partial.ID)
 
 	key := web.NewID()
 	chart := decode(send("POST", "/api/charts", key, tja("A", withMovie), sound, movie), 201)
@@ -312,18 +312,22 @@ func testBackgroundMovie(t *testing.T, remote bool) {
 		t.Fatalf("movie not added: %+v", added)
 	}
 	declares(added.ID, "\nWAVE:"+added.AudioHash+".ogg\nBGMOVIE:"+added.MovieHash+".mp4\nMOVIEOFFSET:0.75\n")
-	// Adding it back and deleting the chart removes it again.
+	// Added back, it stays with the chart when that is deleted, and goes with its row.
 	again := decode(send("PUT", files, web.NewID(), tja("D", withMovie), confirm, movie), 200)
 	if len(again.MovieHash) != 64 {
 		t.Fatal("movie not added by replacement")
 	}
 	code := remove(chart.ID)
 	app.cleanupReplacedFiles()
+	if _, err = read(again.MovieHash + ".mp4"); err != nil {
+		t.Fatal("deleted chart lost its movie", err)
+	}
+	purge(t, app, chart.ID)
 	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM charts)+(SELECT count(*) FROM chart_resources)+(SELECT count(*) FROM retired_files)`).Scan(&n); code != 200 || err != nil || n != 0 {
-		t.Fatal("delete left data", code, n, err)
+		t.Fatal("a chart that is gone left data", code, n, err)
 	}
 	if _, err = read(again.MovieHash + ".mp4"); !os.IsNotExist(err) {
-		t.Fatal("deleted chart's movie still stored", err)
+		t.Fatal("movie of a chart that is gone still stored", err)
 	}
 }
 

@@ -178,8 +178,8 @@ func testChartCollaborations(t *testing.T, world interactionWorld) {
 		t.Fatal("accepted deleted chart", code)
 	}
 	var count int
-	if e := s.DB.QueryRow(context.Background(), `SELECT count(*) FROM chart_collaborations WHERE chart_id=$1`, song).Scan(&count); e != nil || count != 0 {
-		t.Fatal("orphan invitations", count, e)
+	if e := s.DB.QueryRow(context.Background(), `SELECT count(*) FROM chart_collaborations WHERE chart_id=$1 AND status='pending'`, song).Scan(&count); e != nil || count != 1 {
+		t.Fatal("the deleted chart's invitation was answered", count, e)
 	}
 }
 

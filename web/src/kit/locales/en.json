@@ -420,7 +420,7 @@
     "noNotesYet": "No notes yet.",
     "createdAt": "Created",
     "noChartsYet": "No charts published yet",
-    "deleteChartText": "Deleting removes the chart and its download link stops working; files other charts still use are kept.",
+    "deleteChartText": "The chart and its scores and comments will no longer be shown, and it can no longer be downloaded or played. Its data is kept: if you delete it by mistake, ask an administrator to restore it.",
     "lastChanged": "Last changed",
     "noFiles": "No files yet",
     "noFilesText": "This song is registered, but its TJA and audio have not been uploaded yet.",

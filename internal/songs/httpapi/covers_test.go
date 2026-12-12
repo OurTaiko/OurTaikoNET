@@ -279,9 +279,12 @@ func testCoverLifecycle(t *testing.T, useWebP, remote bool) {
 	}
 	status(send("DELETE", "/api/charts/"+original.ID, "owner", "csrf", ""), 200)
 	status(send("PUT", path, "owner", "csrf", "", changed[2]), 404)
-	if count(`SELECT count(*) FROM chart_resources WHERE extension='webp'`) != 0 {
-		t.Fatal("deleted song retained cover")
+	// The deleted song keeps its cover, with its other files; the rest of the test is of
+	// others, so it goes for good here.
+	if web.Hash(string(storedCover(t, app, "charts", original.ID))) != original.CoverHash {
+		t.Fatal("deleted song lost its cover")
 	}
+	purge(t, app, original.ID)
 	w = send("POST", "/api/charts", "owner", "csrf", web.NewID(), parts[:2]...)
 	status(w, 201)
 	if decode(w).CoverHash != "" {
@@ -311,6 +314,7 @@ func testCoverLifecycle(t *testing.T, useWebP, remote bool) {
 		t.Fatal("concurrent replacement corrupted cover", err)
 	}
 	status(send("DELETE", "/api/charts/"+optionalID, "owner", "csrf", ""), 200)
+	purge(t, app, optionalID)
 	invalid := append([]part(nil), parts...)
 	invalid[0] = part{"tja", "broken.tja", []byte("not a chart")}
 	status(send("POST", "/api/charts", "owner", "csrf", web.NewID(), invalid...), 422)

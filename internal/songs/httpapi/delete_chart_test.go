@@ -1,169 +1,178 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"ourtaiko.dev/net/internal/songs/teststore"
 	"ourtaiko.dev/net/internal/web"
 )
 
-func TestDeleteChartRemovesScoresRowAndUnsharedFiles(t *testing.T) {
-	pool := testDB(t, Fanmade)
-	ctx := context.Background()
-	const owner, other, manager = "d46774d30dd13b92d9e536808da468a4", "9b893bc6d9422c93536ff0df503b81e9", "5f63f79d876d201a13f8710453636837"
-	tokens := map[string]string{owner: strings.Repeat("1", 64), other: strings.Repeat("2", 64), manager: strings.Repeat("3", 64)}
-	if _, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash,is_admin) VALUES($1,'owner','unused',false),($2,'other','unused',false),($3,'manager','unused',true)`, owner, other, manager); err != nil {
-		t.Fatal(err)
-	}
-	for id, token := range tokens {
-		if _, err := pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,'csrf',now()+interval '1 day')`, web.Hash(token), id); err != nil {
-			t.Fatal(err)
+// Deleting a chart only marks it: nobody finds the chart or its scores any more, and nothing of
+// it is lost, so that setting its status back brings it back as it was.
+func TestDeletedChartIsKeptAndRestored(t *testing.T) { bothSources(t, testDeletedChartIsKept) }
+
+func testDeletedChartIsKept(t *testing.T, w interactionWorld) {
+	c, s, ctx := w.c, w.s, context.Background()
+	store := teststore.New(t)
+	s.Config.Objects = store
+	owner, alice, bob := testUsers["owner"].ID, testUsers["alice"].ID, testUsers["bob"].ID
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, e := s.DB.Exec(ctx, sql, args...); e != nil {
+			t.Fatal(e)
 		}
 	}
-	store := teststore.New(t)
-	// "shared" is the deleted song's audio and also the kept song's audio.
-	keys := []string{"gone/tja", "shared", "gone/cover", "gone/preview", "kept/tja"}
+	digest := strings.Repeat("b", 64)
+	keys := []string{digest + ".tja", digest + ".ogg"}
 	for _, key := range keys {
 		teststore.Seed(t, store, key, []byte("test file data"))
 	}
-	_, err := pool.Exec(ctx, `BEGIN;
- INSERT INTO charts(id,owner_ids,title,bpm,duration,tja_file,audio_file,cover_file,preview_file) VALUES
-  ('gone',ARRAY['`+owner+`'],'Gone',120,10,test_file('gone/tja','a.tja',repeat('a',64),14),test_file('shared','a.ogg',repeat('a',64),14),
-   test_file('gone/cover','cover.webp',repeat('a',64),14),test_file('gone/preview','preview.ogg',repeat('a',64),14)),
-  ('kept',ARRAY['`+owner+`'],'Kept',120,10,test_file('kept/tja','a.tja',repeat('a',64),14),test_file('shared','a.ogg',repeat('a',64),14),NULL,NULL);
- COMMIT;`)
-	if err != nil {
-		t.Fatal(err)
+	exec(`UPDATE charts SET nijiiro_id=77,duration=10,tja_file=test_file($2,'a.tja',$4,14),audio_file=test_file($3,'a.ogg',$4,14) WHERE id=$1`, w.song, keys[0], keys[1], digest)
+	// What the chart had before is not the deletion's to clean up.
+	s.cleanupReplacedFiles()
+	block := w.slot(t, w.song, "Oni")
+	for i, user := range []string{owner, alice} {
+		exec(`INSERT INTO scores(id,user_id,difficulty_id,good,ok,bad,score,drumroll,max_combo,payload_digest) VALUES($1,$2,$3,1,0,0,1000,0,1,repeat('a',64))`, fmt.Sprintf("play%d", i), user, block)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO upload_requests(user_id,idempotency_key,payload_digest,chart_id,tja_sha256,audio_sha256) VALUES($1,'gone-upload-receipt',repeat('a',64),'gone',repeat('a',64),repeat('a',64))`, owner); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []struct{ id, user, song string }{{"s1", owner, "gone"}, {"s2", other, "gone"}, {"s3", other, "kept"}} {
-		if _, err = pool.Exec(ctx, `INSERT INTO scores(id,user_id,difficulty_id,good,ok,bad,score,drumroll,max_combo,payload_digest) VALUES($1,$2,test_slot($3,'Oni'),1,0,0,1000,0,1,repeat('a',64))`, s.id, s.user, s.song); err != nil {
-			t.Fatal(err)
-		}
-	}
-	handler := testServer(t, pool, Config{Objects: store, Storage: t.TempDir(), Origin: "http://localhost"}).Handler()
-	removeChart := func(actor, chart string) int {
-		r := httptest.NewRequest("DELETE", "/api/charts/"+chart, nil)
-		r.Header.Set("Origin", "http://localhost")
-		r.Header.Set("X-CSRF-Token", "csrf")
-		r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: tokens[actor]})
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		return w.Code
-	}
-	remove := func(actor string) int { return removeChart(actor, "gone") }
-	count := func(query string, args ...any) int {
-		t.Helper()
-		var n int
-		if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	exists := func(key string) bool {
-		f, err := store.Open(ctx, key)
-		if err == nil {
-			f.Close()
-		}
-		return err == nil
-	}
-	if code := remove(other); code != 403 {
-		t.Fatal("non-owner delete", code)
-	}
-	if count(`SELECT count(*) FROM scores`) != 3 || !exists("gone/tja") {
-		t.Fatal("rejected delete changed data")
-	}
-	if code := remove(owner); code != 200 {
-		t.Fatal("owner delete", code)
-	}
-	if count(`SELECT count(*) FROM scores`) != 1 || count(`SELECT count(*) FROM scores WHERE difficulty_id=test_slot('kept','Oni')`) != 1 || count(`SELECT count(*) FROM chart_difficulties WHERE chart_id='gone'`) != 0 {
-		t.Fatal("scores not limited to the deleted song")
-	}
-	if count(`SELECT count(*) FROM chart_resources WHERE storage_key LIKE 'gone/%'`) != 0 || count(`SELECT count(*) FROM chart_resources WHERE storage_key IN ('kept/tja','shared')`) != 2 {
-		t.Fatal("resources not limited to the deleted song")
-	}
-	if count(`SELECT count(*) FROM charts WHERE id='gone'`) != 0 || count(`SELECT count(*) FROM charts WHERE id='kept'`) != 1 {
-		t.Fatal("chart rows not limited to the deleted song")
-	}
-	// The upload receipt survives so a retried upload reports the removal.
-	if count(`SELECT count(*) FROM upload_requests WHERE idempotency_key='gone-upload-receipt' AND chart_id IS NULL`) != 1 {
-		t.Fatal("upload receipt not detached")
-	}
-	for _, key := range []string{"gone/tja", "gone/cover", "gone/preview"} {
-		if exists(key) {
-			t.Fatal("file retained", key)
-		}
-	}
-	if !exists("shared") || !exists("kept/tja") {
-		t.Fatal("deleted a file another song uses")
-	}
-	if count(`SELECT count(*) FROM retired_files`) != 0 {
-		t.Fatal("cleanup queue not drained")
-	}
-	if code := remove(owner); code != 404 {
-		t.Fatal("repeated delete", code)
-	}
-	// Whoever manages the source may delete a song that is not theirs; nobody else may.
-	if code := removeChart(other, "kept"); code != 403 {
-		t.Fatal("non-owner delete of the kept song", code)
-	}
-	if code := removeChart(manager, "kept"); code != 200 {
-		t.Fatal("manager delete", code)
-	}
-	if count(`SELECT count(*) FROM charts`) != 0 || count(`SELECT count(*) FROM scores`) != 0 || count(`SELECT count(*) FROM chart_resources`) != 0 || exists("shared") || exists("kept/tja") {
-		t.Fatal("manager delete left something")
-	}
-}
+	exec(`INSERT INTO chart_votes(chart_id,user_id,value) VALUES($1,$2,1)`, w.song, alice)
+	playlist := web.NewID()
+	exec(`INSERT INTO playlists(id,owner_id,name,is_public) VALUES($2,$1,'List',true)`, bob, playlist)
+	exec(`INSERT INTO playlist_items(playlist_id,chart_id,position) VALUES($2,$1,0)`, w.song, playlist)
 
-// Deleting a song on the official source. The test above covers the scores and shared files;
-// here: who may delete on this source, and that the song's files are removed.
-func TestDeleteChart(t *testing.T) {
-	w := interactionWorldOf(t, Official)
-	c, s, ctx := w.c, w.s, context.Background()
-	// Each song has its own TJA; both share one audio file.
-	file := func(extension string) (id int64) {
-		digest := web.NewID() + web.NewID()
-		if e := s.DB.QueryRow(ctx, `INSERT INTO chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES($1||'.'||$2,'a.'||$2,$1,1,$2) RETURNING id`, digest, extension).Scan(&id); e != nil {
+	// Everything the database holds of the chart, but when it was last touched.
+	held := func() (v string) {
+		t.Helper()
+		if e := s.DB.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'chart',(SELECT to_jsonb(c)-'status'-'update_at' FROM charts c WHERE id=$1),
+ 'blocks',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM chart_difficulties d WHERE chart_id=$1),
+ 'scores',(SELECT jsonb_agg(to_jsonb(sc) ORDER BY sc.id) FROM scores sc),
+ 'votes',(SELECT jsonb_agg(to_jsonb(v)) FROM chart_votes v),'stats',(SELECT jsonb_agg(to_jsonb(v) ORDER BY chart_id) FROM chart_stats v),
+ 'items',(SELECT jsonb_agg(to_jsonb(v)) FROM playlist_items v),
+ 'files',(SELECT jsonb_agg(to_jsonb(v) ORDER BY id) FROM chart_resources v),
+ 'retired',(SELECT count(*) FROM retired_files))::text`, w.song).Scan(&v); e != nil {
 			t.Fatal(e)
 		}
-		return id
+		return
 	}
-	shared := file("ogg")
-	for _, chart := range []string{w.song, w.other} {
-		if _, e := s.DB.Exec(ctx, `UPDATE charts SET tja_file=$1,audio_file=$2,duration=10 WHERE id=$3`, file("tja"), shared, chart); e != nil {
-			t.Fatal(e)
+	// What anyone is shown of it: the chart, its board, the plays on it, the list it is in.
+	shown := func() string {
+		t.Helper()
+		resetRateLimit(s)
+		answer := map[string]any{}
+		for _, path := range []string{w.chart(w.song), w.chart(w.song) + "/leaderboard", w.chart(w.song) + "/comments", "/api/scores/play1"} {
+			answer[path] = c.do("", "GET", path, "", nil)
 		}
+		var all struct{ Total int }
+		c.do("", "GET", "/api/charts", "", &all)
+		var plays struct{ Items []json.RawMessage }
+		c.do("", "GET", "/api/users/"+alice+"/scores", "", &plays)
+		var list Playlist
+		c.do("", "GET", "/api/playlists/"+playlist, "", &list)
+		answer["charts"], answer["plays"], answer["listed"] = all.Total, len(plays.Items), list.ChartCount
+		text, _ := json.Marshal(answer)
+		return string(text)
 	}
-	files := func() int {
-		var n int
-		if e := s.DB.QueryRow(ctx, `SELECT count(*) FROM chart_resources`).Scan(&n); e != nil {
-			t.Fatal(e)
-		}
-		return n
-	}
+
+	before, seen := held(), shown()
 	for user, want := range map[string]int{"": 401, "alice": 403} {
 		if code := c.do(user, "DELETE", w.chart(w.song), `{}`, nil); code != want {
 			t.Fatal("delete by", user, code)
 		}
 	}
-	// A manager of the source deletes a song that is not theirs; the audio the other song
-	// shares stays.
-	if code := c.do("admin", "DELETE", w.chart(w.song), `{}`, nil); code != 200 || files() != 2 {
-		t.Fatal("manager delete", code, files())
+	if held() != before || shown() != seen {
+		t.Fatal("a refused deletion changed something")
 	}
-	if code := c.do("", "GET", w.chart(w.song)+"?by=id", "", nil); code != 404 {
-		t.Fatal("deleted song still answered", code)
+	var at, touched time.Time
+	if e := s.DB.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); e != nil {
+		t.Fatal(e)
+	}
+	// A manager of the source may delete a chart that is not theirs; its owner is tried below.
+	if code := c.do("admin", "DELETE", w.chart(w.song), `{}`, nil); code != 200 {
+		t.Fatal("manager delete", code)
 	}
 	if code := c.do("admin", "DELETE", w.chart(w.song), `{}`, nil); code != 404 {
 		t.Fatal("repeated delete", code)
 	}
-	if code := c.do("owner", "DELETE", w.chart(w.other), `{}`, nil); code != 200 || files() != 0 {
-		t.Fatal("owner delete", code, files())
+	s.cleanupReplacedFiles()
+	var status string
+	if e := s.DB.QueryRow(ctx, `SELECT status,update_at FROM charts WHERE id=$1`, w.song).Scan(&status, &touched); e != nil || status != "deleted" || touched.Before(at) {
+		t.Fatal(status, touched, e)
 	}
+	if now := held(); now != before {
+		t.Fatalf("deleting lost something:\n%s\n%s", before, now)
+	}
+	for _, key := range keys {
+		f, e := store.Open(ctx, key)
+		if e != nil {
+			t.Fatal("file not kept", key, e)
+		}
+		f.Close()
+	}
+	want, _ := json.Marshal(map[string]any{w.chart(w.song): 404, w.chart(w.song) + "/leaderboard": 404, w.chart(w.song) + "/comments": 404, "/api/scores/play1": 404, "charts": 1, "plays": 0, "listed": 0})
+	if now := shown(); now != string(want) {
+		t.Fatalf("a deleted chart is shown: %s", now)
+	}
+	// Its place in the list is not counted when another chart is added.
+	var added struct{ ItemCount int }
+	if code := c.do("bob", "PUT", "/api/playlists/"+playlist+"/items/"+w.other, `{}`, &added); code != 201 || added.ItemCount != 1 {
+		t.Fatal(code, added)
+	}
+	exec(`DELETE FROM playlist_items WHERE chart_id=$1`, w.other)
+
+	// Its Nijiiro ID is free, and while another chart has it the deleted one cannot come back.
+	other := w.other
+	if taken, e := s.nijiiroTaken(ctx, new(int32(77)), other); e != nil || taken {
+		t.Fatal(taken, e)
+	}
+	exec(`UPDATE charts SET nijiiro_id=77 WHERE id=$1`, other)
+	const restore = `UPDATE charts SET status='published' WHERE id=$1 AND status='deleted'`
+	if _, e := s.DB.Exec(ctx, restore, w.song); !nijiiroConflict(e) {
+		t.Fatal(e)
+	}
+	exec(`UPDATE charts SET nijiiro_id=NULL WHERE id=$1`, other)
+	exec(restore, w.song)
+	if now := held(); now != before {
+		t.Fatalf("restored otherwise:\n%s\n%s", before, now)
+	}
+	if now := shown(); now != seen {
+		t.Fatalf("restored chart is shown otherwise:\n%s\n%s", seen, now)
+	}
+	if code := c.do("owner", "DELETE", w.chart(w.song), `{}`, nil); code != 200 {
+		t.Fatal("owner delete", code)
+	}
+}
+
+// An upload sent again after its chart was deleted is told so, and makes no second chart.
+func TestUploadReceiptOfDeletedChart(t *testing.T) {
+	w := interactionWorldOf(t, Fanmade)
+	key := web.NewID()
+	if r := sendEntry(t, w.c, "POST", "/api/charts", "Once", "", key); r.Code != 201 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	var id string
+	if e := w.s.DB.QueryRow(context.Background(), `SELECT id FROM charts WHERE title='Once'`).Scan(&id); e != nil {
+		t.Fatal(e)
+	}
+	if code := w.c.do("alice", "DELETE", w.chart(id), `{}`, nil); code != 200 {
+		t.Fatal(code)
+	}
+	if r := sendEntry(t, w.c, "POST", "/api/charts", "Once", "", key); r.Code != 409 || !bytes.Contains(r.Body.Bytes(), []byte("CHART_REMOVED")) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+// purge takes a chart out of the database for good, as nothing in the server does, and its files
+// with it.
+func purge(t *testing.T, s *Server, id string) {
+	t.Helper()
+	if _, e := s.DB.Exec(context.Background(), `DELETE FROM charts WHERE id=$1`, id); e != nil {
+		t.Fatal(e)
+	}
+	s.cleanupReplacedFiles()
 }

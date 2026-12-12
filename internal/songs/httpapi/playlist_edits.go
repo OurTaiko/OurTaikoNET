@@ -295,7 +295,7 @@ func (s *Server) addPlaylistItem(w http.ResponseWriter, r *http.Request) {
 		var exists bool
 		var last *int
 		if e == nil {
-			e = tx.QueryRow(ctx, `SELECT count(*),max(position),COALESCE(bool_or(chart_id=$2),false) FROM playlist_items WHERE playlist_id=$1`, id, chart).Scan(&count, &last, &exists)
+			e = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE `+publishedChart+`),max(i.position),COALESCE(bool_or(i.chart_id=$2),false) FROM playlist_items i JOIN charts c ON c.id=i.chart_id WHERE i.playlist_id=$1`, id, chart).Scan(&count, &last, &exists)
 		}
 		if e != nil || exists {
 			return true, e

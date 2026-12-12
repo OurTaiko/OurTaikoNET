@@ -247,10 +247,21 @@ func testCommentThreads(t *testing.T, w interactionWorld) {
 		t.Fatalf("history: %+v", history)
 	}
 
-	// Deleting the chart cascades through comments and votes.
+	// A deleted chart keeps its comments and votes, which are shown no more.
 	if code := c.do("owner", "DELETE", song, "", nil); code != 200 {
 		t.Fatal("delete chart", code)
 	}
+	if c.do("", "GET", "/api/users/"+alice+"/comments", "", &history); history.Total != 0 {
+		t.Fatalf("history of a deleted chart: %+v", history)
+	}
+	if code := c.do("", "GET", song+"/comments", "", nil); code != 404 {
+		t.Fatal("comments of a deleted chart", code)
+	}
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM comments`).Scan(&n); err != nil || n == 0 {
+		t.Fatal("comments lost with a deleted chart", n, err)
+	}
+	// They go when its row does.
+	purge(t, s, w.song)
 	for _, table := range []string{"comments", "comment_votes", "chart_votes", "chart_stats"} {
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
 			t.Fatal(table, "left after chart deletion", n, err)
@@ -385,7 +396,7 @@ func testNotificationCenter(t *testing.T, w interactionWorld) {
 		t.Fatalf("milestone: %+v", notes)
 	}
 
-	// Hiding the chart hides its notices; deleting the chart removes them.
+	// Hiding the chart hides its notices, and so does deleting it.
 	if _, err := s.DB.Exec(ctx, `UPDATE charts SET status='hidden' WHERE id=$1`, w.song); err != nil {
 		t.Fatal(err)
 	}
@@ -398,9 +409,11 @@ func testNotificationCenter(t *testing.T, w interactionWorld) {
 		t.Fatal(err)
 	}
 	c.do("owner", "DELETE", song, "", nil)
-	var n int
-	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM notifications`).Scan(&n); err != nil || n != 0 {
-		t.Fatal("notices left after chart deletion", n, err)
+	if c.do("alice", "GET", "/api/me/notifications/unread", "", &unread); unread["count"] != 0 {
+		t.Fatal("notice of a deleted chart", unread)
+	}
+	if c.do("alice", "GET", "/api/me/notifications", "", &notes); notes.Total != 0 {
+		t.Fatalf("notices of a deleted chart: %+v", notes)
 	}
 }
 

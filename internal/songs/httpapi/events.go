@@ -27,7 +27,8 @@ import (
 // GET /events tells it and the upload is judged again when it arrives.
 //
 // An event may also take one chart of each uploader and no more (events.single_entry). Whoever
-// has a chart entered enters no other until that chart, and its entry with it, is deleted.
+// has a chart entered enters no other until that chart is deleted: the entry of a deleted chart
+// is kept with it, but counts for nothing (liveEntry).
 
 // requireBilibili is met by an account with a bilibili account bound to it at the account center.
 const requireBilibili = "bilibili_account"
@@ -83,10 +84,13 @@ type Event struct {
 	EntryCount int `json:"entryCount"`
 }
 
+// liveEntry selects the entries (chart_events ce) whose chart is not deleted.
+const liveEntry = `EXISTS(SELECT 1 FROM charts lc WHERE lc.id=ce.chart_id AND lc.status<>'deleted')`
+
 // eventSelect reads events as the player $1 finds them ("" for a visitor); see readEvent.
 const eventSelect = `SELECT v.id,v.kind,v.name,v.description,v.starts_at,v.ends_at,
  (v.starts_at IS NULL OR v.starts_at<=now()) AND (v.ends_at IS NULL OR v.ends_at>now()),v.requirements,v.single_entry,
- EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=v.id AND ce.entered_by=$1),
+ EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=v.id AND ce.entered_by=$1 AND ` + liveEntry + `),
  (SELECT count(*) FROM chart_events ce JOIN charts c ON c.id=ce.chart_id WHERE ce.event_id=v.id AND c.status='published')
  FROM net.events v`
 
@@ -448,7 +452,7 @@ func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id, key str
 	}
 	if event.SingleEntry && event.Entered {
 		var another bool
-		if e = s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2
+		if e = s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2 AND `+liveEntry+`
  AND NOT EXISTS(SELECT 1 FROM upload_requests q WHERE q.user_id=$2 AND q.idempotency_key=$3 AND q.chart_id=ce.chart_id))`, event.ID, u.ID, key).Scan(&another); e != nil {
 			internal(w, e)
 			return "", nil, false
@@ -490,7 +494,7 @@ func enterEvent(ctx context.Context, tx pgx.Tx, chart, event, user string, accou
 	}
 	if single {
 		var entered bool
-		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_events WHERE event_id=$1 AND entered_by=$2)`, event, user).Scan(&entered); e != nil {
+		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2 AND `+liveEntry+`)`, event, user).Scan(&entered); e != nil {
 			return e
 		}
 		if entered {

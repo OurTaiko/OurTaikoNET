@@ -332,13 +332,13 @@ func validBPM(n float64) bool {
 var officialIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 // nijiiroTaken reports whether a chart other than except has the Nijiiro ID; each names one
-// chart (unique index charts_nijiiro_id, migration 027).
+// chart, and a deleted chart holds none (unique index charts_nijiiro_id, migration 0047).
 func (s *Server) nijiiroTaken(ctx context.Context, id *int32, except string) (bool, error) {
 	if id == nil {
 		return false, nil
 	}
 	var taken bool
-	e := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM charts WHERE nijiiro_id=$1 AND id<>$2)`, *id, except).Scan(&taken)
+	e := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM charts WHERE nijiiro_id=$1 AND id<>$2 AND status<>'deleted')`, *id, except).Scan(&taken)
 	return taken, e
 }
 

@@ -287,9 +287,15 @@ func TestEventTakesOneChartOfEachUploader(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
-	// The entry goes with its chart, and alice may enter another.
-	exec(`DELETE FROM charts WHERE title='First'`)
-	if v := event("alice"); v.Entered {
+	// The entry of a deleted chart is kept but counts for nothing, and alice may enter another.
+	var firstID string
+	if err = s.DB.QueryRow(ctx, `SELECT id FROM charts WHERE title='First'`).Scan(&firstID); err != nil {
+		t.Fatal(err)
+	}
+	if code := c.do("alice", "DELETE", world.chart(firstID), `{}`, nil); code != 200 {
+		t.Fatal(code)
+	}
+	if v := event("alice"); v.Entered || v.EntryCount != 1 {
 		t.Fatalf("%+v", v)
 	}
 	if w := send("Third", testEvent, web.NewID()); w.Code != 201 {
@@ -301,7 +307,7 @@ func TestEventTakesOneChartOfEachUploader(t *testing.T) {
 	if w := send("Fourth", testEvent, web.NewID()); w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if n := count(`SELECT count(*) FROM chart_events WHERE entered_by=$1`, alice); n != 2 {
+	if n := count(`SELECT count(*) FROM chart_events WHERE entered_by=$1`, alice); n != 3 {
 		t.Fatal(n)
 	}
 }

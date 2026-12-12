@@ -420,7 +420,7 @@
     "noNotesYet": "还没有备注。",
     "createdAt": "创建时间",
     "noChartsYet": "尚未发布作品",
-    "deleteChartText": "删除后，谱面将被移除，下载链接随之失效；仍被其他谱面使用的文件会保留。",
+    "deleteChartText": "删除后，谱面和它的成绩、评论都不再显示，也不能再下载或游玩。数据会保留，误删可以联系管理员恢复。",
     "lastChanged": "最近更改",
     "noFiles": "暂无文件",
     "noFilesText": "这首乐曲已登记，但还没有上传 TJA 与音频。",
