@@ -18,6 +18,7 @@ require (
 )
 
 require (
+	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/joho/godotenv v1.5.1
 	golang.org/x/image v0.46.0
@@ -41,7 +42,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sso v1.38.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.43.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.51.2 // indirect
-	github.com/danielgtaylor/huma/v2 v2.41.0 // indirect
 	github.com/go-openapi/jsonpointer v0.22.5 // indirect
 	github.com/go-openapi/swag/jsonname v0.25.5 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
