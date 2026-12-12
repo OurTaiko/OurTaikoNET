@@ -46,28 +46,28 @@ type API struct {
 // chart with its name, and the 段位 course with its.
 type Listed struct {
 	Rule
-	Category *string `json:"category"`
-	Chart    *Chart  `json:"chart"`
-	Dan      *Dan    `json:"dan"`
+	Category *string `json:"category" nullable:"true" doc:"A category rule's category, by its ID in the rule's source."`
+	Chart    *Chart "json:\"chart\" null:\"true\" doc:\"A `chart_clear` rule's chart by name; null otherwise.\""
+	Dan      *Dan "json:\"dan\" null:\"true\" doc:\"A `dan_clear` rule's course by name; null otherwise.\""
 }
 
 // Dan names the course of a dan_clear rule. Gone is a course that was deleted, Fixed false one no
 // longer fixed: nobody meets the rule while either holds.
 type Dan struct {
 	ID    string          `json:"id"`
-	Title json.RawMessage `json:"title"`
-	Code  string          `json:"code"`
-	Fixed bool            `json:"fixed"`
-	Gone  bool            `json:"gone"`
+	Title json.RawMessage "json:\"title\" values:\"any\" doc:\"The course's title as the source stores it (by language); `{}` when the course no longer exists.\""
+	Code  string `json:"code" doc:"The course's code; empty when it no longer exists."`
+	Fixed bool `json:"fixed" doc:"Whether the course's songs are fixed."`
+	Gone  bool `json:"gone" doc:"The course was deleted or is no longer published."`
 }
 
 // Chart names the chart of a chart_clear rule. Gone is a chart that is no longer published:
 // nobody can meet the rule any more.
 type Chart struct {
 	ID                string          `json:"id"`
-	Title             string          `json:"title"`
-	TitleTranslations json.RawMessage `json:"titleTranslations"`
-	Gone              bool            `json:"gone"`
+	Title             string `json:"title" doc:"Empty when the chart no longer exists."`
+	TitleTranslations json.RawMessage `json:"titleTranslations" values:"any"`
+	Gone              bool `json:"gone" doc:"The chart is no longer published; nobody can meet the rule any more."`
 }
 
 var answers = web.Problems{}

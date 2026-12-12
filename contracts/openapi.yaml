@@ -247,42 +247,6 @@ components:
         durationSeconds:
           type: number
           description: At most 15, less when the audio ends sooner.
-    AwardRecord:
-      type: object
-      description: One 段位 attempt that asked for awards.
-      required:
-        - service
-        - courseTitle
-        - official
-        - verdict
-        - dan
-        - granted
-        - createdAt
-      properties:
-        service:
-          type: string
-          description: The source the attempt was made on.
-        courseTitle:
-          type: string
-          description: The course's title.
-        official:
-          type: boolean
-          description: Whether the course is an official one.
-        verdict:
-          type: integer
-          description: 0 failed, 1–3 red, 4–6 gold.
-        dan:
-          type:
-            - integer
-            - "null"
-          description: The 段位 the course stands for (official courses only).
-        granted:
-          type: object
-          description: "What the attempt gave, returned as stored. For a 段位 attempt it is `{dan, titles}`: `dan` is null or `{index, verdict, previous, upgraded}` (the badge after the attempt, the verdict held before or null, and whether the badge went up); `titles` is always an empty array."
-          additionalProperties: true
-        createdAt:
-          type: string
-          format: date-time
     BattleSaved:
       type: object
       description: A player's progress in a series as it is kept.
@@ -1045,30 +1009,6 @@ components:
             - string
             - "null"
           description: The comment to reply to, on the same thread; leave out for a top-level comment.
-    CreateMyTitleReviewRequest:
-      type: object
-      description: For a private title only `request` may be sent. For a public title the other fields are the title as it should become, with the rules of `TitleBody` (`name` and `layers` required).
-      required:
-        - request
-      properties:
-        request:
-          type: string
-          description: "What the maker tells the managers: how the title should be obtained, or what the change is for. Trimmed; 1 to 500 characters."
-          maxLength: 500
-        name:
-          type: string
-          maxLength: 40
-        nameTranslations:
-          type: object
-          description: Keys `zh-Hans`, `en`, `ja`, `ko` only, each at most 40 characters.
-          additionalProperties:
-            type: string
-            maxLength: 40
-        description:
-          type: string
-          maxLength: 500
-        layers:
-          $ref: "#/components/schemas/LayersInput"
     Crowns:
       type: object
       description: "Chart difficulties counted by the best clear reached on them: each once, and one played all good is also among the full combos and the cleared."
@@ -2355,26 +2295,6 @@ components:
           description: The leaderboard's rows around the play (up to two on each side), itself among them, in order; empty when `rank` is null.
           items:
             $ref: "#/components/schemas/LeaderboardEntry"
-    HeldTitle:
-      type: object
-      description: A title a player holds and what gave it.
-      required:
-        - title
-        - grantedAt
-        - service
-        - courseTitle
-      properties:
-        title:
-          $ref: "#/components/schemas/Title"
-        grantedAt:
-          type: string
-          format: date-time
-        service:
-          type: string
-          description: "What gave it: `rule` (a reward rule), `admin` (a manager, by hand) or a source's name; empty when no award is recorded (a title the player made)."
-        courseTitle:
-          type: string
-          description: The title of the 段位 course that gave it; empty otherwise.
     InviteChartCollaboratorResponse:
       type: object
       required:
@@ -2387,34 +2307,6 @@ components:
         status:
           type: string
           const: pending
-    LayersInput:
-      type: object
-      description: The parts a request picks for a title. Only `ids` and `effectOverflow` are read; the other fields of `Layers` (`band`, `effect`, `icon`, `hashes`) are accepted and ignored.
-      required:
-        - ids
-      properties:
-        ids:
-          type: object
-          required:
-            - band
-          properties:
-            band:
-              type: integer
-              minimum: 1
-              description: A band part cut for a player's plate.
-            effect:
-              type:
-                - integer
-                - "null"
-              description: An effect part cut for a player's plate, or none.
-            icon:
-              type:
-                - integer
-                - "null"
-              description: An icon part cut for a player's plate, or none.
-        effectOverflow:
-          type: boolean
-          description: Draw the effect over the whole plate. Ignored (false) without an effect.
     LeaderboardEntry:
       description: A leaderboard row, a play with its player and place.
       allOf:
@@ -2466,25 +2358,6 @@ components:
         pageSize:
           type: integer
           description: The page size used.
-    ListedTitle:
-      description: A title in a list of titles.
-      allOf:
-        - $ref: "#/components/schemas/Title"
-        - type: object
-          required:
-            - holders
-            - ownerName
-            - pending
-          properties:
-            holders:
-              type: integer
-              description: How many players hold it.
-            ownerName:
-              type: string
-              description: Its maker's nickname as the site keeps it; empty without a maker, or one never seen.
-            pending:
-              type: boolean
-              description: Whether a review of it is pending.
     ListGameDansResponse:
       type: object
       required:
@@ -2546,30 +2419,6 @@ components:
             - recent
             - score
           description: The order applied.
-    ListTitlesResponse:
-      type: object
-      required:
-        - titles
-        - rules
-        - categories
-      properties:
-        titles:
-          type: array
-          description: Every public title.
-          items:
-            $ref: "#/components/schemas/ListedTitle"
-        rules:
-          type: array
-          description: Every reward rule (those giving titles and those giving parts of the Don), in the order they were made.
-          items:
-            $ref: "#/components/schemas/RewardRule"
-        categories:
-          type: object
-          description: Each source's ID to its category IDs, which a category rule names.
-          additionalProperties:
-            type: array
-            items:
-              type: string
     ListUserScoresResponse:
       type: object
       required:
@@ -2734,32 +2583,6 @@ components:
           type: integer
           const: 500
           description: How many charts a playlist may hold.
-    NameplateSet:
-      type: object
-      description: Everything a nameplate is drawn from.
-      required:
-        - version
-        - layout
-        - files
-      properties:
-        version:
-          type: integer
-          description: Always 1.
-        layout:
-          type: object
-          description: The plate's own layout, a fixed JSON document published with the server and returned as it is; it is the arcade nameplate's layout as the game's tools baked it and its inner structure is not checked by the server beyond `states` being present. Today it holds `states` (what a plate in each state draws, in order, and where its text goes), `ranks`, `blank` and `badges` (the 段位 emblems, blank looks and seat badges its pictures have clips for) and `bandBackingClip`.
-          properties:
-            states:
-              type: object
-              description: Each plate state's name to the list of things it draws, in order.
-              additionalProperties: true
-          additionalProperties: true
-        files:
-          type: object
-          description: "Where each picture is: the plate's own (`composition/<name>`) and every title part (`<type>/<name>`), to the SHA-256 that names its file, `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source)."
-          additionalProperties:
-            type: string
-            pattern: ^[0-9a-f]{64}$
     Notification:
       type: object
       required:
@@ -2901,14 +2724,6 @@ components:
                 $ref: "#/components/schemas/MutableNotificationKind"
               enabled:
                 type: boolean
-    Ok:
-      type: object
-      required:
-        - ok
-      properties:
-        ok:
-          type: boolean
-          const: true
     OwnedDonItem:
       description: A part of the Don a player owns and since when.
       allOf:
@@ -2920,19 +2735,6 @@ components:
             acquiredAt:
               type: string
               format: date-time
-    OwnTitle:
-      description: A title the player made, with the latest request for its review.
-      allOf:
-        - $ref: "#/components/schemas/ListedTitle"
-        - type: object
-          required:
-            - review
-          properties:
-            review:
-              description: The latest request for its review; null when there never was one.
-              oneOf:
-                - $ref: "#/components/schemas/TitleReview"
-                - type: "null"
     PlayerReport:
       allOf:
         - $ref: "#/components/schemas/Crowns"
@@ -3505,159 +3307,6 @@ components:
         createdAt:
           type: string
           format: date-time
-    RewardRule:
-      type: object
-      description: A rule that gives an item (a title or a part of the Don) by itself, once, to each player who meets its conditions. Which fields are set depends on `kind`; the others are null.
-      required:
-        - id
-        - item
-        - titleId
-        - donPart
-        - donItem
-        - kind
-        - source
-        - chartId
-        - danId
-        - course
-        - clear
-        - count
-        - series
-        - stage
-        - category
-        - chart
-        - dan
-      properties:
-        id:
-          type: integer
-          format: int64
-        item:
-          type: string
-          enum:
-            - title
-            - don_item
-          description: "What it gives: a title (`titleId`) or a part of the Don (`donPart`, `donItem`)."
-        titleId:
-          type:
-            - string
-            - "null"
-        donPart:
-          type:
-            - string
-            - "null"
-          description: "The Don part's kind: `cos`, `head`, `body`, `puchi`, `paint` or `background`."
-        donItem:
-          type:
-            - integer
-            - "null"
-          description: The Don part's number.
-        kind:
-          type: string
-          description: "`chart_clear`: clear `chartId` of `source` on `course` or higher with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`."
-          enum:
-            - chart_clear
-            - category_clear
-            - dan_clear
-            - site_login
-            - game_login
-            - charts_uploaded
-            - battle_boss
-        source:
-          type:
-            - string
-            - "null"
-          description: The source's ID (`fanmade`, `official`).
-        chartId:
-          type:
-            - string
-            - "null"
-        danId:
-          type:
-            - string
-            - "null"
-        course:
-          type:
-            - string
-            - "null"
-          description: "The lowest course that counts: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`; null for any."
-        clear:
-          type:
-            - integer
-            - "null"
-          description: For chart and category rules 1–3 (cleared, full combo, all good); for `dan_clear` the verdict 1–6.
-        count:
-          type:
-            - integer
-            - "null"
-          description: How many charts (1–100000).
-        series:
-          type:
-            - string
-            - "null"
-        stage:
-          type:
-            - integer
-            - "null"
-          description: The stage (1–99).
-        category:
-          type:
-            - string
-            - "null"
-          description: A category rule's category, by its ID in the rule's source.
-        chart:
-          description: A `chart_clear` rule's chart by name; null otherwise.
-          oneOf:
-            - $ref: "#/components/schemas/RewardRuleChart"
-            - type: "null"
-        dan:
-          description: A `dan_clear` rule's course by name; null otherwise.
-          oneOf:
-            - $ref: "#/components/schemas/RewardRuleDan"
-            - type: "null"
-    RewardRuleChart:
-      type: object
-      description: The chart of a `chart_clear` rule.
-      required:
-        - id
-        - title
-        - titleTranslations
-        - gone
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-          description: Empty when the chart no longer exists.
-        titleTranslations:
-          type: object
-          additionalProperties: true
-        gone:
-          type: boolean
-          description: The chart is no longer published; nobody can meet the rule any more.
-    RewardRuleDan:
-      type: object
-      description: The 段位 course of a `dan_clear` rule. Nobody meets the rule while it is gone or not fixed.
-      required:
-        - id
-        - title
-        - code
-        - fixed
-        - gone
-      properties:
-        id:
-          type: string
-        title:
-          type: object
-          description: The course's title as the source stores it (by language); `{}` when the course no longer exists.
-          additionalProperties: true
-        code:
-          type: string
-          description: The course's code; empty when it no longer exists.
-        fixed:
-          type: boolean
-          description: Whether the course's songs are fixed.
-        gone:
-          type: boolean
-          description: The course was deleted or is no longer published.
     Score:
       type: object
       description: One play of a chart block.
@@ -4388,197 +4037,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/NotificationActor"
             - type: "null"
-    TitleBody:
-      type: object
-      description: A title as a request gives it.
-      required:
-        - name
-        - layers
-      properties:
-        name:
-          type: string
-          description: Trimmed; 1 to 40 characters.
-          maxLength: 40
-        nameTranslations:
-          type: object
-          description: The name in other languages; keys `zh-Hans`, `en`, `ja`, `ko` only, each at most 40 characters.
-          properties:
-            zh-Hans:
-              type: string
-              maxLength: 40
-            en:
-              type: string
-              maxLength: 40
-            ja:
-              type: string
-              maxLength: 40
-            ko:
-              type: string
-              maxLength: 40
-          additionalProperties: false
-        description:
-          type: string
-          maxLength: 500
-        layers:
-          $ref: "#/components/schemas/LayersInput"
-    TitleItem:
-      type: object
-      description: A part titles are made of. Its file is `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).
-      required:
-        - id
-        - type
-        - name
-        - kind
-        - source
-        - nameTranslations
-        - hash
-      properties:
-        id:
-          type: integer
-          description: The part's number, which a request picks it by.
-        type:
-          type: string
-          enum:
-            - band
-            - effect
-            - icon
-        name:
-          type: string
-          description: Unique within its type; a title's layers name the part `<type>/<name>`.
-        kind:
-          type: string
-          enum:
-            - player
-            - ai
-          description: Whose plate it is cut for; a title may be made only of `player` parts.
-        source:
-          type: string
-          enum:
-            - arcade
-            - custom
-          description: "Where it comes from: the arcade's set, or made for this game."
-        nameTranslations:
-          type: object
-          description: The part's display name by language.
-          additionalProperties: true
-        hash:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: The SHA-256 of its file.
-    TitleNotice:
-      type: object
-      description: One thing a player is told about titles.
-      required:
-        - id
-        - kind
-        - data
-        - read
-        - createdAt
-      properties:
-        id:
-          type: integer
-          format: int64
-        kind:
-          type: string
-          description: "What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title."
-          enum:
-            - review_requested
-            - review_approved
-            - review_returned
-            - title_removed
-        data:
-          type: object
-          description: "What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`. Stored when the notice was written and returned as it is, so older notices may differ in detail."
-          additionalProperties: true
-        read:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-    TitlePreset:
-      type: object
-      description: A look a title's maker starts from.
-      required:
-        - id
-        - name
-        - kind
-        - layers
-      properties:
-        id:
-          type: integer
-        name:
-          type: string
-          description: Unique within its kind.
-        kind:
-          type: string
-          enum:
-            - player
-            - ai
-        layers:
-          $ref: "#/components/schemas/Layers"
-    TitleReview:
-      type: object
-      description: "A maker's request that the title managers review a title of theirs: to make a private one public (`publish`), or to change a public one (`change`). It holds the title as asked for. A manager approves it, which copies the name, description and look onto the title and makes it public, or returns it, either way with a reply."
-      required:
-        - id
-        - titleId
-        - userId
-        - kind
-        - name
-        - nameTranslations
-        - description
-        - layers
-        - request
-        - status
-        - reply
-        - createdAt
-        - decidedAt
-      properties:
-        id:
-          type: string
-        titleId:
-          type: string
-        userId:
-          type: string
-          description: The maker who asked.
-        kind:
-          type: string
-          enum:
-            - publish
-            - change
-        name:
-          type: string
-          description: The title's name as asked for.
-        nameTranslations:
-          type: object
-          additionalProperties:
-            type: string
-        description:
-          type: string
-        layers:
-          $ref: "#/components/schemas/Layers"
-        request:
-          type: string
-          description: What the maker tells the managers.
-        status:
-          type: string
-          enum:
-            - pending
-            - approved
-            - returned
-            - withdrawn
-        reply:
-          type: string
-          description: The manager's reply; empty until decided.
-        createdAt:
-          type: string
-          format: date-time
-        decidedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When it was decided or withdrawn; null while pending.
     TjaIssue:
       type: object
       description: One problem found in an uploaded TJA (Go `tja.Issue`).
@@ -4942,6 +4400,91 @@ components:
         - page
         - pageSize
       type: object
+    AwardRecord:
+      additionalProperties: false
+      description: One 段位 attempt that asked for awards.
+      properties:
+        courseTitle:
+          description: The course's title.
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        dan:
+          description: The 段位 the course stands for (official courses only).
+          format: int64
+          type:
+            - integer
+            - "null"
+        granted:
+          additionalProperties: true
+          description: 'What the attempt gave, returned as stored. For a 段位 attempt it is `{dan, titles}`: `dan` is null or `{index, verdict, previous, upgraded}` (the badge after the attempt, the verdict held before or null, and whether the badge went up); `titles` is always an empty array.'
+          type: object
+        official:
+          description: Whether the course is an official one.
+          type: boolean
+        service:
+          description: The source the attempt was made on.
+          type: string
+        verdict:
+          description: 0 failed, 1–3 red, 4–6 gold.
+          format: int64
+          type: integer
+      required:
+        - service
+        - courseTitle
+        - official
+        - verdict
+        - dan
+        - granted
+        - createdAt
+      type: object
+    CountMyUnreadTitleNoticesResponse:
+      additionalProperties: false
+      properties:
+        count:
+          format: int64
+          type: integer
+      required:
+        - count
+      type: object
+    CreateMyTitleReviewRequest:
+      additionalProperties: false
+      description: For a private title only `request` may be sent. For a public title the other fields are the title as it should become, with the rules of `TitleBody` (`name` and `layers` required).
+      properties:
+        description:
+          maxLength: 500
+          type: string
+        layers:
+          $ref: '#/components/schemas/LayersInput'
+        name:
+          description: Trimmed; 1 to 40 characters.
+          maxLength: 40
+          type: string
+        nameTranslations:
+          additionalProperties: false
+          description: The name in other languages; keys `zh-Hans`, `en`, `ja`, `ko` only, each at most 40 characters.
+          properties:
+            en:
+              maxLength: 40
+              type: string
+            ja:
+              maxLength: 40
+              type: string
+            ko:
+              maxLength: 40
+              type: string
+            zh-Hans:
+              maxLength: 40
+              type: string
+          type: object
+        request:
+          description: 'What the maker tells the managers: how the title should be obtained, or what the change is for. Trimmed; 1 to 500 characters.'
+          maxLength: 500
+          type: string
+      required:
+        - request
+      type: object
     DanBadge:
       additionalProperties: false
       description: A player's best result of one 段位.
@@ -5094,6 +4637,27 @@ components:
         - profilesAvailable
         - totalsAvailable
       type: object
+    HeldTitle:
+      additionalProperties: false
+      description: A title a player holds and what gave it.
+      properties:
+        courseTitle:
+          description: The title of the 段位 course that gave it; empty otherwise.
+          type: string
+        grantedAt:
+          format: date-time
+          type: string
+        service:
+          description: 'What gave it: `rule` (a reward rule), `admin` (a manager, by hand) or a source''s name; empty when no award is recorded (a title the player made).'
+          type: string
+        title:
+          $ref: '#/components/schemas/Title'
+      required:
+        - title
+        - grantedAt
+        - service
+        - courseTitle
+      type: object
     LayerHashes:
       additionalProperties: false
       description: The SHA-256 of each layer's file.
@@ -5137,6 +4701,30 @@ components:
         - effect
         - icon
       type: object
+    LayerIDsInput:
+      additionalProperties: false
+      description: The parts picked, by number (a title part's `id`).
+      properties:
+        band:
+          description: A band part cut for a player's plate.
+          format: int64
+          minimum: 1
+          type: integer
+        effect:
+          description: An effect part cut for a player's plate, or none.
+          format: int64
+          type:
+            - integer
+            - "null"
+        icon:
+          description: An icon part cut for a player's plate, or none.
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - band
+      type: object
     Layers:
       additionalProperties: false
       description: 'The band, the effect over it and the icon on its end that a nameplate wears for a title. Each part is told three ways: `ids` is its number, `band`/`effect`/`icon` name it `<type>/<name>`, and `hashes` says where its picture is: `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).'
@@ -5169,6 +4757,18 @@ components:
         - ids
         - hashes
       type: object
+    LayersInput:
+      additionalProperties: false
+      description: The parts a request picks for a title. Only `ids` and `effectOverflow` are read; the other fields of `Layers` (`band`, `effect`, `icon`, `hashes`) are accepted and ignored.
+      properties:
+        effectOverflow:
+          description: Draw the effect over the whole plate. Ignored (false) without an effect.
+          type: boolean
+        ids:
+          $ref: '#/components/schemas/LayerIDsInput'
+      required:
+        - ids
+      type: object
     ListActivityResponse:
       additionalProperties: false
       properties:
@@ -5194,6 +4794,55 @@ components:
         - items
         - max
       type: object
+    ListMyTitleNoticesResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/TitleNotice'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          description: Always 30.
+          format: int64
+          type: integer
+        total:
+          description: All of the player's notices.
+          format: int64
+          type: integer
+        unread:
+          description: How many of them are unread.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - unread
+        - page
+        - pageSize
+      type: object
+    ListMyTitlesResponse:
+      additionalProperties: false
+      properties:
+        limit:
+          description: How many private titles a player may keep (5).
+          format: int64
+          type: integer
+        titles:
+          items:
+            $ref: '#/components/schemas/OwnTitle'
+          type: array
+        used:
+          description: How many private titles the player has now.
+          format: int64
+          type: integer
+      required:
+        - titles
+        - limit
+        - used
+      type: object
     ListNameplatesResponse:
       additionalProperties: false
       properties:
@@ -5204,6 +4853,130 @@ components:
           type: object
       required:
         - nameplates
+      type: object
+    ListTitleItemsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/TitleItem'
+          type: array
+        presets:
+          items:
+            $ref: '#/components/schemas/TitlePreset'
+          type: array
+      required:
+        - items
+        - presets
+      type: object
+    ListTitlesResponse:
+      additionalProperties: false
+      properties:
+        categories:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          description: Each source's ID to its category IDs, which a category rule names.
+          type: object
+        rules:
+          description: Every reward rule (those giving titles and those giving parts of the Don), in the order they were made.
+          items:
+            $ref: '#/components/schemas/RewardRule'
+          type: array
+        titles:
+          description: Every public title.
+          items:
+            $ref: '#/components/schemas/ListedTitle'
+          type: array
+      required:
+        - titles
+        - rules
+        - categories
+      type: object
+    ListUserDansResponse:
+      additionalProperties: false
+      properties:
+        badges:
+          description: One badge per 段位 reached, highest first.
+          items:
+            $ref: '#/components/schemas/DanBadge'
+          type: array
+        history:
+          description: At most 50 attempts, newest first.
+          items:
+            $ref: '#/components/schemas/AwardRecord'
+          type: array
+      required:
+        - badges
+        - history
+      type: object
+    ListUserTitlesResponse:
+      additionalProperties: false
+      properties:
+        titles:
+          items:
+            $ref: '#/components/schemas/HeldTitle'
+          type: array
+      required:
+        - titles
+      type: object
+    ListedTitle:
+      additionalProperties: false
+      description: A title in a list of titles.
+      properties:
+        description:
+          type: string
+        holders:
+          description: How many players hold it.
+          format: int64
+          type: integer
+        id:
+          type: string
+        layers:
+          $ref: '#/components/schemas/Layers'
+        name:
+          type: string
+        nameTranslations:
+          additionalProperties:
+            type: string
+          description: The name in other languages (`zh-Hans`, `en`, `ja`, `ko`).
+          type: object
+        obtain:
+          description: How the title is obtained, in the title managers' words; set when a title is made public.
+          type: string
+        ownerId:
+          description: The player who made it; null for the titles the title managers make themselves.
+          type:
+            - string
+            - "null"
+        ownerName:
+          description: Its maker's nickname as the site keeps it; empty without a maker, or one never seen.
+          type: string
+        pending:
+          description: Whether a review of it is pending.
+          type: boolean
+        style:
+          description: The band that game versions released before the layers draw for the title, one of the six they know (`wood`, `teal`, `wood2`, `purple`, `gold`, `rainbow`). A title saved now gets `wood`, `gold`, `purple` or `rainbow`, the nearest to its own band.
+          type: string
+        visibility:
+          enum:
+            - private
+            - public
+          type: string
+      required:
+        - holders
+        - ownerName
+        - pending
+        - id
+        - name
+        - nameTranslations
+        - description
+        - obtain
+        - style
+        - layers
+        - visibility
+        - ownerId
       type: object
     Nameplate:
       additionalProperties: false
@@ -5237,6 +5010,106 @@ components:
         - title
         - dan
         - showDan
+      type: object
+    NameplateSet:
+      additionalProperties: false
+      description: Everything a nameplate is drawn from.
+      properties:
+        files:
+          additionalProperties:
+            pattern: ^[0-9a-f]{64}$
+            type: string
+          description: 'Where each picture is: the plate''s own (`composition/<name>`) and every title part (`<type>/<name>`), to the SHA-256 that names its file, `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).'
+          type: object
+        layout:
+          additionalProperties: true
+          description: The plate's own layout, a fixed JSON document published with the server and returned as it is; it is the arcade nameplate's layout as the game's tools baked it and its inner structure is not checked by the server beyond `states` being present. Today it holds `states` (what a plate in each state draws, in order, and where its text goes), `ranks`, `blank` and `badges` (the 段位 emblems, blank looks and seat badges its pictures have clips for) and `bandBackingClip`.
+          properties:
+            states:
+              additionalProperties: true
+              description: Each plate state's name to the list of things it draws, in order.
+              type: object
+          type: object
+        version:
+          description: Always 1.
+          format: int64
+          type: integer
+      required:
+        - version
+        - layout
+        - files
+      type: object
+    Ok:
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+      required:
+        - ok
+      type: object
+    OwnTitle:
+      additionalProperties: false
+      description: A title the player made, with the latest request for its review.
+      properties:
+        description:
+          type: string
+        holders:
+          description: How many players hold it.
+          format: int64
+          type: integer
+        id:
+          type: string
+        layers:
+          $ref: '#/components/schemas/Layers'
+        name:
+          type: string
+        nameTranslations:
+          additionalProperties:
+            type: string
+          description: The name in other languages (`zh-Hans`, `en`, `ja`, `ko`).
+          type: object
+        obtain:
+          description: How the title is obtained, in the title managers' words; set when a title is made public.
+          type: string
+        ownerId:
+          description: The player who made it; null for the titles the title managers make themselves.
+          type:
+            - string
+            - "null"
+        ownerName:
+          description: Its maker's nickname as the site keeps it; empty without a maker, or one never seen.
+          type: string
+        pending:
+          description: Whether a review of it is pending.
+          type: boolean
+        review:
+          description: The latest request for its review; null when there never was one.
+          oneOf:
+            - $ref: '#/components/schemas/TitleReview'
+            - type: "null"
+        style:
+          description: The band that game versions released before the layers draw for the title, one of the six they know (`wood`, `teal`, `wood2`, `purple`, `gold`, `rainbow`). A title saved now gets `wood`, `gold`, `purple` or `rainbow`, the nearest to its own band.
+          type: string
+        visibility:
+          enum:
+            - private
+            - public
+          type: string
+      required:
+        - review
+        - holders
+        - ownerName
+        - pending
+        - id
+        - name
+        - nameTranslations
+        - description
+        - obtain
+        - style
+        - layers
+        - visibility
+        - ownerId
       type: object
     PlayerSource:
       additionalProperties: false
@@ -5312,6 +5185,166 @@ components:
         - karma
         - playlistCount
       type: object
+    RewardRule:
+      additionalProperties: false
+      description: A rule that gives an item (a title or a part of the Don) by itself, once, to each player who meets its conditions. Which fields are set depends on `kind`; the others are null.
+      properties:
+        category:
+          description: A category rule's category, by its ID in the rule's source.
+          type:
+            - string
+            - "null"
+        chart:
+          description: A `chart_clear` rule's chart by name; null otherwise.
+          oneOf:
+            - $ref: '#/components/schemas/RewardRuleChart'
+            - type: "null"
+        chartId:
+          type:
+            - string
+            - "null"
+        clear:
+          description: For chart and category rules 1–3 (cleared, full combo, all good); for `dan_clear` the verdict 1–6.
+          format: int64
+          type:
+            - integer
+            - "null"
+        count:
+          description: How many charts (1–100000).
+          format: int64
+          type:
+            - integer
+            - "null"
+        course:
+          description: 'The lowest course that counts: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`; null for any.'
+          type:
+            - string
+            - "null"
+        dan:
+          description: A `dan_clear` rule's course by name; null otherwise.
+          oneOf:
+            - $ref: '#/components/schemas/RewardRuleDan'
+            - type: "null"
+        danId:
+          type:
+            - string
+            - "null"
+        donItem:
+          description: The Don part's number.
+          format: int64
+          type:
+            - integer
+            - "null"
+        donPart:
+          description: 'The Don part''s kind: `cos`, `head`, `body`, `puchi`, `paint` or `background`.'
+          type:
+            - string
+            - "null"
+        id:
+          format: int64
+          type: integer
+        item:
+          description: 'What it gives: a title (`titleId`) or a part of the Don (`donPart`, `donItem`).'
+          enum:
+            - title
+            - don_item
+          type: string
+        kind:
+          description: '`chart_clear`: clear `chartId` of `source` on `course` or higher with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.'
+          enum:
+            - chart_clear
+            - category_clear
+            - dan_clear
+            - site_login
+            - game_login
+            - charts_uploaded
+            - battle_boss
+          type: string
+        series:
+          type:
+            - string
+            - "null"
+        source:
+          description: The source's ID (`fanmade`, `official`).
+          type:
+            - string
+            - "null"
+        stage:
+          description: The stage (1–99).
+          format: int64
+          type:
+            - integer
+            - "null"
+        titleId:
+          type:
+            - string
+            - "null"
+      required:
+        - category
+        - chart
+        - dan
+        - id
+        - item
+        - titleId
+        - donPart
+        - donItem
+        - kind
+        - source
+        - chartId
+        - danId
+        - course
+        - clear
+        - count
+        - series
+        - stage
+      type: object
+    RewardRuleChart:
+      additionalProperties: false
+      description: The chart of a `chart_clear` rule.
+      properties:
+        gone:
+          description: The chart is no longer published; nobody can meet the rule any more.
+          type: boolean
+        id:
+          type: string
+        title:
+          description: Empty when the chart no longer exists.
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          type: object
+      required:
+        - id
+        - title
+        - titleTranslations
+        - gone
+      type: object
+    RewardRuleDan:
+      additionalProperties: false
+      description: The 段位 course of a `dan_clear` rule. Nobody meets the rule while it is gone or not fixed.
+      properties:
+        code:
+          description: The course's code; empty when it no longer exists.
+          type: string
+        fixed:
+          description: Whether the course's songs are fixed.
+          type: boolean
+        gone:
+          description: The course was deleted or is no longer published.
+          type: boolean
+        id:
+          type: string
+        title:
+          additionalProperties: true
+          description: The course's title as the source stores it (by language); `{}` when the course no longer exists.
+          type: object
+      required:
+        - id
+        - title
+        - code
+        - fixed
+        - gone
+      type: object
     Title:
       additionalProperties: false
       description: 'One title. A private title is its maker''s alone: they hold it, change it as they like, and nobody else can be given it. A public one stands in the catalog and only title managers decide who gets it.'
@@ -5355,6 +5388,218 @@ components:
         - layers
         - visibility
         - ownerId
+      type: object
+    TitleBody:
+      additionalProperties: false
+      description: A title as a request gives it.
+      properties:
+        description:
+          maxLength: 500
+          type: string
+        layers:
+          $ref: '#/components/schemas/LayersInput'
+        name:
+          description: Trimmed; 1 to 40 characters.
+          maxLength: 40
+          type: string
+        nameTranslations:
+          additionalProperties: false
+          description: The name in other languages; keys `zh-Hans`, `en`, `ja`, `ko` only, each at most 40 characters.
+          properties:
+            en:
+              maxLength: 40
+              type: string
+            ja:
+              maxLength: 40
+              type: string
+            ko:
+              maxLength: 40
+              type: string
+            zh-Hans:
+              maxLength: 40
+              type: string
+          type: object
+      required:
+        - name
+        - layers
+      type: object
+    TitleItem:
+      additionalProperties: false
+      description: A part titles are made of. Its file is `nameplate/items/<hash>.otanim` under the distribution root (see GET /distribution/source).
+      properties:
+        hash:
+          description: The SHA-256 of its file.
+          pattern: ^[0-9a-f]{64}$
+          type: string
+        id:
+          description: The part's number, which a request picks it by.
+          format: int64
+          type: integer
+        kind:
+          description: Whose plate it is cut for; a title may be made only of `player` parts.
+          enum:
+            - player
+            - ai
+          type: string
+        name:
+          description: Unique within its type; a title's layers name the part `<type>/<name>`.
+          type: string
+        nameTranslations:
+          additionalProperties: true
+          description: The part's display name by language.
+          type: object
+        source:
+          description: 'Where it comes from: the arcade''s set, or made for this game.'
+          enum:
+            - arcade
+            - custom
+          type: string
+        type:
+          enum:
+            - band
+            - effect
+            - icon
+          type: string
+      required:
+        - id
+        - type
+        - name
+        - kind
+        - source
+        - nameTranslations
+        - hash
+      type: object
+    TitleNotice:
+      additionalProperties: false
+      description: One thing a player is told about titles.
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        data:
+          additionalProperties: true
+          description: 'What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.'
+          type: object
+        id:
+          format: int64
+          type: integer
+        kind:
+          description: 'What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title.'
+          enum:
+            - review_requested
+            - review_approved
+            - review_returned
+            - title_removed
+          type: string
+        read:
+          type: boolean
+      required:
+        - id
+        - kind
+        - data
+        - read
+        - createdAt
+      type: object
+    TitlePreset:
+      additionalProperties: false
+      description: A look a title's maker starts from.
+      properties:
+        id:
+          format: int64
+          type: integer
+        kind:
+          enum:
+            - player
+            - ai
+          type: string
+        layers:
+          $ref: '#/components/schemas/Layers'
+        name:
+          description: Unique within its kind.
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - layers
+      type: object
+    TitleReview:
+      additionalProperties: false
+      description: 'A maker''s request that the title managers review a title of theirs: to make a private one public (`publish`), or to change a public one (`change`). It holds the title as asked for. A manager approves it, which copies the name, description and look onto the title and makes it public, or returns it, either way with a reply.'
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          description: When it was decided or withdrawn; null while pending.
+          format: date-time
+          type:
+            - string
+            - "null"
+        description:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - publish
+            - change
+          type: string
+        layers:
+          $ref: '#/components/schemas/Layers'
+        name:
+          description: The title's name as asked for.
+          type: string
+        nameTranslations:
+          additionalProperties:
+            type: string
+          type: object
+        reply:
+          description: The manager's reply; empty until decided.
+          type: string
+        request:
+          description: What the maker tells the managers.
+          type: string
+        status:
+          enum:
+            - pending
+            - approved
+            - returned
+            - withdrawn
+          type: string
+        titleId:
+          type: string
+        userId:
+          description: The maker who asked.
+          type: string
+      required:
+        - id
+        - titleId
+        - userId
+        - kind
+        - name
+        - nameTranslations
+        - description
+        - layers
+        - request
+        - status
+        - reply
+        - createdAt
+        - decidedAt
+      type: object
+    UpdateMyNameplateInputBody:
+      additionalProperties: false
+      properties:
+        showDan:
+          description: Whether the plate shows the player's highest 段位.
+          type: boolean
+        titleId:
+          description: A title the player holds; null or absent for none.
+          type:
+            - string
+            - "null"
+      required:
+        - showDan
       type: object
     UserDirectory:
       additionalProperties: false
@@ -6428,580 +6673,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /users/{id}/dans:
-    get:
-      operationId: listUserDans
-      tags:
-        - Players
-      summary: List a player's dan badges
-      description: The player's best result of each 段位 (highest first) and their latest 50 段位 attempts that asked for awards (newest first).
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The player's badges and attempt history
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - badges
-                  - history
-                properties:
-                  badges:
-                    type: array
-                    description: One badge per 段位 reached, highest first.
-                    items:
-                      $ref: "#/components/schemas/DanBadge"
-                  history:
-                    type: array
-                    description: At most 50 attempts, newest first.
-                    items:
-                      $ref: "#/components/schemas/AwardRecord"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /titles:
-    get:
-      operationId: listTitles
-      tags:
-        - Titles
-      summary: List the public title catalog
-      description: "Every public title (the title managers' own first, then by creation), the rules that give titles and parts of the Don by themselves, and each source's category IDs, which a category rule names. Private titles are not listed. Readable from any website (`Access-Control-Allow-Origin: *`)."
-      security: []
-      parameters: []
-      responses:
-        "200":
-          description: The title catalog
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListTitlesResponse"
-  /title/items:
-    get:
-      operationId: listTitleItems
-      tags:
-        - Titles
-      summary: List title parts and presets
-      description: "Every part a title can be made of (bands, effects, icons) and every preset look a title's maker can start from, each in the order they were added. Readable from any website (`Access-Control-Allow-Origin: *`)."
-      security: []
-      parameters: []
-      responses:
-        "200":
-          description: The parts and presets
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - presets
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/TitleItem"
-                  presets:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/TitlePreset"
-  /users/{id}/titles:
-    get:
-      operationId: listUserTitles
-      tags:
-        - Titles
-      summary: List the titles a player holds
-      description: The titles the player holds, most recently granted first, each with what gave it.
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The player's account ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-      responses:
-        "200":
-          description: The held titles
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - titles
-                properties:
-                  titles:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/HeldTitle"
-        "404":
-          description: "`USER_NOT_FOUND` (malformed ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/titles:
-    get:
-      operationId: listMyTitles
-      tags:
-        - Titles
-      summary: List the titles I made
-      description: The titles the signed-in player made, newest first, each with the latest request for its review, and how many of their places for private titles are taken.
-      security:
-        - session: []
-      parameters: []
-      responses:
-        "200":
-          description: The player's own titles
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - titles
-                  - limit
-                  - used
-                properties:
-                  titles:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/OwnTitle"
-                  limit:
-                    type: integer
-                    description: How many private titles a player may keep (5).
-                  used:
-                    type: integer
-                    description: How many private titles the player has now.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-    post:
-      operationId: createMyTitle
-      tags:
-        - Titles
-      summary: Create a private title
-      description: The signed-in player makes a title. It is private, they hold it at once, and its ID is assigned by the server. A player keeps at most five private titles; one that a review made public no longer takes a place.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TitleBody"
-      responses:
-        "201":
-          description: The title made
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Title"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TITLE_LIMIT_REACHED` (already five private titles)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TITLE_INVALID` (name, translations, description or layers invalid), `TITLE_PART_UNKNOWN` (a part picked does not exist, is of another layer, or is not cut for a player's plate)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/titles/{id}:
-    put:
-      operationId: updateMyTitle
-      tags:
-        - Titles
-      summary: Change a private title I made
-      description: The maker changes a private title of theirs, as often as they like, but not while a review of it is pending. A public title changes only by a review of the change (`POST /me/titles/{id}/reviews`).
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The title's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TitleBody"
-      responses:
-        "200":
-          description: The title as changed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Title"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TITLE_NOT_FOUND` (no such title made by the caller)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TITLE_PUBLIC` (the title is public), `TITLE_REVIEW_PENDING` (a review of it is pending)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TITLE_INVALID`, `TITLE_PART_UNKNOWN`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteMyTitle
-      tags:
-        - Titles
-      summary: Delete a private title I made
-      description: The maker removes a private title of theirs, and with it a pending request for its review. A public title, which other players may hold, is removed only by a title manager.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The title's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Deleted
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale), `TITLE_PUBLIC` (the title is public)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TITLE_NOT_FOUND` (no such title made by the caller)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/titles/{id}/reviews:
-    post:
-      operationId: createMyTitleReview
-      tags:
-        - Titles
-      summary: Request a review of my title
-      description: "The maker asks the title managers to review a title of theirs. For a private title send only `request`: it asks that the title be made public as it is (kind `publish`). For a public title send `request` with the full new `name`, `nameTranslations`, `description` and `layers`: it asks that the title be changed to this (kind `change`). One pending request at a time for a title. The title managers are notified."
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The title's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateMyTitleReviewRequest"
-      responses:
-        "201":
-          description: The request made
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TitleReview"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`TITLE_NOT_FOUND` (no such title made by the caller)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`TITLE_REVIEW_PENDING` (the title already has a pending request)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`REVIEW_INVALID` (`request` empty or over 500 characters, or title fields sent for a private title), `TITLE_INVALID`, `TITLE_PART_UNKNOWN` (the change asked for a public title is invalid)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/title-reviews/{id}:
-    delete:
-      operationId: withdrawMyTitleReview
-      tags:
-        - Titles
-      summary: Withdraw a pending title review
-      description: The maker takes back a request for review that is still pending; its status becomes `withdrawn` and the title can be changed again.
-      security:
-        - session: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The review request's ID.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Withdrawn
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`REVIEW_NOT_FOUND` (no such pending request of the caller's)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/title-notices:
-    get:
-      operationId: listMyTitleNotices
-      tags:
-        - Titles
-      summary: List my title notices
-      description: What the signed-in player was told about titles (review requests, decisions, removals), newest first, 30 a page, with how many there are and how many are unread.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of notices
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                  - total
-                  - unread
-                  - page
-                  - pageSize
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/TitleNotice"
-                  total:
-                    type: integer
-                    description: All of the player's notices.
-                  unread:
-                    type: integer
-                    description: How many of them are unread.
-                  page:
-                    type: integer
-                  pageSize:
-                    type: integer
-                    description: Always 30.
-        "400":
-          description: "`QUERY_INVALID` (`page` invalid)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-  /me/title-notices/unread:
-    get:
-      operationId: countMyUnreadTitleNotices
-      tags:
-        - Titles
-      summary: Count my unread title notices
-      description: How many title notices the signed-in player has not read.
-      security:
-        - session: []
-      parameters: []
-      responses:
-        "200":
-          description: The unread count
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - count
-                properties:
-                  count:
-                    type: integer
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-  /me/title-notices/read:
-    post:
-      operationId: readMyTitleNotices
-      tags:
-        - Titles
-      summary: Mark all my title notices read
-      description: Marks every title notice of the signed-in player as read. Takes no body.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Marked
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /me/nameplate:
-    put:
-      operationId: updateMyNameplate
-      tags:
-        - Nameplates
-      summary: Choose what my nameplate wears
-      description: The signed-in player wears one of the titles they hold, or none, and shows or hides their 段位.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - showDan
-              properties:
-                titleId:
-                  type:
-                    - string
-                    - "null"
-                  description: A title the player holds; null or absent for none.
-                showDan:
-                  type: boolean
-                  description: Whether the plate shows the player's highest 段位.
-      responses:
-        "200":
-          description: The nameplate as now worn
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Nameplate"
-        "400":
-          description: "`REQUEST_INVALID` (`showDan` missing)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`TITLE_NOT_HELD`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /nameplate/set:
-    get:
-      operationId: getNameplateSet
-      tags:
-        - Nameplates
-      summary: Get the nameplate layout and files
-      description: "Everything a nameplate is drawn from: the plate's layouts, and where the pictures of the plate and of every title part are. Readable from any website (`Access-Control-Allow-Origin: *`)."
-      security: []
-      parameters: []
-      responses:
-        "200":
-          description: The nameplate set
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/NameplateSet"
   /nameplate-art/catalog:
     get:
       operationId: getNameplateArtCatalog
@@ -13581,6 +13252,397 @@ paths:
       summary: List featured playlists
       tags:
         - Site
+  /me/nameplate:
+    put:
+      description: The signed-in player wears one of the titles they hold, or none, and shows or hides their 段位.
+      operationId: updateMyNameplate
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyNameplateInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Nameplate'
+          description: The nameplate as now worn
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REQUEST_INVALID` (`showDan` missing)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_NOT_HELD`'
+      security:
+        - session: []
+      summary: Choose what my nameplate wears
+      tags:
+        - Nameplates
+  /me/title-notices:
+    get:
+      description: What the signed-in player was told about titles (review requests, decisions, removals), newest first, 30 a page, with how many there are and how many are unread.
+      operationId: listMyTitleNotices
+      parameters:
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMyTitleNoticesResponse'
+          description: One page of notices
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (`page` invalid)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List my title notices
+      tags:
+        - Titles
+  /me/title-notices/read:
+    post:
+      description: Marks every title notice of the signed-in player as read. Takes no body.
+      operationId: readMyTitleNotices
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Marked
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: Mark all my title notices read
+      tags:
+        - Titles
+  /me/title-notices/unread:
+    get:
+      description: How many title notices the signed-in player has not read.
+      operationId: countMyUnreadTitleNotices
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountMyUnreadTitleNoticesResponse'
+          description: The unread count
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: Count my unread title notices
+      tags:
+        - Titles
+  /me/title-reviews/{id}:
+    delete:
+      description: The maker takes back a request for review that is still pending; its status becomes `withdrawn` and the title can be changed again.
+      operationId: withdrawMyTitleReview
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The review request's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The review request's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Withdrawn
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REVIEW_NOT_FOUND` (no such pending request of the caller''s)'
+      security:
+        - session: []
+      summary: Withdraw a pending title review
+      tags:
+        - Titles
+  /me/titles:
+    get:
+      description: The titles the signed-in player made, newest first, each with the latest request for its review, and how many of their places for private titles are taken.
+      operationId: listMyTitles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMyTitlesResponse'
+          description: The player's own titles
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List the titles I made
+      tags:
+        - Titles
+    post:
+      description: The signed-in player makes a title. It is private, they hold it at once, and its ID is assigned by the server. A player keeps at most five private titles; one that a review made public no longer takes a place.
+      operationId: createMyTitle
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TitleBody'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Title'
+          description: The title made
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_LIMIT_REACHED` (already five private titles)'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_INVALID` (name, translations, description or layers invalid), `TITLE_PART_UNKNOWN` (a part picked does not exist, is of another layer, or is not cut for a player''s plate)'
+      security:
+        - session: []
+      summary: Create a private title
+      tags:
+        - Titles
+  /me/titles/{id}:
+    delete:
+      description: The maker removes a private title of theirs, and with it a pending request for its review. A public title, which other players may hold, is removed only by a title manager.
+      operationId: deleteMyTitle
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The title's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The title's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Deleted
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale), `TITLE_PUBLIC` (the title is public)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_NOT_FOUND` (no such title made by the caller)'
+      security:
+        - session: []
+      summary: Delete a private title I made
+      tags:
+        - Titles
+    put:
+      description: The maker changes a private title of theirs, as often as they like, but not while a review of it is pending. A public title changes only by a review of the change (`POST /me/titles/{id}/reviews`).
+      operationId: updateMyTitle
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The title's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The title's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TitleBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Title'
+          description: The title as changed
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_NOT_FOUND` (no such title made by the caller)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_PUBLIC` (the title is public), `TITLE_REVIEW_PENDING` (a review of it is pending)'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_INVALID`, `TITLE_PART_UNKNOWN`'
+      security:
+        - session: []
+      summary: Change a private title I made
+      tags:
+        - Titles
+  /me/titles/{id}/reviews:
+    post:
+      description: 'The maker asks the title managers to review a title of theirs. For a private title send only `request`: it asks that the title be made public as it is (kind `publish`). For a public title send `request` with the full new `name`, `nameTranslations`, `description` and `layers`: it asks that the title be changed to this (kind `change`). One pending request at a time for a title. The title managers are notified.'
+      operationId: createMyTitleReview
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The title's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The title's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMyTitleReviewRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TitleReview'
+          description: The request made
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_NOT_FOUND` (no such title made by the caller)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`TITLE_REVIEW_PENDING` (the title already has a pending request)'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REVIEW_INVALID` (`request` empty or over 500 characters, or title fields sent for a private title), `TITLE_INVALID`, `TITLE_PART_UNKNOWN` (the change asked for a public title is invalid)'
+      security:
+        - session: []
+      summary: Request a review of my title
+      tags:
+        - Titles
+  /nameplate/set:
+    get:
+      description: 'Everything a nameplate is drawn from: the plate''s layouts, and where the pictures of the plate and of every title part are. Readable from any website (`Access-Control-Allow-Origin: *`).'
+      operationId: getNameplateSet
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NameplateSet'
+          description: The nameplate set
+      security: []
+      summary: Get the nameplate layout and files
+      tags:
+        - Nameplates
   /nameplates:
     get:
       description: 'The titles and 段位 of up to 100 players at once, keyed by player ID. The account center is not asked: `nickname` and `avatarPath` are always empty here. Readable from any website (`Access-Control-Allow-Origin: *`).'
@@ -13610,6 +13672,36 @@ paths:
       summary: Get several players' nameplates
       tags:
         - Nameplates
+  /title/items:
+    get:
+      description: 'Every part a title can be made of (bands, effects, icons) and every preset look a title''s maker can start from, each in the order they were added. Readable from any website (`Access-Control-Allow-Origin: *`).'
+      operationId: listTitleItems
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTitleItemsResponse'
+          description: The parts and presets
+      security: []
+      summary: List title parts and presets
+      tags:
+        - Titles
+  /titles:
+    get:
+      description: 'Every public title (the title managers'' own first, then by creation), the rules that give titles and parts of the Don by themselves, and each source''s category IDs, which a category rule names. Private titles are not listed. Readable from any website (`Access-Control-Allow-Origin: *`).'
+      operationId: listTitles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTitlesResponse'
+          description: The title catalog
+      security: []
+      summary: List the public title catalog
+      tags:
+        - Titles
   /users:
     get:
       description: 'The site''s players (the built-in system account excluded), each with what they did on all sources together. With `q`, only the players the account center finds for that text. Nicknames and avatars come from the account center; when it does not answer, the players are still listed with `nickname: null` and `profilesAvailable` is false.'
@@ -13706,6 +13798,35 @@ paths:
         - {}
         - session: []
       summary: Get a player's profile
+      tags:
+        - Players
+  /users/{id}/dans:
+    get:
+      description: The player's best result of each 段位 (highest first) and their latest 50 段位 attempts that asked for awards (newest first).
+      operationId: listUserDans
+      parameters:
+        - description: The player's account ID (32 lowercase hexadecimal digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID (32 lowercase hexadecimal digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListUserDansResponse'
+          description: The player's badges and attempt history
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` (malformed ID)'
+      security: []
+      summary: List a player's dan badges
       tags:
         - Players
   /users/{id}/follow:
@@ -13826,6 +13947,35 @@ paths:
       summary: Get a player's nameplate
       tags:
         - Nameplates
+  /users/{id}/titles:
+    get:
+      description: The titles the player holds, most recently granted first, each with what gave it.
+      operationId: listUserTitles
+      parameters:
+        - description: The player's account ID (32 lowercase hexadecimal digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The player's account ID (32 lowercase hexadecimal digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListUserTitlesResponse'
+          description: The held titles
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` (malformed ID)'
+      security: []
+      summary: List the titles a player holds
+      tags:
+        - Titles
   /sources/{source}/upload-rules:
     get:
       description: The limits and formats an upload is judged by, for a client to check files before sending them. `validationVersion` names the TJA rules in force; it is also in every error of a source route.

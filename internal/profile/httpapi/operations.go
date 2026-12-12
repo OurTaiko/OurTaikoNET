@@ -23,6 +23,8 @@ func init() {
 // contracts/openapi.yaml is generated from these declarations (internal/apispec).
 func (s *Server) Operations(api huma.API) {
 	s.playerOperations(api)
+	s.titleOperations(api)
+	s.myTitleOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "listActivity",
 		Method:      http.MethodGet,

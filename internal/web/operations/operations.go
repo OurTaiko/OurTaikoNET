@@ -19,13 +19,21 @@
 //   - A problem is returned as a *web.Problem; the codes an operation answers are listed in
 //     its Responses with Problem, never in Errors. Any other error is logged and answered 503.
 //   - A list answers [] when empty, never null: a list is not described as nullable.
+//   - A request body is read strictly (a field its type lacks is REQUEST_INVALID) but not
+//     checked against its schema: the handler checks it and answers with its own codes, as the
+//     routes written by hand do, and its schema describes those checks (maxLength, minimum…).
+//     Parameters are checked against their schemas (QUERY_INVALID).
 //   - A route anyone may call has Security Public; a paged list embeds Page.
+//   - A struct of an input or answer embeds exported types only: huma does not see the fields
+//     of an unexported one (Register refuses it).
 //   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
 //     scalars only); a json.RawMessage of an object values:"<type of its values>" (tagged).
 package operations
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"maps"
@@ -51,7 +59,15 @@ type Config struct {
 
 var jsonFormat = huma.Format{
 	Marshal:   web.EncodeJSON,
-	Unmarshal: huma.DefaultJSONFormat.Unmarshal,
+	Unmarshal: strictJSON,
+}
+
+// strictJSON reads a request body as web.Problems.Decode does: a field the type does not have
+// is an error.
+func strictJSON(data []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	return d.Decode(v)
 }
 
 // New is the API of the routes a part of the site declares on mux. The routes' paths are
@@ -114,10 +130,51 @@ func Register[I, O any](api huma.API, op huma.Operation, handler func(context.Co
 	if len(op.Errors) > 0 {
 		panic(op.OperationID + ": list problems in Responses with operations.Problem, not in Errors")
 	}
+	if t := hiddenEmbedding(reflect.TypeFor[I](), reflect.TypeFor[O]()); t != "" {
+		panic(op.OperationID + ": " + t + " embeds an unexported struct, which huma leaves out of the document and the input; export it")
+	}
 	if op.MaxBodyBytes == 0 {
 		op.MaxBodyBytes = MaxBodyBytes
 	}
+	// The handler checks its body itself and answers with its own codes; the schema says what
+	// it checks. Parameters are checked by their schemas.
+	op.SkipValidateBody = true
 	huma.Register(api, op, handler)
+}
+
+// hiddenEmbedding is the first struct reachable from types that embeds an unexported struct
+// type, "" when none does. encoding/json reads and writes the fields of such a struct as its
+// embedder's own; huma does not see them.
+func hiddenEmbedding(types ...reflect.Type) string {
+	seen := map[reflect.Type]bool{}
+	var walk func(reflect.Type) string
+	walk = func(t reflect.Type) string {
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct || seen[t] {
+			return ""
+		}
+		seen[t] = true
+		for i := range t.NumField() {
+			f := t.Field(i)
+			if f.Anonymous && !f.IsExported() && f.Tag.Get("json") != "-" {
+				return t.String()
+			}
+			if f.IsExported() || f.Anonymous {
+				if found := walk(f.Type); found != "" {
+					return found
+				}
+			}
+		}
+		return ""
+	}
+	for _, t := range types {
+		if found := walk(t); found != "" {
+			return found
+		}
+	}
+	return ""
 }
 
 // Problem describes an answer of problems in an operation's Responses: description names
@@ -148,6 +205,32 @@ var Unauthorized = &huma.Response{Ref: "#/components/responses/Unauthorized"}
 // (components.parameters.CsrfToken); the part checks it with the session, so a request
 // without it is a 403, not a 400.
 var CSRF = &huma.Param{Ref: "#/components/parameters/CsrfToken"}
+
+// OK is the answer of a route that has nothing else to say: {"ok": true}.
+type OK struct {
+	OK bool `json:"ok" const:"true"`
+}
+
+// Done answers OK.
+func Done() (*Answer[OK], error) { return With(OK{true}), nil }
+
+// WithSession is op for a route that needs a website session: Security Session and its 401,
+// and, for a route that writes (csrf), the CSRF header and its 403, unless op describes its 403
+// itself (with CSRF_INVALID among its codes).
+func WithSession(op huma.Operation, csrf bool) huma.Operation {
+	op.Security = Session
+	if op.Responses == nil {
+		op.Responses = map[string]*huma.Response{}
+	}
+	op.Responses["401"] = Unauthorized
+	if csrf {
+		op.Parameters = append([]*huma.Param{CSRF}, op.Parameters...)
+		if op.Responses["403"] == nil {
+			op.Responses["403"] = Problem("`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)")
+		}
+	}
+	return op
+}
 
 // Answer is an operation's answer of a body alone.
 type Answer[T any] struct{ Body T }
@@ -188,8 +271,8 @@ func described(registry huma.Registry) {
 // tagged describes the fields huma cannot from their Go types alone:
 //   - null:"true", a pointer to a struct: its object or null (huma's nullable tag is for
 //     scalars only);
-//   - values:"<type>", a json.RawMessage holding an object: an object of values of that type,
-//     such as the translations of a name kept as their JSON.
+//   - values:"<type>", a json.RawMessage holding an object: an object of values of that type
+//     (any: of any), such as the translations of a name kept as their JSON.
 func tagged(registry huma.Registry) {
 	for name, s := range registry.Map() {
 		t := registry.TypeFromRef("#/components/schemas/" + name)
@@ -206,7 +289,11 @@ func tagged(registry huma.Registry) {
 				s.Properties[json] = &huma.Schema{Description: p.Description,
 					OneOf: []*huma.Schema{{Ref: p.Ref}, {Type: "null"}}}
 			}
-			if values := tag.Get("values"); values != "" {
+			switch values := tag.Get("values"); values {
+			case "":
+			case "any":
+				p.Type, p.AdditionalProperties = "object", true
+			default:
 				p.Type, p.AdditionalProperties = "object", &huma.Schema{Type: values}
 			}
 		}
@@ -237,7 +324,11 @@ func fieldTags(t reflect.Type) map[string]reflect.StructTag {
 }
 
 func schemaName(t reflect.Type, hint string) string {
-	if name, ok := names.Load(t); ok {
+	named := t
+	for named.Kind() == reflect.Pointer {
+		named = named.Elem()
+	}
+	if name, ok := names.Load(named); ok {
 		return name.(string)
 	}
 	return huma.DefaultSchemaNamer(t, hint)
@@ -275,6 +366,7 @@ func init() {
 	// that description is not the document's Problem, written by hand, which an operation's
 	// problems refer to (Problem).
 	Named(web.Problem{}, "UnusedHumaProblem")
+	Named(OK{}, "Ok")
 	// A list is answered [] when empty, never null (an answer's nil slice is a bug the
 	// backend's tests find: apidoc compares answers with the document).
 	huma.DefaultArrayNullable = false

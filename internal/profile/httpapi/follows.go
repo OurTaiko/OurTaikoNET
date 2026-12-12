@@ -28,13 +28,13 @@ func (s *Server) follows(ctx context.Context, id, viewer string) (Follows, error
 // followUser is PUT /api/users/{id}/follow: the signed-in player follows the player. It may
 // be repeated. Nobody follows themselves or the system user, and a player the account center
 // does not know cannot be followed. It answers the player's Follows.
-func (s *Server) followUser(ctx context.Context, in *playerID) (*operations.Answer[Follows], error) {
+func (s *Server) followUser(ctx context.Context, in *PlayerRef) (*operations.Answer[Follows], error) {
 	return s.setFollow(ctx, in.ID, true)
 }
 
 // unfollowUser is DELETE /api/users/{id}/follow: the signed-in player stops following the
 // player, as followUser.
-func (s *Server) unfollowUser(ctx context.Context, in *playerID) (*operations.Answer[Follows], error) {
+func (s *Server) unfollowUser(ctx context.Context, in *PlayerRef) (*operations.Answer[Follows], error) {
 	return s.setFollow(ctx, in.ID, false)
 }
 

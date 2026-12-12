@@ -237,24 +237,20 @@ func (s *Server) playerOperations(api huma.API) {
 			"404": operations.Problem("`USER_NOT_FOUND` (malformed ID, the system account, or no such active account)"),
 		},
 	}, s.userProfile)
-	follow := func(id, method, summary, description, notFound string, handler func(context.Context, *playerID) (*operations.Answer[Follows], error)) {
-		operations.Register(api, huma.Operation{
+	follow := func(id, method, summary, description, notFound string, handler func(context.Context, *PlayerRef) (*operations.Answer[Follows], error)) {
+		operations.Register(api, operations.WithSession(huma.Operation{
 			OperationID: id,
 			Method:      method,
 			Path:        "/users/{id}/follow",
 			Tags:        []string{"Players"},
 			Summary:     summary,
 			Description: description,
-			Security:    operations.Session,
-			Parameters:  []*huma.Param{operations.CSRF},
 			Responses: map[string]*huma.Response{
 				"200": {Description: "The player's follow counts as the caller now sees them"},
-				"401": operations.Unauthorized,
-				"403": operations.Problem("`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"),
 				"404": operations.Problem(notFound),
 				"422": operations.Problem("`FOLLOW_SELF`"),
 			},
-		}, handler)
+		}, true), handler)
 	}
 	follow("followUser", http.MethodPut, "Follow a player", "The signed-in player follows the player. May be repeated. Nobody follows themselves or the system account, and a player the account center does not know cannot be followed.", "`USER_NOT_FOUND`", s.followUser)
 	follow("unfollowUser", http.MethodDelete, "Stop following a player", "The signed-in player stops following the player. May be repeated.", "`USER_NOT_FOUND` (malformed ID or the system account)", s.unfollowUser)

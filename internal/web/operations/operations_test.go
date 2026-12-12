@@ -99,7 +99,7 @@ func TestProblemsAsProblems(t *testing.T) {
 		{"malformed body", "PUT", "/api/items", "application/json", `{`, 400, "REQUEST_INVALID"},
 		{"unknown field", "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":1,"x":1}`, 400, "REQUEST_INVALID"},
 		{"wrong type", "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":"1"}`, 400, "REQUEST_INVALID"},
-		{"missing field", "PUT", "/api/items", "application/json", `{"name":"a","tags":[]}`, 400, "REQUEST_INVALID"},
+		{"no body", "PUT", "/api/items", "application/json", ``, 400, "REQUEST_INVALID"},
 		{"bad query", "PUT", "/api/items?page=0", "application/json", `{"name":"a","tags":[],"score":1}`, 400, "QUERY_INVALID"},
 		{"not a number", "PUT", "/api/items?page=x", "application/json", `{"name":"a","tags":[],"score":1}`, 400, "QUERY_INVALID"},
 		{"too large", "PUT", "/api/items", "application/json", big, 413, "REQUEST_TOO_LARGE"},
@@ -124,6 +124,10 @@ func TestProblemsAsProblems(t *testing.T) {
 	}
 	if w := do(h, "PUT", "/api/items", "application/json", `{"name":"a","tags":[],"score":1}`); w.Code != 200 {
 		t.Fatalf("a good request: %d %s", w.Code, w.Body)
+	}
+	// The schema describes the body; the handler checks it, so a field left out reaches it.
+	if w := do(h, "PUT", "/api/items", "application/json", `{"name":"a"}`); w.Code != 200 || w.Body.String() != `{"name":"a","tags":null,"score":0}`+"\n" {
+		t.Fatalf("a body the handler checks: %d %s", w.Code, w.Body)
 	}
 	if w := do(h, "PUT", "/api/items?page=0", "application/json", `{"name":"a","tags":[],"score":1}`); message(t, w.Body.Bytes()) != "参数 page 不正确" {
 		t.Fatalf("the message does not name the parameter: %s", w.Body)
@@ -220,4 +224,24 @@ func TestTaggedFields(t *testing.T) {
 	if plain := s.Properties["plain"]; plain.Ref == "" || plain.OneOf != nil {
 		t.Fatalf("plain: %+v", plain)
 	}
+}
+
+type hiddenPart struct {
+	N int `json:"n"`
+}
+
+type hidingAnswer struct {
+	hiddenPart
+	M int `json:"m"`
+}
+
+// A struct that embeds an unexported one is refused: huma would leave its fields out.
+func TestHiddenEmbeddingRefused(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("registered")
+		}
+	}()
+	Register(New(http.NewServeMux(), Config{}), huma.Operation{OperationID: "getHiding", Method: http.MethodGet, Path: "/hiding"},
+		func(context.Context, *struct{}) (*Answer[[]hidingAnswer], error) { return nil, nil })
 }
