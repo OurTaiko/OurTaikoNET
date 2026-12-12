@@ -1246,6 +1246,8 @@
     "closeReplay": "リプレイを閉じる",
     "noReplay": "このスコアにはリプレイが保存されていません。",
     "copyLink": "リンクをコピー",
+    "savePicture": "画像として保存",
+    "pictureFailed": "画像を作成できませんでした。",
     "linkCopied": "スコアのリンクをコピーしました。",
     "copyFailed": "コピーできませんでした。アドレスバーからコピーしてください。",
     "fullLeaderboard": "ランキング全体",

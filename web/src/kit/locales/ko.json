@@ -1246,6 +1246,8 @@
     "closeReplay": "리플레이 닫기",
     "noReplay": "이 기록에는 저장된 리플레이가 없습니다.",
     "copyLink": "링크 복사",
+    "savePicture": "이미지로 저장",
+    "pictureFailed": "이미지를 만들지 못했습니다.",
     "linkCopied": "기록 링크를 복사했습니다.",
     "copyFailed": "복사하지 못했습니다. 주소창에서 복사해 주세요.",
     "fullLeaderboard": "전체 랭킹",

@@ -1246,6 +1246,8 @@
     "closeReplay": "收起回放",
     "noReplay": "这条成绩没有保存回放。",
     "copyLink": "复制链接",
+    "savePicture": "保存成绩图片",
+    "pictureFailed": "成绩图片生成失败。",
     "linkCopied": "已复制成绩链接。",
     "copyFailed": "复制失败，请从地址栏复制。",
     "fullLeaderboard": "完整排行榜",

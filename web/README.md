@@ -63,7 +63,8 @@ same song. Small covers, as in the rows, leave the name out.
 
 The floating Don stays between the fixed navigation bars, including after a resize or when
 restoring a position saved on a different screen. Dragging it saves the new position.
-The settings sheet lets a signed-in player hide it (it is then not fetched at all) or send it
+Let go within reach of a side of the window, it goes to that side at the corner's margin
+(`buddyPosition`'s `settle`). The settings sheet lets a signed-in player hide it (it is then not fetched at all) or send it
 back to its corner (`src/kit/shell/buddy-setting.ts`).
 Tempo labels in cards, details and upload previews show at most three decimal places.
 The original BPM is retained for editing and playback.
@@ -108,6 +109,11 @@ the makers they follow, of both sources together
 has the same as a filter, left out of a visitor's request like the one for progress. A follower
 is told of a followed maker's new chart in the notification centre (`followed_chart`), which
 can be turned off with the other kinds.
+
+A play's page saves the play as a picture (`src/kit/score-card.ts`): the song, the difficulty,
+the player, the score with its crown, the judgements and where it stands, drawn in the browser
+on a 1200 by 630 canvas and saved as a PNG. It has no cover on it: a picture from another
+address would bar the canvas from being saved.
 
 ## Running
 

@@ -1259,6 +1259,8 @@
     "closeReplay": "Close replay",
     "noReplay": "No replay was kept for this play.",
     "copyLink": "Copy link",
+    "savePicture": "Save as picture",
+    "pictureFailed": "The picture could not be made.",
     "linkCopied": "Link to this score copied.",
     "copyFailed": "Couldn't copy. Copy the address from the address bar.",
     "fullLeaderboard": "Full leaderboard",
