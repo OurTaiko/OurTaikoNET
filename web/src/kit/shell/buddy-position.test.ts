@@ -39,6 +39,25 @@ describe('the resting or dragged Don', () => {
     expect(buddyPosition(phone, aspect, below.spot)).toEqual(below)
   })
 
+  it("goes to the side it is let go near, at the corner's margin, and stays where it is elsewhere", () => {
+    const size = 120 * aspect
+    const left = buddyPosition(desktop, aspect, null, { x: 30, y: 400 }, true)
+    expect(left.x).toBe(24)
+    const right = buddyPosition(
+      desktop,
+      aspect,
+      null,
+      { x: desktop.width - size - 40, y: 400 },
+      true,
+    )
+    expect(right.spot.right).toBe(24)
+    const middle = buddyPosition(desktop, aspect, null, { x: 700, y: 400 }, true)
+    expect(middle.x).toBe(700)
+    // While it is dragged it follows the pointer to the very edge.
+    expect(buddyPosition(desktop, aspect, null, { x: 30, y: 400 }).x).toBe(30)
+    expect(buddyPosition(phone, aspect, null, { x: 5, y: 300 }, true).x).toBe(16)
+  })
+
   it('shrinks the Don to fit between both bars in a short viewport', () => {
     const short = { ...phone, height: 220 }
     const { y, size } = buddyPosition(short, aspect, null)

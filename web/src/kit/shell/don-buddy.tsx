@@ -201,8 +201,10 @@ export default function DonBuddy({
     press.current = null
     if (!dragAt) return
     if (event.type === 'pointerup') {
-      setSpot(corner.spot)
-      keepSpot(corner.spot)
+      // Let go near a side, it goes to that side (buddyPosition's settle).
+      const { spot: put } = buddyPosition(viewport, WIDE, spot, dragAt, true)
+      setSpot(put)
+      keepSpot(put)
     }
     setDragAt(null)
   }
