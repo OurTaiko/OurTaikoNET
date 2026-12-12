@@ -1053,6 +1053,12 @@
     "lyricsUnreadable": "歌詞ファイルの文字コードを判別できないか、空または 1 MiB を超えています"
   },
   "shell": {
+    "searchAll": "曲・プレイリスト・プレイヤーを検索",
+    "recentSearches": "最近の検索",
+    "clearSearches": "消去",
+    "allResults": "「{{q}}」のすべての結果を見る",
+    "suggestions": "検索候補",
+    "noSuggestions": "一致する曲はありません",
     "home": "ホーム",
     "songs": "楽曲",
     "browse": "さがす",

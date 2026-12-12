@@ -1065,6 +1065,12 @@
     "lyricsUnreadable": "The lyric file’s encoding could not be detected, or it is empty or over 1 MiB"
   },
   "shell": {
+    "searchAll": "Search songs, playlists, players",
+    "recentSearches": "Recent searches",
+    "clearSearches": "Clear",
+    "allResults": "All results for “{{q}}”",
+    "suggestions": "Suggestions",
+    "noSuggestions": "No matching songs",
     "home": "Home",
     "songs": "Songs",
     "browse": "Browse",

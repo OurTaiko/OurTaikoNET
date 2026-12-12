@@ -424,11 +424,18 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	case "comments":
 		ordering = ` ORDER BY COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0) DESC,c.created_at DESC,c.id DESC`
+	// For a search by name: a chart named exactly as the keyword first, then one whose name
+	// begins with it, in the origin title or any translation; the most liked first among equals.
+	case "relevance":
+		const names = `(SELECT c.title AS name UNION ALL SELECT t.value FROM jsonb_each_text(c.title_translations) t)`
+		ordering = ` ORDER BY CASE WHEN $1='' THEN 0
+ WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE lower(n.name)=lower($1)) THEN 0
+ WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE starts_with(lower(n.name),lower($1))) THEN 1 ELSE 2 END,` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	// A fresh draw each time: for picking a chart, not for paging through them.
 	case "random":
 		ordering = ` ORDER BY random()`
 	default:
-		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments / random")
+		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments / relevance / random")
 		return
 	}
 	where := ` WHERE ` + publishedChart + ` AND ` + keywordClause("$1", "$7") + `

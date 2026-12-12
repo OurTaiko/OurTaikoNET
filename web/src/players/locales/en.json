@@ -862,5 +862,17 @@
     "ruleKeeps": "A player it was taken back from is not given it again. Deleting the condition takes nothing back.",
     "saveRule": "Save automatic giving",
     "oneStep": "One step left: "
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Songs, translations, charters, playlists or players",
+    "prompt": "Search both libraries by song name, translation, charter or Nijiiro ID, and public playlists and players by name.",
+    "all": "All",
+    "kinds": "Kinds of results",
+    "searching": "Searching",
+    "none": "Nothing found for “{{q}}”",
+    "partial": "Some results could not be loaded. Here is what was found.",
+    "allIn": "All {{n}} in {{source}}",
+    "allPlayers": "All {{n}} players"
   }
 }

@@ -1053,6 +1053,12 @@
     "lyricsUnreadable": "가사 파일의 인코딩을 알 수 없거나, 비어 있거나 1 MiB를 넘습니다"
   },
   "shell": {
+    "searchAll": "곡, 플레이리스트, 플레이어 검색",
+    "recentSearches": "최근 검색",
+    "clearSearches": "지우기",
+    "allResults": "“{{q}}”의 모든 결과 보기",
+    "suggestions": "검색 제안",
+    "noSuggestions": "일치하는 곡이 없습니다",
     "home": "홈",
     "songs": "곡",
     "browse": "둘러보기",

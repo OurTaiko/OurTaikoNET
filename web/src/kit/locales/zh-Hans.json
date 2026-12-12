@@ -1053,6 +1053,12 @@
     "lyricsUnreadable": "无法识别歌词文件的编码，或文件为空、超过 1 MiB"
   },
   "shell": {
+    "searchAll": "搜索歌曲、歌单、玩家",
+    "recentSearches": "最近搜索",
+    "clearSearches": "清除",
+    "allResults": "查看“{{q}}”的全部结果",
+    "suggestions": "搜索建议",
+    "noSuggestions": "没有匹配的歌曲",
     "home": "首页",
     "songs": "歌曲",
     "browse": "发现",

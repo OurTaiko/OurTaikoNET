@@ -15,6 +15,7 @@ import { UsersPage } from '@sitekit/users'
 import { catalogues } from './i18n'
 import { Layout } from '@players/components/layout'
 import { HomePage } from './pages/home'
+import { SearchPage } from './pages/search'
 import { UserPage } from './pages/user'
 import { TitlesPage } from './pages/titles'
 import { AdminPage } from './pages/admin'
@@ -89,6 +90,7 @@ function App() {
                   </>
                 }
               />
+              <Route path="search" element={<SearchPage />} />
               <Route path="players/users/:id" element={<OldUserAddress />} />
               <Route path="players/:id" element={<UserPage />} />
               <Route

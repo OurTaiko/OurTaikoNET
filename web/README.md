@@ -21,6 +21,16 @@ The API of a source is under `/api/v1/sources/<source>/`. Signing in is the whol
 
 ## Finding charts
 
+The top bar's search box searches the whole site (`src/kit/shell/site-search.tsx`): it goes to
+`/search?q=` (`src/players/pages/search.tsx`), a page of no source, which asks both sources'
+chart lists (`order=relevance`, 24 each), their public playlists and the players at once and
+shows them under tabs that count what each found: everything (six songs of each source, four
+playlists, four players), the official songs, the fanmade ones, playlists, players. A source's
+songs link on to that source's library with the same keyword, where its filters are. While a
+text is typed the box offers up to four songs of each source, asked for once the typing pauses;
+while it is empty, what was searched before (the last eight, kept in this browser only,
+`src/kit/search-history.ts`). The arrow keys walk the options and Escape closes them.
+
 A non-empty public search shows results for the current library and a link to the other
 library with its count. The count comes from the same chart list API with `pageSize=1`.
 If this library has no matches and the other has exactly one, the title links straight to

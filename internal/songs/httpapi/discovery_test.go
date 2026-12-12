@@ -135,3 +135,34 @@ func TestDiscoveryByWhatTheViewerHasYetToDo(t *testing.T) {
 		t.Errorf("random: %d", n)
 	}
 }
+
+func TestSearchByRelevance(t *testing.T) {
+	bothSources(t, func(t *testing.T, w interactionWorld) {
+		// Newer charts that only contain the keyword must not come before the one named so.
+		w.addChart(t, strings.Repeat("1", 32), "Song of the East")
+		w.addChart(t, strings.Repeat("2", 32), "Another Song")
+		w.addChart(t, strings.Repeat("3", 32), "東方")
+		if _, err := w.s.DB.Exec(t.Context(), `UPDATE charts SET title_translations='{"en":"song"}' WHERE id=$1`, strings.Repeat("3", 32)); err != nil {
+			t.Fatal(err)
+		}
+		titles := func(q string) string {
+			t.Helper()
+			var page struct{ Items []Chart }
+			if code := w.c.do("", "GET", "/api/charts?order=relevance&q="+q, "", &page); code != 200 {
+				t.Fatalf("%s: status %d", q, code)
+			}
+			out := []string{}
+			for _, c := range page.Items {
+				out = append(out, c.Title)
+			}
+			return strings.Join(out, "|")
+		}
+		// Exact (the title, or a translation whatever its case), then by how it begins, then the rest.
+		if got := titles("song"); got != "東方|Song|Song of the East|Another Song" {
+			t.Fatalf("by relevance: %s", got)
+		}
+		if got := titles(""); !strings.Contains(got, "Other") {
+			t.Fatalf("without a keyword every chart is there: %s", got)
+		}
+	})
+}
