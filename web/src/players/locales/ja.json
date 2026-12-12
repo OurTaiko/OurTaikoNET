@@ -27,6 +27,8 @@
     "charts": "譜面"
   },
   "home": {
+    "myRecent": "最近の自分",
+    "myPage": "マイページ",
     "signInFailed": "ログインが完了しませんでした。もう一度お試しください。",
     "welcome": {
       "title": "OurTaikoNET へようこそ",

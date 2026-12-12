@@ -11,6 +11,7 @@ import { CommunityActivity } from '@players/components/community-activity'
 import { FeaturedPlaylists } from '@players/components/featured-playlists'
 import { Friends } from '@players/components/friends'
 import { HotWorks } from '@players/components/hot-works'
+import { MyRecent } from '@players/components/my-recent'
 import { RecentWorks, recentLimit } from '@players/components/recent-works'
 import { sources } from '@players/components/song-tile'
 import { Welcome } from '@players/components/welcome'
@@ -56,6 +57,7 @@ export function HomePage() {
             loading={loading && !works.length}
             failed={sources.every((source) => libraries[source] === 'failed')}
           />
+          <MyRecent />
           <HotWorks recentIds={recentIds} />
         </div>
         {/* Beside the newest charts on a wide page, the announcements over the activity; on a

@@ -27,6 +27,8 @@
     "charts": "채보"
   },
   "home": {
+    "myRecent": "나의 최근 플레이",
+    "myPage": "내 페이지",
     "signInFailed": "로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
     "welcome": {
       "title": "OurTaikoNET에 오신 것을 환영합니다",

@@ -85,6 +85,9 @@ Over the recent plays the overview sums up every play (`GET /api/v2/users/<id>/s
 played and those cleared, full-comboed and played all good, a bar for each of the last 30 days,
 and the same crowns for each star level. A player without plays has no such panel.
 
+The home page shows someone signed in their own last plays under the newest charts, three chart
+blocks at most, grouped as on their page (`src/players/components/my-recent.tsx`).
+
 ## Running
 
 ```sh

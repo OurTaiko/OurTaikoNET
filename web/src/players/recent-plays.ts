@@ -2,8 +2,8 @@ import type { ScoreRow } from './api/types'
 
 type RecentGroup = { latest: ScoreRow; earlier: ScoreRow[]; peak: number }
 
-/** The first page is newest first. A later occurrence still counts even after six groups. */
-export function groupRecentPlays(rows: readonly ScoreRow[]) {
+/** The first page is newest first. A later occurrence still counts even after `most` groups. */
+export function groupRecentPlays(rows: readonly ScoreRow[], most = 6) {
   const groups = new Map<string, RecentGroup>()
   for (const row of rows) {
     // Replacing files may reuse the block id. There is no hash to tell old versions
@@ -16,7 +16,7 @@ export function groupRecentPlays(rows: readonly ScoreRow[]) {
     if (group) {
       group.earlier.push(row)
       group.peak = Math.max(group.peak, row.score)
-    } else if (groups.size < 6) {
+    } else if (groups.size < most) {
       groups.set(key, { latest: row, earlier: [], peak: row.score })
     }
   }

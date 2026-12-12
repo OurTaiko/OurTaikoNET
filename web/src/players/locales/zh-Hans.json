@@ -27,6 +27,8 @@
     "charts": "谱面"
   },
   "home": {
+    "myRecent": "我的近况",
+    "myPage": "我的主页",
     "signInFailed": "登录没有完成，请再试一次。",
     "welcome": {
       "title": "欢迎来到 OurTaikoNET",

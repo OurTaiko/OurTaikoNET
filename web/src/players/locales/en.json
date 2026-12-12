@@ -27,6 +27,8 @@
     "charts": "Charts"
   },
   "home": {
+    "myRecent": "My recent plays",
+    "myPage": "My page",
     "signInFailed": "Signing in did not finish. Please try again.",
     "welcome": {
       "title": "Welcome to OurTaikoNET",

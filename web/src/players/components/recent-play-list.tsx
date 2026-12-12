@@ -25,11 +25,11 @@ function Result({ play, locale }: { play: ScoreRow; locale: string }) {
   )
 }
 
-export function RecentPlayList({ rows }: { rows: ScoreRow[] }) {
+export function RecentPlayList({ rows, most }: { rows: ScoreRow[]; most?: number }) {
   const { t, i18n } = useTranslation()
   const locale = formatLocale(i18n.resolvedLanguage ?? 'zh-Hans')
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' })
-  const groups = groupRecentPlays(rows)
+  const groups = groupRecentPlays(rows, most)
   return (
     <>
       {groups.some((group) => group.earlier.length > 0) && (
