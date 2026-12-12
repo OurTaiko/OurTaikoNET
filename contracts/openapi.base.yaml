@@ -345,46 +345,6 @@ components:
           items:
             $ref: "#/components/schemas/ChartTag"
           description: The chart's tags, the most voted first, with `mine` for the caller.
-    Collaboration:
-      type: object
-      description: A co-creator invitation as the chart's owners see it. An accepted recipient may have
-        left the chart since.
-      required:
-        - id
-        - status
-        - createdAt
-        - respondedAt
-        - inviter
-        - recipient
-        - revokedBy
-      properties:
-        id:
-          type: string
-        status:
-          type: string
-          enum:
-            - pending
-            - accepted
-            - declined
-            - revoked
-        createdAt:
-          type: string
-          format: date-time
-        respondedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: When it was answered or revoked; null while pending.
-        inviter:
-          $ref: "#/components/schemas/NotificationActor"
-        recipient:
-          $ref: "#/components/schemas/NotificationActor"
-        revokedBy:
-          description: The owner who revoked it; null unless revoked.
-          oneOf:
-            - $ref: "#/components/schemas/NotificationActor"
-            - type: "null"
     CreateChartRequest:
       type: object
       description: The form of a new chart. File fields may each appear once, as a part with a file name;
@@ -1198,43 +1158,6 @@ components:
         pageSize:
           type: integer
           const: 20
-    GetChartResourcesResponse:
-      type: object
-      required:
-        - chartId
-        - resources
-      properties:
-        chartId:
-          type: string
-        resources:
-          type: object
-          description: The chart's files by role. `tja` and `audio` are always there; the others only when the
-            chart has them.
-          required:
-            - tja
-            - audio
-          properties:
-            tja:
-              description: The stored TJA (`application/octet-stream`).
-              $ref: "#/components/schemas/ResourceLink"
-            audio:
-              description: The full audio (`audio/ogg` or `audio/mpeg`).
-              $ref: "#/components/schemas/ResourceLink"
-            cover:
-              description: The cover (`image/webp`).
-              $ref: "#/components/schemas/ResourceLink"
-            preview:
-              description: The song-select preview clip (`audio/ogg`); absent until it has been cut.
-              $ref: "#/components/schemas/ResourceLink"
-            bgimage:
-              description: The background image (`image/webp`).
-              $ref: "#/components/schemas/ResourceLink"
-            movie:
-              description: The background movie (`video/mp4`).
-              $ref: "#/components/schemas/ResourceLink"
-            lyrics:
-              description: The lyric file (`text/plain; charset=utf-8`), with `format`.
-              $ref: "#/components/schemas/ResourceLink"
     GetScoreReplayResponse:
       type: object
       required:
@@ -2027,37 +1950,6 @@ components:
             recording; left out of a score's `options`.
           items:
             type: integer
-    ResourceLink:
-      type: object
-      description: One stored file a client downloads, and what it checks it by (Go `resourceLink`).
-      required:
-        - path
-        - sha256
-        - size
-        - contentType
-      properties:
-        path:
-          type: string
-          description: The file's path under the distribution root, see GET /distribution/source.
-        sha256:
-          type: string
-          description: SHA-256 (hex) of the file.
-        size:
-          type: integer
-          format: int64
-          description: Size in bytes.
-        contentType:
-          type: string
-          description: The file's media type.
-        format:
-          type: string
-          enum:
-            - lrc
-            - srt
-            - vtt
-            - ass
-            - ssa
-          description: Only on `lyrics`, how the lyric file is read.
     Reward:
       type: object
       description: One thing a player was given, as a client shows it.
@@ -3297,56 +3189,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/charts/{id}:
-    get:
-      operationId: getChart
-      tags:
-        - Charts
-      summary: Get one chart
-      description: "A published chart in its detail form: every block carries its difficulty constants
-        once rated, and `myVote` is the signed-in viewer's vote. `{id}` is the chart's ID, its
-        number ID or, with `by=nijiiro`, its Nijiiro ID."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero)
-            or Nijiiro ID, as `by` says.
-          schema:
-            type: string
-        - name: by
-          in: query
-          description: "What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID,
-            anything else is read as a number ID."
-          schema:
-            type: string
-            enum:
-              - number
-              - id
-              - nijiiro
-      responses:
-        "200":
-          description: The chart
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Chart"
-        "400":
-          description: "`QUERY_INVALID` (`by` is not one of its values)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks
-            for)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     patch:
       operationId: updateChart
       tags:
@@ -3556,51 +3398,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
   /sources/{source}/charts/{id}/collaborations:
-    get:
-      operationId: listChartCollaborations
-      tags:
-        - Charts
-      summary: List a chart's co-creator invitations
-      description: "Only the chart's owners may call it (a source manager who is not an owner may not).
-        Every invitation sent for the chart: pending ones first, then the most recent, at most 100."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The invitations
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Collaboration"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`FORBIDDEN` (not an owner)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: inviteChartCollaborator
       tags:
@@ -4188,37 +3985,6 @@ paths:
               schema:
                 type: string
                 format: binary
-        "404":
-          description: "`CHART_NOT_FOUND`, `CHART_FILES_MISSING` (a song registered without files)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/resources:
-    get:
-      operationId: getChartResources
-      tags:
-        - Chart files
-      summary: Get a chart's resource manifest
-      description: The chart's current files, each with its path under the distribution root, SHA-256,
-        size and media type, read in one snapshot (all of one committed upload). A client downloads
-        them from the distribution root and never sends its API credentials there.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The manifest
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetChartResourcesResponse"
         "404":
           description: "`CHART_NOT_FOUND`, `CHART_FILES_MISSING` (a song registered without files)"
           content:

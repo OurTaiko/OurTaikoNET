@@ -343,6 +343,20 @@ func (s *Server) mine(ctx context.Context, in *ChartFilters) (*operations.Answer
 // chartOperations declares the source's songs.
 func (s *Server) chartOperations(api huma.API) {
 	operations.Register(api, huma.Operation{
+		OperationID: "getChart",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Get one chart",
+		Description: "A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer's vote. `{id}` is the chart's ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart"},
+			"400": operations.Problem("`QUERY_INVALID` (`by` is not one of its values)"),
+			"404": operations.Problem("`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)"),
+		},
+	}, s.detail)
+	operations.Register(api, huma.Operation{
 		OperationID: "listCharts",
 		Method:      http.MethodGet,
 		Path:        "/charts",
@@ -502,12 +516,18 @@ func nijiiroID(raw string) (int32, bool) {
 	return int32(n), e == nil && n > 0 && raw[0] != '0' && raw[0] != '+'
 }
 
+// getChartInput names a chart in one of three ways.
+type getChartInput struct {
+	ID string "path:\"id\" doc:\"Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.\""
+	By string "query:\"by\" enum:\"number,id,nijiiro\" doc:\"What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.\""
+}
+
 // detail answers GET /charts/{id}: by=number looks {id} up as the chart's number, by=id as its
 // ID, by=nijiiro as its Nijiiro ID, and without by its form decides between ID and number.
-func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
-	raw, column := r.PathValue("id"), ""
+func (s *Server) detail(ctx context.Context, in *getChartInput) (*operations.Answer[Chart], error) {
+	raw, column := in.ID, ""
 	var value any = raw
-	by := r.URL.Query().Get("by")
+	by := in.By
 	if by == "" {
 		// Without by, the form tells: an ID has 32 hex digits, a number at most 19.
 		by = "number"
@@ -526,24 +546,22 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		if n, ok := nijiiroID(raw); ok {
 			column, value = "c.nijiiro_id", n
 		}
-	default:
-		problem(w, 400, "QUERY_INVALID", "by 只能是 number、id 或 nijiiro")
-		return
 	}
 	e := pgx.ErrNoRows
 	var c Chart
 	if column != "" {
-		c, e = s.chartWhere(r.Context(), column, value)
+		c, e = s.chartWhere(ctx, column, value)
 	}
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
-		return
+		return nil, errChartGone
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	s.respondChart(w, r, 200, c)
+	if e = s.addDetail(operations.Request(ctx), &c); e != nil {
+		return nil, e
+	}
+	return operations.With(c), nil
 }
 
 // respondChart answers a request with one chart. Every route that answers with a single chart

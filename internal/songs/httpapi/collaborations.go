@@ -8,11 +8,14 @@ import (
 	"slices"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"ourtaiko.dev/net/internal/files"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Collaboration is an invitation as its chart's owners see it. An accepted
@@ -20,42 +23,41 @@ import (
 // RespondedAt is when it was answered or revoked; RevokedBy who revoked it.
 type Collaboration struct {
 	ID          string             `json:"id"`
-	Status      string             `json:"status"`
+	Status      string             `json:"status" enum:"pending,accepted,declined,revoked"`
 	CreatedAt   time.Time          `json:"createdAt"`
-	RespondedAt *time.Time         `json:"respondedAt"`
+	RespondedAt *time.Time         `json:"respondedAt" nullable:"true" doc:"When it was answered or revoked; null while pending."`
 	Inviter     *NotificationActor `json:"inviter"`
 	Recipient   *NotificationActor `json:"recipient"`
-	RevokedBy   *NotificationActor `json:"revokedBy"`
+	RevokedBy   *NotificationActor `json:"revokedBy" null:"true" doc:"The owner who revoked it; null unless revoked."`
+}
+
+type listChartCollaborationsResponse struct {
+	Items []Collaboration `json:"items"`
 }
 
 // listCollaborations shows a chart's owners every invitation sent for it, so
 // an invitation is not lost once the dialog that sent it closes. Pending ones
 // come first, then the most recent; older history is cut at 100.
-func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) listCollaborations(ctx context.Context, in *ChartRef) (*operations.Answer[listChartCollaborationsResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	ctx := r.Context()
 	var owners []string
-	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart, r.PathValue("id")).Scan(&owners)
+	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "作品不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !slices.Contains(owners, u.User.ID) {
-		problem(w, 403, "FORBIDDEN", "只有所有者可以查看邀请")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者可以查看邀请")
 	}
 	rows, e := s.DB.Query(ctx, `SELECT id,status,created_at,responded_at,inviter_id,recipient_id,revoked_by FROM chart_collaborations
- WHERE chart_id=$1 ORDER BY status='pending' DESC,created_at DESC,id LIMIT 100`, r.PathValue("id"))
+ WHERE chart_id=$1 ORDER BY status='pending' DESC,created_at DESC,id LIMIT 100`, in.ID)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	items := []Collaboration{}
 	users := []string{}
@@ -65,8 +67,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 		var revoker *string
 		if e = rows.Scan(&c.ID, &c.Status, &c.CreatedAt, &c.RespondedAt, &inviter, &recipient, &revoker); e != nil {
 			rows.Close()
-			internal(w, e)
-			return
+			return nil, e
 		}
 		c.Inviter, c.Recipient = &NotificationActor{ID: inviter}, &NotificationActor{ID: recipient}
 		users = append(users, inviter, recipient)
@@ -79,8 +80,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if len(users) > 0 {
 		profiles := s.publicProfiles(ctx, users)
@@ -94,7 +94,7 @@ func (s *Server) listCollaborations(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	web.Respond(w, 200, map[string][]Collaboration{"items": items})
+	return operations.With(listChartCollaborationsResponse{items}), nil
 }
 
 // invitationsPerDay bounds the new invitations one user sends in a day, on all charts together.
@@ -492,4 +492,25 @@ func (s *Server) leaveChart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.Respond(w, 200, map[string][]string{"ownerIds": owners})
+}
+
+// collaborationOperations declares a chart's co-creator invitations.
+func (s *Server) collaborationOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listChartCollaborations",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}/collaborations",
+		Tags:        []string{"Charts"},
+		Summary:     "List a chart's co-creator invitations",
+		Description: "Only the chart's owners may call it (a source manager who is not an owner may not). Every invitation sent for the chart: pending ones first, then the most recent, at most 100.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The invitations"},
+			"403": operations.Problem("`FORBIDDEN` (not an owner)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, false), s.listCollaborations)
+}
+
+func init() {
+	operations.Describe(Collaboration{}, "A co-creator invitation as the chart's owners see it. An accepted recipient may have left the chart since.")
 }
