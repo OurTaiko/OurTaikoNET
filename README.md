@@ -16,7 +16,7 @@ Status: the database layer and a first backend exist and pass their tests locall
 | `internal/battle` | The game's 演奏バトル (RPG mode) progress, kept for a signed-in player in each series so that it follows them to another device (`net.battle_progress`). The game settles a battle itself; the server checks the save's shape and keeps it. See "演奏バトル progress" below |
 | `internal/inproc` | The one call the parts still make over HTTP inside the program: the sources reading the title catalog. A stage: it is to become a direct call |
 | `web/` | The website (React): both song sources and the players' pages in one app; see `web/README.md` |
-| `contracts/` | Cases both sides run: `validation.json`, the upload rules of the Go package `tja` and of the website's `src/kit/tja.ts`; `chart-text.json`, how a song's name is picked by language (`internal/site/chart_text.go` for link cards, the website's `src/kit/chart-language.ts`) |
+| `contracts/` | Cases both sides run: `validation.json`, the upload rules of the Go package `tja` and of the website's `src/kit/tja.ts`; `chart-text.json`, how a song's name is picked by language (`internal/site/chart_text.go` for link cards, the website's `src/kit/chart-language.ts`); `openapi.yaml`, version 2 of the API as an OpenAPI 3.1 document, which the documentation site (OurTaikoDocs) publishes. Its list of routes is kept the same as the code's by the test of `internal/apidoc`: a route added, removed or renamed is added, removed or renamed there in the same change |
 | `Dockerfile`, `deploy/`, `.github/workflows/` | The image, how the backend and the website are published to the server and rolled back; see `deploy/README.md` |
 
 ## API versions
