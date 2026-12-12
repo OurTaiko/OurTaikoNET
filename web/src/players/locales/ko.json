@@ -26,6 +26,14 @@
     "manage": "관리",
     "charts": "채보"
   },
+  "follow": {
+    "follow": "팔로우",
+    "following": "팔로잉",
+    "unfollow": "팔로우 취소",
+    "followers": "팔로워 {{n}}명",
+    "feed": "팔로우 소식",
+    "feedMore": "전체"
+  },
   "home": {
     "myRecent": "나의 최근 플레이",
     "myPage": "내 페이지",

@@ -591,6 +591,7 @@
     "text": {
       "comment_reply": "{{actor}} 님이 “{{chart}}”의 내 댓글에 답글을 남겼습니다",
       "chart_comment": "{{actor}} 님이 내 채보 “{{chart}}”에 댓글을 남겼습니다",
+      "followed_chart": "{{actor}} 님이 새 채보 《{{chart}}》를 공개했습니다",
       "chart_upvotes": "내 채보 “{{chart}}”가 추천 {{count}}개를 받았습니다",
       "dan_comment": "{{actor}} 님이 내 단위 「{{chart}}」에 댓글을 남겼습니다",
       "dan_upvotes": "내 단위 「{{chart}}」이(가) 추천 {{count}}개를 받았습니다",
@@ -614,6 +615,7 @@
     "settings": {
       "comment_reply": "내 댓글에 달린 답글",
       "chart_comment": "내 채보에 달린 댓글",
+      "followed_chart": "팔로우한 사람이 새 채보를 공개",
       "chart_upvotes": "내 채보 추천 달성",
       "dan_comment": "누군가 내 단위에 댓글을 남김",
       "dan_upvotes": "단위 추천 마일스톤",
@@ -924,6 +926,9 @@
     "open": "이 플레이 보기"
   },
   "discovery": {
+    "makers": "채보 제작자",
+    "anyMaker": "모든 제작자",
+    "followedMakers": "팔로우한 제작자만",
     "viewGrid": "갤러리",
     "viewList": "목록",
     "view": "표시 방식",

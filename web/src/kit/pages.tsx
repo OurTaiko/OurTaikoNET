@@ -121,8 +121,9 @@ export function Library({
     ...readChartFilters(params, site.chartOrders),
     ...site.readExtraFilters?.(params),
   }
-  // "played" goes by the viewer's own plays: nobody's until someone is signed in.
-  const filters = user ? read : { ...read, played: '' }
+  // "played" and "following" go by the viewer's own plays and follows: nobody's until someone
+  // is signed in.
+  const filters = user ? read : { ...read, played: '', following: '' }
   const matching = { q, owner, ...filters }
   const view = useLibraryView()
   const list = useQuery({

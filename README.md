@@ -105,6 +105,7 @@ The list and total use the same conditions, with each song counted once.
 | `minNotes`, `maxNotes` | A route's note count, a whole number above zero. A rating filter, like the constant. |
 | `recent` | `week`, `month` or `year`: published within 7, 30 or 365 days. |
 | `played` | `unplayed`, `uncleared`, `unfc` or `unag`: a block the signed-in viewer has not played, cleared, full-comboed or played all good, going by plays of its current files. Only charts with files. 401 `UNAUTHORIZED` without a session. |
+| `following` | `yes`: charts one of whose owners the signed-in viewer follows. 401 `UNAUTHORIZED` without a session. |
 
 Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course, stars and `played` must match the same block, and the constant, note count and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
 
@@ -113,6 +114,17 @@ Bounds are inclusive at display precision. Omit either end for an open range. In
 `order=relevance` is for a search by name: a chart named exactly as the keyword comes first (its title or any translation, whatever the case), then one whose name begins with it, then the rest, the most liked first among equals. It is what the website's search of the whole site asks for.
 
 `order=random` gives the matching charts in a fresh random order on every request: for drawing one (`pageSize=1`), as the website's "random chart" button does, not for paging through them.
+
+## Following players
+
+Players follow one another, chart makers above all (`net.follows`, migration 0048; `internal/profile/httpapi/follows.go`).
+
+- `PUT /api/v2/users/<id>/follow` and `DELETE` of the same (a signed-in player, with the CSRF token) → the player's `{"followers","following","followed"}`. Either may be repeated. 422 `FOLLOW_SELF`, 404 `USER_NOT_FOUND` (not a player the account center knows, or the system user).
+- `GET /api/v2/users/<id>` has the same three numbers as `follows`; `followed` is whether the viewer follows them, false for a visitor.
+- A new chart, not new files of an old one, tells everyone who follows its uploader: a notice of kind `followed_chart` in that source's notifications, naming the uploader and the chart, once each. The kind can be muted like the others (`/me/notification-settings`). Charts of the official source belong to the system user, whom nobody follows.
+- The chart list's `following=yes` lists the charts of the players the viewer follows (see Song discovery).
+
+The website has the button and the count on a player's page, the newest charts of followed makers on the home page, and the filter in the library.
 
 ## A player's plays summed up
 

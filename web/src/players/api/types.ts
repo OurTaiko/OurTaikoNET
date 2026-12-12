@@ -117,8 +117,12 @@ export type Nameplate = {
   showDan: boolean
 }
 export type Source = { id: string; name: string; site: string }
+/** Who follows a player, whom they follow, and whether the viewer follows them. */
+export type Follows = { followers: number; following: number; followed: boolean }
 export type PublicProfile = {
   user: PlayerTotals & { id: string; nickname: string; avatarPath: string }
+  /** Absent from a backend that does not know following yet. */
+  follows?: Follows
   nameplate: Nameplate
   sources: Source[]
   profilesAvailable: boolean

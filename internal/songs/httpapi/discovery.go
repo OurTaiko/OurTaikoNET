@@ -19,6 +19,8 @@ type discoveryFilters struct {
 	// played keeps charts with a block the viewer has not yet played, cleared, full-comboed or
 	// played all good: the least clear_status of the plays that would rule the block out.
 	played string
+	// following keeps charts of the players the viewer follows.
+	following bool
 }
 
 var bpmNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,3})?$`)
@@ -41,6 +43,13 @@ func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
 		return f, false
 	}
 	if _, known := playedBelow[f.played]; f.played != "" && !known {
+		return f, false
+	}
+	switch q.Get("following") {
+	case "":
+	case "yes":
+		f.following = true
+	default:
 		return f, false
 	}
 	// Missing bounds are open. A main constant of zero is a real rating; the others are positive.
@@ -76,7 +85,7 @@ func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
 
 // The list and count use the same predicate, before pagination. Keep the ordinary query
 // free of rating and score lookups. Only compare the displayed precision, never round stored
-// data. viewer is whose plays a played filter goes by.
+// data. viewer is whose plays a played filter, and whose follows a following filter, go by.
 func (f discoveryFilters) match(args *[]any, viewer string) (where, block string) {
 	bind := func(value any) string {
 		*args = append(*args, value)
@@ -101,6 +110,9 @@ func (f discoveryFilters) match(args *[]any, viewer string) (where, block string
 	}
 	if f.recent != "" {
 		where += " AND c.created_at>=now()-interval '" + recentSpans[f.recent] + "'"
+	}
+	if f.following {
+		where += ` AND EXISTS(SELECT 1 FROM net.follows fw WHERE fw.follower_id=` + bind(viewer) + ` AND fw.followee_id=ANY(c.owner_ids))`
 	}
 	const course = `d.chart_id=c.id AND ($4='' OR d.course=$4)`
 	block = course + ` AND ($5::int=0 OR d.level=$5)`

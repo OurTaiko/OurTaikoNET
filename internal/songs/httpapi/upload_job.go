@@ -362,6 +362,12 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	if err = setDifficulties(ctx, tx, id, j.meta.Difficulties); err != nil {
 		return failed(err)
 	}
+	// A new chart, not new files of an old one, is news to the uploader's followers.
+	if j.existingID == "" {
+		if err = notifyFollowers(ctx, tx, s.newChartOwner(j.user), id); err != nil {
+			return failed(err)
+		}
+	}
 	if err = inviteOnPublish(ctx, tx, id, j.user, j.collaborators); err != nil {
 		return failed(err)
 	}

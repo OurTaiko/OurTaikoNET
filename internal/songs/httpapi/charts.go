@@ -396,11 +396,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 	}
 	filters, ok := readDiscoveryFilters(query)
 	if !ok {
-		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态无效")
+		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态、关注筛选无效")
 		return
 	}
 	var viewer string
-	if filters.played != "" {
+	if filters.played != "" || filters.following {
 		if viewer = s.viewer(r); viewer == "" {
 			problem(w, 401, "UNAUTHORIZED", "请先登录")
 			return

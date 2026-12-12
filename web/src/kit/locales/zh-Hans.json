@@ -591,6 +591,7 @@
     "text": {
       "comment_reply": "{{actor}} 回复了你在《{{chart}}》下的评论",
       "chart_comment": "{{actor}} 评论了你的谱面《{{chart}}》",
+      "followed_chart": "{{actor}} 发布了新谱面《{{chart}}》",
       "chart_upvotes": "你的谱面《{{chart}}》已获得 {{count}} 个赞",
       "dan_comment": "{{actor}} 评论了你的段位《{{chart}}》",
       "dan_upvotes": "你的段位《{{chart}}》已获得 {{count}} 个赞",
@@ -614,6 +615,7 @@
     "settings": {
       "comment_reply": "有人回复我的评论",
       "chart_comment": "有人评论我的谱面",
+      "followed_chart": "我关注的人发布新谱面",
       "chart_upvotes": "谱面获赞里程碑",
       "dan_comment": "有人评论我的段位",
       "dan_upvotes": "段位获赞里程碑",
@@ -924,6 +926,9 @@
     "open": "查看这次成绩"
   },
   "discovery": {
+    "makers": "谱师",
+    "anyMaker": "全部谱师",
+    "followedMakers": "只看我关注的",
     "viewGrid": "画廊",
     "viewList": "列表",
     "view": "显示方式",

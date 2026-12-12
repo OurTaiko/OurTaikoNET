@@ -26,6 +26,14 @@
     "manage": "Manage",
     "charts": "Charts"
   },
+  "follow": {
+    "follow": "Follow",
+    "following": "Following",
+    "unfollow": "Unfollow",
+    "followers": "{{n}} followers",
+    "feed": "From makers you follow",
+    "feedMore": "All"
+  },
   "home": {
     "myRecent": "My recent plays",
     "myPage": "My page",

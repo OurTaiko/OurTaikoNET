@@ -276,7 +276,8 @@ func (s *Server) nameplates(w http.ResponseWriter, r *http.Request) {
 }
 
 // userProfile is GET /api/users/{id}: who the player is, what they did on all sources together,
-// their nameplate and the services shown. 404 when the account center knows no such active user.
+// their nameplate, who follows them (follows; followed is whether the viewer does) and the
+// services shown. 404 when the account center knows no such active user.
 // The page outlives its numbers: when they cannot be added up, totalsAvailable says so.
 func (s *Server) userProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -302,7 +303,17 @@ func (s *Server) userProfile(w http.ResponseWriter, r *http.Request) {
 		log.Printf("request=%s player totals: %v", w.Header().Get("X-Request-ID"), err)
 		totals = PlayerTotals{}
 	}
+	// Who follows them, and whether the viewer does. The page is whole without it.
+	var viewer string
+	if v, e := s.current(r); e == nil {
+		viewer = v.User.ID
+	}
+	follows, followsErr := s.follows(ctx, id, viewer)
+	if followsErr != nil {
+		log.Printf("request=%s follows: %v", w.Header().Get("X-Request-ID"), followsErr)
+	}
 	web.Respond(w, 200, map[string]any{
+		"follows": follows,
 		"user": struct {
 			ID         string `json:"id"`
 			Nickname   string `json:"nickname"`

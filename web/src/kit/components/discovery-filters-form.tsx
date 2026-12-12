@@ -130,6 +130,17 @@ function Draft({ filters, onChange }: Props) {
           onValueChange={(played) => setDraft({ ...draft, played })}
         />
       )}
+      {user && (
+        <ChoiceSelect
+          label={t('discovery.makers')}
+          value={draft.following}
+          items={[
+            { value: '', label: t('discovery.anyMaker') },
+            { value: 'yes', label: t('discovery.followedMakers') },
+          ]}
+          onValueChange={(following) => setDraft({ ...draft, following })}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-1">
         <Button type="submit" size="sm" disabled={!dirty || !!invalid.length}>
           {t('discovery.apply')}

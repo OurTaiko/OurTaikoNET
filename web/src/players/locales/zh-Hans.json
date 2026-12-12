@@ -26,6 +26,14 @@
     "manage": "管理",
     "charts": "谱面"
   },
+  "follow": {
+    "follow": "关注",
+    "following": "已关注",
+    "unfollow": "取消关注",
+    "followers": "{{n}} 位关注者",
+    "feed": "关注动态",
+    "feedMore": "全部"
+  },
   "home": {
     "myRecent": "我的近况",
     "myPage": "我的主页",

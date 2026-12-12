@@ -26,6 +26,14 @@
     "manage": "管理",
     "charts": "譜面"
   },
+  "follow": {
+    "follow": "フォロー",
+    "following": "フォロー中",
+    "unfollow": "フォロー解除",
+    "followers": "フォロワー {{n}} 人",
+    "feed": "フォロー中の新着",
+    "feedMore": "すべて"
+  },
   "home": {
     "myRecent": "最近の自分",
     "myPage": "マイページ",

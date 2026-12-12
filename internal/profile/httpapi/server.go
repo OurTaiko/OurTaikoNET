@@ -156,6 +156,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users", s.listUsers)
 	mux.HandleFunc("GET /api/users/{id}", s.userProfile)
 	mux.HandleFunc("GET /api/users/{id}/nameplate", s.userNameplate)
+	mux.HandleFunc("PUT /api/users/{id}/follow", s.setFollow)
+	mux.HandleFunc("DELETE /api/users/{id}/follow", s.setFollow)
 	mux.HandleFunc("GET /api/users/{id}/don", s.userDon)
 	mux.HandleFunc("GET /api/me/don", s.myDon)
 	mux.HandleFunc("PUT /api/me/don", s.wearDon)

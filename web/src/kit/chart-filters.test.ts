@@ -11,7 +11,7 @@ describe('discovery filters', () => {
   })
   it("carries length, note count, publishing time and the player's progress too", () => {
     const input = new URLSearchParams(
-      'minDuration=60&maxDuration=120&minNotes=500&maxNotes=900&recent=week&played=unfc',
+      'minDuration=60&maxDuration=120&minNotes=500&maxNotes=900&recent=week&played=unfc&following=yes',
     )
     expect(Object.fromEntries(sharedChartSearch(input))).toEqual(Object.fromEntries(input))
   })
@@ -31,6 +31,7 @@ describe('discovery filters', () => {
     'maxNotes=123456',
     'recent=day',
     'played=all',
+    'following=no',
   ])('ignores invalid bounds or dimensions in %s', (raw) => {
     const params = new URLSearchParams(raw + '&course=Oni')
     expect(sharedChartSearch(params).toString()).toBe('course=Oni')

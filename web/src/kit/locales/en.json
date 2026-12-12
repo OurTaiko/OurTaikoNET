@@ -600,6 +600,7 @@
     "text": {
       "comment_reply": "{{actor}} replied to your comment on “{{chart}}”",
       "chart_comment": "{{actor}} commented on your chart “{{chart}}”",
+      "followed_chart": "{{actor}} published a new chart: {{chart}}",
       "chart_upvotes": "Your chart “{{chart}}” reached {{count}} upvotes",
       "dan_comment": "{{actor}} commented on your dan course \"{{chart}}\"",
       "dan_upvotes": "Your dan course \"{{chart}}\" reached {{count}} upvotes",
@@ -623,6 +624,7 @@
     "settings": {
       "comment_reply": "Replies to my comments",
       "chart_comment": "Comments on my charts",
+      "followed_chart": "Someone I follow publishes a chart",
       "chart_upvotes": "Upvote milestones on my charts",
       "dan_comment": "Someone comments on my dan course",
       "dan_upvotes": "Dan course upvote milestones",
@@ -936,6 +938,9 @@
     "open": "Open this play"
   },
   "discovery": {
+    "makers": "Makers",
+    "anyMaker": "All makers",
+    "followedMakers": "Only those I follow",
     "viewGrid": "Gallery",
     "viewList": "List",
     "view": "Layout",

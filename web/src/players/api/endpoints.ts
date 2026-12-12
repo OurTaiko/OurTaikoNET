@@ -48,6 +48,8 @@ export const endpoints = {
   user: (id: string) => `${API_ROOT}/users/${id}`,
   userScores: (id: string, query: URLSearchParams) => `${API_ROOT}/users/${id}/scores?${query}`,
   userStats: (id: string) => `${API_ROOT}/users/${id}/stats`,
+  /** PUT follows the player, DELETE stops; both answer their Follows. */
+  userFollow: (id: string) => `${API_ROOT}/users/${id}/follow`,
   userTitles: (id: string) => `${API_ROOT}/users/${id}/titles`,
   userDans: (id: string) => `${API_ROOT}/users/${id}/dans`,
   // For the title managers: every title, one of them (PUT, DELETE), the requests for review

@@ -90,6 +90,14 @@ and the same crowns for each star level. A player without plays has no such pane
 The home page shows someone signed in their own last plays under the newest charts, three chart
 blocks at most, grouped as on their page (`src/players/components/my-recent.tsx`).
 
+A player's page says how many follow them and lets someone signed in follow or stop
+(`src/players/components/follow-button.tsx`). The home page then shows the six newest charts of
+the makers they follow, of both sources together
+(`src/players/components/followed-charts.tsx`, the chart list's `following=yes`); the library
+has the same as a filter, left out of a visitor's request like the one for progress. A follower
+is told of a followed maker's new chart in the notification centre (`followed_chart`), which
+can be turned off with the other kinds.
+
 ## Running
 
 ```sh
