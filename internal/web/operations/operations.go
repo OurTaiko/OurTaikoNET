@@ -343,7 +343,14 @@ func (cfg Config) transform(ctx huma.Context, _ string, v any) (any, error) {
 	}
 	if p, ok := v.(*web.Problem); ok {
 		answer := *p
-		answer.RequestID, answer.Extra = w.Header().Get("X-Request-ID"), cfg.Extra
+		// The part's fields, and what the problem says besides (a problem's own win).
+		answer.RequestID, answer.Extra = w.Header().Get("X-Request-ID"), maps.Clone(cfg.Extra)
+		if len(p.Extra) > 0 {
+			if answer.Extra == nil {
+				answer.Extra = map[string]any{}
+			}
+			maps.Copy(answer.Extra, p.Extra)
+		}
 		return &answer, nil
 	}
 	return v, nil

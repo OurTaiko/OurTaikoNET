@@ -24,8 +24,8 @@ var Parts = []string{"cos", "head", "body", "puchi", "paint", "background"}
 
 // Item is one part of the Don by its number.
 type Item struct {
-	Part string `json:"part"`
-	ID   int    `json:"id"`
+	Part string `json:"part" enum:"cos,head,body,puchi,paint,background"`
+	ID   int    `json:"id" minimum:"1"`
 }
 
 // Valid says whether an item can be locked or owned: a known part and a number above 0.

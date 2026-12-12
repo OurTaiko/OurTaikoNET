@@ -10,9 +10,11 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
 	"strings"
 	"time"
+
+	"ourtaiko.dev/net/internal/files"
+	"ourtaiko.dev/net/internal/web/operations"
 
 	"ourtaiko.dev/net/internal/web"
 )
@@ -122,23 +124,27 @@ func (s *Server) refreshNameplate(slot *nameplateSlot, address string, done chan
 	close(done)
 }
 
+type getNameplateArtCatalogResponse struct {
+	Version int                   `json:"version" doc:"Always 1."`
+	Files   map[string]donFileRef `json:"files" doc:"Each file by the key the catalog gives it (at most 128). The keys are the published catalog's own and are passed on as they are."`
+}
+
 // nameplateArtAnswer is GET /api/nameplate-art/catalog: the bucket's nameplate catalog with
 // every file's path under the distribution root (package files).
-func (s *Server) nameplateArtAnswer(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "public, max-age=60")
+func (s *Server) nameplateArtAnswer(ctx context.Context, _ *struct{}) (*operations.Answer[getNameplateArtCatalogResponse], error) {
+	operations.Header(ctx).Set("Cache-Control", "public, max-age=60")
 	address := s.Config.NameplateCatalogURL
 	if address == "" {
 		address = files.Root + "nameplate/catalog.json"
 	}
-	catalog := s.nameplateNow(r.Context(), &s.nameplateArt, address)
+	catalog := s.nameplateNow(ctx, &s.nameplateArt, address)
 	if catalog == nil {
-		problem(w, http.StatusServiceUnavailable, "NAMEPLATE_CATALOG_UNAVAILABLE", "名牌资源清单暂时不可用")
-		return
+		return nil, web.NewProblem(http.StatusServiceUnavailable, "NAMEPLATE_CATALOG_UNAVAILABLE", "名牌资源清单暂时不可用")
 	}
 	rooted := make(map[string]donFileRef, len(catalog.Files))
 	for key, ref := range catalog.Files {
 		ref.Path = catalog.folder + ref.Path
 		rooted[key] = ref
 	}
-	web.Respond(w, http.StatusOK, map[string]any{"version": catalog.Version, "files": rooted})
+	return operations.With(getNameplateArtCatalogResponse{catalog.Version, rooted}), nil
 }
