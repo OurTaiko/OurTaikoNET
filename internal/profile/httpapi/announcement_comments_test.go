@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 
 	"ourtaiko.dev/net/internal/comments"
@@ -10,7 +11,7 @@ import (
 func TestPlayersCommentOnAnAnnouncement(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, DevUserID: player}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, DevUserID: player}).Handler())}
 	c.signIn()
 	var told Announcement
 	c.json("POST", "/api/admin/announcements", `{"title":"Maintenance"}`, 201, &told)

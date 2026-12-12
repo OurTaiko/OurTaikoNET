@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,7 @@ func TestAsyncUploadReportsByNotification(t *testing.T) {
 		r.Header.Set("Prefer", "respond-async")
 		r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: cookie})
 		w := httptest.NewRecorder()
-		app.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 		return w
 	}
 	type notice struct {
@@ -170,7 +171,7 @@ func TestAsyncUploadReportsByNotification(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/me/notification-settings", nil)
 	r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: cookie})
 	w := httptest.NewRecorder()
-	app.Handler().ServeHTTP(w, r)
+	apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 	if w.Code != 200 || strings.Contains(w.Body.String(), "upload_result") {
 		t.Fatal(w.Code, w.Body.String())
 	}

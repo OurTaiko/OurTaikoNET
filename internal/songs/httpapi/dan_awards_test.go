@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ func (a *awarder) Grant(ctx context.Context, tx pgx.Tx, request AwardRequest) (j
 	if a.refuse {
 		return nil, &ProfileRejection{Status: 422, Code: "AWARD_INVALID"}
 	}
-	return json.RawMessage(`{"granted":{"titles":[],"skipped":[]},"nameplate":{"userId":"` + request.UserID + `"}}`), nil
+	return json.RawMessage(`{"granted":{"dan":null,"titles":[]},"nameplate":{"userId":"` + request.UserID + `"}}`), nil
 }
 
 // With an Awarder a 段位 attempt, its scores and what it earns are one transaction: when the
@@ -54,7 +55,7 @@ func TestDanAttemptAndItsAwardAreSavedTogether(t *testing.T) {
 	}
 	awards := &awarder{}
 	s := testServer(t, pool, Config{Origin: origin, Awards: awards})
-	handler := s.Handler()
+	handler := apidoc.Source(t, s.Handler())
 	token := web.NewID() + web.NewID()
 	if _, err = pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,'',now()+interval '1 day')`, web.Hash("game:"+token), carol); err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ func TestDifficultyMakersFlow(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,'037c0ccac142bf8602cbbe373b9a6f16','csrf',now()+interval '1 day'),($2,'037c0ccac142bf8602cbbe373b9a6f16','csrf',now()+interval '1 day')`, web.Hash(token), web.Hash("game:"+token)); err != nil {
 		t.Fatal(err)
 	}
-	handler := testServer(t, pool, Config{Origin: "http://localhost", Storage: t.TempDir()}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: "http://localhost", Storage: t.TempDir()}).Handler())
 	audio, err := os.ReadFile("../../kit/audio/testdata/cbr.mp3")
 	if err != nil {
 		t.Fatal(err)

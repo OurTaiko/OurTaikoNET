@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 
 	"ourtaiko.dev/net/internal/web"
@@ -9,7 +10,7 @@ import (
 
 func TestProxyRateLimitsSeparateClients(t *testing.T) {
 	proxies, _ := web.ParseTrustedProxies("127.0.0.1/32")
-	h := New(nil, Config{Origin: "https://example.test", TrustedProxies: proxies}).Handler()
+	h := apidoc.Source(t, New(nil, Config{Origin: "https://example.test", TrustedProxies: proxies}).Handler())
 	call := func(ip string) int {
 		r := httptest.NewRequest("POST", "/unknown", nil)
 		r.RemoteAddr = "127.0.0.1:1234"

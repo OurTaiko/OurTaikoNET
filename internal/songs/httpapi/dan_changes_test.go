@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestFixedDanCourses(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", fmt.Sprintf("attempt-%04d", attempts))
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, r)
+		apidoc.Source(t, s.Handler()).ServeHTTP(w, r)
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}

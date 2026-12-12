@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,7 +22,7 @@ func TestNameplateArtPaths(t *testing.T) {
 	defer site.Close()
 	server := New(nil, Config{NameplateCatalogURL: site.URL + "/nameplate/catalog.json", DonClient: site.Client()})
 	w := httptest.NewRecorder()
-	server.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
+	apidoc.Site(t, server.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
 	var answer struct {
 		Version int                   `json:"version"`
 		Files   map[string]donFileRef `json:"files"`
@@ -40,7 +41,7 @@ func TestNameplateArtFailureThrottle(t *testing.T) {
 	server := New(nil, Config{NameplateCatalogURL: site.URL + "/catalog.json", DonClient: site.Client()})
 	for range 2 {
 		w := httptest.NewRecorder()
-		server.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
+		apidoc.Site(t, server.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
 		if w.Code != 503 {
 			t.Fatalf("status = %d", w.Code)
 		}
@@ -62,14 +63,14 @@ func TestNameplateArtRefreshOutlivesRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	w := httptest.NewRecorder()
-	server.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil).WithContext(ctx))
+	apidoc.Site(t, server.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil).WithContext(ctx))
 	if w.Code != 503 {
 		t.Fatalf("status = %d", w.Code)
 	}
 	close(release)
 	waitNameplateRefresh(t, server)
 	w = httptest.NewRecorder()
-	server.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
+	apidoc.Site(t, server.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/nameplate-art/catalog", nil))
 	if w.Code != 200 {
 		t.Fatalf("status after refresh = %d", w.Code)
 	}

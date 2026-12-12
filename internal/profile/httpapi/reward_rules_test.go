@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ func TestAdministratorsKeepTheRulesOfTitles(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player, Sources: []Source{{ID: "fanmade", Categories: map[string]int{"game": 1, "pop": 4}}, {ID: "official", Categories: map[string]int{"namco": 1}}}})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.json("POST", "/api/admin/titles/first/rules", `{"kind":"site_login"}`, 401, nil)
 	c.signIn()
 	c.json("PUT", "/api/admin/titles/first", `{"name":"はじめまして",`+c.look("lumen-title-wood", "", "", false)+`}`, 200, nil)
@@ -84,7 +85,7 @@ func TestAdministratorsKeepTheRulesOfTitles(t *testing.T) {
 	// A rule's conditions change; its item does not.
 	category := made.Rule.ID
 	path := fmt.Sprintf("/api/admin/rules/%d", category)
-	guestEdit := &client{t: t, handler: app.Handler()}
+	guestEdit := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	guestEdit.json("PUT", path, `{"kind":"category_clear","source":"fanmade","category":"pop","clear":1,"count":5}`, 401, nil)
 	c.json("PUT", path, `{"kind":"category_clear","source":"fanmade","category":"pop","clear":1,"count":0}`, 422, nil)
 	c.json("PUT", "/api/admin/rules/999999", `{"kind":"site_login"}`, 404, nil)
@@ -106,7 +107,7 @@ func TestAdministratorsKeepTheRulesOfTitles(t *testing.T) {
 	c.json("POST", "/api/admin/titles/"+own.ID+"/rules", `{"kind":"site_login"}`, 422, nil)
 
 	// Anyone reads the rules with the catalog.
-	guest := &client{t: t, handler: app.Handler()}
+	guest := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	var catalog struct {
 		Titles     []Title
 		Rules      []rules.Listed
@@ -143,7 +144,7 @@ func TestTheBuiltInAccountEarnsNoUploadTitles(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player, Sources: []Source{{ID: "fanmade", Categories: map[string]int{"game": 1}}}})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signIn()
 	if _, err := pool.Exec(ctx, `INSERT INTO fanmade.chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES(repeat('a',64)||'.tja','a.tja',repeat('a',64),1,'tja'),(repeat('b',64)||'.ogg','a.ogg',repeat('b',64),1,'ogg')`); err != nil {
 		t.Fatal(err)
@@ -166,7 +167,7 @@ func TestARuleNamesAFixedDanCourse(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player, Sources: []Source{{ID: "fanmade"}, {ID: "official"}}})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signIn()
 	c.json("PUT", "/api/admin/titles/first", `{"name":"はじめまして",`+c.look("lumen-title-wood", "", "", false)+`}`, 200, nil)
 	var made struct {
@@ -206,7 +207,7 @@ func TestARuleNamesABossOfABattleSeries(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player, Sources: []Source{{ID: "fanmade"}}})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signIn()
 	c.json("PUT", "/api/admin/titles/first", `{"name":"はじめまして",`+c.look("lumen-title-wood", "", "", false)+`}`, 200, nil)
 	if _, err := pool.Exec(ctx, `INSERT INTO net.battle_progress(user_id,series,state) VALUES($1,'enso_battle','{"beaten":4}')`, player); err != nil {

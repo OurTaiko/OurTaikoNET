@@ -2,13 +2,14 @@ package httpapi
 
 import (
 	"context"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 )
 
 func TestFollowingAPlayer(t *testing.T) {
 	pool := testDB(t)
-	c := &client{t: t, handler: New(pool, Config{Origin: origin, DevUserID: player}).Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, DevUserID: player}).Handler())}
 	other, third := strings.Repeat("b", 32), strings.Repeat("c", 32)
 	type profile struct{ Follows Follows }
 	var page profile

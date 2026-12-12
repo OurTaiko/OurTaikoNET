@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestMetadataAuthorOrAdmin(t *testing.T) {
 	}
 	storage := t.TempDir()
 	app := testServer(t, pool, Config{Storage: storage, Origin: "http://127.0.0.1:5173"})
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	call := func(actor, csrf, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("PATCH", "/api/charts/chart", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")

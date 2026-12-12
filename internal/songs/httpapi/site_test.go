@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"testing"
 	"testing/fstest"
 )
@@ -37,7 +38,7 @@ func TestEmbeddedSite(t *testing.T) {
 	} {
 		t.Run(tc.method+tc.path, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			New(nil, Config{Site: site}).Handler().ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+			apidoc.Source(t, New(nil, Config{Site: site}).Handler()).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 			if w.Code != tc.status || w.Header().Get("Cache-Control") != tc.cache {
 				t.Fatalf("status=%d cache=%q body=%s", w.Code, w.Header().Get("Cache-Control"), w.Body.String())
 			}
@@ -47,7 +48,7 @@ func TestEmbeddedSite(t *testing.T) {
 		})
 	}
 	w := httptest.NewRecorder()
-	New(nil, Config{}).Handler().ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	apidoc.Source(t, New(nil, Config{}).Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	if w.Code != 404 {
 		t.Fatalf("API-only site status=%d", w.Code)
 	}

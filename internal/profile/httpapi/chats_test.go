@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"ourtaiko.dev/net/internal/apidoc"
 	"strconv"
 	"strings"
 	"testing"
@@ -44,8 +45,8 @@ func TestPlayersWriteToEachOther(t *testing.T) {
 	alice := New(pool, Config{Origin: origin, DevUserID: player})
 	bob := New(pool, Config{Origin: origin, DevUserID: other})
 	bob.chats = alice.chats
-	a := &client{t: t, handler: alice.Handler()}
-	b := &client{t: t, handler: bob.Handler()}
+	a := &client{t: t, handler: apidoc.Site(t, alice.Handler())}
+	b := &client{t: t, handler: apidoc.Site(t, bob.Handler())}
 
 	a.json("GET", "/api/chats", "", 401, nil)
 	a.signInAs(player)
@@ -149,7 +150,7 @@ func TestPlayersWriteToEachOther(t *testing.T) {
 
 	// A third player sees nothing of it.
 	carol := New(pool, Config{Origin: origin, DevUserID: "0000000000000000000000000000ca01"})
-	c := &client{t: t, handler: carol.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, carol.Handler())}
 	c.signInAs("0000000000000000000000000000ca01")
 	c.json("GET", path, "", 404, nil)
 	c.json("GET", path+"/messages", "", 404, nil)
@@ -193,7 +194,7 @@ func TestChatUpdatesWaitAndGiveUp(t *testing.T) {
 	chatWait = 50 * time.Millisecond
 	defer func() { chatWait = saved }()
 	app := New(testDB(t), Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signInAs(player)
 	var u chatUpdate
 	start := time.Now()

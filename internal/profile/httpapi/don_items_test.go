@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestLockedPartsOfTheDonAreEarned(t *testing.T) {
 	testDonItems(t, pool)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signIn()
 
 	// The player wears costume 30, and the other player has worn nothing.
@@ -42,7 +43,7 @@ func TestLockedPartsOfTheDonAreEarned(t *testing.T) {
 			ID   int
 		}
 	}
-	guest := &client{t: t, handler: app.Handler()}
+	guest := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	guest.json("GET", "/api/don/items", "", 200, &items)
 	if len(items.Locked) != 2 {
 		t.Fatal(items)

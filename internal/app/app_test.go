@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -52,7 +53,7 @@ INSERT INTO official.chart_difficulties(chart_id,course,side,level,content_hash)
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	// A page of an old site is the same page of this one now; the old API stays where it was.
 	for asked, want := range map[string]string{
 		"fanmade.ourtaiko.org/charts/" + strings.Repeat("f", 32): "http://localhost/fanmade/charts/" + strings.Repeat("f", 32),
@@ -308,7 +309,7 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	get := func(method, host, path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		r.Host = host
@@ -489,7 +490,7 @@ func TestOneSignInForTheWholeSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	player := strings.Repeat("7", 32)
 	// Nobody had heard of this player: signing in makes them known and is their first sign-in.
 	cookie, _, err := a.Players.OpenSession(ctx, player, "tok:"+player, "refresh", time.Now().Add(time.Hour))
@@ -592,7 +593,7 @@ func wholeSite(t *testing.T) (*App, http.Handler, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	return a, a.Handler(), pool
+	return a, apidoc.Whole(t, a.Handler()), pool
 }
 
 // The players' list is the site's, not a source's: the sources no longer have one of their own.
@@ -884,7 +885,7 @@ func TestTheGameKeepsItsBattleProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	sum := sha256.Sum256([]byte("ourtaiko-dev-game:" + dev))
 	token := hex.EncodeToString(sum[:])
 	send := func(method, token, body string) *httptest.ResponseRecorder {

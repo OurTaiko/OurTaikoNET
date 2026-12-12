@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestGameSessionIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := testServer(t, pool, Config{Origin: "http://localhost:5173"})
-	handler := app.Handler()
+	handler := apidoc.Source(t, app.Handler())
 	call := func(method, path, body, token, origin, cookie string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")

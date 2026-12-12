@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -239,7 +238,8 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 // sourcesAt is Config.Sources with each Site that is a path on this site made the address of
 // it at the site's origin the request of ctx came to (web.Origins).
 func (s *Server) sourcesAt(ctx context.Context) []Source {
-	sources := slices.Clone(s.Config.Sources)
+	// Never nil: a site without sources answers an empty list, not null.
+	sources := append([]Source{}, s.Config.Sources...)
 	for i := range sources {
 		if strings.HasPrefix(sources[i].Site, "/") {
 			sources[i].Site = web.Origin(ctx, s.Config.Origin) + sources[i].Site

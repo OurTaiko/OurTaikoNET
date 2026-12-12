@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"ourtaiko.dev/net/internal/apidoc"
 	"reflect"
 	"slices"
 	"sort"
@@ -30,7 +31,7 @@ func TestCategoriesFlow(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,'89b6ef3a5cb57b6e04f74711d15a8a5f','csrf',now()+interval '1 day'),($2,'89b6ef3a5cb57b6e04f74711d15a8a5f','csrf',now()+interval '1 day'),($3,'9b893bc6d9422c93536ff0df503b81e9','csrf',now()+interval '1 day')`, web.Hash(token), web.Hash("game:"+gameToken), web.Hash(otherToken)); err != nil {
 		t.Fatal(err)
 	}
-	handler := testServer(t, pool, Config{Origin: origin, Storage: t.TempDir()}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: origin, Storage: t.TempDir()}).Handler())
 	call := func(method, path, body, actor string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")

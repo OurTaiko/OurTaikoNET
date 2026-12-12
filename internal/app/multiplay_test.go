@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ INSERT INTO official.chart_difficulties(chart_id,course,side,level,content_hash)
 		t.Fatal(err)
 	}
 	defer a.Close()
-	h := a.Handler()
+	h := apidoc.Whole(t, a.Handler())
 	get := func(path string) (int, string) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -261,7 +262,7 @@ func TestMultiEnsoIsOffUnlessConfigured(t *testing.T) {
 		t.Fatalf("listening on %q, %v", a.RoomsAddr(), err)
 	}
 	w := httptest.NewRecorder()
-	a.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/game/multiplay", nil))
+	apidoc.Whole(t, a.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/game/multiplay", nil))
 	if w.Code != 404 || !strings.Contains(w.Body.String(), `"code":"MULTIPLAY_UNAVAILABLE"`) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -275,7 +276,7 @@ func TestMultiEnsoIsOffUnlessConfigured(t *testing.T) {
 	}
 	defer on.Close()
 	w = httptest.NewRecorder()
-	on.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/game/multiplay", nil))
+	apidoc.Whole(t, on.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/game/multiplay", nil))
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"url":"https://net.example","protocol":1,"maxProtocol":2,"maxMembers":5}` {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -308,7 +309,7 @@ func TestTheSiteAnswersRoomsThatRunElsewhere(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", "/api/v1/game/multiplay", nil)
 		r.Host = host
-		a.Handler().ServeHTTP(w, r)
+		apidoc.Whole(t, a.Handler()).ServeHTTP(w, r)
 		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"url":"`+want+`","protocol":1,"maxProtocol":2,"maxMembers":5}` {
 			t.Fatalf("at %s: %d %s", host, w.Code, w.Body.String())
 		}

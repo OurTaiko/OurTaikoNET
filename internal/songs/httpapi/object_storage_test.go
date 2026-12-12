@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestS3PendingRecovery(t *testing.T) {
 		f.Close()
 	}
 	w := httptest.NewRecorder()
-	app.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/game/catalog", nil))
+	apidoc.Source(t, app.Handler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/game/catalog", nil))
 	if w.Code != 200 {
 		t.Fatal("game inaccessible", w.Code)
 	}

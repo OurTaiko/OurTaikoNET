@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func directorySiteKeeping(t *testing.T, keep bool) (*client, func(string, ...any
 		{ID: "fanmade", Name: "Fanmade", Site: "https://fanmade.test"},
 		{ID: "official", Name: "Database", Site: "https://database.test"},
 	}
-	return &client{t: t, handler: New(pool, Config{Origin: origin, Sources: sources, SSO: sso}).Handler()}, exec, sso
+	return &client{t: t, handler: apidoc.Site(t, New(pool, Config{Origin: origin, Sources: sources, SSO: sso}).Handler())}, exec, sso
 }
 
 // noAnswer is an account center that cannot be reached.

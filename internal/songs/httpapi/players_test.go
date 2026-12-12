@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func suggestionServerOn(t *testing.T, pool *pgxpool.Pool, src *Source) func(acto
 	} else if _, err = pool.Exec(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,tja_file,audio_file,category_flags) VALUES($1,ARRAY[$2],'Song',120,10,test_file('t','t.tja',repeat('a',64),1),test_file('a','a.ogg',repeat('b',64),1),16)`, suggestChart, suggestOwner); err != nil {
 		t.Fatal(err)
 	}
-	handler := testServer(t, pool, Config{Source: src, Storage: t.TempDir(), Origin: "http://127.0.0.1:5173"}).Handler()
+	handler := apidoc.Source(t, testServer(t, pool, Config{Source: src, Storage: t.TempDir(), Origin: "http://127.0.0.1:5173"}).Handler())
 	return func(actor, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if body != "" {

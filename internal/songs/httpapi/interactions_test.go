@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"ourtaiko.dev/net/internal/apidoc"
 	"strconv"
 	"strings"
 	"sync"
@@ -631,7 +632,7 @@ func testGameChartVote(t *testing.T, w interactionWorld) {
 		web.Hash("game:"+token), testUsers["alice"].ID); err != nil {
 		t.Fatal(err)
 	}
-	handler := w.s.Handler()
+	handler := apidoc.Source(t, w.s.Handler())
 	call := func(bearer, method, path, body string, out any) int {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

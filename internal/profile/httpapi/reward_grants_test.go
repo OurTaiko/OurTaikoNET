@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"ourtaiko.dev/net/internal/apidoc"
 	"slices"
 	"strconv"
 	"testing"
@@ -21,7 +22,7 @@ func TestAGrantIsCountedGivenListedAndTakenBack(t *testing.T) {
 	testDonItems(t, pool)
 	ctx := context.Background()
 	app := New(pool, Config{Origin: origin, DevUserID: player})
-	c := &client{t: t, handler: app.Handler()}
+	c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	c.signIn()
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -64,7 +65,7 @@ func TestAGrantIsCountedGivenListedAndTakenBack(t *testing.T) {
 	} {
 		c.json("POST", "/api/admin/reward-grants/preview", body, status, nil)
 	}
-	guest := &client{t: t, handler: app.Handler()}
+	guest := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 	guest.json("POST", "/api/admin/reward-grants/preview", `{"items":`+three+`,"audience":{"kind":"everyone"}}`, 401, nil)
 	guest.json("GET", "/api/admin/reward-grants", "", 401, nil)
 
