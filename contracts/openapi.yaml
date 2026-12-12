@@ -532,31 +532,6 @@ components:
           type: boolean
           default: false
           description: Keep secret which chart this is.
-    DifficultyMaker:
-      type: object
-      description: The maker of one block, named by course and side.
-      required:
-        - course
-        - side
-        - maker
-      properties:
-        course:
-          type: string
-          enum:
-            - Easy
-            - Normal
-            - Hard
-            - Oni
-            - Edit
-        side:
-          type: string
-          enum:
-            - single
-            - p1
-            - p2
-        maker:
-          type: string
-          description: Trimmed; at most 500 bytes, no control characters; may be empty.
     GameCatalog:
       type: object
       description: A source's song list for the game (`GET /sources/{source}/game/catalog`).
@@ -727,18 +702,6 @@ components:
           description: The tag's name by language.
           additionalProperties:
             type: string
-    InviteChartCollaboratorResponse:
-      type: object
-      required:
-        - id
-        - status
-      properties:
-        id:
-          type: string
-          description: The invitation's ID.
-        status:
-          type: string
-          const: pending
     ListGameDansResponse:
       type: object
       required:
@@ -1475,6 +1438,42 @@ components:
               description: The TJA issue (currently always exactly one), with the same `code` and `message` as the problem itself.
               items:
                 $ref: "#/components/schemas/TjaIssue"
+    UploadProcessing:
+      type: object
+      description: An upload that was accepted and is still being processed.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          const: processing
+    ReplayOptions:
+      type: object
+      description: The play options of a version 2 recording.
+      properties:
+        speed:
+          type: integer
+          minimum: 1
+          maximum: 40
+          description: Scroll speed in tenths.
+        inverse:
+          type: boolean
+          description: あべこべ.
+        display:
+          type: boolean
+          description: ドロン.
+        random:
+          type: integer
+          enum:
+            - 0
+            - 1
+            - 2
+          description: ランダム, 0 off, 1 きまぐれ, 2 でたらめ.
+        flipped:
+          type: array
+          description: The notes ランダム flipped, as ascending indexes into the block's notes. Present in a recording; left out of a score's `options`.
+          items:
+            type: integer
     UpdateChartRequest:
       type: object
       description: Every field is optional; an omitted field keeps its value. Unknown fields are refused.
@@ -1550,42 +1549,31 @@ components:
           description: Each block's maker. Must name every block of the chart exactly once.
           items:
             $ref: "#/components/schemas/DifficultyMaker"
-    UploadProcessing:
+    DifficultyMaker:
       type: object
-      description: An upload that was accepted and is still being processed.
+      description: The maker of one block, named by course and side.
       required:
-        - status
+        - course
+        - side
+        - maker
       properties:
-        status:
+        course:
           type: string
-          const: processing
-    ReplayOptions:
-      type: object
-      description: The play options of a version 2 recording.
-      properties:
-        speed:
-          type: integer
-          minimum: 1
-          maximum: 40
-          description: Scroll speed in tenths.
-        inverse:
-          type: boolean
-          description: あべこべ.
-        display:
-          type: boolean
-          description: ドロン.
-        random:
-          type: integer
           enum:
-            - 0
-            - 1
-            - 2
-          description: ランダム, 0 off, 1 きまぐれ, 2 でたらめ.
-        flipped:
-          type: array
-          description: The notes ランダム flipped, as ascending indexes into the block's notes. Present in a recording; left out of a score's `options`.
-          items:
-            type: integer
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+        side:
+          type: string
+          enum:
+            - single
+            - p1
+            - p2
+        maker:
+          type: string
+          description: Trimmed; at most 500 bytes, no control characters; may be empty.
     Activity:
       additionalProperties: false
       properties:
@@ -5616,6 +5604,29 @@ components:
         - movieExtensions
         - movieOutput
       type: object
+    InviteChartCollaboratorInputBody:
+      additionalProperties: false
+      properties:
+        userId:
+          description: The user to invite; must have signed in to the site before.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+      required:
+        - userId
+      type: object
+    InviteChartCollaboratorResponse:
+      additionalProperties: false
+      properties:
+        id:
+          description: The invitation's ID.
+          type: string
+        status:
+          const: pending
+          type: string
+      required:
+        - id
+        - status
+      type: object
     LeaderboardEntry:
       additionalProperties: false
       description: A leaderboard row, a play with its player and place.
@@ -5737,6 +5748,17 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+      type: object
+    LeaveChartResponse:
+      additionalProperties: false
+      properties:
+        ownerIds:
+          description: The chart's owners after leaving, uploader first.
+          items:
+            type: string
+          type: array
+      required:
+        - ownerIds
       type: object
     ListCategoriesResponse:
       additionalProperties: false
@@ -6552,6 +6574,15 @@ components:
         - sha256
         - size
         - contentType
+      type: object
+    RevokeChartCollaborationResponse:
+      additionalProperties: false
+      properties:
+        status:
+          const: revoked
+          type: string
+      required:
+        - status
       type: object
     Score:
       additionalProperties: false
@@ -7680,439 +7711,6 @@ paths:
       summary: List and search published charts
       tags:
         - Charts
-  /sources/{source}/charts/{id}:
-    patch:
-      operationId: updateChart
-      tags:
-        - Charts
-      summary: Edit a chart's metadata
-      description: Only the chart's owners and the source's managers may call it. Changes what the site says of a chart; omitted fields keep their value. The chart's blocks and scores are untouched. `movieOffset` and `scenePreset` are also rewritten in the stored TJA (so `tjaSize` and the TJA's hash in the resource manifest change); changing the preview range re-cuts the preview clip. Answers the chart as `GET /sources/{source}/charts/{id}` does.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateChartRequest"
-      responses:
-        "200":
-          description: The chart after the change
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Chart"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID` (missing or stale `X-CSRF-Token`), `FORBIDDEN` (neither an owner nor a manager)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`NIJIIRO_ID_TAKEN` (another chart has this Nijiiro ID)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "422":
-          description: "`METADATA_INVALID` (title, subtitle or BPM), `METADATA_LOCKED` (BPM on a chart with files; preview range or scene preset on a song without files), `DESCRIPTION_INVALID`, `CATEGORIES_INVALID`, `IDENTIFIER_INVALID` (malformed, or any identifier on the fanmade source), `PREVIEW_RANGE_INVALID`, `TJA_MOVIE_OFFSET_INVALID`, `MOVIE_NOT_FOUND` (`movieOffset` on a chart without a movie), `SCENE_PRESET_INVALID`, `TRANSLATIONS_INVALID`, `MAKERS_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    delete:
-      operationId: deleteChart
-      tags:
-        - Charts
-      summary: Delete a chart
-      description: Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Deleted
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ok
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: 'A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer''s vote. `{id}` is the chart''s ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.'
-      operationId: getChart
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.
-          in: path
-          name: id
-          required: true
-          schema:
-            description: Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.
-            type: string
-        - description: 'What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.'
-          explode: false
-          in: query
-          name: by
-          schema:
-            description: 'What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.'
-            enum:
-              - number
-              - id
-              - nijiiro
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Chart'
-          description: The chart
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`QUERY_INVALID` (`by` is not one of its values)'
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)'
-      security:
-        - {}
-        - session: []
-      summary: Get one chart
-      tags:
-        - Charts
-  /sources/{source}/charts/{id}/vote:
-    put:
-      operationId: voteChart
-      tags:
-        - Charts
-      summary: Vote on a chart
-      description: "Sets, changes or withdraws the signed-in user's vote on a chart: `1` is an upvote, `-1` a \"what?\" (kept as a downvote count but taking nothing off the score), `0` withdraws the vote. Upvote milestones notify the chart's owners."
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - value
-              properties:
-                value:
-                  type: integer
-                  enum:
-                    - -1
-                    - 0
-                    - 1
-      responses:
-        "200":
-          description: The chart's tally after the vote
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VoteResult"
-        "400":
-          description: "`VOTE_INVALID` (`value` missing or not -1, 0 or 1)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/collaborations:
-    post:
-      operationId: inviteChartCollaborator
-      tags:
-        - Charts
-      summary: Invite a co-creator to a chart
-      description: Only the chart's owners may call it. Sends the user an invitation notification; they become an owner only once they accept it. Inviting someone who already has a pending invitation for the chart answers that invitation with `200`. A user may send at most 20 new invitations a day over all charts. Official charts belong to the system account, so nobody can invite to them.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - userId
-              properties:
-                userId:
-                  type: string
-                  pattern: ^[0-9a-f]{32}$
-                  description: The user to invite; must have signed in to the site before.
-      responses:
-        "200":
-          description: The user already has a pending invitation for this chart
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InviteChartCollaboratorResponse"
-        "201":
-          description: Invitation sent
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InviteChartCollaboratorResponse"
-        "400":
-          description: "`USER_INVALID` (`userId` is not a user ID, or is the system account)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` (not an owner)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `USER_NOT_FOUND` (the user has never signed in to the site)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`ALREADY_OWNER`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "429":
-          description: "`RATE_LIMITED` (20 invitations sent in the last day)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-    get:
-      description: 'Only the chart''s owners may call it (a source manager who is not an owner may not). Every invitation sent for the chart: pending ones first, then the most recent, at most 100.'
-      operationId: listChartCollaborations
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: The chart's ID (32 lowercase hex digits).
-          in: path
-          name: id
-          required: true
-          schema:
-            description: The chart's ID (32 lowercase hex digits).
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListChartCollaborationsResponse'
-          description: The invitations
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`FORBIDDEN` (not an owner)'
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND`'
-      security:
-        - session: []
-      summary: List a chart's co-creator invitations
-      tags:
-        - Charts
-  /sources/{source}/charts/{id}/collaborations/{invitation}:
-    delete:
-      operationId: revokeChartCollaboration
-      tags:
-        - Charts
-      summary: Revoke a pending co-creator invitation
-      description: Only the chart's owners may call it; any owner may revoke an invitation, their own or another owner's. The invitation stays in the list as `revoked` and can no longer be accepted. Revoking an already revoked invitation succeeds.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - name: invitation
-          in: path
-          required: true
-          description: Invitation ID, from the list or from the invitation's creation.
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: Revoked
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - status
-                properties:
-                  status:
-                    type: string
-                    const: revoked
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` (not an owner)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `INVITATION_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`INVITATION_RESOLVED` (the recipient has already accepted or declined)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/owners/me:
-    delete:
-      operationId: leaveChart
-      tags:
-        - Charts
-      summary: Give up ownership of a co-owned chart
-      description: Only an owner of the chart may call it. Removes the signed-in user from the chart's owners. The last owner cannot leave; a sole owner deletes the chart instead.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: The remaining owners
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - ownerIds
-                properties:
-                  ownerIds:
-                    type: array
-                    description: The chart's owners after leaving, uploader first.
-                    items:
-                      type: string
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`, `FORBIDDEN` (not an owner)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "409":
-          description: "`LAST_OWNER`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /sources/{source}/charts/{id}/tja:
     get:
       operationId: downloadChartTja
@@ -9881,67 +9479,6 @@ paths:
       summary: Get a dan course
       tags:
         - Dans
-  /sources/{source}/dans/{id}/vote:
-    put:
-      operationId: voteDan
-      tags:
-        - Dans
-      summary: Vote on a dan course
-      description: 'Any signed-in player sets, changes or withdraws (0) their own vote on a published course: 1 is an upvote, -1 a "何意味" (kept as a downvote, takes nothing off the score).'
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: The course's ID.
-          schema:
-            type: string
-            pattern: ^[0-9a-f]{32}$
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - value
-              properties:
-                value:
-                  type: integer
-                  enum:
-                    - 1
-                    - 0
-                    - -1
-      responses:
-        "200":
-          description: The course's tally after the vote
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VoteResult"
-        "400":
-          description: "`VOTE_INVALID` value missing or not 1, 0 or -1"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`CSRF_INVALID`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`DAN_NOT_FOUND`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
   /sources/{source}/dans/{id}/official:
     put:
       operationId: setDanOfficial
@@ -10794,60 +10331,51 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
     put:
-      operationId: setGameChartVote
-      tags:
-        - Game
-      summary: Vote on a chart from the game
-      description: |
+      description: |-
         Sets, changes or withdraws the signed-in player's vote on a published chart; the same as
         the website's chart vote, with the game's token. Must be sent without an `Origin` header.
-      security:
-        - gameToken: []
+      operationId: setGameChartVote
       parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
           in: path
+          name: id
           required: true
-          description: Chart ID.
           schema:
+            description: The chart's ID (32 lowercase hex digits).
             type: string
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - value
-              properties:
-                value:
-                  type: integer
-                  enum:
-                    - 1
-                    - 0
-                    - -1
-                  description: 1 upvote, -1 何意味 ("what?"), 0 withdraws the vote.
+              $ref: '#/components/schemas/VoteBody'
+        required: true
       responses:
         "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
           description: The chart's tally after the vote.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/VoteResult"
         "400":
-          description: "`VOTE_INVALID` value missing or not 1, 0 or -1"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Problem"
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` value missing or not 1, 0 or -1'
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: '#/components/responses/Unauthorized'
         "404":
-          description: "`CHART_NOT_FOUND`"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Problem"
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - gameToken: []
+      summary: Vote on a chart from the game
+      tags:
+        - Game
   /game/sources:
     get:
       operationId: getGameSources
@@ -13032,6 +12560,312 @@ paths:
         - Charts
       parameters:
         - $ref: '#/components/parameters/Source'
+  /sources/{source}/charts/{id}:
+    delete:
+      description: Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.
+      operationId: deleteChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Deleted
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Delete a chart
+      tags:
+        - Charts
+    get:
+      description: 'A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer''s vote. `{id}` is the chart''s ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.'
+      operationId: getChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Chart ID (32 lowercase hex digits), number ID (positive integer without leading zero) or Nijiiro ID, as `by` says.
+            type: string
+        - description: 'What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.'
+          explode: false
+          in: query
+          name: by
+          schema:
+            description: 'What `{id}` is. Without it the form decides: 32 lowercase hex digits are an ID, anything else is read as a number ID.'
+            enum:
+              - number
+              - id
+              - nijiiro
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chart'
+          description: The chart
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (`by` is not one of its values)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)'
+      security:
+        - {}
+        - session: []
+      summary: Get one chart
+      tags:
+        - Charts
+    patch:
+      description: Only the chart's owners and the source's managers may call it. Changes what the site says of a chart; omitted fields keep their value. The chart's blocks and scores are untouched. `movieOffset` and `scenePreset` are also rewritten in the stored TJA (so `tjaSize` and the TJA's hash in the resource manifest change); changing the preview range re-cuts the preview clip. Answers the chart as `GET /sources/{source}/charts/{id}` does.
+      operationId: updateChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChartRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chart'
+          description: The chart after the change
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (missing or stale `X-CSRF-Token`), `FORBIDDEN` (neither an owner nor a manager)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`NIJIIRO_ID_TAKEN` (another chart has this Nijiiro ID)'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`METADATA_INVALID` (title, subtitle or BPM), `METADATA_LOCKED` (BPM on a chart with files; preview range or scene preset on a song without files), `DESCRIPTION_INVALID`, `CATEGORIES_INVALID`, `IDENTIFIER_INVALID` (malformed, or any identifier on the fanmade source), `PREVIEW_RANGE_INVALID`, `TJA_MOVIE_OFFSET_INVALID`, `MOVIE_NOT_FOUND` (`movieOffset` on a chart without a movie), `SCENE_PRESET_INVALID`, `TRANSLATIONS_INVALID`, `MAKERS_INVALID`'
+      security:
+        - session: []
+      summary: Edit a chart's metadata
+      tags:
+        - Charts
+  /sources/{source}/charts/{id}/collaborations:
+    get:
+      description: 'Only the chart''s owners may call it (a source manager who is not an owner may not). Every invitation sent for the chart: pending ones first, then the most recent, at most 100.'
+      operationId: listChartCollaborations
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListChartCollaborationsResponse'
+          description: The invitations
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` (not an owner)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - session: []
+      summary: List a chart's co-creator invitations
+      tags:
+        - Charts
+    post:
+      description: Only the chart's owners may call it. Sends the user an invitation notification; they become an owner only once they accept it. Inviting someone who already has a pending invitation for the chart answers that invitation with `200`. A user may send at most 20 new invitations a day over all charts. Official charts belong to the system account, so nobody can invite to them.
+      operationId: inviteChartCollaborator
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteChartCollaboratorInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteChartCollaboratorResponse'
+          description: The user already has a pending invitation for this chart
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteChartCollaboratorResponse'
+          description: Invitation sent
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_INVALID` (`userId` is not a user ID, or is the system account)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not an owner)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `USER_NOT_FOUND` (the user has never signed in to the site)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`ALREADY_OWNER`'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` (20 invitations sent in the last day)'
+      security:
+        - session: []
+      summary: Invite a co-creator to a chart
+      tags:
+        - Charts
+  /sources/{source}/charts/{id}/collaborations/{invitation}:
+    delete:
+      description: Only the chart's owners may call it; any owner may revoke an invitation, their own or another owner's. The invitation stays in the list as `revoked` and can no longer be accepted. Revoking an already revoked invitation succeeds.
+      operationId: revokeChartCollaboration
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+        - description: Invitation ID, from the list or from the invitation's creation.
+          in: path
+          name: invitation
+          required: true
+          schema:
+            description: Invitation ID, from the list or from the invitation's creation.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeChartCollaborationResponse'
+          description: Revoked
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not an owner)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `INVITATION_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`INVITATION_RESOLVED` (the recipient has already accepted or declined)'
+      security:
+        - session: []
+      summary: Revoke a pending co-creator invitation
+      tags:
+        - Charts
   /sources/{source}/charts/{id}/comments:
     get:
       description: Anyone may call it; a signed-in caller also gets their own vote on each comment (`myVote`). One page of 20 top-level comments of a published chart, each with its reply tree (at most 1500 replies over the page; a reply cut off is reached through its parent's permalink). Replies are ordered like the top level.
@@ -13214,6 +13048,52 @@ paths:
       summary: Get a chart block's leaderboard
       tags:
         - Scores
+  /sources/{source}/charts/{id}/owners/me:
+    delete:
+      description: Only an owner of the chart may call it. Removes the signed-in user from the chart's owners. The last owner cannot leave; a sole owner deletes the chart instead.
+      operationId: leaveChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveChartResponse'
+          description: The remaining owners
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not an owner)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`LAST_OWNER`'
+      security:
+        - session: []
+      summary: Give up ownership of a co-owned chart
+      tags:
+        - Charts
   /sources/{source}/charts/{id}/resources:
     get:
       description: The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload). A client downloads them from the distribution root and never sends its API credentials there.
@@ -13481,6 +13361,58 @@ paths:
           description: '`CHART_NOT_FOUND`'
       security: []
       summary: List a chart's file updates
+      tags:
+        - Charts
+  /sources/{source}/charts/{id}/vote:
+    put:
+      description: 'Sets, changes or withdraws the signed-in user''s vote on a chart: `1` is an upvote, `-1` a "what?" (kept as a downvote count but taking nothing off the score), `0` withdraws the vote. Upvote milestones notify the chart''s owners.'
+      operationId: voteChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
+          description: The chart's tally after the vote
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` (`value` missing or not -1, 0 or 1)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Vote on a chart
       tags:
         - Charts
   /sources/{source}/comments/{id}:
@@ -13841,6 +13773,58 @@ paths:
       summary: Comment on a dan course
       tags:
         - Comments
+  /sources/{source}/dans/{id}/vote:
+    put:
+      description: 'Any signed-in player sets, changes or withdraws (0) their own vote on a published course: 1 is an upvote, -1 a "何意味" (kept as a downvote, takes nothing off the score).'
+      operationId: voteDan
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The course's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The course's ID.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoteResult'
+          description: The course's tally after the vote
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`VOTE_INVALID` value missing or not 1, 0 or -1'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DAN_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Vote on a dan course
+      tags:
+        - Dans
   /sources/{source}/events:
     get:
       description: The source's events, the newest first, past ones included, each with what it asks of entrants. A signed-in viewer also learns which requirements they meet and whether they have a chart entered. The only kind of event yet is a charting event, entered with a new chart as it is uploaded (field `eventId` of the chart upload).

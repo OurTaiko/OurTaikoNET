@@ -253,3 +253,44 @@ func TestHiddenEmbeddingRefused(t *testing.T) {
 	Register(New(http.NewServeMux(), Config{}), huma.Operation{OperationID: "getHiding", Method: http.MethodGet, Path: "/hiding"},
 		func(context.Context, *struct{}) (*Answer[[]hidingAnswer], error) { return nil, nil })
 }
+
+// A Late body is read only when the handler asks: a handler may refuse the caller before a
+// body with a field its type lacks is refused, and the document still describes the type.
+func TestLateBody(t *testing.T) {
+	mux := http.NewServeMux()
+	api := New(mux, Config{})
+	Register(api, huma.Operation{OperationID: "patchItem", Method: http.MethodPatch, Path: "/items/{name}"},
+		func(_ context.Context, in *struct {
+			Name string `path:"name"`
+			Body Late[item]
+		}) (*struct{ Body item }, error) {
+			if in.Name == "theirs" {
+				return nil, web.NewProblem(http.StatusForbidden, "FORBIDDEN", "不是你的")
+			}
+			v, err := in.Body.Read()
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body item }{v}, nil
+		})
+	for _, c := range []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"theirs", `{"name":"x","isAdmin":true}`, 403, "FORBIDDEN"},
+		{"mine", `{"name":"x","isAdmin":true}`, 400, "REQUEST_INVALID"},
+		{"theirs", `{"name":`, 400, "REQUEST_INVALID"},
+		{"mine", `{"name":"x","tags":[],"score":2}`, 200, ""},
+	} {
+		w := do(mux, http.MethodPatch, "/api/items/"+c.name, "application/json", c.body)
+		p, _ := decodeProblem(w.Body.Bytes())
+		if w.Code != c.status || (c.code != "" && p["code"] != c.code) {
+			t.Errorf("%s %s: %d %s", c.name, c.body, w.Code, w.Body)
+		}
+	}
+	body := api.OpenAPI().Paths["/items/{name}"].Patch.RequestBody.Content["application/json"].Schema
+	if body.Ref != "#/components/schemas/Item" {
+		t.Errorf("body described as %+v", body)
+	}
+}

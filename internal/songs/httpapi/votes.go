@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/comments"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Votes on charts, 段位 courses and comments: an upvote (1) or a 何意味 "what?" (-1), which the
@@ -14,15 +18,16 @@ import (
 // VoteResult is the target's tally after the viewer's vote was applied.
 type VoteResult = comments.VoteResult
 
-func readVote(w http.ResponseWriter, r *http.Request) (int, bool) {
-	return comments.ReadVote(answers, w, r)
-}
-
 // applyVote sets, changes or withdraws (value 0) one user's vote on a row.
 var applyVote = comments.ApplyVote
 
-func (s *Server) voteChart(w http.ResponseWriter, r *http.Request) {
-	s.voteSubject(w, r, chartSubject)
+type voteChartInput struct {
+	ChartRef
+	Body comments.VoteBody
+}
+
+func (s *Server) voteChart(ctx context.Context, in *voteChartInput) (*operations.Answer[VoteResult], error) {
+	return s.voteSubject(ctx, in.ID, in.Body, chartSubject)
 }
 
 // gameChartVote is the player's own vote on a chart (1, -1, or 0 for none). The game asks it
@@ -47,38 +52,40 @@ func (s *Server) gameChartVote(w http.ResponseWriter, r *http.Request) {
 }
 
 // voteDan is a chart vote on a 段位 course; the course keeps its own tallies.
-func (s *Server) voteDan(w http.ResponseWriter, r *http.Request) {
-	s.voteSubject(w, r, danSubject)
+type voteDanInput struct {
+	DanRef
+	Body comments.VoteBody
 }
 
-func (s *Server) voteSubject(w http.ResponseWriter, r *http.Request, load subjectLoader) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) voteDan(ctx context.Context, in *voteDanInput) (*operations.Answer[VoteResult], error) {
+	return s.voteSubject(ctx, in.ID, in.Body, danSubject)
+}
+
+func (s *Server) voteSubject(ctx context.Context, id string, vote comments.VoteBody, load subjectLoader) (*operations.Answer[VoteResult], error) {
+	u, e := s.user(ctx, true)
+	if e != nil {
+		return nil, e
 	}
-	value, ok := readVote(w, r)
-	if !ok {
-		return
+	value, e := vote.Read()
+	if e != nil {
+		return nil, e
 	}
-	ctx := r.Context()
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	// The lock also serializes the vote with a deletion.
-	subject, ok := subjectOf(w, r, load, tx, subjectWriteLock)
-	if !ok {
-		return
+	subject, e := load(ctx, id, tx, subjectWriteLock)
+	if e != nil {
+		return nil, e
 	}
 	table, tally, kind := "chart_votes", `SELECT COALESCE((SELECT upvotes FROM chart_stats WHERE chart_id=$1),0),COALESCE((SELECT downvotes FROM chart_stats WHERE chart_id=$1),0)`, "chart_upvotes"
 	if subject.danID != "" {
 		table, tally, kind = "dan_votes", `SELECT upvotes,downvotes FROM dan_courses WHERE id=$1`, "dan_upvotes"
 	}
 	if e = applyVote(ctx, tx, table, subject.column(), subject.id(), u.User.ID, value); e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	result := VoteResult{MyVote: value}
 	e = tx.QueryRow(ctx, tally, subject.id()).Scan(&result.Upvotes, &result.Downvotes)
@@ -97,11 +104,10 @@ func (s *Server) voteSubject(w http.ResponseWriter, r *http.Request, load subjec
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	result.Score = result.Upvotes
-	web.Respond(w, 200, result)
+	return operations.With(result), nil
 }
 
 // viewer is the signed-in user by the website cookie alone, without asking the
@@ -112,4 +118,49 @@ func (s *Server) viewer(r *http.Request) string {
 		return ""
 	}
 	return v.User.ID
+}
+
+// voteOperations declares the votes on songs and 段位 courses.
+func (s *Server) voteOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "setGameChartVote",
+		Method:      http.MethodPut,
+		Path:        "/game/charts/{id}/vote",
+		Tags:        []string{"Game"},
+		Summary:     "Vote on a chart from the game",
+		Description: "Sets, changes or withdraws the signed-in player's vote on a published chart; the same as\nthe website's chart vote, with the game's token. Must be sent without an `Origin` header.",
+		Security:    operations.GameToken,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tally after the vote."},
+			"400": operations.Problem("`VOTE_INVALID` value missing or not 1, 0 or -1"),
+			"401": {Ref: "#/components/responses/Unauthorized"},
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, s.voteChart)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "voteChart",
+		Method:      http.MethodPut,
+		Path:        "/charts/{id}/vote",
+		Tags:        []string{"Charts"},
+		Summary:     "Vote on a chart",
+		Description: "Sets, changes or withdraws the signed-in user's vote on a chart: `1` is an upvote, `-1` a \"what?\" (kept as a downvote count but taking nothing off the score), `0` withdraws the vote. Upvote milestones notify the chart's owners.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart's tally after the vote"},
+			"400": operations.Problem("`VOTE_INVALID` (`value` missing or not -1, 0 or 1)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, true), s.voteChart)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "voteDan",
+		Method:      http.MethodPut,
+		Path:        "/dans/{id}/vote",
+		Tags:        []string{"Dans"},
+		Summary:     "Vote on a dan course",
+		Description: "Any signed-in player sets, changes or withdraws (0) their own vote on a published course: 1 is an upvote, -1 a \"何意味\" (kept as a downvote, takes nothing off the score).",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The course's tally after the vote"},
+			"400": operations.Problem("`VOTE_INVALID` value missing or not 1, 0 or -1"),
+			"404": operations.Problem("`DAN_NOT_FOUND`"),
+		},
+	}, true), s.voteDan)
 }

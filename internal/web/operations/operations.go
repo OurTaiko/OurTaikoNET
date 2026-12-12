@@ -29,6 +29,8 @@
 //   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
 //     scalars only); a json.RawMessage raw:"<JSON type>", values:"<type of its values>" when it
 //     holds an object; schema:"<name>" names the document's schema for a field (tagged).
+//   - A route that decides who may call it before what the body says takes its body as
+//     Late[T] and reads it after the check.
 package operations
 
 import (
@@ -318,6 +320,12 @@ func tagged(registry huma.Registry) {
 	}
 }
 
+// Ref is the schema of a type the document describes by hand, under that name in
+// contracts/openapi.base.yaml, rather than from its Go fields: for its Schema method
+// (huma.SchemaProvider), on a type whose JSON its fields do not tell, such as a body of
+// json.RawMessage fields read one by one.
+func Ref(name string) *huma.Schema { return &huma.Schema{Ref: "#/components/schemas/" + name} }
+
 // count is a tag's whole number, nil when it has none.
 func count(tag string) *int {
 	n, err := strconv.Atoi(tag)
@@ -470,4 +478,31 @@ func parameter(errs []error) string {
 		}
 	}
 	return ""
+}
+
+// Late is a request body read only when its handler asks for it, with Read. A route whose
+// answer to a caller who may not make the request must not depend on what the body says (a
+// stranger's edit is FORBIDDEN even when its body names a field the edit lacks) takes its body
+// as Late[T], checks who is asking, then reads it. The body must still be JSON; the document
+// describes it as T.
+type Late[T any] struct{ raw json.RawMessage }
+
+// UnmarshalJSON keeps the body for Read.
+func (l *Late[T]) UnmarshalJSON(data []byte) error {
+	l.raw = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// Schema describes the body as T, or as T describes itself.
+func (Late[T]) Schema(r huma.Registry) *huma.Schema {
+	return r.Schema(reflect.TypeFor[T](), true, "")
+}
+
+// Read reads the body strictly into a T: a field T lacks is REQUEST_INVALID.
+func (l Late[T]) Read() (T, error) {
+	var v T
+	if strictJSON(l.raw, &v) != nil {
+		return v, web.NewProblem(http.StatusBadRequest, "REQUEST_INVALID", "请求格式不正确")
+	}
+	return v, nil
 }

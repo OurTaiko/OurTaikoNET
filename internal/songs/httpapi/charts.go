@@ -342,6 +342,34 @@ func (s *Server) mine(ctx context.Context, in *ChartFilters) (*operations.Answer
 
 // chartOperations declares the source's songs.
 func (s *Server) chartOperations(api huma.API) {
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "updateChart",
+		Method:      http.MethodPatch,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Edit a chart's metadata",
+		Description: "Only the chart's owners and the source's managers may call it. Changes what the site says of a chart; omitted fields keep their value. The chart's blocks and scores are untouched. `movieOffset` and `scenePreset` are also rewritten in the stored TJA (so `tjaSize` and the TJA's hash in the resource manifest change); changing the preview range re-cuts the preview clip. Answers the chart as `GET /sources/{source}/charts/{id}` does.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chart after the change"},
+			"403": operations.Problem("`CSRF_INVALID` (missing or stale `X-CSRF-Token`), `FORBIDDEN` (neither an owner nor a manager)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+			"409": operations.Problem("`NIJIIRO_ID_TAKEN` (another chart has this Nijiiro ID)"),
+			"422": operations.Problem("`METADATA_INVALID` (title, subtitle or BPM), `METADATA_LOCKED` (BPM on a chart with files; preview range or scene preset on a song without files), `DESCRIPTION_INVALID`, `CATEGORIES_INVALID`, `IDENTIFIER_INVALID` (malformed, or any identifier on the fanmade source), `PREVIEW_RANGE_INVALID`, `TJA_MOVIE_OFFSET_INVALID`, `MOVIE_NOT_FOUND` (`movieOffset` on a chart without a movie), `SCENE_PRESET_INVALID`, `TRANSLATIONS_INVALID`, `MAKERS_INVALID`"),
+		},
+	}, true), s.editMetadata)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "deleteChart",
+		Method:      http.MethodDelete,
+		Path:        "/charts/{id}",
+		Tags:        []string{"Charts"},
+		Summary:     "Delete a chart",
+		Description: "Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Deleted"},
+			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager)"),
+			"404": operations.Problem("`CHART_NOT_FOUND`"),
+		},
+	}, true), s.remove)
 	operations.Register(api, huma.Operation{
 		OperationID: "getChart",
 		Method:      http.MethodGet,
@@ -625,60 +653,55 @@ func canManage(u User, c Chart) bool {
 // managed answers a request to change a chart: the signed-in user and the published chart
 // the path names, when the user may manage it.
 func (s *Server) managed(w http.ResponseWriter, r *http.Request) (session, Chart, bool) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return u, Chart{}, false
-	}
-	c, e := s.chart(r.Context(), r.PathValue("id"))
-	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
-		return u, c, false
-	}
+	u, c, e := s.managedChart(r, r.PathValue("id"))
+	return u, c, !answered(w, e)
+}
+
+// managedChart is managed as an operation's error, for the chart of that ID.
+func (s *Server) managedChart(r *http.Request, id string) (session, Chart, error) {
+	u, e := s.signedIn(r, true)
 	if e != nil {
-		internal(w, e)
-		return u, c, false
+		return u, Chart{}, e
 	}
-	if !canManage(u.User, c) {
-		problem(w, 403, "FORBIDDEN", "只有所有者或管理员可以修改谱面")
-		return u, c, false
+	c, e := s.chart(r.Context(), id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return u, c, errChartGone
 	}
-	return u, c, true
+	if e == nil && !canManage(u.User, c) {
+		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有所有者或管理员可以修改谱面")
+	}
+	return u, c, e
 }
 
 // remove answers DELETE /charts/{id}, for the chart's owners and the source's managers. The chart
 // is only marked deleted: no reader shows it, while its files, scores and all that refers to it
 // stay, and setting its status back to published brings it back whole (README, "Deleting a
 // chart").
-func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) remove(ctx context.Context, in *ChartRef) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
 	}
-	c, e := s.chart(r.Context(), r.PathValue("id"))
+	c, e := s.chart(ctx, in.ID)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if !canManage(u.User, c) {
-		problem(w, 403, "FORBIDDEN", "只有所有者或管理员可以删除谱面")
-		return
+		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者或管理员可以删除谱面")
 	}
 	// The row lock waits for a score being submitted, which holds the row FOR SHARE.
-	tag, e := s.DB.Exec(r.Context(), `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+publishedChart, c.ID)
+	tag, e := s.DB.Exec(ctx, `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+publishedChart, c.ID)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	if tag.RowsAffected() == 0 {
-		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在")
-		return
+		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在")
 	}
-	s.rulesAfterChartChange(r.Context())
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	s.rulesAfterChartChange(ctx)
+	return operations.Done()
 }
 
 // playlistCharts reads published charts in the order of ids.
