@@ -15,7 +15,7 @@
 //
 // The notes are the game's, so a gap spanning a #BPMCHANGE inside a measure, or a branch whose
 // routes differ in length, is measured as played, where the worker measured it with one BPM or
-// on the route's own clock (OurTaikoLogs/Fanmade/docs/2026-10-25-difficulty-constants.md).
+// on the route's own clock (OurTaikoLogs/OurTaikoNet/docs/2026-10-25-difficulty-constants.md).
 // The calibration and the final constants (rating.py) stay in the constants repository.
 package constants
 
