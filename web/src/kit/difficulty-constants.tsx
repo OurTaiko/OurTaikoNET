@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { dimensions } from './discovery-filters'
+import { dimensions, strongest, type Dimension } from './discovery-filters'
 import { cn } from './lib/utils'
 import { CourseLabel } from './components/difficulty-badges'
 import { blockName } from './courses'
@@ -11,7 +11,6 @@ import type { Difficulty, DifficultyConstants as Constants } from './api/types'
 // branching block shows its master route first and can switch to the others.
 
 const maxValue = 15.5
-type Dimension = (typeof dimensions)[number]
 
 /** A constant as it is written: one decimal place. */
 const decimal = new Intl.NumberFormat('en', {
@@ -35,6 +34,7 @@ export function DifficultyConstants({
   const [chosen, setChosen] = useState('master')
   const shown =
     routes.find((r) => r.route === chosen) ?? routes.find((r) => r.route === 'master') ?? routes[0]
+  const focus = shown ? strongest(shown) : []
   const routeNames: Record<string, string> = {
     normal: t('constants.normal'),
     expert: t('constants.expert'),
@@ -91,7 +91,13 @@ export function DifficultyConstants({
               className="mx-auto w-full max-w-[17rem] @lg:max-w-[19rem] @lg:flex-1"
             />
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">
+          {focus.length > 0 && (
+            <p className="mt-4 text-sm">
+              <span className="text-muted-foreground">{t('discovery.focus')}</span>{' '}
+              <strong>{focus.map((d) => t(`constants.${d}`)).join(' · ')}</strong>
+            </p>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
             {t('constants.about', { max: format(maxValue) })}
           </p>
         </>

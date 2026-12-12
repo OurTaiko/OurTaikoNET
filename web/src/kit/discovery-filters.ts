@@ -1,5 +1,6 @@
 export const dimensions = ['stamina', 'handspeed', 'burst', 'rhythm', 'complex'] as const
 export const ranges = ['Constant', 'Bpm'] as const
+export type Dimension = (typeof dimensions)[number]
 export type Range = (typeof ranges)[number]
 export type DiscoveryFilters = Record<`${'min' | 'max'}${Range}` | 'focus', string>
 
@@ -26,4 +27,10 @@ export function readDiscoveryFilters(params: URLSearchParams): DiscoveryFilters 
     }
   }
   return filters
+}
+
+/** What the list's `focus` filter matches for a route: its highest positive dimension, ties included. */
+export function strongest(values: Record<Dimension, number>): Dimension[] {
+  const top = Math.max(...dimensions.map((d) => values[d]))
+  return top > 0 ? dimensions.filter((d) => values[d] === top) : []
 }

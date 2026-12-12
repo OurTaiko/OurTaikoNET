@@ -40,6 +40,14 @@ The original BPM is retained for editing and playback.
 On a chart page, empty notes take no space. The wide layout pairs the facts with the
 difficulties if notes are absent. Management actions keep their original access rules.
 
+The constants panel names the route's strongest skill: what the list's `focus` filter would
+match (`strongest` in `src/kit/discovery-filters.ts`). Under the page come up to six charts of
+the same source like the chosen block (`src/kit/similar-charts.ts`,
+`src/kit/components/similar-charts.tsx`): the same course, a main constant within 0.3 of the
+block's as written, and the same strongest skill, in `order=hot`, through the chart list API. A
+branching block goes by its master route. The link beside them opens the library with the same
+filters. A block without constants, or one nothing else is like, has no such section.
+
 The player overview shows up to six groups from the first page of recent plays (up to 50
 for the selected source or both). It shows the latest play, with the count and best score
 within this sample for repeated blocks. Expand a group for the earlier score links. Source,

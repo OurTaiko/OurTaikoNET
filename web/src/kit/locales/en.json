@@ -930,6 +930,8 @@
     "nav": "My Profile"
   },
   "discovery": {
+    "similar": "Similar charts",
+    "similarMore": "View more",
     "min": "Min",
     "max": "Max",
     "focus": "Strongest skill",

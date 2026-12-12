@@ -14,6 +14,7 @@ import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
 import { SearchSources } from './components/search-sources'
+import { SimilarCharts } from './components/similar-charts'
 import { readChartFilters } from './chart-filters'
 import { Skeleton } from './components/ui/skeleton'
 import { Card } from './components/ui/card'
@@ -1039,6 +1040,12 @@ export function Detail() {
           }
         />
       </div>
+      <SimilarCharts
+        key={`${chart.id}:${course}`}
+        chart={chart}
+        difficulty={chosenDifficulty}
+        className={cn(section !== 'info' && 'max-lg:hidden')}
+      />
       {editing && canManage && (
         <EditMetadata
           key={chart.id}

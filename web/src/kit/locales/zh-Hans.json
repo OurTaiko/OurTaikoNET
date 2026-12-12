@@ -918,6 +918,8 @@
     "nav": "我的 Profile"
   },
   "discovery": {
+    "similar": "相似谱面",
+    "similarMore": "查看更多",
     "min": "最低",
     "max": "最高",
     "focus": "谱面倾向",

@@ -918,6 +918,8 @@
     "nav": "내 Profile"
   },
   "discovery": {
+    "similar": "비슷한 채보",
+    "similarMore": "더 보기",
     "min": "최소",
     "max": "최대",
     "focus": "채보 성향",

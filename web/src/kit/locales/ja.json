@@ -918,6 +918,8 @@
     "nav": "マイ Profile"
   },
   "discovery": {
+    "similar": "似た譜面",
+    "similarMore": "もっと見る",
     "min": "下限",
     "max": "上限",
     "focus": "譜面傾向",
