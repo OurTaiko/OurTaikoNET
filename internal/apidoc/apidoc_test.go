@@ -41,6 +41,8 @@ var packages = []struct{ dir, under string }{
 // names them whole, so they are listed here. Change this list with those packages.
 var mounted = []string{
 	"GET /distribution/source",
+	"GET /openapi.json",
+	"GET /openapi.yaml",
 	"GET /files/{path}",
 }
 

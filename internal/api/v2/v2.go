@@ -1,7 +1,8 @@
 // Package apiv2 is version 2 of the API, at /api/v2/: the version-free API (songs, profile,
 // site) mounted under its prefix (package mount), its answers as they are. Every public file is
 // a path under the distribution root (package files); a client asks once which root it reads
-// from (GET /api/v2/distribution/source) and joins the two.
+// from (GET /api/v2/distribution/source) and joins the two. The API's document is at
+// GET /api/v2/openapi.json (and .yaml), as released with the server.
 package apiv2
 
 import (
@@ -38,6 +39,8 @@ func Handler(api http.Handler, cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		read := r.Method == http.MethodGet || r.Method == http.MethodHead
 		switch {
+		case read && (r.URL.Path == openAPIJSON || r.URL.Path == openAPIYAML):
+			serveOpenAPI(w, r, r.URL.Path)
 		case read && r.URL.Path == "/api/v2/distribution/source":
 			w.Header().Set("Cache-Control", "no-store")
 			web.Respond(w, 200, cfg.source(r))
