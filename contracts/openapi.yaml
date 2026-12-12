@@ -1149,112 +1149,6 @@ components:
         - comment_upvotes
         - comment_removed
         - followed_chart
-    MyPlaylists:
-      type: object
-      required:
-        - owned
-        - favorites
-        - maxPlaylists
-        - maxItems
-      properties:
-        owned:
-          type: array
-          items:
-            $ref: "#/components/schemas/Playlist"
-        favorites:
-          type: array
-          items:
-            $ref: "#/components/schemas/Playlist"
-        maxPlaylists:
-          type: integer
-          const: 100
-          description: How many playlists a player may have.
-        maxItems:
-          type: integer
-          const: 500
-          description: How many charts a playlist may hold.
-    Playlist:
-      type: object
-      description: An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's is a word, and it has no owner and cannot be edited or kept as a favorite.
-      required:
-        - id
-        - name
-        - description
-        - public
-        - system
-        - categoryId
-        - genre
-        - scenePreset
-        - owner
-        - chartCount
-        - favoriteCount
-        - favorited
-        - createdAt
-        - updatedAt
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        description:
-          type: string
-        public:
-          type: boolean
-          description: Anyone may see it; a system playlist is public unless it depends on the viewer.
-        system:
-          type: boolean
-          description: Computed by the server.
-        categoryId:
-          type: string
-          description: One of the source's categories (see `GET /sources/{source}/categories`).
-        genre:
-          type: string
-          description: The category's genre, which selects the folder artwork in the game.
-        scenePreset:
-          type: string
-          description: The play backdrop the game uses for songs opened from the playlist (a stage preset's name); empty for none.
-        ownerId:
-          type: string
-          description: Left out for a system playlist.
-        owner:
-          description: Null for a system playlist.
-          oneOf:
-            - $ref: "#/components/schemas/PlaylistOwner"
-            - type: "null"
-        coverHash:
-          type: string
-          description: SHA-256 of the cover file; left out when there is no cover.
-        songListCoverPath:
-          type: string
-          description: The cover, a path under the distribution root (see GET /distribution/source); left out when there is none.
-        chartCount:
-          type: integer
-          description: The playlist's charts that are still published.
-        favoriteCount:
-          type: integer
-        favorited:
-          type: boolean
-          description: The signed-in caller keeps it as a favorite; false for a guest.
-        createdAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: Null for a system playlist.
-        updatedAt:
-          type:
-            - string
-            - "null"
-          format: date-time
-          description: Null for a system playlist.
-        containsChart:
-          type: boolean
-          description: Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=`.
-        charts:
-          type: array
-          description: Only in `GET /sources/{source}/playlists/{id}`, in playlist order; left out when the playlist has no published chart.
-          items:
-            $ref: "#/components/schemas/Chart"
     PlaylistCover:
       type: object
       required:
@@ -1278,41 +1172,6 @@ components:
         favoriteCount:
           type: integer
           description: How many players keep the playlist as a favorite.
-    PlaylistOwner:
-      type: object
-      description: The public profile of a playlist's owner.
-      required:
-        - id
-        - nickname
-        - avatarPath
-      properties:
-        id:
-          type: string
-        nickname:
-          type: string
-          description: The owner's nickname; a placeholder when the profile could not be read.
-        avatarPath:
-          type: string
-          description: Path under the distribution root (see GET /distribution/source); empty for none.
-    PlaylistPage:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Playlist"
-        total:
-          type: integer
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 12
     PlaylistRequest:
       type: object
       description: The fields of a playlist a player sets. On creation `name` is required.
@@ -5833,6 +5692,16 @@ components:
         - pageSize
         - sort
       type: object
+    ListSystemPlaylistsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Playlist'
+          type: array
+      required:
+        - items
+      type: object
     ListTagReportsResponse:
       additionalProperties: false
       properties:
@@ -5941,6 +5810,33 @@ components:
         - maxFps
         - maxKbps
         - audio
+      type: object
+    MyPlaylists:
+      additionalProperties: false
+      properties:
+        favorites:
+          items:
+            $ref: '#/components/schemas/Playlist'
+          type: array
+        maxItems:
+          const: 500
+          description: How many charts a playlist may hold.
+          format: int64
+          type: integer
+        maxPlaylists:
+          const: 100
+          description: How many playlists a player may have.
+          format: int64
+          type: integer
+        owned:
+          items:
+            $ref: '#/components/schemas/Playlist'
+          type: array
+      required:
+        - owned
+        - favorites
+        - maxPlaylists
+        - maxItems
       type: object
     Notification:
       additionalProperties: false
@@ -6096,6 +5992,131 @@ components:
           type: array
       required:
         - items
+      type: object
+    Playlist:
+      additionalProperties: false
+      description: An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's is a word, and it has no owner and cannot be edited or kept as a favorite.
+      properties:
+        categoryId:
+          description: One of the source's categories (see `GET /sources/{source}/categories`).
+          type: string
+        chartCount:
+          description: The playlist's charts that are still published.
+          format: int64
+          type: integer
+        charts:
+          description: Only in `GET /sources/{source}/playlists/{id}`, in playlist order; left out when the playlist has no published chart.
+          items:
+            $ref: '#/components/schemas/Chart'
+          type: array
+        containsChart:
+          description: Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=`.
+          type: boolean
+        coverHash:
+          description: SHA-256 of the cover file; left out when there is no cover.
+          type: string
+        createdAt:
+          description: Null for a system playlist.
+          format: date-time
+          type:
+            - string
+            - "null"
+        description:
+          type: string
+        favoriteCount:
+          format: int64
+          type: integer
+        favorited:
+          description: The signed-in caller keeps it as a favorite; false for a guest.
+          type: boolean
+        genre:
+          description: The category's genre, which selects the folder artwork in the game.
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        owner:
+          description: Null for a system playlist.
+          oneOf:
+            - $ref: '#/components/schemas/PlaylistOwner'
+            - type: "null"
+        ownerId:
+          description: Left out for a system playlist.
+          type: string
+        public:
+          description: Anyone may see it; a system playlist is public unless it depends on the viewer.
+          type: boolean
+        scenePreset:
+          description: The play backdrop the game uses for songs opened from the playlist (a stage preset's name); empty for none.
+          type: string
+        songListCoverPath:
+          description: The cover, a path under the distribution root (see GET /distribution/source); left out when there is none.
+          type: string
+        system:
+          description: Computed by the server.
+          type: boolean
+        updatedAt:
+          description: Null for a system playlist.
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - name
+        - description
+        - public
+        - system
+        - categoryId
+        - genre
+        - scenePreset
+        - owner
+        - chartCount
+        - favoriteCount
+        - favorited
+        - createdAt
+        - updatedAt
+      type: object
+    PlaylistOwner:
+      additionalProperties: false
+      description: The public profile of a playlist's owner.
+      properties:
+        avatarPath:
+          description: Path under the distribution root (see GET /distribution/source); empty for none.
+          type: string
+        id:
+          type: string
+        nickname:
+          description: The owner's nickname; a placeholder when the profile could not be read.
+          type: string
+      required:
+        - id
+        - nickname
+        - avatarPath
+      type: object
+    PlaylistPage:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Playlist'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          const: 12
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
       type: object
     ReplayListing:
       additionalProperties: false
@@ -8846,56 +8867,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Source'
   /sources/{source}/playlists:
-    get:
-      operationId: listPlaylists
-      tags:
-        - Playlists
-      summary: List public playlists
-      description: Anyone may call it; a signed-in caller also learns which they keep as favorites. Public playlists without their songs, 12 a page. Without `owner`, playlists with no published song are left out; with `owner`, all of that player's public playlists are listed. With `ids`, every other parameter is ignored and the public ones of the playlists named are answered in the order named (a private or missing one is left out).
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: ids
-          in: query
-          description: Comma-separated playlist IDs (32 lowercase hex digits each), at most 12.
-          schema:
-            type: string
-        - name: q
-          in: query
-          description: Text to find in the name or description, case-insensitive; at most 100 characters.
-          schema:
-            type: string
-            maxLength: 100
-        - name: owner
-          in: query
-          description: Player ID; only this player's public playlists.
-          schema:
-            type: string
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum:
-              - updated
-              - newest
-              - favorites
-            default: updated
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of playlists.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PlaylistPage"
-        "400":
-          description: "`QUERY_INVALID` bad `ids` (more than 12 or malformed), `q` too long, malformed `owner`, unknown `sort` or bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
     post:
       operationId: createPlaylist
       tags:
@@ -8943,94 +8914,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/playlists/system:
     get:
-      operationId: listSystemPlaylists
-      tags:
-        - Playlists
-      summary: List system playlists
-      description: "Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted). Their songs come from `GET /sources/{source}/playlists/{id}`."
-      security:
-        - {}
-        - session: []
+      description: Anyone may call it; a signed-in caller also learns which they keep as favorites. Public playlists without their songs, 12 a page. Without `owner`, playlists with no published song are left out; with `owner`, all of that player's public playlists are listed. With `ids`, every other parameter is ignored and the public ones of the playlists named are answered in the order named (a private or missing one is left out).
+      operationId: listPlaylists
       parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: The system playlists, without songs.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - items
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Playlist"
-  /sources/{source}/me/playlists:
-    get:
-      operationId: listMyPlaylists
-      tags:
-        - Playlists
-      summary: List your playlists and favorites
-      description: Requires sign-in. The caller's own playlists (private ones too, most recently updated first) and the public playlists they keep as favorites (most recently kept first), without songs, and the limits that apply. With `chart`, each owned playlist also says whether it contains that chart.
-      security:
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: chart
+        - $ref: '#/components/parameters/Source'
+        - description: Comma-separated playlist IDs (32 lowercase hex digits each), at most 12.
+          explode: false
           in: query
-          description: Chart ID to look for in each owned playlist (`containsChart`).
+          name: ids
           schema:
+            description: Comma-separated playlist IDs (32 lowercase hex digits each), at most 12.
             type: string
+        - description: Text to find in the name or description, case-insensitive; at most 100 characters.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Text to find in the name or description, case-insensitive; at most 100 characters.
+            maxLength: 100
+            type: string
+        - description: Player ID; only this player's public playlists.
+          explode: false
+          in: query
+          name: owner
+          schema:
+            description: Player ID; only this player's public playlists.
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            default: updated
+            enum:
+              - updated
+              - newest
+              - favorites
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
       responses:
         "200":
-          description: The caller's playlists and favorites.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MyPlaylists"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-  /sources/{source}/playlists/{id}:
-    get:
-      operationId: getPlaylist
-      tags:
-        - Playlists
-      summary: Get a playlist with its songs
-      description: Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlist `liked` only a signed-in caller. The answer carries the playlist's published charts in playlist order.
+                $ref: '#/components/schemas/PlaylistPage'
+          description: One page of playlists.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` bad `ids` (more than 12 or malformed), `q` too long, malformed `owner`, unknown `sort` or bad `page`'
       security:
         - {}
         - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Playlist ID (32 lowercase hex digits), or a system playlist's word.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The playlist with `charts` (left out when it has none).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Playlist"
-        "401":
-          description: "`UNAUTHORIZED` the system playlist `liked` asked for without a session"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`PLAYLIST_NOT_FOUND` no such playlist, or a private one of someone else"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+      summary: List public playlists
+      tags:
+        - Playlists
+  /sources/{source}/playlists/{id}:
     patch:
       operationId: editPlaylist
       tags:
@@ -9119,6 +9070,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    get:
+      description: Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlist `liked` only a signed-in caller. The answer carries the playlist's published charts in playlist order.
+      operationId: getPlaylist
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Playlist ID (32 lowercase hex digits), or a system playlist's word.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Playlist ID (32 lowercase hex digits), or a system playlist's word.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+          description: The playlist with `charts` (left out when it has none).
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`UNAUTHORIZED` the system playlist `liked` asked for without a session'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`PLAYLIST_NOT_FOUND` no such playlist, or a private one of someone else'
+      security:
+        - {}
+        - session: []
+      summary: Get a playlist with its songs
+      tags:
+        - Playlists
   /sources/{source}/playlists/{id}/cover:
     put:
       operationId: replacePlaylistCover
@@ -14530,6 +14518,52 @@ paths:
       summary: Count your unread notifications
       tags:
         - Notifications
+      parameters:
+        - $ref: '#/components/parameters/Source'
+  /sources/{source}/me/playlists:
+    get:
+      description: Requires sign-in. The caller's own playlists (private ones too, most recently updated first) and the public playlists they keep as favorites (most recently kept first), without songs, and the limits that apply. With `chart`, each owned playlist also says whether it contains that chart.
+      operationId: listMyPlaylists
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Chart ID to look for in each owned playlist (`containsChart`).
+          explode: false
+          in: query
+          name: chart
+          schema:
+            description: Chart ID to look for in each owned playlist (`containsChart`).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyPlaylists'
+          description: The caller's playlists and favorites.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List your playlists and favorites
+      tags:
+        - Playlists
+  /sources/{source}/playlists/system:
+    get:
+      description: 'Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted). Their songs come from `GET /sources/{source}/playlists/{id}`.'
+      operationId: listSystemPlaylists
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSystemPlaylistsResponse'
+          description: The system playlists, without songs.
+      security:
+        - {}
+        - session: []
+      summary: List system playlists
+      tags:
+        - Playlists
       parameters:
         - $ref: '#/components/parameters/Source'
   /sources/{source}/replays:

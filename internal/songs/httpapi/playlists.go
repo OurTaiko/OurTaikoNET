@@ -5,16 +5,18 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"ourtaiko.dev/net/internal/files"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Playlists are the same on both song sources: a player's own, private or public,
@@ -32,8 +34,8 @@ const (
 // PlaylistOwner is the public profile of a playlist's owner.
 type PlaylistOwner struct {
 	ID         string `json:"id"`
-	Nickname   string `json:"nickname"`
-	AvatarPath string `json:"avatarPath"`
+	Nickname   string `json:"nickname" doc:"The owner's nickname; a placeholder when the profile could not be read."`
+	AvatarPath string `json:"avatarPath" doc:"Path under the distribution root (see GET /distribution/source); empty for none."`
 }
 
 // Playlist is an ordered list of songs. A stored playlist's ID is 32 hex digits;
@@ -43,44 +45,44 @@ type Playlist struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Public      bool   `json:"public"`
-	System      bool   `json:"system"`
+	Public      bool   `json:"public" doc:"Anyone may see it; a system playlist is public unless it depends on the viewer."`
+	System      bool   `json:"system" doc:"Computed by the server."`
 	// The category's genre selects the folder artwork in the game.
-	CategoryID string `json:"categoryId"`
-	Genre      string `json:"genre"`
+	CategoryID string "json:\"categoryId\" doc:\"One of the source's categories (see `GET /sources/{source}/categories`).\""
+	Genre      string `json:"genre" doc:"The category's genre, which selects the folder artwork in the game."`
 	// ScenePreset is the play backdrop the game uses for songs opened from the playlist (a
 	// stage preset's name); empty for none.
-	ScenePreset string         `json:"scenePreset"`
-	OwnerID     string         `json:"ownerId,omitempty"`
-	Owner       *PlaylistOwner `json:"owner"`
-	CoverHash   string         `json:"coverHash,omitempty"`
+	ScenePreset string         `json:"scenePreset" doc:"The play backdrop the game uses for songs opened from the playlist (a stage preset's name); empty for none."`
+	OwnerID     string         `json:"ownerId,omitempty" doc:"Left out for a system playlist."`
+	Owner       *PlaylistOwner `json:"owner" null:"true" doc:"Null for a system playlist."`
+	CoverHash   string         `json:"coverHash,omitempty" doc:"SHA-256 of the cover file; left out when there is no cover."`
 	// SongListCoverPath is the cover's file (package files), as a chart's SongCoverPath.
-	SongListCoverPath string `json:"songListCoverPath,omitempty"`
+	SongListCoverPath string `json:"songListCoverPath,omitempty" doc:"The cover, a path under the distribution root (see GET /distribution/source); left out when there is none."`
 	coverKey          string
-	ChartCount        int `json:"chartCount"`
+	ChartCount        int `json:"chartCount" doc:"The playlist's charts that are still published."`
 	FavoriteCount     int `json:"favoriteCount"`
 	// Favorited is only filled for a signed-in viewer.
-	Favorited bool       `json:"favorited"`
-	CreatedAt *time.Time `json:"createdAt"`
-	UpdatedAt *time.Time `json:"updatedAt"`
+	Favorited bool       `json:"favorited" doc:"The signed-in caller keeps it as a favorite; false for a guest."`
+	CreatedAt *time.Time `json:"createdAt" nullable:"true" doc:"Null for a system playlist."`
+	UpdatedAt *time.Time `json:"updatedAt" nullable:"true" doc:"Null for a system playlist."`
 	// Only in the viewer's own list when it asks about one song.
-	ContainsChart *bool `json:"containsChart,omitempty"`
+	ContainsChart *bool "json:\"containsChart,omitempty\" doc:\"Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=`.\""
 	// Only in the detail response, in playlist order.
-	Charts []Chart `json:"charts,omitempty"`
+	Charts []Chart "json:\"charts,omitempty\" doc:\"Only in `GET /sources/{source}/playlists/{id}`, in playlist order; left out when the playlist has no published chart.\""
 }
 
 type PlaylistPage struct {
 	Items    []Playlist `json:"items"`
 	Total    int        `json:"total"`
 	Page     int        `json:"page"`
-	PageSize int        `json:"pageSize"`
+	PageSize int        `json:"pageSize" const:"12"`
 }
 
 type MyPlaylists struct {
 	Owned        []Playlist `json:"owned"`
 	Favorites    []Playlist `json:"favorites"`
-	MaxPlaylists int        `json:"maxPlaylists"`
-	MaxItems     int        `json:"maxItems"`
+	MaxPlaylists int        `json:"maxPlaylists" const:"100" doc:"How many playlists a player may have."`
+	MaxItems     int        `json:"maxItems" const:"500" doc:"How many charts a playlist may hold."`
 }
 
 type playlistQuerier interface {
@@ -188,88 +190,85 @@ func (s *Server) playlistOwners(ctx context.Context, lists ...[]Playlist) {
 // namedPlaylists answers GET /api/playlists?ids=a,b: the public ones of the playlists
 // named (at most a page of them), in the order they were named and without their songs. A
 // playlist that is private or gone is left out; the asker sees which by what is missing.
-func (s *Server) namedPlaylists(w http.ResponseWriter, r *http.Request, raw string) {
+func (s *Server) namedPlaylists(ctx context.Context, raw string) (*operations.Answer[PlaylistPage], error) {
 	ids := strings.Split(raw, ",")
 	if len(ids) > playlistPageSize || slices.ContainsFunc(ids, func(id string) bool { return !validID(id) }) {
-		problem(w, 400, "QUERY_INVALID", "歌单 ID 无效")
-		return
+		return nil, web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "歌单 ID 无效")
 	}
-	items, e := s.source().readPlaylists(r.Context(), s.DB, playlistSelect+` WHERE p.is_public AND p.id=ANY($2::text[]) ORDER BY array_position($2::text[],p.id)`, s.viewer(r), ids)
+	items, e := s.source().readPlaylists(ctx, s.DB, playlistSelect+` WHERE p.is_public AND p.id=ANY($2::text[]) ORDER BY array_position($2::text[],p.id)`, s.viewer(operations.Request(ctx)), ids)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	s.playlistOwners(r.Context(), items)
-	web.Respond(w, 200, PlaylistPage{Items: items, Total: len(items), Page: 1, PageSize: playlistPageSize})
+	s.playlistOwners(ctx, items)
+	return operations.With(PlaylistPage{Items: items, Total: len(items), Page: 1, PageSize: playlistPageSize}), nil
 }
 
-func (s *Server) listPlaylists(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	if ids := query.Get("ids"); ids != "" {
-		s.namedPlaylists(w, r, ids)
-		return
+// listPlaylistsInput is GET /playlists's.
+type listPlaylistsInput struct {
+	IDs   string `query:"ids" doc:"Comma-separated playlist IDs (32 lowercase hex digits each), at most 12."`
+	Q     string `query:"q" maxLength:"100" doc:"Text to find in the name or description, case-insensitive; at most 100 characters."`
+	Owner string `query:"owner" doc:"Player ID; only this player's public playlists."`
+	Sort  string `query:"sort" enum:"updated,newest,favorites" default:"updated"`
+	operations.Page
+}
+
+// listMyPlaylistsInput is GET /me/playlists's.
+type listMyPlaylistsInput struct {
+	Chart string "query:\"chart\" doc:\"Chart ID to look for in each owned playlist (`containsChart`).\""
+}
+
+// PlaylistRef is a route's playlist: path parameter id.
+type PlaylistRef struct {
+	ID string `path:"id" doc:"Playlist ID (32 lowercase hex digits), or a system playlist's word."`
+}
+
+func (s *Server) listPlaylists(ctx context.Context, in *listPlaylistsInput) (*operations.Answer[PlaylistPage], error) {
+	if in.IDs != "" {
+		return s.namedPlaylists(ctx, in.IDs)
 	}
-	q, owner := strings.TrimSpace(query.Get("q")), query.Get("owner")
+	q, owner, page := strings.TrimSpace(in.Q), in.Owner, in.Page.Page
 	if utf8.RuneCountInString(q) > 100 || (owner != "" && !account.ValidSubject(owner)) {
-		problem(w, 400, "QUERY_INVALID", "搜索条件无效")
-		return
-	}
-	page := 1
-	if raw := query.Get("page"); raw != "" {
-		n, e := strconv.Atoi(raw)
-		if e != nil || n < 1 || n > 10000 {
-			problem(w, 400, "QUERY_INVALID", "页码无效")
-			return
-		}
-		page = n
+		return nil, web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", "搜索条件无效")
 	}
 	order := `p.updated_at DESC,p.id`
-	switch query.Get("sort") {
-	case "", "updated":
+	switch in.Sort {
 	case "newest":
 		order = `p.created_at DESC,p.id`
 	case "favorites":
 		order = `(SELECT count(*) FROM playlist_favorites f WHERE f.playlist_id=p.id) DESC,p.updated_at DESC,p.id`
-	default:
-		problem(w, 400, "QUERY_INVALID", "顺序必须为 updated / newest / favorites")
-		return
 	}
 	// The plaza leaves out playlists without a public song; a user's own page lists them all.
 	const filter = ` WHERE p.is_public AND ($2='' OR position(lower($2) in lower(p.name||' '||p.description))>0)
  AND (CASE WHEN $3='' THEN ` + playlistChartCount + `>0 ELSE p.owner_id=$3 END)`
-	tx, e := s.DB.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if e != nil {
-		internal(w, e)
-		return
-	}
-	defer tx.Rollback(r.Context())
-	result := PlaylistPage{Page: page, PageSize: playlistPageSize}
-	viewer := s.viewer(r)
-	listing := playlistSelect + filter
-	if e = tx.QueryRow(r.Context(), `SELECT count(*) FROM (`+listing+`) listed`, viewer, q, owner).Scan(&result.Total); e == nil {
-		result.Items, e = s.source().readPlaylists(r.Context(), tx, listing+` ORDER BY `+order+` LIMIT $4 OFFSET $5`, viewer, q, owner, playlistPageSize, (page-1)*playlistPageSize)
-	}
-	if e == nil {
-		e = tx.Commit(r.Context())
-	}
-	if e != nil {
-		internal(w, e)
-		return
-	}
-	s.playlistOwners(r.Context(), result.Items)
-	web.Respond(w, 200, result)
-}
-
-func (s *Server) myPlaylists(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
 	tx, e := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
+	}
+	defer tx.Rollback(ctx)
+	result := PlaylistPage{Page: page, PageSize: playlistPageSize}
+	viewer := s.viewer(operations.Request(ctx))
+	listing := playlistSelect + filter
+	if e = tx.QueryRow(ctx, `SELECT count(*) FROM (`+listing+`) listed`, viewer, q, owner).Scan(&result.Total); e == nil {
+		result.Items, e = s.source().readPlaylists(ctx, tx, listing+` ORDER BY `+order+` LIMIT $4 OFFSET $5`, viewer, q, owner, playlistPageSize, (page-1)*playlistPageSize)
+	}
+	if e == nil {
+		e = tx.Commit(ctx)
+	}
+	if e != nil {
+		return nil, e
+	}
+	s.playlistOwners(ctx, result.Items)
+	return operations.With(result), nil
+}
+
+func (s *Server) myPlaylists(ctx context.Context, in *listMyPlaylistsInput) (*operations.Answer[MyPlaylists], error) {
+	u, e := s.user(ctx, false)
+	if e != nil {
+		return nil, e
+	}
+	tx, e := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if e != nil {
+		return nil, e
 	}
 	defer tx.Rollback(ctx)
 	result := MyPlaylists{MaxPlaylists: maxPlaylists, MaxItems: maxPlaylistItems}
@@ -278,7 +277,7 @@ func (s *Server) myPlaylists(w http.ResponseWriter, r *http.Request) {
 		result.Favorites, e = s.source().readPlaylists(ctx, tx, playlistSelect+` JOIN playlist_favorites mine ON mine.playlist_id=p.id
  WHERE mine.user_id=$1 AND p.is_public ORDER BY mine.favorited_at DESC,p.id`, u.User.ID)
 	}
-	if chart := r.URL.Query().Get("chart"); e == nil && chart != "" {
+	if chart := in.Chart; e == nil && chart != "" {
 		var rows pgx.Rows
 		if rows, e = tx.Query(ctx, `SELECT i.playlist_id FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE p.owner_id=$1 AND i.chart_id=$2`, u.User.ID, chart); e == nil {
 			var containing []string
@@ -294,17 +293,16 @@ func (s *Server) myPlaylists(w http.ResponseWriter, r *http.Request) {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	s.playlistOwners(ctx, result.Owned, result.Favorites)
-	web.Respond(w, 200, result)
+	return operations.With(result), nil
 }
 
 // storedPlaylistSongs reads a playlist the requester may see and its song
-// IDs in order. It reports false after writing the error response.
-func (s *Server) storedPlaylistSongs(w http.ResponseWriter, r *http.Request, raw string) (Playlist, []string, bool) {
-	ctx := r.Context()
+// IDs in order.
+func (s *Server) storedPlaylistSongs(ctx context.Context, raw string) (Playlist, []string, error) {
+	r := operations.Request(ctx)
 	id, ok := playlistID(raw)
 	p, e := Playlist{}, pgx.ErrNoRows
 	if ok {
@@ -314,16 +312,14 @@ func (s *Server) storedPlaylistSongs(w http.ResponseWriter, r *http.Request, raw
 		// A private playlist needs a verified session, not just the cookie.
 		u, ue := s.current(r)
 		if ue != nil && !errors.Is(ue, pgx.ErrNoRows) {
-			internal(w, ue)
-			return p, nil, false
+			return p, nil, ue
 		}
 		if ue != nil || u.User.ID != p.OwnerID {
 			e = pgx.ErrNoRows
 		}
 	}
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 404, "PLAYLIST_NOT_FOUND", "歌单不存在或未公开")
-		return p, nil, false
+		return p, nil, web.NewProblem(http.StatusNotFound, "PLAYLIST_NOT_FOUND", "歌单不存在或未公开")
 	}
 	var ids []string
 	if e == nil {
@@ -332,41 +328,93 @@ func (s *Server) storedPlaylistSongs(w http.ResponseWriter, r *http.Request, raw
 			ids, e = pgx.CollectRows(rows, pgx.RowTo[string])
 		}
 	}
-	if e != nil {
-		internal(w, e)
-		return p, nil, false
-	}
-	return p, ids, true
+	return p, ids, e
 }
 
-func (s *Server) playlistDetail(w http.ResponseWriter, r *http.Request) {
+func (s *Server) playlistDetail(ctx context.Context, in *PlaylistRef) (*operations.Answer[Playlist], error) {
 	var p Playlist
 	var ids []string
-	if system := systemPlaylistByID(r.PathValue("id")); system != nil {
-		viewer := s.viewer(r)
+	if system := systemPlaylistByID(in.ID); system != nil {
+		viewer := s.viewer(operations.Request(ctx))
 		if system.personal && viewer == "" {
-			problem(w, 401, "UNAUTHORIZED", "请先登录")
-			return
+			return nil, errSignIn
 		}
 		var e error
-		if ids, e = system.chartIDs(r.Context(), s.DB, viewer); e != nil {
-			internal(w, e)
-			return
+		if ids, e = system.chartIDs(ctx, s.DB, viewer); e != nil {
+			return nil, e
 		}
 		p = system.playlist(s.source(), len(ids))
 	} else {
-		var ok bool
-		if p, ids, ok = s.storedPlaylistSongs(w, r, r.PathValue("id")); !ok {
-			return
+		var e error
+		if p, ids, e = s.storedPlaylistSongs(ctx, in.ID); e != nil {
+			return nil, e
 		}
 	}
-	charts, e := s.playlistCharts(r.Context(), ids)
+	charts, e := s.playlistCharts(ctx, ids)
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
 	p.Charts, p.ChartCount = charts, len(charts)
 	items := []Playlist{p}
-	s.playlistOwners(r.Context(), items)
-	web.Respond(w, 200, items[0])
+	s.playlistOwners(ctx, items)
+	return operations.With(items[0]), nil
+}
+
+func init() {
+	operations.Describe(Playlist{}, "An ordered list of charts. A stored playlist's ID is 32 hex digits; a system playlist's is a word, and it has no owner and cannot be edited or kept as a favorite.")
+	operations.Describe(PlaylistOwner{}, "The public profile of a playlist's owner.")
+}
+
+// playlistOperations declares the playlists.
+func (s *Server) playlistOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listPlaylists",
+		Method:      http.MethodGet,
+		Path:        "/playlists",
+		Tags:        []string{"Playlists"},
+		Summary:     "List public playlists",
+		Description: "Anyone may call it; a signed-in caller also learns which they keep as favorites. Public playlists without their songs, 12 a page. Without `owner`, playlists with no published song are left out; with `owner`, all of that player's public playlists are listed. With `ids`, every other parameter is ignored and the public ones of the playlists named are answered in the order named (a private or missing one is left out).",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of playlists."},
+			"400": operations.Problem("`QUERY_INVALID` bad `ids` (more than 12 or malformed), `q` too long, malformed `owner`, unknown `sort` or bad `page`"),
+		},
+	}, s.listPlaylists)
+	operations.Register(api, huma.Operation{
+		OperationID: "listSystemPlaylists",
+		Method:      http.MethodGet,
+		Path:        "/playlists/system",
+		Tags:        []string{"Playlists"},
+		Summary:     "List system playlists",
+		Description: "Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted). Their songs come from `GET /sources/{source}/playlists/{id}`.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The system playlists, without songs."},
+		},
+	}, s.listSystemPlaylists)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listMyPlaylists",
+		Method:      http.MethodGet,
+		Path:        "/me/playlists",
+		Tags:        []string{"Playlists"},
+		Summary:     "List your playlists and favorites",
+		Description: "Requires sign-in. The caller's own playlists (private ones too, most recently updated first) and the public playlists they keep as favorites (most recently kept first), without songs, and the limits that apply. With `chart`, each owned playlist also says whether it contains that chart.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The caller's playlists and favorites."},
+		},
+	}, false), s.myPlaylists)
+	operations.Register(api, huma.Operation{
+		OperationID: "getPlaylist",
+		Method:      http.MethodGet,
+		Path:        "/playlists/{id}",
+		Tags:        []string{"Playlists"},
+		Summary:     "Get a playlist with its songs",
+		Description: "Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlist `liked` only a signed-in caller. The answer carries the playlist's published charts in playlist order.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The playlist with `charts` (left out when it has none)."},
+			"401": operations.Problem("`UNAUTHORIZED` the system playlist `liked` asked for without a session"),
+			"404": operations.Problem("`PLAYLIST_NOT_FOUND` no such playlist, or a private one of someone else"),
+		},
+	}, s.playlistDetail)
 }
