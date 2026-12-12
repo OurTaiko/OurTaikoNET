@@ -27,6 +27,7 @@ func (s *Server) Operations(api huma.API) {
 	s.myTitleOperations(api)
 	s.donOperations(api)
 	s.playOperations(api)
+	s.chatOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "listActivity",
 		Method:      http.MethodGet,

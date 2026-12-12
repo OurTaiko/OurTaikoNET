@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"ourtaiko.dev/net/internal/files"
-	"strconv"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"ourtaiko.dev/net/internal/files"
+	"ourtaiko.dev/net/internal/web/operations"
 
 	"ourtaiko.dev/net/internal/chat"
 	"ourtaiko.dev/net/internal/web"
@@ -35,8 +37,8 @@ var chatWait = 25 * time.Second
 // ChatPerson is a member of a chat as the site shows them.
 type ChatPerson struct {
 	ID         string `json:"id"`
-	Nickname   string `json:"nickname"`
-	AvatarPath string `json:"avatarPath"`
+	Nickname   string `json:"nickname" doc:"Empty while the account center does not answer."`
+	AvatarPath string `json:"avatarPath" doc:"The avatar's path under the distribution root (see GET /distribution/source); may be empty."`
 }
 
 // ChatView is a chat with its peer shown.
@@ -62,236 +64,350 @@ func (s *Server) chatViews(ctx context.Context, chats ...chat.Chat) []ChatView {
 	return out
 }
 
-// chatProblem answers an error of package chat.
-func chatProblem(w http.ResponseWriter, err error) {
+// chatProblem is an error of package chat as an operation's.
+func chatProblem(err error) error {
 	switch {
 	case errors.Is(err, chat.ErrNotFound):
-		problem(w, 404, "CHAT_NOT_FOUND", "聊天不存在")
+		return web.NewProblem(404, "CHAT_NOT_FOUND", "聊天不存在")
 	case errors.Is(err, chat.ErrSelf):
-		problem(w, 400, "CHAT_SELF", "不能和自己聊天")
+		return web.NewProblem(400, "CHAT_SELF", "不能和自己聊天")
 	case errors.Is(err, chat.ErrNoPlayer):
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
+		return errNoUser
 	case errors.Is(err, chat.ErrBlocked):
-		problem(w, 403, "CHAT_BLOCKED", "无法向对方发送消息")
+		return web.NewProblem(403, "CHAT_BLOCKED", "无法向对方发送消息")
 	case errors.Is(err, chat.ErrBody):
-		problem(w, 400, "MESSAGE_INVALID", "消息不能为空，最多 2000 字")
-	default:
-		internal(w, err)
+		return web.NewProblem(400, "MESSAGE_INVALID", "消息不能为空，最多 2000 字")
 	}
+	return err
 }
 
-func (s *Server) listChats(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	chats, cursor, err := s.chatStore().List(r.Context(), u.User.ID)
+// ChatRef is the path's ID of a chat.
+type ChatRef struct {
+	ID string `path:"id" doc:"The chat's ID."`
+}
+
+type listChatsResponse struct {
+	Items  []ChatView "json:\"items\""
+	Cursor int64      "json:\"cursor\" doc:\"The number (`seq`) of the latest message in any of the player's chats, 0 when there is none; pass it as `after` to `GET /chats/updates`.\""
+}
+
+func (s *Server) listChats(ctx context.Context, _ *struct{}) (*operations.Answer[listChatsResponse], error) {
+	u, err := s.user(ctx, false)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]any{"items": s.chatViews(r.Context(), chats...), "cursor": cursor})
-}
-
-func (s *Server) openChat(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
-	}
-	var body struct {
-		UserID string `json:"userId"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	c, err := s.chatStore().Open(r.Context(), u.User.ID, body.UserID, web.NewID())
+	chats, cursor, err := s.chatStore().List(ctx, u.User.ID)
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, s.chatViews(r.Context(), c)[0])
+	return operations.With(listChatsResponse{s.chatViews(ctx, chats...), cursor}), nil
 }
 
-func (s *Server) getChat(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+func (s *Server) openChat(ctx context.Context, in *struct {
+	Body struct {
+		UserID string `json:"userId" doc:"The other player's account ID."`
 	}
-	c, err := s.chatStore().Get(r.Context(), u.User.ID, r.PathValue("id"))
+}) (*operations.Answer[ChatView], error) {
+	u, err := s.user(ctx, true)
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, s.chatViews(r.Context(), c)[0])
-}
-
-// seqQuery reads a message number from the query; 0 when absent.
-func seqQuery(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	text := r.URL.Query().Get(name)
-	if text == "" {
-		return 0, true
-	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || n < 0 {
-		problem(w, 400, "QUERY_INVALID", name+" 需要是非负整数")
-		return 0, false
-	}
-	return n, true
-}
-
-func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
-	}
-	before, ok := seqQuery(w, r, "before")
-	if !ok {
-		return
-	}
-	limit := 50
-	if text := r.URL.Query().Get("limit"); text != "" {
-		n, err := strconv.Atoi(text)
-		if err != nil || n < 1 || n > chat.MaxPage {
-			problem(w, 400, "QUERY_INVALID", "limit 需要是 1 到 100 的整数")
-			return
-		}
-		limit = n
-	}
-	items, more, err := s.chatStore().Messages(r.Context(), u.User.ID, r.PathValue("id"), before, limit)
+	c, err := s.chatStore().Open(ctx, u.User.ID, in.Body.UserID, web.NewID())
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, chatProblem(err)
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "more": more})
+	return operations.With(s.chatViews(ctx, c)[0]), nil
 }
 
-func (s *Server) sendChatMessage(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
-	}
-	var body struct {
-		Body string `json:"body"`
-	}
-	if !answers.DecodeLimit(w, r, &body, 16*1024) {
-		return
-	}
-	m, peer, err := s.chatStore().Send(r.Context(), u.User.ID, r.PathValue("id"), body.Body)
+func (s *Server) getChat(ctx context.Context, in *ChatRef) (*operations.Answer[ChatView], error) {
+	u, err := s.user(ctx, false)
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, err
+	}
+	c, err := s.chatStore().Get(ctx, u.User.ID, in.ID)
+	if err != nil {
+		return nil, chatProblem(err)
+	}
+	return operations.With(s.chatViews(ctx, c)[0]), nil
+}
+
+type listChatMessagesInput struct {
+	ChatRef
+	Before int64 "query:\"before\" minimum:\"0\" default:\"0\" doc:\"Only messages with a `seq` below this; 0 or absent for the latest.\""
+	Limit  int   `query:"limit" minimum:"1" maximum:"100" default:"50"`
+}
+
+type listChatMessagesResponse struct {
+	Items []chat.Message `json:"items"`
+	More  bool           `json:"more" doc:"Whether there are messages older than the first one answered."`
+}
+
+func (s *Server) chatMessages(ctx context.Context, in *listChatMessagesInput) (*operations.Answer[listChatMessagesResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	items, more, err := s.chatStore().Messages(ctx, u.User.ID, in.ID, in.Before, in.Limit)
+	if err != nil {
+		return nil, chatProblem(err)
+	}
+	return operations.With(listChatMessagesResponse{items, more}), nil
+}
+
+func (s *Server) sendChatMessage(ctx context.Context, in *struct {
+	ChatRef
+	Body struct {
+		Body string `json:"body" maxLength:"2000" doc:"The message. Surrounding whitespace is removed; what is left must be 1 to 2000 characters."`
+	}
+}) (*operations.Answer[chat.Message], error) {
+	u, err := s.user(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	m, peer, err := s.chatStore().Send(ctx, u.User.ID, in.ID, in.Body.Body)
+	if err != nil {
+		return nil, chatProblem(err)
 	}
 	s.chats.Wake(u.User.ID, peer)
-	web.Respond(w, 201, m)
+	return operations.With(m), nil
 }
 
-func (s *Server) readChat(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) readChat(ctx context.Context, in *struct {
+	ChatRef
+	Body struct {
+		Seq int64 "json:\"seq,omitempty\" doc:\"The `seq` of the last message read. Absent counts as 0, which changes nothing.\""
 	}
-	var body struct {
-		Seq int64 `json:"seq"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	peer, changed, err := s.chatStore().Read(r.Context(), u.User.ID, r.PathValue("id"), body.Seq)
+}) (*operations.Answer[operations.OK], error) {
+	u, err := s.user(ctx, true)
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, err
+	}
+	peer, changed, err := s.chatStore().Read(ctx, u.User.ID, in.ID, in.Body.Seq)
+	if err != nil {
+		return nil, chatProblem(err)
 	}
 	// The peer sees how far they were read; the reader's other pages, their count.
 	if changed {
 		s.chats.Wake(u.User.ID, peer)
 	}
-	web.Respond(w, 200, map[string]bool{"ok": true})
+	return operations.Done()
 }
 
-func (s *Server) blockChat(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, true)
-	if !ok {
-		return
+func (s *Server) blockChat(ctx context.Context, in *struct {
+	ChatRef
+	Body struct {
+		Blocked *bool `json:"blocked" nullable:"false" doc:"True to block the peer, false to unblock."`
 	}
-	var body struct {
-		Blocked *bool `json:"blocked"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	if body.Blocked == nil {
-		problem(w, 400, "REQUEST_INVALID", "缺少 blocked")
-		return
-	}
-	c, err := s.chatStore().Block(r.Context(), u.User.ID, r.PathValue("id"), *body.Blocked)
+}) (*operations.Answer[ChatView], error) {
+	u, err := s.user(ctx, true)
 	if err != nil {
-		chatProblem(w, err)
-		return
+		return nil, err
+	}
+	if in.Body.Blocked == nil {
+		return nil, web.NewProblem(400, "REQUEST_INVALID", "缺少 blocked")
+	}
+	c, err := s.chatStore().Block(ctx, u.User.ID, in.ID, *in.Body.Blocked)
+	if err != nil {
+		return nil, chatProblem(err)
 	}
 	s.chats.Wake(u.User.ID, c.PeerID)
-	web.Respond(w, 200, s.chatViews(r.Context(), c)[0])
+	return operations.With(s.chatViews(ctx, c)[0]), nil
 }
 
-func (s *Server) unreadChats(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+type countUnreadChatsResponse struct {
+	Count  int64 `json:"count" doc:"Unread messages."`
+	Chats  int64 `json:"chats" doc:"Chats with an unread message."`
+	Cursor int64 `json:"cursor" doc:"The number of the latest message in any of the player's chats (0 for none)."`
+}
+
+func (s *Server) unreadChats(ctx context.Context, _ *struct{}) (*operations.Answer[countUnreadChatsResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
 	store := s.chatStore()
-	messages, chats, err := store.Unread(r.Context(), u.User.ID)
+	messages, chats, err := store.Unread(ctx, u.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	cursor, err := store.Cursor(r.Context(), u.User.ID)
+	cursor, err := store.Cursor(ctx, u.User.ID)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	web.Respond(w, 200, map[string]int64{"count": int64(messages), "chats": int64(chats), "cursor": cursor})
+	return operations.With(countUnreadChatsResponse{int64(messages), int64(chats), cursor}), nil
 }
 
-func (s *Server) chatUpdates(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.required(w, r, false)
-	if !ok {
-		return
+type getChatUpdatesInput struct {
+	After int64  "query:\"after\" minimum:\"0\" default:\"0\" doc:\"The cursor (a message's `seq`) to read after.\""
+	Wait  string "query:\"wait\" doc:\"`0` answers at once instead of waiting.\""
+}
+
+type getChatUpdatesResponse struct {
+	Messages []chat.Message "json:\"messages\" maxItems:\"100\""
+	Cursor   int64          "json:\"cursor\" doc:\"The `seq` of the last message answered, or `after` when there is none.\""
+	Changed  bool           "json:\"changed\" doc:\"The wait ended because something happened in the player's chats (a message, a read, a block): reload the chats' state. False when messages were already waiting, on `wait=0`, and after the 25 seconds.\""
+}
+
+// chatUpdates is the long poll of updates. When the client leaves while it waits, nothing is
+// answered.
+func (s *Server) chatUpdates(ctx context.Context, in *getChatUpdatesInput) (*operations.Answer[getChatUpdatesResponse], error) {
+	u, err := s.user(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	after, ok := seqQuery(w, r, "after")
-	if !ok {
-		return
-	}
-	store, me := s.chatStore(), u.User.ID
-	answer := func(changed bool) {
-		items, err := store.Since(r.Context(), me, after, chat.MaxPage)
+	store, me, after := s.chatStore(), u.User.ID, in.After
+	answer := func(changed bool) (*operations.Answer[getChatUpdatesResponse], error) {
+		items, err := store.Since(ctx, me, after, chat.MaxPage)
 		if err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		cursor := after
 		if len(items) > 0 {
 			cursor = items[len(items)-1].Seq
 		}
-		web.Respond(w, 200, map[string]any{"messages": items, "cursor": cursor, "changed": changed})
+		return operations.With(getChatUpdatesResponse{items, cursor, changed}), nil
 	}
 	// Waiting starts before looking, so that nothing written in between is missed.
 	woken, stop := s.chats.Wait(me)
 	defer stop()
-	latest, err := store.Cursor(r.Context(), me)
+	latest, err := store.Cursor(ctx, me)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	if latest > after || r.URL.Query().Get("wait") == "0" {
-		answer(false)
-		return
+	if latest > after || in.Wait == "0" {
+		return answer(false)
 	}
 	timer := time.NewTimer(chatWait)
 	defer timer.Stop()
 	select {
 	case <-woken:
-		answer(true)
+		return answer(true)
 	case <-timer.C:
-		answer(false)
-	case <-r.Context().Done():
+		return answer(false)
+	case <-ctx.Done():
+		return nil, nil
 	}
+}
+
+func init() {
+	operations.Named(chat.Message{}, "ChatMessage")
+	operations.Named(ChatView{}, "Chat")
+	operations.Describe(chat.Message{}, "One message of a chat.")
+	operations.Describe(ChatView{}, "A chat between two players as the signed-in member sees it.")
+	operations.Describe(ChatPerson{}, "A member of a chat as the site shows them.")
+}
+
+// chatOperations declares the players' chats (package chat), all of them the signed-in
+// player's own.
+func (s *Server) chatOperations(api huma.API) {
+	notFound := operations.Problem("`CHAT_NOT_FOUND`")
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listChats",
+		Method:      http.MethodGet,
+		Path:        "/chats",
+		Tags:        []string{"Chats"},
+		Summary:     "List my chats",
+		Description: "The signed-in player's chats that have been written in, the latest written first (at most 200), and the cursor to wait for updates from.",
+		Responses:   map[string]*huma.Response{"200": {Description: "The chats"}},
+	}, false), s.listChats)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "openChat",
+		Method:      http.MethodPost,
+		Path:        "/chats",
+		Tags:        []string{"Chats"},
+		Summary:     "Open the chat with a player",
+		Description: "Answers the chat between the signed-in player and another player, making it if they have none: there is one chat for each two players. The other player must have been on the site.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chat"},
+			"400": operations.Problem("`CHAT_SELF` (`userId` is the caller)"),
+			"404": operations.Problem("`USER_NOT_FOUND` (the system account, or a player the site has never seen)"),
+		},
+	}, true), s.openChat)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "countUnreadChats",
+		Method:      http.MethodGet,
+		Path:        "/chats/unread",
+		Tags:        []string{"Chats"},
+		Summary:     "Count my unread chat messages",
+		Description: "How many messages the signed-in player has not read, in how many chats, and the cursor to wait for updates from.",
+		Responses:   map[string]*huma.Response{"200": {Description: "The unread counts"}},
+	}, false), s.unreadChats)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "getChatUpdates",
+		Method:      http.MethodGet,
+		Path:        "/chats/updates",
+		Tags:        []string{"Chats"},
+		Summary:     "Wait for new chat messages",
+		Description: "A long poll. Answers the messages written in the signed-in player's chats after the cursor, oldest first (at most 100). When nothing is newer it waits up to 25 seconds for a message, or for something else to happen in the player's chats (a peer reading, a block), then answers; `wait=0` answers at once. Ask again with the `cursor` answered.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The messages after the cursor"},
+			"400": operations.Problem("`QUERY_INVALID` (`after` is not a non-negative integer)"),
+		},
+	}, false), s.chatUpdates)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "getChat",
+		Method:      http.MethodGet,
+		Path:        "/chats/{id}",
+		Tags:        []string{"Chats"},
+		Summary:     "Get one of my chats",
+		Description: "A chat the signed-in player is a member of.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chat"},
+			"404": operations.Problem("`CHAT_NOT_FOUND` (no such chat, or the caller is not in it)"),
+		},
+	}, false), s.getChat)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "listChatMessages",
+		Method:      http.MethodGet,
+		Path:        "/chats/{id}/messages",
+		Tags:        []string{"Chats"},
+		Summary:     "List a chat's messages",
+		Description: "A page of the chat's messages, oldest first: the `limit` latest ones before the message `before` (the latest of all when absent or 0), and whether there are older ones.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "A page of messages"},
+			"400": operations.Problem("`QUERY_INVALID` (`before` or `limit` invalid)"),
+			"404": notFound,
+		},
+	}, false), s.chatMessages)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID:   "sendChatMessage",
+		Method:        http.MethodPost,
+		Path:          "/chats/{id}/messages",
+		DefaultStatus: http.StatusCreated,
+		MaxBodyBytes:  16 * 1024,
+		Tags:          []string{"Chats"},
+		Summary:       "Send a chat message",
+		Description:   "Writes a message in the chat; the sender has then read the chat up to it. Neither member can write while either has blocked the other. The request body may be at most 16 KiB.",
+		Responses: map[string]*huma.Response{
+			"201": {Description: "The message written"},
+			"400": operations.Problem("`MESSAGE_INVALID` (empty, or over 2000 characters)"),
+			"403": operations.Problem("`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale), `CHAT_BLOCKED` (one of the two has blocked the other)"),
+			"404": notFound,
+		},
+	}, true), s.sendChatMessage)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "readChat",
+		Method:      http.MethodPost,
+		Path:        "/chats/{id}/read",
+		Tags:        []string{"Chats"},
+		Summary:     "Mark a chat read",
+		Description: "Marks the chat read by the signed-in player up to a message (no further than its latest; a read position never moves back). Does not count against the write rate limit.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Marked"},
+			"404": notFound,
+		},
+	}, true), s.readChat)
+	operations.Register(api, operations.WithSession(huma.Operation{
+		OperationID: "setChatBlock",
+		Method:      http.MethodPut,
+		Path:        "/chats/{id}/block",
+		Tags:        []string{"Chats"},
+		Summary:     "Block or unblock a chat's peer",
+		Description: "The signed-in player blocks or unblocks the other member of the chat. While either has blocked the other, neither can write in their chat.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The chat as it is now"},
+			"400": operations.Problem("`REQUEST_INVALID` (`blocked` missing)"),
+			"404": notFound,
+		},
+	}, true), s.blockChat)
 }
