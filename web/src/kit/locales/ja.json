@@ -924,6 +924,9 @@
     "open": "このプレイを見る"
   },
   "discovery": {
+    "viewGrid": "ギャラリー",
+    "viewList": "リスト",
+    "view": "表示方法",
     "randomFailed": "選曲に失敗しました。もう一度お試しください",
     "duration": "長さ（秒）",
     "notes": "ノーツ数",

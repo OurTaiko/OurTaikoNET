@@ -924,6 +924,9 @@
     "open": "이 플레이 보기"
   },
   "discovery": {
+    "viewGrid": "갤러리",
+    "viewList": "목록",
+    "view": "표시 방식",
     "randomFailed": "선곡에 실패했습니다. 다시 시도하세요",
     "duration": "길이(초)",
     "notes": "노트 수",

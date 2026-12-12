@@ -389,6 +389,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		problem(w, 400, "QUERY_INVALID", "files 必须为 yes / no")
 		return
 	}
+	with := query.Get("with")
+	if with != "" && with != "constants" {
+		problem(w, 400, "QUERY_INVALID", "with 必须为 constants")
+		return
+	}
 	filters, ok := readDiscoveryFilters(query)
 	if !ok {
 		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态无效")
@@ -462,6 +467,14 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		return
 	}
 	s.chartNames(r.Context(), items)
+	// A list is the smaller form, without constants, unless it is asked for them
+	// (with=constants): the website's list mode writes each block's constant beside it.
+	if with == "constants" {
+		if e = addConstants(r.Context(), s.DB, items); e != nil {
+			internal(w, e)
+			return
+		}
+	}
 	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 }
 
@@ -527,20 +540,38 @@ func (s *Server) respondChart(w http.ResponseWriter, r *http.Request, status int
 	web.Respond(w, status, c)
 }
 
-// addDetail adds what a single chart has and a list's do not: the difficulty constants and the
-// viewer's vote.
-func (s *Server) addDetail(r *http.Request, c *Chart) error {
-	ids := make([]int64, len(c.Difficulties))
-	for i, d := range c.Difficulties {
-		ids[i] = d.ID
+// addConstants gives every block of the charts its difficulty constants, in one read.
+func addConstants(ctx context.Context, db constants.DB, charts []Chart) error {
+	var ids []int64
+	for _, c := range charts {
+		for _, d := range c.Difficulties {
+			ids = append(ids, d.ID)
+		}
 	}
-	shown, e := constants.ForBlocks(r.Context(), s.DB, ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	shown, e := constants.ForBlocks(ctx, db, ids)
 	if e != nil {
 		return e
 	}
-	for i := range c.Difficulties {
-		c.Difficulties[i].Constants = shown[c.Difficulties[i].ID]
+	for _, c := range charts {
+		for i := range c.Difficulties {
+			c.Difficulties[i].Constants = shown[c.Difficulties[i].ID]
+		}
 	}
+	return nil
+}
+
+// addDetail adds what a single chart has and a list's do not: the difficulty constants (a list
+// has them only when asked, with=constants) and the viewer's vote.
+func (s *Server) addDetail(r *http.Request, c *Chart) error {
+	charts := []Chart{*c}
+	if e := addConstants(r.Context(), s.DB, charts); e != nil {
+		return e
+	}
+	c.Difficulties = charts[0].Difficulties
+	var e error
 	if viewer := s.viewer(r); viewer != "" {
 		e = s.DB.QueryRow(r.Context(), `SELECT value FROM chart_votes WHERE chart_id=$1 AND user_id=$2`, c.ID, viewer).Scan(&c.MyVote)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {

@@ -46,6 +46,11 @@ have yet to play, clear, full combo or play all good, which is left out of the r
 visitor. The library's "random chart" button opens one chart drawn by the server from those the
 search and filters match (`src/kit/components/random-chart.tsx`).
 
+The library is a gallery of tiles or a list of rows (`src/kit/library-view.ts`, the player's
+choice, kept in this browser). A row (`src/kit/components/chart-row.tsx`) keeps the courses, the
+highest main constant, the tempo, the length and the upvotes in columns, for comparing; the list
+mode asks the chart list for `with=constants`, which the gallery does not need.
+
 A song without a picture gets a drawn cover: its category's colour, the drum's ring and its
 name (`SongCover`'s `title`, and the chart page's `ChartCover`), the same every time for the
 same song. Small covers, as in the rows, leave the name out.

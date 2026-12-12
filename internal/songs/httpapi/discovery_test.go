@@ -58,6 +58,19 @@ func TestDiscoveryMatchesSameBlockAndRoute(t *testing.T) {
 			}
 		}
 		check("minBpm=85&maxBpm=85", 1)
+		// Asked for them, the list carries each block's routes, as the chart's own page does.
+		var listed struct{ Items []Chart }
+		w.c.do("", "GET", "/api/charts?q=Song&with=constants", "", &listed)
+		rated := map[string]int{}
+		for _, d := range listed.Items[0].Difficulties {
+			rated[d.Course] = len(d.Constants)
+		}
+		if rated["Oni"] != 2 || rated["Hard"] != 1 {
+			t.Fatalf("constants in the list: %v", rated)
+		}
+		if code := w.c.do("", "GET", "/api/charts?with=everything", "", nil); code != 400 {
+			t.Fatalf("an unknown with: %d", code)
+		}
 		check("course=Oni&level=9&minConstant=11.5&maxConstant=11.5&focus=burst", 1)
 		check("minConstant=0&order=level", 1)
 		check("course=Oni&maxConstant=8", 0)

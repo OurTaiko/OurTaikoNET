@@ -108,6 +108,8 @@ The list and total use the same conditions, with each song counted once.
 
 Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course, stars and `played` must match the same block, and the constant, note count and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
 
+`with=constants` adds each block's `constants` to the list's charts, as a chart's own answer has them; without it a list stays the smaller form. The website's list mode asks for them.
+
 `order=relevance` is for a search by name: a chart named exactly as the keyword comes first (its title or any translation, whatever the case), then one whose name begins with it, then the rest, the most liked first among equals. It is what the website's search of the whole site asks for.
 
 `order=random` gives the matching charts in a fresh random order on every request: for drawing one (`pageSize=1`), as the website's "random chart" button does, not for paging through them.

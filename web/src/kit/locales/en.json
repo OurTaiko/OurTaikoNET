@@ -936,6 +936,9 @@
     "open": "Open this play"
   },
   "discovery": {
+    "viewGrid": "Gallery",
+    "viewList": "List",
+    "view": "Layout",
     "randomFailed": "Could not pick a chart. Try again.",
     "duration": "Length (seconds)",
     "notes": "Notes",

@@ -13,11 +13,13 @@ import { DialogClose } from './components/ui/dialog'
 import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
+import { ChartRow } from './components/chart-row'
 import { MyRecord } from './components/my-record'
 import { RandomChart } from './components/random-chart'
 import { SearchSources } from './components/search-sources'
 import { SimilarCharts } from './components/similar-charts'
 import { readChartFilters } from './chart-filters'
+import { chooseLibraryView, useLibraryView } from './library-view'
 import { Skeleton } from './components/ui/skeleton'
 import { Card } from './components/ui/card'
 import { UserAvatar } from './components/user-avatar'
@@ -33,6 +35,8 @@ import {
   GitBranchIcon,
   ChatCircleIcon,
   CaretRightIcon,
+  ListBulletsIcon,
+  SquaresFourIcon,
   FileDashedIcon,
   PlaylistIcon,
   PencilSimpleLineIcon,
@@ -120,8 +124,18 @@ export function Library({
   // "played" goes by the viewer's own plays: nobody's until someone is signed in.
   const filters = user ? read : { ...read, played: '' }
   const matching = { q, owner, ...filters }
+  const view = useLibraryView()
   const list = useQuery({
-    ...chartQueries.list({ ...matching, page, pageSize: libraryPageSize }, mine),
+    ...chartQueries.list(
+      // The rows of the list mode write each chart's constant; the tiles do not.
+      {
+        ...matching,
+        page,
+        pageSize: libraryPageSize,
+        ...(view === 'list' && { with: 'constants' }),
+      },
+      mine,
+    ),
     enabled: !mine || !!user,
   })
   const data = list.data
@@ -189,6 +203,31 @@ export function Library({
         <div className="flex flex-wrap items-center gap-3">
           {q && <span className="text-sm text-muted-foreground">{orderLabels[filters.order]}</span>}
           {!mine && !embedded && <RandomChart query={matching} disabled={data?.total === 0} />}
+          <div
+            role="radiogroup"
+            aria-label={t('discovery.view')}
+            className="flex gap-0.5 rounded-full bg-muted p-0.5"
+          >
+            {(
+              [
+                ['grid', SquaresFourIcon, t('discovery.viewGrid')],
+                ['list', ListBulletsIcon, t('discovery.viewList')],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={view === value}
+                aria-label={label}
+                title={label}
+                onClick={() => chooseLibraryView(value)}
+                className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-elev-1"
+              >
+                <Icon aria-hidden="true" className="size-4" />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {publicSearch && !searchPending && (
@@ -204,11 +243,25 @@ export function Library({
         </div>
       ) : data?.items.length ? (
         <>
-          <div className={cn('song-grid transition-opacity', loading && 'opacity-60')}>
-            {data.items.map((chart) => (
-              <SiteChartCard key={chart.id} chart={chart} />
-            ))}
-          </div>
+          {view === 'list' ? (
+            <div
+              data-testid="chart-list"
+              className={cn(
+                'rounded-[24px] bg-card p-2 shadow-elev-1 transition-opacity',
+                loading && 'opacity-60',
+              )}
+            >
+              {data.items.map((chart) => (
+                <ChartRow key={chart.id} chart={chart} />
+              ))}
+            </div>
+          ) : (
+            <div className={cn('song-grid transition-opacity', loading && 'opacity-60')}>
+              {data.items.map((chart) => (
+                <SiteChartCard key={chart.id} chart={chart} />
+              ))}
+            </div>
+          )}
           <Pager
             label={t('messages.chartPagination')}
             page={page}

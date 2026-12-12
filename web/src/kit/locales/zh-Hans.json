@@ -924,6 +924,9 @@
     "open": "查看这次成绩"
   },
   "discovery": {
+    "viewGrid": "画廊",
+    "viewList": "列表",
+    "view": "显示方式",
     "randomFailed": "随机选曲失败，请重试",
     "duration": "时长（秒）",
     "notes": "音符数",
