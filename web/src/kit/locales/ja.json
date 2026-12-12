@@ -987,7 +987,18 @@
     "expert": "玄人",
     "master": "達人"
   },
+  "versions": {
+    "version": "バージョン",
+    "versionN": "第 {{n}} 版",
+    "title": "更新履歴",
+    "noNote": "更新内容の記入なし",
+    "scoresReset": "以前のスコアは最新版に含まれません",
+    "first": "初回公開"
+  },
   "review": {
+    "note": "更新内容",
+    "noteHint": "譜面ページの更新履歴に表示され、今回の変更点をプレイヤーに伝えます。省略できます。",
+    "notePlaceholder": "例：サビのリズムを修正",
     "title": "更新内容の確認",
     "loading": "新しい譜面を読み込んでいます…",
     "confirm": "更新する",

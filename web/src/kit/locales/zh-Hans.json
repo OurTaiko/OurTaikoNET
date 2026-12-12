@@ -987,7 +987,18 @@
     "expert": "玄人",
     "master": "达人"
   },
+  "versions": {
+    "version": "版本",
+    "versionN": "第 {{n}} 版",
+    "title": "更新记录",
+    "noNote": "没有填写更新说明",
+    "scoresReset": "旧成绩不再计入最新版本",
+    "first": "首次发布"
+  },
   "review": {
+    "note": "更新说明",
+    "noteHint": "会显示在谱面页的更新记录里，告诉玩家这次改了什么。可以不填。",
+    "notePlaceholder": "例如：修正了副歌段的节奏",
     "title": "确认更新内容",
     "loading": "正在读取新谱面…",
     "confirm": "确认更新",

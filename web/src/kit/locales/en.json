@@ -999,7 +999,18 @@
     "expert": "Expert",
     "master": "Master"
   },
+  "versions": {
+    "version": "Version",
+    "versionN": "Version {{n}}",
+    "title": "Update log",
+    "noNote": "No note for this update",
+    "scoresReset": "Earlier scores no longer count for the latest version",
+    "first": "First published"
+  },
   "review": {
+    "note": "What changed",
+    "noteHint": "Shown in the update log on the chart page, to tell players what this update changed. Optional.",
+    "notePlaceholder": "For example: fixed the rhythm of the chorus",
     "title": "Review the update",
     "loading": "Reading the new chart…",
     "confirm": "Update",

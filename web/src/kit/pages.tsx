@@ -14,6 +14,7 @@ import { ChartCover, CoverDialog } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
 import { ChartRow } from './components/chart-row'
+import { ChartVersions } from './components/chart-versions'
 import { LibraryChannels } from './components/library-channels'
 import { MyRecord } from './components/my-record'
 import { RandomChart } from './components/random-chart'
@@ -854,6 +855,7 @@ export function Detail() {
                     <time dateTime={chart.updateAt}>{date(chart.updateAt)}</time>
                   </dd>
                 </dl>
+                <ChartVersions id={chart.id} />
               </div>
             </section>
             {hasNotes && (

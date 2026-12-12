@@ -367,7 +367,7 @@ export function UploadPage({
       if (!abort.signal.aborted) notify((e as Error).message, 'error')
     }
   }
-  const save = async (kept = new Set<string>()) => {
+  const save = async (kept = new Set<string>(), note = '') => {
     const preview = reviewing?.preview
     setReviewing(null)
     const fields =
@@ -388,7 +388,7 @@ export function UploadPage({
             })),
           }
     // Other choices are a different request; the same choices retry the last one.
-    const choices = [...kept].sort().join(',')
+    const choices = [...kept].sort().join(',') + '\n' + note
     if (choices !== attemptedKeep.current) requestKey.current = createRequestKey()
     attemptedKeep.current = choices
     setBusy(true)
@@ -410,6 +410,7 @@ export function UploadPage({
       }
       if (cover) form.append('cover', cover)
       if (replacing) form.append('confirmReset', 'true')
+      if (replacing && note) form.append('changeNote', note)
       if (fields.keepTitles) form.append('keepTitles', 'true')
       form.append('description', fields.description)
       form.append('categoryIds', JSON.stringify(fields.categoryIds))
@@ -886,7 +887,7 @@ export function UploadPage({
             controller.current?.abort()
             setReviewing(null)
           }}
-          onConfirm={(kept) => void save(kept)}
+          onConfirm={(kept, note) => void save(kept, note)}
         />
       )}
     </>

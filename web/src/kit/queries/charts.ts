@@ -3,7 +3,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { endpoints, type ChartQuery } from '../api/endpoints'
-import type { ChartBase, ChartList } from '../api/types'
+import type { ChartBase, ChartList, ChartVersion } from '../api/types'
 import { queryClient } from '../query/client'
 import { SOURCE } from '../source'
 
@@ -13,6 +13,7 @@ export const chartKeys = {
   list: (query: ChartQuery, mine: boolean, source = SOURCE) =>
     [...chartKeys.lists(source), { query, mine }] as const,
   detail: (id: string, by: string) => [...chartKeys.all(), 'detail', id, by] as const,
+  versions: (id: string) => [...chartKeys.all(), 'versions', id] as const,
 }
 
 export const chartQueries = {
@@ -26,6 +27,14 @@ export const chartQueries = {
       // Shown at once, and asked again each time: charts are published from other pages and
       // finish processing on the server later.
       refetchOnMount: 'always',
+    })
+  },
+  /** The version a chart is now and its updates, the newest first. */
+  versions: (id: string) => {
+    const address = endpoints.chartVersions(id)
+    return queryOptions({
+      queryKey: chartKeys.versions(id),
+      queryFn: ({ signal }) => api<{ version: number; items: ChartVersion[] }>(address, { signal }),
     })
   },
   detail: <C extends ChartBase>(id: string, by = 'id') => {

@@ -102,6 +102,8 @@ const build = () =>
     /** A player's plays on this source; `difficultyId` narrows them to one block. */
     userScores: (id: string, query: { view: 'best' | 'all'; difficultyId: number }) =>
       withQuery(`${API_ROOT}/users/${encodeURIComponent(id)}/scores`, query),
+    /** GET: the chart's updates, the newest first. */
+    chartVersions: (id: string) => `${chartPath(id)}/versions`,
     chartVote: (id: string) => `${chartPath(id)}/vote`,
     newComment: (chartId: string) => `${chartPath(chartId)}/comments`,
     comment: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}`,

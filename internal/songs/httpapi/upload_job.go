@@ -43,6 +43,7 @@ type uploadJob struct {
 	event                    string            // the event a new chart is entered in, "" for none
 	eventAccounts            map[string]string // the platform accounts the event asked of the uploader, by platform
 	fields                   map[string]string // the sent preview range, read once the audio is
+	changeNote               string            // what the owner wrote about a replacement (chart_versions)
 	keepMovie, keepTitles    bool
 	movieOnly                bool // sets only the background movie of existingID, see replaceMovie
 	async                    bool
@@ -337,6 +338,17 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	titles, _ := json.Marshal(j.meta.TitleTranslations)
 	subtitles, _ := json.Marshal(j.meta.SubtitleTranslations)
 	id := j.existingID
+	// How many plays are of the chart's latest files, before the replacement and after it.
+	latestPlays := func() (n int, err error) {
+		err = tx.QueryRow(ctx, `SELECT count(*) FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id WHERE d.chart_id=$1 AND sc.is_latest`, id).Scan(&n)
+		return
+	}
+	playsBefore := 0
+	if id != "" {
+		if playsBefore, err = latestPlays(); err != nil {
+			return failed(err)
+		}
+	}
 	if id != "" {
 		// Names and their translations come from the new TJA again, unless keepTitles keeps the
 		// chart's own. A new audio retires the scores of every block (trigger
@@ -361,6 +373,20 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	}
 	if err = setDifficulties(ctx, tx, id, j.meta.Difficulties); err != nil {
 		return failed(err)
+	}
+	// A new TJA or audio of a chart that had them is a version of it, kept with what its owner
+	// said of it and whether plays stopped counting (a block's notes or the audio changed, or a
+	// block went). The same files sent again are no update, and a song's first files are its
+	// first version.
+	if previousTJA != nil && (*previousTJA != tjaFile || previousAudio == nil || *previousAudio != audioFile) {
+		playsAfter, e := latestPlays()
+		if e != nil {
+			return failed(e)
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO chart_versions(chart_id,version,note,scores_reset,created_by)
+ SELECT $1,COALESCE(max(version),1)+1,$2,$3,$4 FROM chart_versions WHERE chart_id=$1`, id, j.changeNote, playsAfter < playsBefore, j.user); err != nil {
+			return failed(err)
+		}
 	}
 	// A new chart, not new files of an old one, is news to the uploader's followers.
 	if j.existingID == "" {

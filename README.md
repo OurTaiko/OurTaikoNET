@@ -116,6 +116,14 @@ Bounds are inclusive at display precision. Omit either end for an open range. In
 
 `order=random` gives the matching charts in a fresh random order on every request: for drawing one (`pageSize=1`), as the website's "random chart" button does, not for paging through them.
 
+## A chart's versions
+
+Each time a chart's TJA or audio is replaced (`PUT /charts/{id}/files`) the source keeps a row of `chart_versions` (migration 0049): the version the chart became, what its owner wrote about the change (the form's `changeNote`, 1000 bytes at most, 422 `CHANGE_NOTE_INVALID` beyond), and whether plays stopped being of the latest files with it. A chart as published is version 1; the same files sent again are no version, nor are a song's first files.
+
+- `GET /api/v2/sources/<source>/charts/<id>/versions` (public) → `{"version","items":[{"version","note","scoresReset","createdAt"}]}`: the version the chart is now, and its updates, the newest first; version 1 and no items for a chart never updated. The chart's own answer is left as it is: the game and the rooms read it too.
+
+The website asks for the note where a replacement is confirmed and shows the log on the chart's page, so that a score that left the leaderboard has its reason beside it.
+
 ## Following players
 
 Players follow one another, chart makers above all (`net.follows`, migration 0048; `internal/profile/httpapi/follows.go`).
