@@ -30,7 +30,11 @@ looking at one owner's charts, managing uploads and embedded lists do not ask bo
 Both the result link and the menu switch carry the submitted keyword, course, star level,
 shared category, tag, main constant range, BPM range, focus and common sort order to page one. A source's own categories, event,
 file and Nijiiro filters stay behind. Links to individual charts, playlists and scores are
-still scoped to their original source. Deploy the updated chart list service before the web app. The advanced range and focus fields apply together, with the same rules on both sources (see Song discovery in the root README).
+still scoped to their original source. Deploy the updated chart list service before the web app. The advanced range and focus fields apply together, with the same rules on both sources (see Song discovery in the root README). They are the main constant, BPM, length in seconds, note count, strongest skill and
+publishing time (`src/kit/discovery-filters.ts`); someone signed in can also ask for charts they
+have yet to play, clear, full combo or play all good, which is left out of the request for a
+visitor. The library's "random chart" button opens one chart drawn by the server from those the
+search and filters match (`src/kit/components/random-chart.tsx`).
 
 The floating Don stays between the fixed navigation bars, including after a resize or when
 restoring a position saved on a different screen. Dragging it saves the new position.

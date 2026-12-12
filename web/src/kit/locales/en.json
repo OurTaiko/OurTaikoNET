@@ -930,6 +930,27 @@
     "nav": "My Profile"
   },
   "discovery": {
+    "randomFailed": "Could not pick a chart. Try again.",
+    "duration": "Length (seconds)",
+    "notes": "Notes",
+    "recent": "Published",
+    "anyTime": "Any time",
+    "recents": {
+      "week": "Past week",
+      "month": "Past month",
+      "year": "Past year"
+    },
+    "played": "My progress",
+    "anyPlayed": "Any progress",
+    "playedStates": {
+      "unplayed": "Not played",
+      "uncleared": "Not cleared",
+      "unfc": "No full combo",
+      "unag": "Not all good"
+    },
+    "invalidWhole": "Use a whole number above 0. The minimum cannot exceed the maximum.",
+    "random": "Random chart",
+    "randomNone": "No chart matches",
     "similar": "Similar charts",
     "similarMore": "View more",
     "min": "Min",
@@ -939,7 +960,7 @@
     "apply": "Apply filters",
     "invalidConstant": "Use 0–15.5 with at most one decimal place. The minimum cannot exceed the maximum.",
     "invalidBpm": "Use a positive BPM with up to three decimal places. The minimum cannot exceed the maximum.",
-    "hint": "The highest skill counts, including ties. On branching charts, one route must meet all difficulty filters."
+    "hint": "The highest skill counts, including ties. Course, stars, constant, notes, skill and progress must hold for the same block; on branching charts, one route must meet the rating filters."
   },
   "constants": {
     "title": "Difficulty constant",

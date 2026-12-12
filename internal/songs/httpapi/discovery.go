@@ -8,54 +8,76 @@ import (
 	"ourtaiko.dev/net/internal/kit/constants"
 )
 
+// discoveryFilters are the chart list's optional filters by what a chart is like and what the
+// viewer has done on it. Absent bounds are open; "" is no filter.
 type discoveryFilters struct {
-	minBPM, maxBPM, minConstant, maxConstant *float64
-	focus                                    string
+	minBPM, maxBPM, minConstant, maxConstant     *float64
+	minDuration, maxDuration, minNotes, maxNotes *float64
+	focus                                        string
+	// recent keeps charts published within a week, a month or a year.
+	recent string
+	// played keeps charts with a block the viewer has not yet played, cleared, full-comboed or
+	// played all good: the least clear_status of the plays that would rule the block out.
+	played string
 }
 
 var bpmNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,3})?$`)
 var constantNumber = regexp.MustCompile(`^[0-9]+(\.[0-9])?$`)
+var wholeNumber = regexp.MustCompile(`^[0-9]{1,5}$`)
+
+var recentSpans = map[string]string{"week": "7 days", "month": "30 days", "year": "365 days"}
+
+// playedBelow maps a played filter to the clear_status a play must reach to rule a block out.
+var playedBelow = map[string]int{"unplayed": 0, "uncleared": 1, "unfc": 2, "unag": 3}
 
 func readDiscoveryFilters(q url.Values) (discoveryFilters, bool) {
-	f := discoveryFilters{focus: q.Get("focus")}
+	f := discoveryFilters{focus: q.Get("focus"), recent: q.Get("recent"), played: q.Get("played")}
 	switch f.focus {
 	case "", "stamina", "handspeed", "burst", "rhythm", "complex":
 	default:
 		return f, false
 	}
-	// Missing bounds are open. A main constant of zero is a real rating.
+	if _, known := recentSpans[f.recent]; f.recent != "" && !known {
+		return f, false
+	}
+	if _, known := playedBelow[f.played]; f.played != "" && !known {
+		return f, false
+	}
+	// Missing bounds are open. A main constant of zero is a real rating; the others are positive.
 	for _, b := range []struct {
-		key   string
-		dst   **float64
-		tempo bool
+		key     string
+		dst     **float64
+		pattern *regexp.Regexp
+		zero    bool
+		most    float64
 	}{
-		{"minBpm", &f.minBPM, true}, {"maxBpm", &f.maxBPM, true},
-		{"minConstant", &f.minConstant, false}, {"maxConstant", &f.maxConstant, false},
+		{"minBpm", &f.minBPM, bpmNumber, false, 0}, {"maxBpm", &f.maxBPM, bpmNumber, false, 0},
+		{"minConstant", &f.minConstant, constantNumber, true, 15.5}, {"maxConstant", &f.maxConstant, constantNumber, true, 15.5},
+		{"minDuration", &f.minDuration, wholeNumber, false, 0}, {"maxDuration", &f.maxDuration, wholeNumber, false, 0},
+		{"minNotes", &f.minNotes, wholeNumber, false, 0}, {"maxNotes", &f.maxNotes, wholeNumber, false, 0},
 	} {
 		raw := q.Get(b.key)
 		if raw == "" {
 			continue
 		}
-		pattern := constantNumber
-		if b.tempo {
-			pattern = bpmNumber
-		}
-		if !pattern.MatchString(raw) {
+		if !b.pattern.MatchString(raw) {
 			return f, false
 		}
 		v, err := strconv.ParseFloat(raw, 64)
-		if err != nil || (b.tempo && v <= 0) || (!b.tempo && v > 15.5) {
+		if err != nil || (!b.zero && v <= 0) || (b.most > 0 && v > b.most) {
 			return f, false
 		}
 		*b.dst = &v
 	}
 	ordered := func(lo, hi *float64) bool { return lo == nil || hi == nil || *lo <= *hi }
-	return f, ordered(f.minBPM, f.maxBPM) && ordered(f.minConstant, f.maxConstant)
+	return f, ordered(f.minBPM, f.maxBPM) && ordered(f.minConstant, f.maxConstant) &&
+		ordered(f.minDuration, f.maxDuration) && ordered(f.minNotes, f.maxNotes)
 }
 
 // The list and count use the same predicate, before pagination. Keep the ordinary query
-// free of rating lookups. Only compare the displayed precision, never round stored data.
-func (f discoveryFilters) match(args *[]any) (where, block string) {
+// free of rating and score lookups. Only compare the displayed precision, never round stored
+// data. viewer is whose plays a played filter goes by.
+func (f discoveryFilters) match(args *[]any, viewer string) (where, block string) {
 	bind := func(value any) string {
 		*args = append(*args, value)
 		return "$" + strconv.Itoa(len(*args))
@@ -73,21 +95,38 @@ func (f discoveryFilters) match(args *[]any) (where, block string) {
 	if f.minBPM != nil || f.maxBPM != nil {
 		where = " AND c.bpm>0" + bounds("round(c.bpm::numeric,3)", f.minBPM, f.maxBPM)
 	}
+	// The length as it is written: whole seconds, the rest dropped.
+	if f.minDuration != nil || f.maxDuration != nil {
+		where += " AND c.duration>0" + bounds("floor(c.duration)", f.minDuration, f.maxDuration)
+	}
+	if f.recent != "" {
+		where += " AND c.created_at>=now()-interval '" + recentSpans[f.recent] + "'"
+	}
 	const course = `d.chart_id=c.id AND ($4='' OR d.course=$4)`
 	block = course + ` AND ($5::int=0 OR d.level=$5)`
-	if f.minConstant == nil && f.maxConstant == nil && f.focus == "" {
+	rated := f.minConstant != nil || f.maxConstant != nil || f.minNotes != nil || f.maxNotes != nil || f.focus != ""
+	if !rated && f.played == "" {
 		return where + ` AND (($4='' AND $5::int=0) OR EXISTS(SELECT 1 FROM chart_difficulties d WHERE ` + block + `))`, course
 	}
-	// A block cannot borrow a second block's rating, nor a branch another route's focus.
-	block += ` AND EXISTS(SELECT 1 FROM difficulty_constants k
+	if rated {
+		// A block cannot borrow a second block's rating, nor a branch another route's focus.
+		block += ` AND EXISTS(SELECT 1 FROM difficulty_constants k
  WHERE k.content_hash=d.content_hash AND k.constants_version=` + bind(constants.Version) + `
- AND k.calibration_version IS NOT NULL` + bounds("round(k.main_constant::numeric,1)", f.minConstant, f.maxConstant)
-	if f.focus != "" {
-		block += ` AND greatest(k.stamina,k.handspeed,k.burst,k.rhythm,k.complex)>0
+ AND k.calibration_version IS NOT NULL` + bounds("round(k.main_constant::numeric,1)", f.minConstant, f.maxConstant) +
+			bounds("k.note_count", f.minNotes, f.maxNotes)
+		if f.focus != "" {
+			block += ` AND greatest(k.stamina,k.handspeed,k.burst,k.rhythm,k.complex)>0
  AND greatest(k.stamina,k.handspeed,k.burst,k.rhythm,k.complex)=
  CASE ` + bind(f.focus) + `::text WHEN 'stamina' THEN k.stamina WHEN 'handspeed' THEN k.handspeed
  WHEN 'burst' THEN k.burst WHEN 'rhythm' THEN k.rhythm WHEN 'complex' THEN k.complex END`
+		}
+		block += ")"
 	}
-	block += ")"
+	if f.played != "" {
+		// Only what can be played, and only plays of the block's current files.
+		where += ` AND c.tja_file IS NOT NULL`
+		block += ` AND NOT EXISTS(SELECT 1 FROM scores sc WHERE sc.difficulty_id=d.id AND sc.user_id=` + bind(viewer) +
+			` AND sc.is_latest AND sc.clear_status>=` + bind(playedBelow[f.played]) + `::int)`
+	}
 	return where + " AND EXISTS(SELECT 1 FROM chart_difficulties d WHERE " + block + ")", block
 }

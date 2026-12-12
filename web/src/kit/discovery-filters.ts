@@ -1,23 +1,53 @@
 export const dimensions = ['stamina', 'handspeed', 'burst', 'rhythm', 'complex'] as const
-export const ranges = ['Constant', 'Bpm'] as const
 export type Dimension = (typeof dimensions)[number]
+export const ranges = ['Constant', 'Bpm', 'Duration', 'Notes'] as const
 export type Range = (typeof ranges)[number]
-export type DiscoveryFilters = Record<`${'min' | 'max'}${Range}` | 'focus', string>
+/** How lately a chart was published. */
+export const recents = ['week', 'month', 'year'] as const
+/** What the signed-in player has yet to do on a block: play it, clear it, full combo, all good. */
+export const playedStates = ['unplayed', 'uncleared', 'unfc', 'unag'] as const
+export type DiscoveryFilters = Record<
+  `${'min' | 'max'}${Range}` | 'focus' | 'recent' | 'played',
+  string
+>
+
+export const noDiscoveryFilters: DiscoveryFilters = {
+  minConstant: '',
+  maxConstant: '',
+  minBpm: '',
+  maxBpm: '',
+  minDuration: '',
+  maxDuration: '',
+  minNotes: '',
+  maxNotes: '',
+  focus: '',
+  recent: '',
+  played: '',
+}
+
+// What the chart list API accepts: a main constant of 0–15.5 with one decimal place, a positive
+// BPM with up to three, and whole seconds and notes above zero.
+const formats: Record<Range, (value: string) => boolean> = {
+  Constant: (value) => /^\d+(\.\d)?$/.test(value) && Number(value) <= 15.5,
+  Bpm: (value) => /^\d+(\.\d{1,3})?$/.test(value) && Number(value) > 0,
+  Duration: (value) => /^\d{1,5}$/.test(value) && Number(value) > 0,
+  Notes: (value) => /^\d{1,5}$/.test(value) && Number(value) > 0,
+}
 
 export function validRange(range: Range, min: string, max: string): boolean {
-  const valid = (value: string) => {
-    if (!value) return true
-    const n = Number(value)
-    return range === 'Constant'
-      ? /^\d+(\.\d)?$/.test(value) && n <= 15.5
-      : /^\d+(\.\d{1,3})?$/.test(value) && Number.isFinite(n) && n > 0
-  }
+  const valid = (value: string) => !value || formats[range](value)
   return valid(min) && valid(max) && (!min || !max || Number(min) <= Number(max))
 }
 
 export function readDiscoveryFilters(params: URLSearchParams): DiscoveryFilters {
-  const focus = dimensions.find((item) => item === params.get('focus')) ?? ''
-  const filters = { minConstant: '', maxConstant: '', minBpm: '', maxBpm: '', focus }
+  const one = <T extends string>(name: string, known: readonly T[]) =>
+    known.find((item) => item === params.get(name)) ?? ''
+  const filters = {
+    ...noDiscoveryFilters,
+    focus: one('focus', dimensions),
+    recent: one('recent', recents),
+    played: one('played', playedStates),
+  }
   for (const range of ranges) {
     const min = params.get(`min${range}`) ?? ''
     const max = params.get(`max${range}`) ?? ''

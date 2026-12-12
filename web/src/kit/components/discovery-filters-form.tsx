@@ -1,29 +1,54 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { dimensions, ranges, validRange, type DiscoveryFilters } from '../discovery-filters'
+import {
+  dimensions,
+  noDiscoveryFilters,
+  playedStates,
+  ranges,
+  recents,
+  validRange,
+  type DiscoveryFilters,
+  type Range,
+} from '../discovery-filters'
+import { useSession } from '../session'
 import { ChoiceSelect } from './choice-select'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
 type Props = { filters: DiscoveryFilters; onChange: (next: DiscoveryFilters) => void }
 
+const names = Object.keys(noDiscoveryFilters) as (keyof DiscoveryFilters)[]
+
 // Back/forward and clearing the library reset the draft. Other filters stay independent.
 export function DiscoveryFiltersForm({ filters, onChange }: Props) {
-  const { minConstant, maxConstant, minBpm, maxBpm, focus } = filters
-  const values = { minConstant, maxConstant, minBpm, maxBpm, focus }
+  const values = Object.fromEntries(names.map((name) => [name, filters[name]])) as DiscoveryFilters
   return <Draft key={JSON.stringify(values)} filters={values} onChange={onChange} />
 }
 
+// The ranges with decimals say so in one message each; seconds and notes share one.
+const invalidKey = {
+  Constant: 'discovery.invalidConstant',
+  Bpm: 'discovery.invalidBpm',
+  Duration: 'discovery.invalidWhole',
+  Notes: 'discovery.invalidWhole',
+} as const satisfies Record<Range, string>
+
 function Draft({ filters, onChange }: Props) {
   const { t } = useTranslation()
+  const { user } = useSession()
   const [draft, setDraft] = useState(filters)
   const id = useId()
+  const titles: Record<Range, string> = {
+    Constant: t('constants.main'),
+    Bpm: 'BPM',
+    Duration: t('discovery.duration'),
+    Notes: t('discovery.notes'),
+  }
   const invalid = ranges.filter(
     (name) => !validRange(name, draft[`min${name}`], draft[`max${name}`]),
   )
-  const dirty = Object.entries(filters).some(
-    ([key, value]) => draft[key as keyof DiscoveryFilters] !== value,
-  )
+  const dirty = names.some((name) => draft[name] !== filters[name])
+  const inUse = Object.values(filters).some(Boolean)
   return (
     <form
       className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-border/70 pt-3"
@@ -33,7 +58,7 @@ function Draft({ filters, onChange }: Props) {
       }}
     >
       {ranges.map((name) => {
-        const title = name === 'Constant' ? t('constants.main') : 'BPM'
+        const title = titles[name]
         const error = invalid.includes(name)
         return (
           <fieldset key={name} className="w-full min-w-0 sm:w-56">
@@ -53,7 +78,7 @@ function Draft({ filters, onChange }: Props) {
                     </span>
                     <Input
                       type="text"
-                      inputMode="decimal"
+                      inputMode={name === 'Duration' || name === 'Notes' ? 'numeric' : 'decimal'}
                       name={key}
                       autoComplete="off"
                       aria-invalid={error}
@@ -81,19 +106,42 @@ function Draft({ filters, onChange }: Props) {
         ]}
         onValueChange={(focus) => setDraft({ ...draft, focus })}
       />
+      <ChoiceSelect
+        label={t('discovery.recent')}
+        value={draft.recent}
+        items={[
+          { value: '', label: t('discovery.anyTime') },
+          ...recents.map((value) => ({ value, label: t(`discovery.recents.${value}`) })),
+        ]}
+        onValueChange={(recent) => setDraft({ ...draft, recent })}
+      />
+      {/* The player's own plays: asked of the server only for someone signed in. */}
+      {user && (
+        <ChoiceSelect
+          label={t('discovery.played')}
+          value={draft.played}
+          items={[
+            { value: '', label: t('discovery.anyPlayed') },
+            ...playedStates.map((value) => ({
+              value,
+              label: t(`discovery.playedStates.${value}`),
+            })),
+          ]}
+          onValueChange={(played) => setDraft({ ...draft, played })}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-1">
         <Button type="submit" size="sm" disabled={!dirty || !!invalid.length}>
           {t('discovery.apply')}
         </Button>
-        {(dirty || Object.values(filters).some(Boolean)) && (
+        {(dirty || inUse) && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => {
-              const clear = { minConstant: '', maxConstant: '', minBpm: '', maxBpm: '', focus: '' }
-              setDraft(clear)
-              if (Object.values(filters).some(Boolean)) onChange(clear)
+              setDraft(noDiscoveryFilters)
+              if (inUse) onChange(noDiscoveryFilters)
             }}
           >
             {t('messages.reset')}
@@ -102,7 +150,7 @@ function Draft({ filters, onChange }: Props) {
       </div>
       {invalid.map((name) => (
         <p key={name} role="alert" id={id + name} className="w-full text-sm text-destructive">
-          {t(`discovery.invalid${name}`)}
+          {titles[name]}: {t(invalidKey[name])}
         </p>
       ))}
       <p className="w-full text-xs leading-relaxed text-muted-foreground">{t('discovery.hint')}</p>

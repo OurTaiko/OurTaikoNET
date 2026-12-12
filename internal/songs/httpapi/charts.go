@@ -305,7 +305,8 @@ const (
 )
 
 // search pages the chart list, pageSize charts at a time. Filters: keyword, owner, category, tag,
-// event, BPM, course, star level, main constant and focus on the same block, whether it has a
+// event, BPM, length, when it was published, course, star level, main constant, note count, focus
+// and what the viewer has yet to do on the same block (discoveryFilters), whether it has a
 // Nijiiro ID, and whether it has files. Every filter and order is there on both sources; which
 // of them a source's website offers is the website's business.
 func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
@@ -390,11 +391,18 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 	}
 	filters, ok := readDiscoveryFilters(query)
 	if !ok {
-		problem(w, 400, "QUERY_INVALID", "BPM、主定数范围或谱面倾向无效")
+		problem(w, 400, "QUERY_INVALID", "BPM、主定数、时长、音符数范围，或谱面倾向、发布时间、游玩状态无效")
 		return
 	}
+	var viewer string
+	if filters.played != "" {
+		if viewer = s.viewer(r); viewer == "" {
+			problem(w, 401, "UNAUTHORIZED", "请先登录")
+			return
+		}
+	}
 	args := []any{q, owner, int(flag), course, level, mapped, keywordNumber(q), files, tag, event}
-	discovery, block := filters.match(&args)
+	discovery, block := filters.match(&args, viewer)
 	ordering := ` ORDER BY c.created_at DESC,c.id DESC`
 	switch query.Get("order") {
 	case "", "default":
@@ -416,8 +424,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, owner string) {
 		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
 	case "comments":
 		ordering = ` ORDER BY COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0) DESC,c.created_at DESC,c.id DESC`
+	// A fresh draw each time: for picking a chart, not for paging through them.
+	case "random":
+		ordering = ` ORDER BY random()`
 	default:
-		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments")
+		problem(w, 400, "QUERY_INVALID", "顺序必须为 default / nijiiro / title / bpm / level / updated / hot / top / comments / random")
 		return
 	}
 	where := ` WHERE ` + publishedChart + ` AND ` + keywordClause("$1", "$7") + `

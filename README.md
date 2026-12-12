@@ -101,8 +101,14 @@ The list and total use the same conditions, with each song counted once.
 | `minBpm`, `maxBpm` | Positive base BPM, up to three decimal places. Excludes missing tempo. |
 | `minConstant`, `maxConstant` | Main difficulty constant, 0 through 15.5, one decimal place. |
 | `focus` | One of `stamina`, `handspeed`, `burst`, `rhythm`, `complex`. The highest positive dimension on a route, including ties. |
+| `minDuration`, `maxDuration` | The song's length in whole seconds as it is written (the rest dropped), above zero. Excludes songs without a length. |
+| `minNotes`, `maxNotes` | A route's note count, a whole number above zero. A rating filter, like the constant. |
+| `recent` | `week`, `month` or `year`: published within 7, 30 or 365 days. |
+| `played` | `unplayed`, `uncleared`, `unfc` or `unag`: a block the signed-in viewer has not played, cleared, full-comboed or played all good, going by plays of its current files. Only charts with files. 401 `UNAUTHORIZED` without a session. |
 
-Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course and stars must match the same block, and the constant and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
+Bounds are inclusive at display precision. Omit either end for an open range. Invalid or reversed bounds and unknown dimensions return HTTP 400 (`QUERY_INVALID`). For example, `/api/v2/sources/fanmade/charts?course=Oni&level=9&minConstant=9&maxConstant=10&focus=complex` finds songs with a matching nine-star Oni block. Course, stars and `played` must match the same block, and the constant, note count and focus must match a single rated route of that block. All branches are eligible. Only rating filters require current, calibrated constants. There is no change to the response format, database or client protocol.
+
+`order=random` gives the matching charts in a fresh random order on every request: for drawing one (`pageSize=1`), as the website's "random chart" button does, not for paging through them.
 
 ## A play's own page
 

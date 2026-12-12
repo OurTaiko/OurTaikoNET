@@ -918,6 +918,27 @@
     "nav": "我的 Profile"
   },
   "discovery": {
+    "randomFailed": "随机选曲失败，请重试",
+    "duration": "时长（秒）",
+    "notes": "音符数",
+    "recent": "发布时间",
+    "anyTime": "不限时间",
+    "recents": {
+      "week": "最近一周",
+      "month": "最近一个月",
+      "year": "最近一年"
+    },
+    "played": "游玩状态",
+    "anyPlayed": "不限状态",
+    "playedStates": {
+      "unplayed": "未游玩",
+      "uncleared": "未通关",
+      "unfc": "未全连",
+      "unag": "未全良"
+    },
+    "invalidWhole": "请输入大于 0 的整数，下限不能高于上限。",
+    "random": "随机选曲",
+    "randomNone": "没有符合条件的谱面",
     "similar": "相似谱面",
     "similarMore": "查看更多",
     "min": "最低",
@@ -927,7 +948,7 @@
     "apply": "应用筛选",
     "invalidConstant": "主定数范围为 0–15.5，最多一位小数，下限不能高于上限。",
     "invalidBpm": "BPM 须大于 0，最多三位小数，下限不能高于上限。",
-    "hint": "倾向取五维最高项，并列时均可匹配。分歧谱面只需有一条路线同时满足所有难度条件。"
+    "hint": "倾向取五维最高项，并列时均可匹配。难度、星级、定数、音符数、倾向和游玩状态须由同一个谱面块满足；分歧谱面只需有一条路线满足定数条件。"
   },
   "constants": {
     "title": "难度定数",
