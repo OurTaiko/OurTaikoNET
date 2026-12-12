@@ -107,6 +107,24 @@
     "noComments": "コメントはまだありません。",
     "favorites": "お気に入り {{n}}",
     "overview": {
+      "report": {
+        "title": "プレイレポート",
+        "thisMonth": "今月",
+        "lastMonth": "先月",
+        "thisYear": "今年",
+        "lastYear": "昨年",
+        "plays": "プレイ回数",
+        "days": "プレイ日数",
+        "blocks": "プレイした譜面",
+        "top": "最も多くプレイ",
+        "times": "{{n}} 回",
+        "none": "この期間のプレイ記録はありません",
+        "save": "画像として保存",
+        "failed": "画像を作成できませんでした。",
+        "heading": "{{name}} の{{period}}プレイレポート",
+        "month": "{{year}}年{{month}}月",
+        "year": "{{year}}年"
+      },
       "stats": {
         "title": "プレイデータ",
         "blocks": "プレイした譜面",

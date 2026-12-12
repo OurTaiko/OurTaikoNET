@@ -147,6 +147,15 @@ The website has the button and the count on a player's page, the newest charts o
 
 404 `USER_NOT_FOUND` for an ID that is not a player's. The player's page shows it over their recent plays (`web/src/players/components/player-stats.tsx`).
 
+`GET /api/v2/users/<id>/report?period=2026-11` (a month) or `period=2026` (a year), public too (`internal/profile/httpapi/player_report.go`), is the same player's calendar month or year in UTC:
+
+- `plays` and `days` (days with a play);
+- `blocks`, `cleared`, `fullCombo`, `allGood`: the blocks played in the period by the best clear reached on them within it. Plays of replaced files count: a report tells what was played;
+- `top`: the five blocks played most, each with `source`, `chartId`, the titles, `course`, `side`, `level`, `plays`, `best` (the best score of the period) and `ClearStatus`;
+- `from`, `to` and `sources` as above.
+
+400 `QUERY_INVALID` for a period that is neither `YYYY` nor `YYYY-MM`.
+
 ## A play's own page
 
 Each play has a page of its own on its source, `/<source>/scores/<score id>` (`web/src/kit/score-page.tsx`): the song and block, the score with its rank (`scoreRank`) and crown, the judgements, the play options of its recording, its place on the block's leaderboard, the player's other plays of the block, and the recording itself. The chart page keeps the leaderboard, whose rows link here; a player's score list and the home page's activity link here too. `?play=1` opens the recording; the older `/<source>/charts/<id>?replay=<score id>` moves there.

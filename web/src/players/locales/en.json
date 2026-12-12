@@ -107,6 +107,24 @@
     "noComments": "No comments yet.",
     "favorites": "{{n}} favorites",
     "overview": {
+      "report": {
+        "title": "Play report",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "plays": "Plays",
+        "days": "Days played",
+        "blocks": "Charts played",
+        "top": "Most played",
+        "times": "{{n}} plays",
+        "none": "No plays in this period",
+        "save": "Save as picture",
+        "failed": "The picture could not be made.",
+        "heading": "{{name}}: {{period}} play report",
+        "month": "{{year}}-{{month}}",
+        "year": "{{year}}"
+      },
       "stats": {
         "title": "Play stats",
         "blocks": "Charts played",

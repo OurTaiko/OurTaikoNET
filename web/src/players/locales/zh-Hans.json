@@ -107,6 +107,24 @@
     "noComments": "还没有评论。",
     "favorites": "{{n}} 次收藏",
     "overview": {
+      "report": {
+        "title": "游玩报告",
+        "thisMonth": "本月",
+        "lastMonth": "上月",
+        "thisYear": "今年",
+        "lastYear": "去年",
+        "plays": "游玩次数",
+        "days": "游玩天数",
+        "blocks": "游玩谱面",
+        "top": "玩得最多",
+        "times": "{{n}} 次",
+        "none": "这段时间没有游玩记录",
+        "save": "保存为图片",
+        "failed": "报告图片生成失败。",
+        "heading": "{{name}} 的{{period}}游玩报告",
+        "month": "{{year}} 年 {{month}} 月",
+        "year": "{{year}} 年"
+      },
       "stats": {
         "title": "游玩数据",
         "blocks": "已游玩谱面",

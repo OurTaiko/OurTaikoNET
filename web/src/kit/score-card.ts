@@ -72,10 +72,10 @@ const grounds: [string, string][] = [
   ['#b8860b', '#5a3d05'],
   ['#c0407a', '#3b4fa8'],
 ]
-const fonts = '"Noto Sans SC", "Hiragino Sans", "Microsoft YaHei", system-ui, sans-serif'
+export const cardFonts = '"Noto Sans SC", "Hiragino Sans", "Microsoft YaHei", system-ui, sans-serif'
 
 /** Text cut to a width, with an ellipsis when it does not fit. */
-function fit(context: CanvasRenderingContext2D, text: string, width: number): string {
+export function fitText(context: CanvasRenderingContext2D, text: string, width: number): string {
   if (context.measureText(text).width <= width) return text
   let cut = text
   while (cut.length > 1 && context.measureText(cut + '…').width > width) cut = cut.slice(0, -1)
@@ -104,20 +104,20 @@ export function drawScoreCard(canvas: HTMLCanvasElement, card: ScoreCard) {
   const wide = cardWidth - left * 2
   context.fillStyle = '#ffffff'
   context.textBaseline = 'alphabetic'
-  context.font = `800 60px ${fonts}`
-  context.fillText(fit(context, card.title, wide), left, 128)
+  context.font = `800 60px ${cardFonts}`
+  context.fillText(fitText(context, card.title, wide), left, 128)
   context.fillStyle = 'rgba(255,255,255,0.78)'
-  context.font = `500 30px ${fonts}`
-  if (card.subtitle) context.fillText(fit(context, card.subtitle, wide), left, 176)
-  context.font = `700 32px ${fonts}`
-  context.fillText(fit(context, card.block, wide), left, 236)
+  context.font = `500 30px ${cardFonts}`
+  if (card.subtitle) context.fillText(fitText(context, card.subtitle, wide), left, 176)
+  context.font = `700 32px ${cardFonts}`
+  context.fillText(fitText(context, card.block, wide), left, 236)
 
   context.fillStyle = '#ffffff'
-  context.font = `800 132px ${fonts}`
+  context.font = `800 132px ${cardFonts}`
   context.fillText(card.score, left, 396)
   if (card.crown) {
     const after = left + context.measureText(card.score).width + 32
-    context.font = `800 44px ${fonts}`
+    context.font = `800 44px ${cardFonts}`
     context.fillText(card.crown, after, 392)
   }
 
@@ -126,27 +126,31 @@ export function drawScoreCard(canvas: HTMLCanvasElement, card: ScoreCard) {
   card.facts.forEach(([label, value], index) => {
     const x = left + index * step
     context.fillStyle = 'rgba(255,255,255,0.7)'
-    context.font = `500 24px ${fonts}`
+    context.font = `500 24px ${cardFonts}`
     context.fillText(label, x, 462)
     context.fillStyle = '#ffffff'
-    context.font = `700 38px ${fonts}`
+    context.font = `700 38px ${cardFonts}`
     context.fillText(value, x, 508)
   })
 
   context.fillStyle = 'rgba(255,255,255,0.85)'
-  context.font = `600 28px ${fonts}`
-  context.fillText(fit(context, `${card.player} · ${card.date}`, wide - 320), left, 582)
+  context.font = `600 28px ${cardFonts}`
+  context.fillText(fitText(context, `${card.player} · ${card.date}`, wide - 320), left, 582)
   context.textAlign = 'right'
-  context.font = `800 30px ${fonts}`
+  context.font = `800 30px ${cardFonts}`
   context.fillText(card.site, cardWidth - left, 582)
   context.textAlign = 'left'
 }
 
-/** The card as a PNG, for saving. */
-export function scoreCardImage(card: ScoreCard): Promise<Blob> {
+/** What `draw` puts on a canvas, as a PNG for saving. */
+export function cardImage(draw: (canvas: HTMLCanvasElement) => void): Promise<Blob> {
   const canvas = document.createElement('canvas')
-  drawScoreCard(canvas, card)
+  draw(canvas)
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no image'))), 'image/png'),
   )
 }
+
+/** The card as a PNG, for saving. */
+export const scoreCardImage = (card: ScoreCard) =>
+  cardImage((canvas) => drawScoreCard(canvas, card))

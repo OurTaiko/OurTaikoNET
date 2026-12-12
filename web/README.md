@@ -100,6 +100,11 @@ Over the recent plays the overview sums up every play (`GET /api/v2/users/<id>/s
 played and those cleared, full-comboed and played all good, a bar for each of the last 30 days,
 and the same crowns for each star level. A player without plays has no such panel.
 
+Under it is the player's play report (`src/players/components/player-report.tsx`, `GET
+/api/v2/users/<id>/report`): this month, last month, this year or last year (calendar periods
+in UTC, `src/players/report.ts`), with the plays, the days played, the crowns of the period and
+the five charts played most. It saves as a picture like a play does.
+
 The home page shows someone signed in their own last plays under the newest charts, three chart
 blocks at most, grouped as on their page (`src/players/components/my-recent.tsx`).
 

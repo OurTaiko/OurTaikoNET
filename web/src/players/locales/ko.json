@@ -107,6 +107,24 @@
     "noComments": "아직 댓글이 없습니다.",
     "favorites": "즐겨찾기 {{n}}",
     "overview": {
+      "report": {
+        "title": "플레이 리포트",
+        "thisMonth": "이번 달",
+        "lastMonth": "지난달",
+        "thisYear": "올해",
+        "lastYear": "작년",
+        "plays": "플레이 횟수",
+        "days": "플레이 일수",
+        "blocks": "플레이한 채보",
+        "top": "가장 많이 플레이",
+        "times": "{{n}}회",
+        "none": "이 기간의 플레이 기록이 없습니다",
+        "save": "이미지로 저장",
+        "failed": "이미지를 만들지 못했습니다.",
+        "heading": "{{name}}의 {{period}} 플레이 리포트",
+        "month": "{{year}}년 {{month}}월",
+        "year": "{{year}}년"
+      },
       "stats": {
         "title": "플레이 데이터",
         "blocks": "플레이한 채보",
