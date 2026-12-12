@@ -185,36 +185,6 @@ components:
       schema:
         type: string
   schemas:
-    AccountUser:
-      type: object
-      description: A signed-in player as the account center knows them.
-      required:
-        - preferredLanguage
-        - id
-        - username
-        - nickname
-        - avatarPath
-        - emailVerified
-        - isAdmin
-      properties:
-        id:
-          type: string
-          description: The player's ID, 32 lowercase hexadecimal characters.
-        username:
-          type: string
-        nickname:
-          type: string
-          description: The name shown.
-        avatarPath:
-          type: string
-          description: The avatar, a path under the distribution root (`GET /distribution/source`); empty when there is none.
-        preferredLanguage:
-          type: string
-        emailVerified:
-          type: boolean
-        isAdmin:
-          type: boolean
-          description: Whether the player manages the part of the site that answered (a source's manager on a source's routes).
     AddPlaylistItemResponse:
       type: object
       required:
@@ -4288,6 +4258,37 @@ components:
         - downvotes
         - myVote
       type: object
+    AccountUser:
+      additionalProperties: false
+      description: A signed-in player as the account center knows them.
+      properties:
+        avatarPath:
+          description: The avatar, a path under the distribution root (`GET /distribution/source`); empty when there is none.
+          type: string
+        emailVerified:
+          type: boolean
+        id:
+          description: The player's ID, 32 lowercase hexadecimal characters.
+          type: string
+        isAdmin:
+          description: Whether the player manages the part of the site that answered (a source's manager on a source's routes).
+          type: boolean
+        nickname:
+          description: The name shown.
+          type: string
+        preferredLanguage:
+          type: string
+        username:
+          type: string
+      required:
+        - preferredLanguage
+        - id
+        - username
+        - nickname
+        - avatarPath
+        - emailVerified
+        - isAdmin
+      type: object
     AudioPreview:
       additionalProperties: false
       description: 'Fanmade source only. The range of the chart''s whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.'
@@ -5437,6 +5438,21 @@ components:
         - bestScoreId
         - playCount
         - neighbors
+      type: object
+    GetSourceMeResponse:
+      additionalProperties: false
+      properties:
+        csrfToken:
+          description: The session's CSRF token; empty for a guest.
+          type: string
+        user:
+          description: Null when nobody is signed in.
+          oneOf:
+            - $ref: '#/components/schemas/AccountUser'
+            - type: "null"
+      required:
+        - user
+        - csrfToken
       type: object
     GetUploadRulesResponse:
       additionalProperties: false
@@ -7675,37 +7691,6 @@ paths:
       summary: Get one chart
       tags:
         - Charts
-  /sources/{source}/me:
-    get:
-      operationId: getSourceMe
-      tags:
-        - Sign-in
-      summary: Get the signed-in user in a source
-      description: "Who the website session belongs to, as this source sees them: `isAdmin` says whether the user is a manager of this source (may edit or delete anyone's charts here and, on `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`. `csrfToken` is the value every non-GET request made with the session must send in the `X-CSRF-Token` header."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: "The signed-in user, or `user: null` for a guest"
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - user
-                  - csrfToken
-                properties:
-                  user:
-                    description: Null when nobody is signed in.
-                    oneOf:
-                      - $ref: "#/components/schemas/AccountUser"
-                      - type: "null"
-                  csrfToken:
-                    type: string
-                    description: The session's CSRF token; empty for a guest.
   /sources/{source}/charts/{id}/vote:
     put:
       operationId: voteChart
@@ -14263,6 +14248,25 @@ paths:
       summary: List an event's entries
       tags:
         - Events
+  /sources/{source}/me:
+    get:
+      description: 'Who the website session belongs to, as this source sees them: `isAdmin` says whether the user is a manager of this source (may edit or delete anyone''s charts here and, on `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`. `csrfToken` is the value every non-GET request made with the session must send in the `X-CSRF-Token` header.'
+      operationId: getSourceMe
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetSourceMeResponse'
+          description: 'The signed-in user, or `user: null` for a guest'
+      security:
+        - {}
+        - session: []
+      summary: Get the signed-in user in a source
+      tags:
+        - Sign-in
+      parameters:
+        - $ref: '#/components/parameters/Source'
   /sources/{source}/me/charts:
     get:
       description: The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.

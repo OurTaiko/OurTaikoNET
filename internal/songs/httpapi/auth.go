@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/rewards/rules"
@@ -122,17 +124,23 @@ func answered(w http.ResponseWriter, err error) bool {
 	}
 	return true
 }
-func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	v, e := s.current(r)
+
+// getSourceMeResponse is who is signed in on the source's website, if anyone.
+type getSourceMeResponse struct {
+	User      *account.Shown `json:"user" null:"true" doc:"Null when nobody is signed in."`
+	CSRFToken string         `json:"csrfToken" doc:"The session's CSRF token; empty for a guest."`
+}
+
+func (s *Server) me(ctx context.Context, _ *struct{}) (*operations.Answer[getSourceMeResponse], error) {
+	v, e := s.current(operations.Request(ctx))
 	if errors.Is(e, pgx.ErrNoRows) {
-		web.Respond(w, 200, map[string]any{"user": nil, "csrfToken": ""})
-		return
+		return operations.With(getSourceMeResponse{}), nil
 	}
 	if e != nil {
-		internal(w, e)
-		return
+		return nil, e
 	}
-	web.Respond(w, 200, map[string]any{"user": account.Show(v.User), "csrfToken": v.CSRF})
+	shown := account.Show(v.User)
+	return operations.With(getSourceMeResponse{&shown, v.CSRF}), nil
 }
 
 // Require is who a request is from, for routes outside this server (such as package rewards'):
@@ -142,4 +150,20 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
 	v, ok := s.required(w, r, write)
 	return v.User.ID, ok
+}
+
+// sessionOperations declares who is signed in.
+func (s *Server) sessionOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "getSourceMe",
+		Method:      http.MethodGet,
+		Path:        "/me",
+		Tags:        []string{"Sign-in"},
+		Summary:     "Get the signed-in user in a source",
+		Description: "Who the website session belongs to, as this source sees them: `isAdmin` says whether the user is a manager of this source (may edit or delete anyone's charts here and, on `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`. `csrfToken` is the value every non-GET request made with the session must send in the `X-CSRF-Token` header.",
+		Security:    operations.MaybeSession,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The signed-in user, or `user: null` for a guest"},
+		},
+	}, s.me)
 }

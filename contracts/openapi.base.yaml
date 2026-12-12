@@ -200,38 +200,6 @@ components:
       schema:
         type: string
   schemas:
-    AccountUser:
-      type: object
-      description: A signed-in player as the account center knows them.
-      required:
-        - preferredLanguage
-        - id
-        - username
-        - nickname
-        - avatarPath
-        - emailVerified
-        - isAdmin
-      properties:
-        id:
-          type: string
-          description: The player's ID, 32 lowercase hexadecimal characters.
-        username:
-          type: string
-        nickname:
-          type: string
-          description: The name shown.
-        avatarPath:
-          type: string
-          description: The avatar, a path under the distribution root (`GET /distribution/source`); empty when
-            there is none.
-        preferredLanguage:
-          type: string
-        emailVerified:
-          type: boolean
-        isAdmin:
-          type: boolean
-          description: Whether the player manages the part of the site that answered (a source's manager on a
-            source's routes).
     AddPlaylistItemResponse:
       type: object
       required:
@@ -2359,41 +2327,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Problem"
-  /sources/{source}/me:
-    get:
-      operationId: getSourceMe
-      tags:
-        - Sign-in
-      summary: Get the signed-in user in a source
-      description: "Who the website session belongs to, as this source sees them: `isAdmin` says whether
-        the user is a manager of this source (may edit or delete anyone's charts here and, on
-        `official`, upload). Never answers 401: a guest gets `user: null` and an empty `csrfToken`.
-        `csrfToken` is the value every non-GET request made with the session must send in the
-        `X-CSRF-Token` header."
-      security:
-        - {}
-        - session: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-      responses:
-        "200":
-          description: "The signed-in user, or `user: null` for a guest"
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - user
-                  - csrfToken
-                properties:
-                  user:
-                    description: Null when nobody is signed in.
-                    oneOf:
-                      - $ref: "#/components/schemas/AccountUser"
-                      - type: "null"
-                  csrfToken:
-                    type: string
-                    description: The session's CSRF token; empty for a guest.
   /sources/{source}/charts/{id}/vote:
     put:
       operationId: voteChart
