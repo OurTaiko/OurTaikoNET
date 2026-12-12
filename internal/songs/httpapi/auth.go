@@ -143,13 +143,13 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*operations.Answer[getSou
 	return operations.With(getSourceMeResponse{&shown, v.CSRF}), nil
 }
 
-// Require is who a request is from, for routes outside this server (such as package rewards'):
-// the game by its token on a path under /api/game/, the website by its session elsewhere.
-// It answers the request itself when nobody is signed in, or, with write, when a website's
-// request lacks its CSRF token.
-func (s *Server) Require(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
-	v, ok := s.required(w, r, write)
-	return v.User.ID, ok
+// Signed is who a request is from, for a part of the site that only needs to know who asks
+// (package rewards, package battle): the game by its token on a path under /api/game/, the
+// website by its session elsewhere. A *web.Problem when nobody is signed in, or, with write,
+// when a website's request lacks its CSRF token.
+func (s *Server) Signed(r *http.Request, write bool) (string, error) {
+	v, err := s.signedIn(r, write)
+	return v.User.ID, err
 }
 
 // sessionOperations declares who is signed in.

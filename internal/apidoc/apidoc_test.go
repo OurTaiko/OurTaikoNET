@@ -37,17 +37,9 @@ var packages = []struct{ dir, under string }{
 	{"../rewards/rules", ""},
 }
 
-// Routes registered under a prefix their caller gives (rewards.Store.Routes and
-// battle.Store.Routes, mounted by internal/app) or answered before the mux (internal/api/v2):
-// no pattern in the code names them whole, so they are listed here. Change this list with
-// those packages.
+// Routes answered before the mux (internal/api/v2) or by a file server: no pattern in the code
+// names them whole, so they are listed here. Change this list with those packages.
 var mounted = []string{
-	"GET /me/rewards",
-	"POST /me/rewards/seen",
-	"GET /game/rewards",
-	"POST /game/rewards/seen",
-	"GET /game/battle/{series}",
-	"PUT /game/battle/{series}",
 	"GET /distribution/source",
 	"GET /files/{path}",
 }

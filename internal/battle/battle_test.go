@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
+	"ourtaiko.dev/net/internal/web"
 )
 
 const (
@@ -50,15 +51,15 @@ func TestProgressIsKeptPerPlayerAndSeriesAndWrittenFromItsRevision(t *testing.T)
 		t.Fatal(err)
 	}
 	// Auth is the site's: here, a header names the player.
-	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+	auth := func(r *http.Request, write bool) (string, error) {
 		user := r.Header.Get("Player")
 		if user == "" {
-			answers.Problem(w, 401, "UNAUTHORIZED", "请先登录")
+			return "", web.NewProblem(401, "UNAUTHORIZED", "请先登录")
 		}
-		return user, user != ""
+		return user, nil
 	}
 	mux := http.NewServeMux()
-	Store{DB: pool}.Routes(mux, "/api/game/battle", auth)
+	Store{DB: pool}.Routes(mux, auth)
 	sendTo := func(method, path, user, body string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -170,7 +171,6 @@ func TestProgressIsKeptPerPlayerAndSeriesAndWrittenFromItsRevision(t *testing.T)
 		"an unknown state key":   {`{"revision":2,"state":` + with(t, "level", "1") + `}`, "REQUEST_INVALID"},
 		"a string for a count":   {`{"revision":2,"state":` + with(t, "exp", `"4500"`) + `}`, "REQUEST_INVALID"},
 		"a fraction":             {`{"revision":2,"state":` + with(t, "exp", `1.5`) + `}`, "REQUEST_INVALID"},
-		"too long":               {`{"revision":2,` + strings.Repeat(" ", MaxBody) + `"state":` + first + `}`, "REQUEST_INVALID"},
 		"no revision":            {`{"state":` + first + `}`, "BATTLE_INVALID"},
 		"a negative revision":    {`{"revision":-1,"state":` + first + `}`, "BATTLE_INVALID"},
 		"no state":               {`{"revision":2}`, "BATTLE_INVALID"},
@@ -206,6 +206,10 @@ func TestProgressIsKeptPerPlayerAndSeriesAndWrittenFromItsRevision(t *testing.T)
 		if w := send("PUT", alice, tc.body); w.Code != 400 || !strings.Contains(w.Body.String(), `"code":"`+tc.code+`"`) {
 			t.Fatal(name, w.Code, w.Body.String())
 		}
+	}
+	// A body over MaxBody is too large, whatever it holds.
+	if w := send("PUT", alice, `{"revision":2,`+strings.Repeat(" ", MaxBody)+`"state":`+first+`}`); w.Code != 413 || !strings.Contains(w.Body.String(), `"code":"REQUEST_TOO_LARGE"`) {
+		t.Fatal("too long", w.Code, w.Body.String())
 	}
 	if w := send("GET", alice, ""); answer(w) != `{"revision":2,"state":`+second+`}` {
 		t.Fatal("after the refusals", w.Body.String())
@@ -249,15 +253,15 @@ func TestASeriesThatCannotBeIsNotFound(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `INSERT INTO net.users(id) VALUES ($1)`, alice); err != nil {
 		t.Fatal(err)
 	}
-	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) {
+	auth := func(r *http.Request, write bool) (string, error) {
 		user := r.Header.Get("Player")
 		if user == "" {
-			answers.Problem(w, 401, "UNAUTHORIZED", "请先登录")
+			return "", web.NewProblem(401, "UNAUTHORIZED", "请先登录")
 		}
-		return user, user != ""
+		return user, nil
 	}
 	mux := http.NewServeMux()
-	Store{DB: pool}.Routes(mux, "/api/game/battle", auth)
+	Store{DB: pool}.Routes(mux, auth)
 	for _, series := range []string{"Enso", "enso-battle", "enso.battle", "%E6%BC%94", strings.Repeat("a", 33)} {
 		for _, user := range []string{alice, ""} {
 			for _, method := range []string{"GET", "PUT"} {
@@ -299,7 +303,7 @@ func TestSavedIsToldOfAKeptSave(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `INSERT INTO net.users(id) VALUES ($1)`, alice); err != nil {
 		t.Fatal(err)
 	}
-	auth := func(w http.ResponseWriter, r *http.Request, write bool) (string, bool) { return alice, true }
+	auth := func(r *http.Request, write bool) (string, error) { return alice, nil }
 	var told []string
 	answered := false
 	mux := http.NewServeMux()
@@ -308,7 +312,7 @@ func TestSavedIsToldOfAKeptSave(t *testing.T) {
 			t.Error("told after the answer")
 		}
 		told = append(told, user+" "+series)
-	}}.Routes(mux, "/api/game/battle", auth)
+	}}.Routes(mux, auth)
 	put := func(path, body string) int {
 		t.Helper()
 		answered = false

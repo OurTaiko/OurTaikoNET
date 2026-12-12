@@ -25,7 +25,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"gopkg.in/yaml.v3"
+	"ourtaiko.dev/net/internal/battle"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
+	"ourtaiko.dev/net/internal/rewards"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -58,6 +60,16 @@ func Parts() []Part {
 		Parameters: []any{map[string]any{"$ref": "#/components/parameters/Source"}},
 		// Both sources declare the same operations; what they are needs no database.
 		Declare: songs.New(nil, songs.Config{}).Operations,
+	}, {
+		Dir: "internal/rewards",
+		// Mounted twice at the root: for the website and for the game.
+		Declare: func(api huma.API) {
+			rewards.Store{}.Operations(false, nil)(api)
+			rewards.Store{}.Operations(true, nil)(api)
+		},
+	}, {
+		Dir:     "internal/battle",
+		Declare: battle.Store{}.Operations(nil),
 	}}
 }
 
