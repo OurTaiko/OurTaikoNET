@@ -1052,119 +1052,6 @@ components:
           description: The tag's name by language.
           additionalProperties:
             type: string
-    GetChartLeaderboardResponse:
-      type: object
-      required:
-        - songId
-        - difficultyId
-        - course
-        - side
-        - items
-        - total
-        - page
-        - pageSize
-      properties:
-        songId:
-          type: string
-          description: The chart's ID.
-        difficultyId:
-          type: integer
-          format: int64
-          description: The ranked block.
-        course:
-          type: string
-          enum:
-            - Easy
-            - Normal
-            - Hard
-            - Oni
-            - Edit
-        side:
-          type: string
-          enum:
-            - single
-            - p1
-            - p2
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/LeaderboardEntry"
-        total:
-          type: integer
-          description: How many players the leaderboard has.
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 20
-    GetScoreReplayResponse:
-      type: object
-      required:
-        - score
-        - nickname
-        - avatarPath
-        - replay
-      properties:
-        score:
-          $ref: "#/components/schemas/Score"
-        nickname:
-          type: string
-          description: The player's public nickname.
-        avatarPath:
-          type: string
-          description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
-        replay:
-          $ref: "#/components/schemas/ScoreReplay"
-    GetScoreResponse:
-      type: object
-      required:
-        - score
-        - player
-        - chart
-        - options
-        - rank
-        - players
-        - personalBest
-        - bestScoreId
-        - playCount
-        - neighbors
-      properties:
-        score:
-          $ref: "#/components/schemas/Score"
-        player:
-          $ref: "#/components/schemas/ScorePlayer"
-        chart:
-          $ref: "#/components/schemas/ScoreChart"
-        options:
-          description: The recording's play options without `flipped`; null for a play without a version 2 recording.
-          oneOf:
-            - $ref: "#/components/schemas/ReplayOptions"
-            - type: "null"
-        rank:
-          type:
-            - integer
-            - "null"
-          format: int64
-          description: The play's place on its block's leaderboard; null for a play that is not on it (of replaced files, or not the player's best).
-        players:
-          type: integer
-          description: How many players the block's leaderboard has.
-        personalBest:
-          type: boolean
-          description: This is the play the leaderboard shows of the player.
-        bestScoreId:
-          type:
-            - string
-            - "null"
-          description: The play the leaderboard shows of the player; null while they have none on the song's current files.
-        playCount:
-          type: integer
-          description: The player's plays of the block, those of replaced files too.
-        neighbors:
-          type: array
-          description: The leaderboard's rows around the play (up to two on each side), itself among them, in order; empty when `rank` is null.
-          items:
-            $ref: "#/components/schemas/LeaderboardEntry"
     InviteChartCollaboratorResponse:
       type: object
       required:
@@ -1177,26 +1064,6 @@ components:
         status:
           type: string
           const: pending
-    LeaderboardEntry:
-      description: A leaderboard row, a play with its player and place.
-      allOf:
-        - $ref: "#/components/schemas/Score"
-        - type: object
-          required:
-            - nickname
-            - avatarPath
-            - rank
-          properties:
-            nickname:
-              type: string
-              description: The player's public nickname; empty when unknown.
-            avatarPath:
-              type: string
-              description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
-            rank:
-              type: integer
-              format: int64
-              description: Place on the block's leaderboard, from 1; equal scores share a rank.
     ListGameDansResponse:
       type: object
       required:
@@ -1232,66 +1099,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Score"
-    ListReplaysResponse:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-        - sort
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReplayListing"
-        total:
-          type: integer
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 20
-        sort:
-          type: string
-          enum:
-            - recent
-            - score
-          description: The order applied.
-    ListUserScoresResponse:
-      type: object
-      required:
-        - items
-        - total
-        - page
-        - pageSize
-        - view
-        - sort
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/UserScore"
-        total:
-          type: integer
-        page:
-          type: integer
-        pageSize:
-          type: integer
-          const: 50
-        view:
-          type: string
-          enum:
-            - best
-            - all
-          description: The view applied.
-        sort:
-          type: string
-          enum:
-            - recent
-            - score
-            - level
-          description: The order applied.
     LoginGameResponse:
       type: object
       required:
@@ -1803,63 +1610,6 @@ components:
         scores:
           type: integer
           description: How many scores of the latest files the slot has now; 0 for an added block.
-    ReplayListing:
-      description: One recorded play on the public replay list.
-      allOf:
-        - $ref: "#/components/schemas/Score"
-        - type: object
-          required:
-            - title
-            - titleTranslations
-            - subtitle
-            - level
-            - nickname
-            - avatarPath
-          properties:
-            title:
-              type: string
-            titleTranslations:
-              type: object
-              additionalProperties: true
-              description: The title's translations, an object keyed by language.
-            subtitle:
-              type: string
-            level:
-              type: integer
-              description: The played block's level.
-            nickname:
-              type: string
-              description: The player's public nickname.
-            avatarPath:
-              type: string
-              description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
-    ReplayOptions:
-      type: object
-      description: The play options of a version 2 recording.
-      properties:
-        speed:
-          type: integer
-          minimum: 1
-          maximum: 40
-          description: Scroll speed in tenths.
-        inverse:
-          type: boolean
-          description: あべこべ.
-        display:
-          type: boolean
-          description: ドロン.
-        random:
-          type: integer
-          enum:
-            - 0
-            - 1
-            - 2
-          description: ランダム, 0 off, 1 きまぐれ, 2 でたらめ.
-        flipped:
-          type: array
-          description: The notes ランダム flipped, as ascending indexes into the block's notes. Present in a recording; left out of a score's `options`.
-          items:
-            type: integer
     Reward:
       type: object
       description: One thing a player was given, as a client shows it.
@@ -1882,157 +1632,6 @@ components:
         createdAt:
           type: string
           format: date-time
-    Score:
-      type: object
-      description: One play of a chart block.
-      required:
-        - id
-        - userId
-        - songId
-        - difficultyId
-        - course
-        - side
-        - good
-        - ok
-        - bad
-        - score
-        - drumroll
-        - max_combo
-        - ClearStatus
-        - adlib
-        - mines
-        - isLatest
-        - submittedAt
-        - hasReplay
-        - scoreRank
-      properties:
-        id:
-          type: string
-        userId:
-          type: string
-          description: The player.
-        songId:
-          type: string
-          description: The chart's ID.
-        difficultyId:
-          type: integer
-          format: int64
-          description: The chart block that was played; `course` and `side` describe it.
-        course:
-          type: string
-          enum:
-            - Easy
-            - Normal
-            - Hard
-            - Oni
-            - Edit
-        side:
-          type: string
-          enum:
-            - single
-            - p1
-            - p2
-        good:
-          type: integer
-          format: int64
-          description: 良 count.
-        ok:
-          type: integer
-          format: int64
-          description: 可 count.
-        bad:
-          type: integer
-          format: int64
-          description: 不可 count.
-        score:
-          type: integer
-          format: int64
-          description: The site's score, worked out from the counts by the block's scoring.
-        drumroll:
-          type: integer
-          format: int64
-          description: Drumroll hits.
-        max_combo:
-          type: integer
-          format: int64
-        ClearStatus:
-          type: integer
-          minimum: 0
-          maximum: 3
-          description: Clear status as the game sent it, 0–3 (higher is better).
-        adlib:
-          type: array
-          minItems: 2
-          maxItems: 2
-          description: Ad-Libs hit as [良, 可]; zeros for plays from before they were kept.
-          items:
-            type: integer
-            format: int64
-        mines:
-          type: integer
-          format: int64
-          description: Mines hit.
-        isLatest:
-          type: boolean
-          description: False once the song's TJA or audio was replaced after this play.
-        submittedAt:
-          type: string
-          format: date-time
-        hasReplay:
-          type: boolean
-          description: The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).
-        scoreRank:
-          type:
-            - integer
-            - "null"
-          minimum: 0
-          maximum: 7
-          description: "Rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play)."
-    ScoreChart:
-      type: object
-      description: What a play's page says of its song.
-      required:
-        - id
-        - title
-        - subtitle
-        - titleTranslations
-        - subtitleTranslations
-        - level
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        subtitle:
-          type: string
-        titleTranslations:
-          type: object
-          additionalProperties: true
-          description: The title's translations, an object keyed by language.
-        subtitleTranslations:
-          type: object
-          additionalProperties: true
-          description: The subtitle's translations, as `titleTranslations`.
-        songCoverPath:
-          type: string
-          description: The song's cover, a path under the distribution root (see GET /distribution/source); left out when there is none.
-        level:
-          type: integer
-          description: The played block's level.
-    ScorePlayer:
-      type: object
-      required:
-        - id
-        - nickname
-        - avatarPath
-      properties:
-        id:
-          type: string
-        nickname:
-          type: string
-        avatarPath:
-          type: string
-          description: Path under the distribution root (see GET /distribution/source); empty for none.
     ScoreReplay:
       type: object
       description: |
@@ -2551,32 +2150,33 @@ components:
         status:
           type: string
           const: processing
-    UserScore:
-      description: One row of a player's score list.
-      allOf:
-        - $ref: "#/components/schemas/Score"
-        - type: object
-          required:
-            - title
-            - titleTranslations
-            - level
-          properties:
-            title:
-              type: string
-              description: The song's title.
-            titleTranslations:
-              type: object
-              additionalProperties: true
-              description: The title's translations, an object keyed by language.
-            level:
-              type: integer
-              description: The played block's level.
-            bestClearStatus:
-              type: integer
-              description: Only with `view=best`; the best clear status among the plays the row stands for.
-            playCount:
-              type: integer
-              description: Only with `view=best`; how many plays the row stands for.
+    ReplayOptions:
+      type: object
+      description: The play options of a version 2 recording.
+      properties:
+        speed:
+          type: integer
+          minimum: 1
+          maximum: 40
+          description: Scroll speed in tenths.
+        inverse:
+          type: boolean
+          description: あべこべ.
+        display:
+          type: boolean
+          description: ドロン.
+        random:
+          type: integer
+          enum:
+            - 0
+            - 1
+            - 2
+          description: ランダム, 0 off, 1 きまぐれ, 2 でたらめ.
+        flipped:
+          type: array
+          description: The notes ランダム flipped, as ascending indexes into the block's notes. Present in a recording; left out of a score's `options`.
+          items:
+            type: integer
     Activity:
       additionalProperties: false
       properties:
@@ -5895,6 +5495,55 @@ components:
         - file
         - code
       type: object
+    GetChartLeaderboardResponse:
+      additionalProperties: false
+      properties:
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        difficultyId:
+          description: The ranked block.
+          format: int64
+          type: integer
+        items:
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          const: 20
+          format: int64
+          type: integer
+        side:
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        total:
+          description: How many players the leaderboard has.
+          format: int64
+          type: integer
+      required:
+        - songId
+        - difficultyId
+        - course
+        - side
+        - items
+        - total
+        - page
+        - pageSize
+      type: object
     GetChartResourcesResponse:
       additionalProperties: false
       properties:
@@ -5906,6 +5555,78 @@ components:
       required:
         - chartId
         - resources
+      type: object
+    GetScoreReplayResponse:
+      additionalProperties: false
+      properties:
+        avatarPath:
+          description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
+          type: string
+        nickname:
+          description: The player's public nickname.
+          type: string
+        replay:
+          $ref: '#/components/schemas/ScoreReplay'
+        score:
+          $ref: '#/components/schemas/Score'
+      required:
+        - score
+        - nickname
+        - avatarPath
+        - replay
+      type: object
+    GetScoreResponse:
+      additionalProperties: false
+      properties:
+        bestScoreId:
+          description: The play the leaderboard shows of the player; null while they have none on the song's current files.
+          type:
+            - string
+            - "null"
+        chart:
+          $ref: '#/components/schemas/ScoreChart'
+        neighbors:
+          description: The leaderboard's rows around the play (up to two on each side), itself among them, in order; empty when `rank` is null.
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+          type: array
+        options:
+          description: The recording's play options without `flipped`; null for a play without a version 2 recording.
+          oneOf:
+            - $ref: '#/components/schemas/ReplayOptions'
+            - type: "null"
+        personalBest:
+          description: This is the play the leaderboard shows of the player.
+          type: boolean
+        playCount:
+          description: The player's plays of the block, those of replaced files too.
+          format: int64
+          type: integer
+        player:
+          $ref: '#/components/schemas/ScorePlayer'
+        players:
+          description: How many players the block's leaderboard has.
+          format: int64
+          type: integer
+        rank:
+          description: The play's place on its block's leaderboard; null for a play that is not on it (of replaced files, or not the player's best).
+          format: int64
+          type:
+            - integer
+            - "null"
+        score:
+          $ref: '#/components/schemas/Score'
+      required:
+        - score
+        - player
+        - chart
+        - options
+        - rank
+        - players
+        - personalBest
+        - bestScoreId
+        - playCount
+        - neighbors
       type: object
     GetUploadRulesResponse:
       additionalProperties: false
@@ -5969,6 +5690,128 @@ components:
         - maxMovieBytes
         - movieExtensions
         - movieOutput
+      type: object
+    LeaderboardEntry:
+      additionalProperties: false
+      description: A leaderboard row, a play with its player and place.
+      properties:
+        ClearStatus:
+          description: Clear status as the game sent it, 0–3 (higher is better).
+          format: int64
+          maximum: 3
+          minimum: 0
+          type: integer
+        adlib:
+          description: Ad-Libs hit as [良, 可]; zeros for plays from before they were kept.
+          items:
+            format: int64
+            type: integer
+          maxItems: 2
+          minItems: 2
+          type: array
+        avatarPath:
+          description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
+          type: string
+        bad:
+          description: 不可 count.
+          format: int64
+          type: integer
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        difficultyId:
+          description: The chart block that was played; `course` and `side` describe it.
+          format: int64
+          type: integer
+        drumroll:
+          description: Drumroll hits.
+          format: int64
+          type: integer
+        good:
+          description: 良 count.
+          format: int64
+          type: integer
+        hasReplay:
+          description: The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).
+          type: boolean
+        id:
+          type: string
+        isLatest:
+          description: False once the song's TJA or audio was replaced after this play.
+          type: boolean
+        max_combo:
+          format: int64
+          type: integer
+        mines:
+          description: Mines hit.
+          format: int64
+          type: integer
+        nickname:
+          description: The player's public nickname; empty when unknown.
+          type: string
+        ok:
+          description: 可 count.
+          format: int64
+          type: integer
+        rank:
+          description: Place on the block's leaderboard, from 1; equal scores share a rank.
+          format: int64
+          type: integer
+        score:
+          description: The site's score, worked out from the counts by the block's scoring.
+          format: int64
+          type: integer
+        scoreRank:
+          description: 'Rank against the block''s kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play).'
+          format: int64
+          maximum: 7
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        side:
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        submittedAt:
+          format: date-time
+          type: string
+        userId:
+          description: The player.
+          type: string
+      required:
+        - nickname
+        - avatarPath
+        - rank
+        - id
+        - userId
+        - songId
+        - difficultyId
+        - course
+        - side
+        - good
+        - ok
+        - bad
+        - score
+        - drumroll
+        - max_combo
+        - ClearStatus
+        - adlib
+        - mines
+        - isLatest
+        - submittedAt
+        - hasReplay
+        - scoreRank
       type: object
     ListCategoriesResponse:
       additionalProperties: false
@@ -6076,6 +5919,36 @@ components:
       required:
         - items
       type: object
+    ListReplaysResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReplayListing'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          const: 20
+          format: int64
+          type: integer
+        sort:
+          description: The order applied.
+          enum:
+            - recent
+            - score
+          type: string
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+        - sort
+      type: object
     ListTagReportsResponse:
       additionalProperties: false
       properties:
@@ -6109,6 +5982,44 @@ components:
           type: array
       required:
         - items
+      type: object
+    ListUserScoresResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/UserScore'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          const: 50
+          format: int64
+          type: integer
+        sort:
+          description: The order applied.
+          enum:
+            - recent
+            - score
+            - level
+          type: string
+        total:
+          format: int64
+          type: integer
+        view:
+          description: The view applied.
+          enum:
+            - best
+            - all
+          type: string
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+        - view
+        - sort
       type: object
     MovieOutput:
       additionalProperties: false
@@ -6163,6 +6074,139 @@ components:
         - id
         - nickname
         - avatarPath
+      type: object
+    ReplayListing:
+      additionalProperties: false
+      description: One recorded play on the public replay list.
+      properties:
+        ClearStatus:
+          description: Clear status as the game sent it, 0–3 (higher is better).
+          format: int64
+          maximum: 3
+          minimum: 0
+          type: integer
+        adlib:
+          description: Ad-Libs hit as [良, 可]; zeros for plays from before they were kept.
+          items:
+            format: int64
+            type: integer
+          maxItems: 2
+          minItems: 2
+          type: array
+        avatarPath:
+          description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
+          type: string
+        bad:
+          description: 不可 count.
+          format: int64
+          type: integer
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        difficultyId:
+          description: The chart block that was played; `course` and `side` describe it.
+          format: int64
+          type: integer
+        drumroll:
+          description: Drumroll hits.
+          format: int64
+          type: integer
+        good:
+          description: 良 count.
+          format: int64
+          type: integer
+        hasReplay:
+          description: The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).
+          type: boolean
+        id:
+          type: string
+        isLatest:
+          description: False once the song's TJA or audio was replaced after this play.
+          type: boolean
+        level:
+          description: The played block's level.
+          format: int64
+          type: integer
+        max_combo:
+          format: int64
+          type: integer
+        mines:
+          description: Mines hit.
+          format: int64
+          type: integer
+        nickname:
+          description: The player's public nickname.
+          type: string
+        ok:
+          description: 可 count.
+          format: int64
+          type: integer
+        score:
+          description: The site's score, worked out from the counts by the block's scoring.
+          format: int64
+          type: integer
+        scoreRank:
+          description: 'Rank against the block''s kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play).'
+          format: int64
+          maximum: 7
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        side:
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        submittedAt:
+          format: date-time
+          type: string
+        subtitle:
+          type: string
+        title:
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          description: The title's translations, an object keyed by language.
+          type: object
+        userId:
+          description: The player.
+          type: string
+      required:
+        - title
+        - titleTranslations
+        - subtitle
+        - level
+        - nickname
+        - avatarPath
+        - id
+        - userId
+        - songId
+        - difficultyId
+        - course
+        - side
+        - good
+        - ok
+        - bad
+        - score
+        - drumroll
+        - max_combo
+        - ClearStatus
+        - adlib
+        - mines
+        - isLatest
+        - submittedAt
+        - hasReplay
+        - scoreRank
       type: object
     ReportedChart:
       additionalProperties: false
@@ -6236,6 +6280,163 @@ components:
         - sha256
         - size
         - contentType
+      type: object
+    Score:
+      additionalProperties: false
+      description: One play of a chart block.
+      properties:
+        ClearStatus:
+          description: Clear status as the game sent it, 0–3 (higher is better).
+          format: int64
+          maximum: 3
+          minimum: 0
+          type: integer
+        adlib:
+          description: Ad-Libs hit as [良, 可]; zeros for plays from before they were kept.
+          items:
+            format: int64
+            type: integer
+          maxItems: 2
+          minItems: 2
+          type: array
+        bad:
+          description: 不可 count.
+          format: int64
+          type: integer
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        difficultyId:
+          description: The chart block that was played; `course` and `side` describe it.
+          format: int64
+          type: integer
+        drumroll:
+          description: Drumroll hits.
+          format: int64
+          type: integer
+        good:
+          description: 良 count.
+          format: int64
+          type: integer
+        hasReplay:
+          description: The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).
+          type: boolean
+        id:
+          type: string
+        isLatest:
+          description: False once the song's TJA or audio was replaced after this play.
+          type: boolean
+        max_combo:
+          format: int64
+          type: integer
+        mines:
+          description: Mines hit.
+          format: int64
+          type: integer
+        ok:
+          description: 可 count.
+          format: int64
+          type: integer
+        score:
+          description: The site's score, worked out from the counts by the block's scoring.
+          format: int64
+          type: integer
+        scoreRank:
+          description: 'Rank against the block''s kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play).'
+          format: int64
+          maximum: 7
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        side:
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        submittedAt:
+          format: date-time
+          type: string
+        userId:
+          description: The player.
+          type: string
+      required:
+        - id
+        - userId
+        - songId
+        - difficultyId
+        - course
+        - side
+        - good
+        - ok
+        - bad
+        - score
+        - drumroll
+        - max_combo
+        - ClearStatus
+        - adlib
+        - mines
+        - isLatest
+        - submittedAt
+        - hasReplay
+        - scoreRank
+      type: object
+    ScoreChart:
+      additionalProperties: false
+      description: What a play's page says of its song.
+      properties:
+        id:
+          type: string
+        level:
+          description: The played block's level.
+          format: int64
+          type: integer
+        songCoverPath:
+          description: The song's cover, a path under the distribution root (see GET /distribution/source); left out when there is none.
+          type: string
+        subtitle:
+          type: string
+        subtitleTranslations:
+          additionalProperties: true
+          description: The subtitle's translations, as `titleTranslations`.
+          type: object
+        title:
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          description: The title's translations, an object keyed by language.
+          type: object
+      required:
+        - id
+        - title
+        - subtitle
+        - titleTranslations
+        - subtitleTranslations
+        - level
+      type: object
+    ScorePlayer:
+      additionalProperties: false
+      properties:
+        avatarPath:
+          description: Path under the distribution root (see GET /distribution/source); empty for none.
+          type: string
+        id:
+          type: string
+        nickname:
+          type: string
+      required:
+        - id
+        - nickname
+        - avatarPath
       type: object
     Tag:
       additionalProperties: false
@@ -6344,6 +6545,137 @@ components:
         - id
         - nickname
         - avatarPath
+      type: object
+    UserScore:
+      additionalProperties: false
+      description: One row of a player's score list.
+      properties:
+        ClearStatus:
+          description: Clear status as the game sent it, 0–3 (higher is better).
+          format: int64
+          maximum: 3
+          minimum: 0
+          type: integer
+        adlib:
+          description: Ad-Libs hit as [良, 可]; zeros for plays from before they were kept.
+          items:
+            format: int64
+            type: integer
+          maxItems: 2
+          minItems: 2
+          type: array
+        bad:
+          description: 不可 count.
+          format: int64
+          type: integer
+        bestClearStatus:
+          description: Only with `view=best`; the best clear status among the plays the row stands for.
+          format: int64
+          type: integer
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        difficultyId:
+          description: The chart block that was played; `course` and `side` describe it.
+          format: int64
+          type: integer
+        drumroll:
+          description: Drumroll hits.
+          format: int64
+          type: integer
+        good:
+          description: 良 count.
+          format: int64
+          type: integer
+        hasReplay:
+          description: The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).
+          type: boolean
+        id:
+          type: string
+        isLatest:
+          description: False once the song's TJA or audio was replaced after this play.
+          type: boolean
+        level:
+          description: The played block's level.
+          format: int64
+          type: integer
+        max_combo:
+          format: int64
+          type: integer
+        mines:
+          description: Mines hit.
+          format: int64
+          type: integer
+        ok:
+          description: 可 count.
+          format: int64
+          type: integer
+        playCount:
+          description: Only with `view=best`; how many plays the row stands for.
+          format: int64
+          type: integer
+        score:
+          description: The site's score, worked out from the counts by the block's scoring.
+          format: int64
+          type: integer
+        scoreRank:
+          description: 'Rank against the block''s kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play).'
+          format: int64
+          maximum: 7
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        side:
+          enum:
+            - single
+            - p1
+            - p2
+          type: string
+        songId:
+          description: The chart's ID.
+          type: string
+        submittedAt:
+          format: date-time
+          type: string
+        title:
+          description: The song's title.
+          type: string
+        titleTranslations:
+          additionalProperties: true
+          description: The title's translations, an object keyed by language.
+          type: object
+        userId:
+          description: The player.
+          type: string
+      required:
+        - title
+        - titleTranslations
+        - level
+        - id
+        - userId
+        - songId
+        - difficultyId
+        - course
+        - side
+        - good
+        - ok
+        - bad
+        - score
+        - drumroll
+        - max_combo
+        - ClearStatus
+        - adlib
+        - mines
+        - isLatest
+        - submittedAt
+        - hasReplay
+        - scoreRank
       type: object
   responses:
     Problem:
@@ -8209,226 +8541,6 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "503":
           description: "`FILES_READ_ONLY` (a preview site that stores no files)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/charts/{id}/leaderboard:
-    get:
-      operationId: getChartLeaderboard
-      tags:
-        - Scores
-      summary: Get a chart block's leaderboard
-      description: "Anyone may call it. Each block (course and side) of a published chart ranks on its own: every player appears once with their best play on the song's current files, 20 rows a page. Without `difficultyId` the hardest block is ranked (Oni, then Edit, Hard, Normal, Easy; within a course single, then p1, p2). Equal scores share a rank."
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Chart ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - name: difficultyId
-          in: query
-          description: The block to rank; one of the chart's own blocks.
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the block's leaderboard.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetChartLeaderboardResponse"
-        "400":
-          description: "`DIFFICULTY_INVALID` `difficultyId` is not a positive integer, `QUERY_INVALID` bad `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`CHART_NOT_FOUND`, `DIFFICULTY_NOT_FOUND` the chart has no such block"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/users/{id}/scores:
-    get:
-      operationId: listUserScores
-      tags:
-        - Scores
-      summary: List a player's scores in this source
-      description: "Anyone may call it. The player's plays on published charts of this source, 50 rows a page. `view=best` gives one row per chart block: the highest score among the plays of the song's current files (or of replaced files while the block has none of the current ones), with the best clear status of those plays and their count. `view=all` gives every play."
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Player ID (32 lowercase hex digits).
-          schema:
-            type: string
-        - name: view
-          in: query
-          schema:
-            type: string
-            enum:
-              - best
-              - all
-            default: best
-        - name: sort
-          in: query
-          description: Default `level` for `view=best`, `recent` for `view=all`.
-          schema:
-            type: string
-            enum:
-              - recent
-              - score
-              - level
-        - name: course
-          in: query
-          description: Narrow to one course.
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: difficultyId
-          in: query
-          description: Narrow to one chart block.
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of the player's scores.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListUserScoresResponse"
-        "400":
-          description: "`QUERY_INVALID` unknown `view`, `sort` or `course`, or a bad `difficultyId` or `page`"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-        "404":
-          description: "`USER_NOT_FOUND` the ID does not have the form of a player ID"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/scores/{id}:
-    get:
-      operationId: getScore
-      tags:
-        - Scores
-      summary: Get one play and its standing
-      description: Anyone may call it. A play on a published chart with its player, the song, the play options of its recording and its place on the block's leaderboard (plays of the song's current files, each player's best).
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Score ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The play and where it stands.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetScoreResponse"
-        "404":
-          description: "`SCORE_NOT_FOUND` no such play, or its chart is not published"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/scores/{id}/replay:
-    get:
-      operationId: getScoreReplay
-      tags:
-        - Replays
-      summary: Get a play's recording
-      description: Anyone may call it. The play and its input recording. The inputs were played on the files the score was made with, so check `score.isLatest` before playing them back over the current chart.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: id
-          in: path
-          required: true
-          description: Score ID.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The play, its player and the recording.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetScoreReplayResponse"
-        "404":
-          description: "`REPLAY_NOT_FOUND` no such play, no recording kept for it, or its chart is not published"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-  /sources/{source}/replays:
-    get:
-      operationId: listReplays
-      tags:
-        - Replays
-      summary: List plays that have a recording
-      description: Anyone may call it. The plays whose recording is kept, on the current files of published charts, so each can be played back over the chart as it is now; 20 rows a page. `GET /sources/{source}/scores/{id}/replay` gives a row's recording.
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Source"
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum:
-              - recent
-              - score
-            default: recent
-        - name: course
-          in: query
-          description: Narrow to one course.
-          schema:
-            type: string
-            enum:
-              - Easy
-              - Normal
-              - Hard
-              - Oni
-              - Edit
-        - name: categoryId
-          in: query
-          description: Narrow to the songs of one of the source's categories (see `GET /sources/{source}/categories`).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/Page"
-      responses:
-        "200":
-          description: One page of recorded plays.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListReplaysResponse"
-        "400":
-          description: "`QUERY_INVALID` unknown `sort`, `course` or `categoryId`, or a bad `page`"
           content:
             application/json:
               schema:
@@ -13638,6 +13750,62 @@ paths:
       summary: Comment on a chart
       tags:
         - Comments
+  /sources/{source}/charts/{id}/leaderboard:
+    get:
+      description: 'Anyone may call it. Each block (course and side) of a published chart ranks on its own: every player appears once with their best play on the song''s current files, 20 rows a page. Without `difficultyId` the hardest block is ranked (Oni, then Edit, Hard, Normal, Easy; within a course single, then p1, p2). Equal scores share a rank.'
+      operationId: getChartLeaderboard
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+        - description: 'The block to rank; one of the chart''s own blocks. Without it, the hardest: Oni, then Edit, down to Easy.'
+          explode: false
+          in: query
+          name: difficultyId
+          schema:
+            description: 'The block to rank; one of the chart''s own blocks. Without it, the hardest: Oni, then Edit, down to Easy.'
+            format: int64
+            minimum: 1
+            type: integer
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetChartLeaderboardResponse'
+          description: One page of the block's leaderboard.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` `difficultyId` is not a positive integer, or a bad `page`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `DIFFICULTY_NOT_FOUND` the chart has no such block'
+      security: []
+      summary: Get a chart block's leaderboard
+      tags:
+        - Scores
   /sources/{source}/charts/{id}/resources:
     get:
       description: The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload). A client downloads them from the distribution root and never sends its API credentials there.
@@ -14336,6 +14504,129 @@ paths:
       summary: List the signed-in user's charts
       tags:
         - Charts
+  /sources/{source}/replays:
+    get:
+      description: Anyone may call it. The plays whose recording is kept, on the current files of published charts, so each can be played back over the chart as it is now; 20 rows a page. `GET /sources/{source}/scores/{id}/replay` gives a row's recording.
+      operationId: listReplays
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            default: recent
+            enum:
+              - recent
+              - score
+            type: string
+        - description: Narrow to one course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Narrow to one course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: Narrow to the songs of one of the source's categories (see `GET /sources/{source}/categories`).
+          explode: false
+          in: query
+          name: categoryId
+          schema:
+            description: Narrow to the songs of one of the source's categories (see `GET /sources/{source}/categories`).
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReplaysResponse'
+          description: One page of recorded plays.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `sort`, `course` or `categoryId`, or a bad `page`'
+      security: []
+      summary: List plays that have a recording
+      tags:
+        - Replays
+  /sources/{source}/scores/{id}:
+    get:
+      description: Anyone may call it. A play on a published chart with its player, the song, the play options of its recording and its place on the block's leaderboard (plays of the song's current files, each player's best).
+      operationId: getScore
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Score ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Score ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetScoreResponse'
+          description: The play and where it stands.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`SCORE_NOT_FOUND` no such play, or its chart is not published'
+      security: []
+      summary: Get one play and its standing
+      tags:
+        - Scores
+  /sources/{source}/scores/{id}/replay:
+    get:
+      description: Anyone may call it. The play and its input recording. The inputs were played on the files the score was made with, so check `score.isLatest` before playing them back over the current chart.
+      operationId: getScoreReplay
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Score ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Score ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetScoreReplayResponse'
+          description: The play, its player and the recording.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REPLAY_NOT_FOUND` no such play, no recording kept for it, or its chart is not published'
+      security: []
+      summary: Get a play's recording
+      tags:
+        - Replays
   /sources/{source}/tag-reports:
     get:
       description: 'Only a manager of the source. Reports that a tag does not belong on a chart, grouped by chart and tag, 30 groups a page: pending ones oldest first, decided ones most recently decided first. Only reports on published charts are listed.'
@@ -14468,3 +14759,92 @@ paths:
       summary: List a player's comments in this source
       tags:
         - Comments
+  /sources/{source}/users/{id}/scores:
+    get:
+      description: 'Anyone may call it. The player''s plays on published charts of this source, 50 rows a page. `view=best` gives one row per chart block: the highest score among the plays of the song''s current files (or of replaced files while the block has none of the current ones), with the best clear status of those plays and their count. `view=all` gives every play.'
+      operationId: listUserScores
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - description: Player ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Player ID (32 lowercase hex digits).
+            type: string
+        - explode: false
+          in: query
+          name: view
+          schema:
+            default: best
+            enum:
+              - best
+              - all
+            type: string
+        - description: Default `level` for `view=best`, `recent` for `view=all`.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Default `level` for `view=best`, `recent` for `view=all`.
+            enum:
+              - recent
+              - score
+              - level
+            type: string
+        - description: Narrow to one course.
+          explode: false
+          in: query
+          name: course
+          schema:
+            description: Narrow to one course.
+            enum:
+              - Easy
+              - Normal
+              - Hard
+              - Oni
+              - Edit
+            type: string
+        - description: Narrow to one chart block.
+          explode: false
+          in: query
+          name: difficultyId
+          schema:
+            description: Narrow to one chart block.
+            format: int64
+            minimum: 1
+            type: integer
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListUserScoresResponse'
+          description: One page of the player's scores.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` unknown `view`, `sort` or `course`, or a bad `difficultyId` or `page`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` the ID does not have the form of a player ID'
+      security: []
+      summary: List a player's scores in this source
+      tags:
+        - Scores

@@ -177,14 +177,14 @@ func TestScoreDetail(t *testing.T) {
 	add("p4old", users[3], chart, 999, false, "2025-12-01T00:00:00Z", "")
 	add("h1", users[0], hidden, 999, true, "2026-01-08T00:00:00Z", "")
 	handler := apidoc.Source(t, testServer(t, pool, Config{}).Handler())
-	get := func(id string, status int) scoreDetail {
+	get := func(id string, status int) getScoreResponse {
 		t.Helper()
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/scores/"+id, nil))
 		if w.Code != status {
 			t.Fatalf("%s: %d %s", id, w.Code, w.Body.String())
 		}
-		var v scoreDetail
+		var v getScoreResponse
 		if status == 200 {
 			if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 				t.Fatal(err)
@@ -192,7 +192,7 @@ func TestScoreDetail(t *testing.T) {
 		}
 		return v
 	}
-	around := func(v scoreDetail) string {
+	around := func(v getScoreResponse) string {
 		out := ""
 		for _, n := range v.Neighbors {
 			out += fmt.Sprintf("%s#%d ", n.ID, n.Rank)

@@ -202,6 +202,7 @@ type taggedOwner struct {
 	Part   *taggedPart     `json:"part" null:"true" doc:"The part, or null."`
 	Names  json.RawMessage `json:"names" values:"string"`
 	Plain  *taggedPart     `json:"plain"`
+	Kept   json.RawMessage `json:"kept" schema:"KeptThing" null:"true" doc:"As kept."`
 	Hidden string          `json:"-"`
 }
 
@@ -223,6 +224,9 @@ func TestTaggedFields(t *testing.T) {
 	}
 	if plain := s.Properties["plain"]; plain.Ref == "" || plain.OneOf != nil {
 		t.Fatalf("plain: %+v", plain)
+	}
+	if kept := s.Properties["kept"]; kept.Description != "As kept." || len(kept.OneOf) != 2 || kept.OneOf[0].Ref != "#/components/schemas/KeptThing" || kept.OneOf[1].Type != "null" {
+		t.Fatalf("kept: %+v", kept)
 	}
 }
 

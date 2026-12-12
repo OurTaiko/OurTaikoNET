@@ -1,13 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // UserScore is one row of a player's public score list: a play, the song's title and the
@@ -15,11 +16,11 @@ import (
 // stands for and how many there were.
 type UserScore struct {
 	Score
-	Title             string          `json:"title"`
-	TitleTranslations json.RawMessage `json:"titleTranslations"`
-	Level             int             `json:"level"`
-	BestClearStatus   *int            `json:"bestClearStatus,omitempty"`
-	PlayCount         *int            `json:"playCount,omitempty"`
+	Title             string          `json:"title" doc:"The song's title."`
+	TitleTranslations json.RawMessage `json:"titleTranslations" values:"any" doc:"The title's translations, an object keyed by language."`
+	Level             int             `json:"level" doc:"The played block's level."`
+	BestClearStatus   *int            "json:\"bestClearStatus,omitempty\" doc:\"Only with `view=best`; the best clear status among the plays the row stands for.\""
+	PlayCount         *int            "json:\"playCount,omitempty\" doc:\"Only with `view=best`; how many plays the row stands for.\""
 }
 
 const userScorePageSize = 50
@@ -30,12 +31,30 @@ const userPlays = `SELECT sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,
  FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
  WHERE sc.user_id=$1 AND ` + publishedChart
 
-var userScoreCourses = map[string]bool{"Easy": true, "Normal": true, "Hard": true, "Oni": true, "Edit": true}
-
 var userScoreOrders = map[string]string{
 	"recent": "submitted_at DESC,id",
 	"score":  "score DESC,submitted_at DESC,id",
 	"level":  "level DESC,score DESC,id",
+}
+
+// listUserScoresInput is GET /users/{id}/scores's.
+type listUserScoresInput struct {
+	ID           string "path:\"id\" doc:\"Player ID (32 lowercase hex digits).\""
+	View         string `query:"view" enum:"best,all" default:"best"`
+	Sort         string "query:\"sort\" enum:\"recent,score,level\" doc:\"Default `level` for `view=best`, `recent` for `view=all`.\""
+	Course       string `query:"course" enum:"Easy,Normal,Hard,Oni,Edit" doc:"Narrow to one course."`
+	DifficultyID int64  `query:"difficultyId" minimum:"1" doc:"Narrow to one chart block."`
+	operations.Page
+}
+
+// listUserScoresResponse is one page of a player's scores.
+type listUserScoresResponse struct {
+	Items    []UserScore `json:"items"`
+	Total    int         `json:"total"`
+	Page     int         `json:"page"`
+	PageSize int         `json:"pageSize" const:"50"`
+	View     string      `json:"view" enum:"best,all" doc:"The view applied."`
+	Sort     string      `json:"sort" enum:"recent,score,level" doc:"The order applied."`
 }
 
 // userScores is GET /api/users/{id}/scores, public like the leaderboards. view=best (the
@@ -45,45 +64,16 @@ var userScoreOrders = map[string]string{
 // recent, score or level (default level for best, recent for all); course narrows to one
 // course and difficultyId to one block (a play's page lists the player's others of it); 50
 // rows a page.
-func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+func (s *Server) userScores(ctx context.Context, in *listUserScoresInput) (*operations.Answer[listUserScoresResponse], error) {
+	id := in.ID
 	if !account.ValidSubject(id) {
-		problem(w, 404, "USER_NOT_FOUND", "用户不存在")
-		return
+		return nil, web.NewProblem(http.StatusNotFound, "USER_NOT_FOUND", "用户不存在")
 	}
-	query := r.URL.Query()
-	view := query.Get("view")
-	if view == "" {
-		view = "best"
-	}
-	sort := query.Get("sort")
+	view, sort, course, difficulty, page := in.View, in.Sort, in.Course, in.DifficultyID, in.Page.Page
 	if sort == "" {
 		sort = map[string]string{"best": "level", "all": "recent"}[view]
 	}
-	order, sorted := userScoreOrders[sort]
-	page := 1
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 10000 {
-			problem(w, 400, "QUERY_INVALID", "页码无效")
-			return
-		}
-		page = n
-	}
-	course := query.Get("course")
-	if (view != "best" && view != "all") || !sorted || (course != "" && !userScoreCourses[course]) {
-		problem(w, 400, "QUERY_INVALID", "查询参数无效")
-		return
-	}
-	var difficulty int64
-	if raw := query.Get("difficultyId"); raw != "" {
-		var err error
-		difficulty, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || difficulty < 1 {
-			problem(w, 400, "QUERY_INVALID", "查询参数无效")
-			return
-		}
-	}
+	order := userScoreOrders[sort]
 	args := []any{id}
 	plays := userPlays
 	if course != "" {
@@ -106,10 +96,9 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
  SELECT ` + columns + `,best_clear::int,play_count::int,count(*) OVER() FROM best`
 	}
 	sql += ` ORDER BY ` + order + fmt.Sprintf(` LIMIT %d OFFSET %d`, userScorePageSize, (page-1)*userScorePageSize)
-	rows, err := s.DB.Query(r.Context(), sql, args...)
+	rows, err := s.DB.Query(ctx, sql, args...)
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	items := []UserScore{}
@@ -119,15 +108,13 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 		var translations []byte
 		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank,
 			&v.Title, &translations, &v.Level, &v.BestClearStatus, &v.PlayCount, &total); err != nil {
-			internal(w, err)
-			return
+			return nil, err
 		}
 		v.TitleTranslations = translations
 		items = append(items, v)
 	}
 	if err = rows.Err(); err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
 	if len(items) == 0 && page > 1 {
 		// Past the last page: the count still says how many there are.
@@ -135,10 +122,9 @@ func (s *Server) userScores(w http.ResponseWriter, r *http.Request) {
 		if view == "best" {
 			count = `count(DISTINCT difficulty_id)`
 		}
-		if err = s.DB.QueryRow(r.Context(), `SELECT `+count+` FROM (`+plays+`) p`, args...).Scan(&total); err != nil {
-			internal(w, err)
-			return
+		if err = s.DB.QueryRow(ctx, `SELECT `+count+` FROM (`+plays+`) p`, args...).Scan(&total); err != nil {
+			return nil, err
 		}
 	}
-	web.Respond(w, 200, map[string]any{"items": items, "total": total, "page": page, "pageSize": userScorePageSize, "view": view, "sort": sort})
+	return operations.With(listUserScoresResponse{items, total, page, userScorePageSize, view, sort}), nil
 }

@@ -124,12 +124,12 @@ func TestChartSlotsUploadScoresAndSearch(t *testing.T) {
 	// Every block has its own leaderboard; the default is the first of the hardest course.
 	for _, d := range c.Difficulties {
 		w := call("GET", fmt.Sprintf("/api/charts/%s/leaderboard?difficultyId=%d", c.ID, d.ID), "", "")
-		var v leaderboardResponse
+		var v getChartLeaderboardResponse
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || v.Total != 1 || len(v.Items) != 1 || v.DifficultyID != d.ID || v.Side != d.Side || v.Items[0].Side != d.Side || v.Items[0].Score.Score != stored[d.ID] {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	var v leaderboardResponse
+	var v getChartLeaderboardResponse
 	if w := call("GET", "/api/charts/"+c.ID+"/leaderboard", "", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || v.Course != "Oni" || v.Side != "single" {
 		t.Fatal(w.Code, w.Body.String())
 	}

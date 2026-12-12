@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 const (
@@ -110,22 +112,28 @@ func normalizeScoreReplay(raw json.RawMessage) json.RawMessage {
 // recording. A score without a recording, or on a chart that is not published, has none. The
 // inputs were played on the files the score was made with, so the reader checks isLatest
 // before showing them over the current chart.
-func (s *Server) scoreReplay(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+// getScoreReplayResponse is a play, its player and its recording.
+type getScoreReplayResponse struct {
+	Score      Score           `json:"score"`
+	Nickname   string          `json:"nickname" doc:"The player's public nickname."`
+	AvatarPath string          `json:"avatarPath" doc:"The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none."`
+	Replay     json.RawMessage `json:"replay" schema:"ScoreReplay"`
+}
+
+func (s *Server) scoreReplay(ctx context.Context, in *ScoreRef) (*operations.Answer[getScoreReplayResponse], error) {
+	id := in.ID
 	var replay []byte
-	row := s.DB.QueryRow(r.Context(), `SELECT `+scoreColumns+`,sc.replay_data FROM scores sc
+	row := s.DB.QueryRow(ctx, `SELECT `+scoreColumns+`,sc.replay_data FROM scores sc
 	 JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
 	 WHERE sc.id=$1 AND sc.replay_data IS NOT NULL AND `+publishedChart, id)
 	var v Score
 	err := row.Scan(append(v.fields(), &replay)...)
 	if errors.Is(err, pgx.ErrNoRows) {
-		problem(w, 404, "REPLAY_NOT_FOUND", "这条成绩没有回放")
-		return
+		return nil, web.NewProblem(http.StatusNotFound, "REPLAY_NOT_FOUND", "这条成绩没有回放")
 	}
 	if err != nil {
-		internal(w, err)
-		return
+		return nil, err
 	}
-	profile := s.publicProfiles(r.Context(), []string{v.UserID})[v.UserID]
-	web.Respond(w, 200, map[string]any{"score": v, "nickname": profile.Nickname, "avatarPath": files.Path(profile.AvatarURL), "replay": json.RawMessage(replay)})
+	profile := s.publicProfiles(ctx, []string{v.UserID})[v.UserID]
+	return operations.With(getScoreReplayResponse{v, profile.Nickname, files.Path(profile.AvatarURL), replay}), nil
 }

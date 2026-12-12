@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"ourtaiko.dev/net/internal/web/operations"
+
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -36,30 +39,30 @@ type scoreSubmission struct {
 
 type Score struct {
 	ID     string `json:"id"`
-	UserID string `json:"userId"`
-	SongID string `json:"songId"`
+	UserID string `json:"userId" doc:"The player."`
+	SongID string `json:"songId" doc:"The chart's ID."`
 	// The block that was played; Course and Side describe it.
-	DifficultyID int64  `json:"difficultyId"`
-	Course       string `json:"course"`
-	Side         string `json:"side"`
-	Good         int64  `json:"good"`
-	OK           int64  `json:"ok"`
-	Bad          int64  `json:"bad"`
-	Score        int64  `json:"score"`
-	Drumroll     int64  `json:"drumroll"`
+	DifficultyID int64  "json:\"difficultyId\" doc:\"The chart block that was played; `course` and `side` describe it.\""
+	Course       string `json:"course" enum:"Easy,Normal,Hard,Oni,Edit"`
+	Side         string `json:"side" enum:"single,p1,p2"`
+	Good         int64  `json:"good" doc:"良 count."`
+	OK           int64  `json:"ok" doc:"可 count."`
+	Bad          int64  `json:"bad" doc:"不可 count."`
+	Score        int64  `json:"score" doc:"The site's score, worked out from the counts by the block's scoring."`
+	Drumroll     int64  `json:"drumroll" doc:"Drumroll hits."`
 	MaxCombo     int64  `json:"max_combo"`
-	ClearStatus  int    `json:"ClearStatus"`
+	ClearStatus  int    `json:"ClearStatus" minimum:"0" maximum:"3" doc:"Clear status as the game sent it, 0–3 (higher is better)."`
 	// [良, 可] of the Ad-Libs hit and the mines hit; zero for plays from before they were kept.
-	AdLib [2]int64 `json:"adlib"`
-	Mines int64    `json:"mines"`
+	AdLib [2]int64 `json:"adlib" doc:"Ad-Libs hit as [良, 可]; zeros for plays from before they were kept."`
+	Mines int64    `json:"mines" doc:"Mines hit."`
 	// False once the song's TJA or audio was replaced after this play.
-	IsLatest    bool      `json:"isLatest"`
+	IsLatest    bool      `json:"isLatest" doc:"False once the song's TJA or audio was replaced after this play."`
 	SubmittedAt time.Time `json:"submittedAt"`
 	// The play's recording is kept: GET /api/scores/{id}/replay.
-	HasReplay bool `json:"hasReplay"`
+	HasReplay bool "json:\"hasReplay\" doc:\"The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).\""
 	// ScoreRank is the rank against the block's kiwami line (net.score_rank): 0 none, 1–6 白粋 to
 	// 紫雅, 7 極; nil for a score the site did not work out (block not scored, content replaced).
-	ScoreRank *int `json:"scoreRank"`
+	ScoreRank *int `json:"scoreRank" nullable:"true" minimum:"0" maximum:"7" doc:"Rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play)."`
 }
 
 func (v *scoreSubmission) valid() bool {
@@ -248,4 +251,83 @@ func (s *Server) submitScore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.Respond(w, 201, result)
+}
+
+func init() {
+	operations.Describe(Score{}, "One play of a chart block.")
+	operations.Describe(UserScore{}, "One row of a player's score list.")
+	operations.Describe(LeaderboardEntry{}, "A leaderboard row, a play with its player and place.")
+	operations.Describe(ScoreChart{}, "What a play's page says of its song.")
+	operations.Describe(ReplayListing{}, "One recorded play on the public replay list.")
+}
+
+// scoreOperations declares what is read of plays.
+func (s *Server) scoreOperations(api huma.API) {
+	operations.Register(api, huma.Operation{
+		OperationID: "listUserScores",
+		Method:      http.MethodGet,
+		Path:        "/users/{id}/scores",
+		Tags:        []string{"Scores"},
+		Summary:     "List a player's scores in this source",
+		Description: "Anyone may call it. The player's plays on published charts of this source, 50 rows a page. `view=best` gives one row per chart block: the highest score among the plays of the song's current files (or of replaced files while the block has none of the current ones), with the best clear status of those plays and their count. `view=all` gives every play.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of the player's scores."},
+			"400": operations.Problem("`QUERY_INVALID` unknown `view`, `sort` or `course`, or a bad `difficultyId` or `page`"),
+			"404": operations.Problem("`USER_NOT_FOUND` the ID does not have the form of a player ID"),
+		},
+	}, s.userScores)
+	operations.Register(api, huma.Operation{
+		OperationID: "getChartLeaderboard",
+		Method:      http.MethodGet,
+		Path:        "/charts/{id}/leaderboard",
+		Tags:        []string{"Scores"},
+		Summary:     "Get a chart block's leaderboard",
+		Description: "Anyone may call it. Each block (course and side) of a published chart ranks on its own: every player appears once with their best play on the song's current files, 20 rows a page. Without `difficultyId` the hardest block is ranked (Oni, then Edit, Hard, Normal, Easy; within a course single, then p1, p2). Equal scores share a rank.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of the block's leaderboard."},
+			"400": operations.Problem("`QUERY_INVALID` `difficultyId` is not a positive integer, or a bad `page`"),
+			"404": operations.Problem("`CHART_NOT_FOUND`, `DIFFICULTY_NOT_FOUND` the chart has no such block"),
+		},
+	}, s.leaderboard)
+	operations.Register(api, huma.Operation{
+		OperationID: "getScore",
+		Method:      http.MethodGet,
+		Path:        "/scores/{id}",
+		Tags:        []string{"Scores"},
+		Summary:     "Get one play and its standing",
+		Description: "Anyone may call it. A play on a published chart with its player, the song, the play options of its recording and its place on the block's leaderboard (plays of the song's current files, each player's best).",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The play and where it stands."},
+			"404": operations.Problem("`SCORE_NOT_FOUND` no such play, or its chart is not published"),
+		},
+	}, s.scoreDetailOf)
+	operations.Register(api, huma.Operation{
+		OperationID: "listReplays",
+		Method:      http.MethodGet,
+		Path:        "/replays",
+		Tags:        []string{"Replays"},
+		Summary:     "List plays that have a recording",
+		Description: "Anyone may call it. The plays whose recording is kept, on the current files of published charts, so each can be played back over the chart as it is now; 20 rows a page. `GET /sources/{source}/scores/{id}/replay` gives a row's recording.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "One page of recorded plays."},
+			"400": operations.Problem("`QUERY_INVALID` unknown `sort`, `course` or `categoryId`, or a bad `page`"),
+		},
+	}, s.replayList)
+	operations.Register(api, huma.Operation{
+		OperationID: "getScoreReplay",
+		Method:      http.MethodGet,
+		Path:        "/scores/{id}/replay",
+		Tags:        []string{"Replays"},
+		Summary:     "Get a play's recording",
+		Description: "Anyone may call it. The play and its input recording. The inputs were played on the files the score was made with, so check `score.isLatest` before playing them back over the current chart.",
+		Security:    operations.Public,
+		Responses: map[string]*huma.Response{
+			"200": {Description: "The play, its player and the recording."},
+			"404": operations.Problem("`REPLAY_NOT_FOUND` no such play, no recording kept for it, or its chart is not published"),
+		},
+	}, s.scoreReplay)
 }

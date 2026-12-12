@@ -27,8 +27,8 @@
 //   - A struct of an input or answer embeds exported types only: huma does not see the fields
 //     of an unexported one (Register refuses it).
 //   - A pointer to a struct that may be null is tagged null:"true" (huma's nullable tag is for
-//     scalars only); a json.RawMessage raw:"<JSON type>", or values:"<type of its values>" when it
-//     holds an object (tagged).
+//     scalars only); a json.RawMessage raw:"<JSON type>", values:"<type of its values>" when it
+//     holds an object, or schema:"<name>" when the document has a schema for it (tagged).
 package operations
 
 import (
@@ -274,7 +274,9 @@ func described(registry huma.Registry) {
 //     scalars only);
 //   - raw:"<type>", a json.RawMessage holding a value of that JSON type (string, number…);
 //   - values:"<type>", a json.RawMessage holding an object: an object of values of that type
-//     (any: of any), such as the translations of a name kept as their JSON.
+//     (any: of any), such as the translations of a name kept as their JSON;
+//   - schema:"<name>", a json.RawMessage holding a value the document describes as the schema
+//     of that name, generated or in contracts/openapi.base.yaml (with null:"true", or null).
 func tagged(registry huma.Registry) {
 	for name, s := range registry.Map() {
 		t := registry.TypeFromRef("#/components/schemas/" + name)
@@ -285,6 +287,10 @@ func tagged(registry huma.Registry) {
 			p := s.Properties[json]
 			if p == nil {
 				continue
+			}
+			if name := tag.Get("schema"); name != "" {
+				p = &huma.Schema{Description: p.Description, Ref: "#/components/schemas/" + name}
+				s.Properties[json] = p
 			}
 			if tag.Get("null") == "true" && p.Ref != "" {
 				// The field keeps its description; the object is either branch.
