@@ -175,7 +175,7 @@ for a server set up anew:
    all of them. These were written into the file by hand (the version before is kept beside it
    as `.net.ourtaiko.org.conf.before-otnet-20261122`); check they survive when the site is
    changed in 1Panel. `nginx -t`, then reload, in the OpenResty container.
-3. **Account center.** Add `https://otnet.sakura-bot.cn/api/v1/auth/sso/callback` to the
+3. **Account center.** Add `https://otnet.sakura-bot.cn/api/v2/auth/sso/callback` to the
    redirect URIs of the Application `OurTaikoNet`, beside the one there (in the `ourtaiko-sso`
    container's `manage.py shell`, `Application.redirect_uris` is space-separated).
 4. **Certificate.** On the mainland server, acme.sh (`/root/.acme.sh`, from its official

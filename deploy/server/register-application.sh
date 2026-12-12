@@ -29,7 +29,7 @@ trap 'rm -rf "$work"' EXIT
 secret=$(openssl rand -hex 32)
 session=$(openssl rand -hex 32)
 printf 'NET_CLIENT_ID=%s\nNET_CLIENT_SECRET=%s\nNET_REDIRECT_URI=%s\n' \
-  "$client" "$secret" "$origin/api/v1/auth/sso/callback" > "$work/exec.env"
+  "$client" "$secret" "$origin/api/v2/auth/sso/callback" > "$work/exec.env"
 
 cat > "$work/register.py" <<'PY'
 import os
@@ -89,7 +89,7 @@ SSO_SERVICE_ID=$client
 SSO_SERVICE_KEY=$secret
 SSO_CLIENT_ID=$client
 SSO_CLIENT_SECRET=$secret
-SSO_REDIRECT_URL=$origin/api/v1/auth/sso/callback
+SSO_REDIRECT_URL=$origin/api/v2/auth/sso/callback
 SSO_AVATAR_BASE_URL=$avatars
 SESSION_ENCRYPTION_KEY=$session
 SETTINGS
