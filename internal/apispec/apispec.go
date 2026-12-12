@@ -81,8 +81,9 @@ func Files() (document, base string) {
 }
 
 const header = `This file is generated: edit contracts/openapi.base.yaml, or the routes declared through
-internal/web/operations, and run scripts/openapi.sh (internal/apispec). The public copy is on
-the documentation site (OurTaikoDocs: ` + "`pnpm sync:openapi`" + `).`
+internal/web/operations, and run scripts/openapi.sh (internal/apispec). The server serves it as
+released at /api/v2/openapi.json (and .yaml); the documentation site (OurTaikoDocs) is built from
+that.`
 
 // Write generates the document from the base file and Parts.
 func Write() error {

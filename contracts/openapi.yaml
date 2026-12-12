@@ -1,6 +1,7 @@
 # This file is generated: edit contracts/openapi.base.yaml, or the routes declared through
-# internal/web/operations, and run scripts/openapi.sh (internal/apispec). The public copy is on
-# the documentation site (OurTaikoDocs: `pnpm sync:openapi`).
+# internal/web/operations, and run scripts/openapi.sh (internal/apispec). The server serves it as
+# released at /api/v2/openapi.json (and .yaml); the documentation site (OurTaikoDocs) is built from
+# that.
 
 openapi: 3.1.0
 info:
@@ -7423,6 +7424,43 @@ paths:
                         name:
                           type: string
                           description: Display name, such as `OurTaiko Fanmade`.
+  /openapi.json:
+    get:
+      operationId: getOpenApiDocument
+      tags:
+        - Site
+      summary: Get this document
+      description: "This document, as JSON, as released with the server that answers. Anyone may read it, from any page (`Access-Control-Allow-Origin: *`). It is cached for 5 minutes and has an `ETag`: ask again with `If-None-Match` for a 304. The same document as written is at `/openapi.yaml`."
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: The document (OpenAPI 3.1).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "304":
+          description: Not changed since the `ETag` sent in `If-None-Match`.
+  /openapi.yaml:
+    get:
+      operationId: getOpenApiDocumentYaml
+      tags:
+        - Site
+      summary: Get this document as YAML
+      description: "This document as written (YAML), as released with the server that answers; otherwise as `/openapi.json`."
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: The document (OpenAPI 3.1).
+          content:
+            application/yaml:
+              schema:
+                type: string
+        "304":
+          description: Not changed since the `ETag` sent in `If-None-Match`.
   /distribution/source:
     get:
       operationId: getDistributionSource
