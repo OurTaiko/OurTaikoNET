@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import en from './locales/en.json'
+import ja from './locales/ja.json'
+import ko from './locales/ko.json'
+import zh from './locales/zh-Hans.json'
+import {
+  mute,
+  plainOptions,
+  soundChoices,
+  soundCount,
+  speedChoices,
+  speedLabel,
+  speeds,
+} from './game-settings'
+
+describe('a player’s game settings', () => {
+  it('offers the speeds of the game’s option panel', () => {
+    expect(speeds).toHaveLength(22)
+    expect(speeds.slice(0, 3)).toEqual([1, 2, 3])
+    expect(speeds.slice(-3)).toEqual([20, 30, 40])
+    expect(speedLabel(10)).toBe('1.0')
+    expect(speedLabel(1)).toBe('0.1')
+    expect(speedLabel(40)).toBe('4.0')
+  })
+
+  it('keeps a speed the panel does not step to among the choices', () => {
+    expect(speedChoices(plainOptions.speed)).toEqual(speeds)
+    const choices = speedChoices(25)
+    expect(choices).toHaveLength(23)
+    expect(choices.slice(-4)).toEqual([20, 25, 30, 40])
+  })
+
+  it('offers every named sound, then mute', () => {
+    const choices = soundChoices(0)
+    expect(choices).toHaveLength(soundCount + 1)
+    expect(choices[0]).toBe(0)
+    expect(choices.at(-1)).toBe(mute)
+    expect(soundChoices(mute)).toEqual(choices)
+    expect(soundChoices(30).slice(-2)).toEqual([30, mute])
+  })
+
+  it('names every sound in every language', () => {
+    for (const words of [zh, en, ja, ko]) {
+      const names = Object.keys(words.gameSettings.sounds)
+      expect(names).toEqual(Array.from({ length: soundCount }, (_, i) => String(i)))
+    }
+  })
+})

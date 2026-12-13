@@ -29,6 +29,7 @@ import { EventsAdminPage } from './pages/events-admin'
 import { FeaturedPage } from './pages/featured'
 import { ManagePage } from './pages/manage'
 import { MyTitlesPage } from './pages/my-titles'
+import { GameSettingsPage } from './pages/game-settings'
 import { VisitsPage } from './pages/visits'
 import { DanChangesPage } from './pages/dan-changes'
 import { TagsPage } from './pages/tags'
@@ -107,6 +108,14 @@ function App() {
                 element={
                   <Private title={t('shell.myTitles')}>
                     <MyTitlesPage />
+                  </Private>
+                }
+              />
+              <Route
+                path="me/game-settings"
+                element={
+                  <Private title={t('gameSettings.heading')}>
+                    <GameSettingsPage />
                   </Private>
                 }
               />

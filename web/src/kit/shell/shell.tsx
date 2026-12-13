@@ -37,6 +37,7 @@ import {
   StarIcon,
   SignInIcon,
   SignOutIcon,
+  SlidersHorizontalIcon,
   TagIcon,
   UserIcon,
   UsersThreeIcon,
@@ -220,6 +221,12 @@ export function Frame({ children }: { children: ReactNode }) {
           icon: IdentificationCardIcon,
         },
         { key: 'myTitles', href: '/me/titles', label: t('shell.myTitles'), icon: SealCheckIcon },
+        {
+          key: 'gameSettings',
+          href: '/me/game-settings',
+          label: t('shell.gameSettings'),
+          icon: SlidersHorizontalIcon,
+        },
         {
           key: 'chats',
           href: '/chats',
