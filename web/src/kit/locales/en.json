@@ -1487,6 +1487,6 @@
     "saveDraft": "Save as draft",
     "draftSaved": "Draft saved; only you and the admins can see it",
     "draftHint": "Only you and the admins can see a draft. Publish it from its page when it is done.",
-    "draftNoEvent": "A draft cannot enter an event. To enter one, publish the chart with the event chosen."
+    "draftNoEvent": "A draft cannot enter an event. To save a draft, choose no event here; you can choose one when you publish it."
   }
 }

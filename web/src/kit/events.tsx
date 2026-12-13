@@ -1,7 +1,8 @@
 // The song source's events (GET /events): what the site holds for a time and players take part
-// in. A charting event is entered with a new chart, chosen on the upload page; it may ask
-// something of whoever enters, and the page shows whether the viewer meets it. The server says
-// what is met and judges the upload again: nothing here decides it.
+// in. A charting event is entered with a new chart, chosen on the upload page or as a draft is
+// published (chart-status.tsx); it may ask something of whoever enters, and the page shows
+// whether the viewer meets it. The server says what is met and judges the entry again: nothing
+// here decides it.
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
@@ -209,8 +210,8 @@ export function EventEntryLimit({ event }: { event: SiteEvent }) {
 }
 
 /**
- * The upload page's choice of an event for a new chart: none, or one of those open now. The
- * chosen one shows what it asks.
+ * The choice of an event for a chart about to be published, on the upload page and in the dialog
+ * that publishes a draft: none, or one of those open now. The chosen one shows what it asks.
  */
 export function EventPicker({
   value,

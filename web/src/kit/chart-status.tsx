@@ -6,9 +6,11 @@ import { useTranslation } from 'react-i18next'
 import { api, jsonRequest } from './api/client'
 import { endpoints } from './api/endpoints'
 import type { ChartBase, ChartStatus } from './api/types'
+import { isChartOwner } from './chart-owners'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { DialogClose } from './components/ui/dialog'
+import { EventPicker, entryBlock, useEvents } from './events'
 import { cn } from './lib/utils'
 import { Modal } from './notifications'
 import { useNotification } from './notification-context'
@@ -57,12 +59,101 @@ export function statusMoves(status: ChartStatus, manager: boolean): StatusMove[]
   }
 }
 
+/**
+ * Whether a move may enter the chart in an event: the first publication of a draft, by one of
+ * its owners (a manager who is none publishes it into no event). The API decides.
+ */
+export function movesIntoEvent(chart: ChartBase, to: StatusMove, userId?: string): boolean {
+  return chart.status === 'draft' && to === 'published' && isChartOwner(chart, userId)
+}
+
+function SaveStatus({
+  to,
+  disabled,
+  onSave,
+}: {
+  to: StatusMove
+  disabled: boolean
+  onSave: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Button type="button" variant="default" size="default" disabled={disabled} onClick={onSave}>
+      {t(`chartStatus.move.${to}`)}
+    </Button>
+  )
+}
+
+/** Publishes a draft, once the event chosen for it (if any) can be entered: the picker says why not. */
+function PublishInEvent({
+  eventId,
+  busy,
+  onSave,
+}: {
+  eventId: string
+  busy: boolean
+  onSave: () => void
+}) {
+  const { events } = useEvents()
+  const block = entryBlock(events?.find((event) => event.id === eventId))
+  return <SaveStatus to="published" disabled={busy || !!block} onSave={onSave} />
+}
+
+/** The dialog that confirms a change of status, with the choice of an event where there is one. */
+function StatusDialog({
+  to,
+  busy,
+  onDismiss,
+  onSave,
+  event,
+}: {
+  to: StatusMove
+  busy: boolean
+  onDismiss: () => void
+  onSave: () => void
+  event?: { value: string; onChange: (id: string) => void }
+}) {
+  const { t } = useTranslation()
+  return (
+    <Modal
+      title={t(`chartStatus.ask.${to}`)}
+      busy={busy}
+      onDismiss={onDismiss}
+      actions={
+        <>
+          <DialogClose
+            render={<Button type="button" variant="outline" size="default" />}
+            disabled={busy}
+          >
+            {t('messages.cancel')}
+          </DialogClose>
+          {event ? (
+            <PublishInEvent eventId={event.value} busy={busy} onSave={onSave} />
+          ) : (
+            <SaveStatus to={to} disabled={busy} onSave={onSave} />
+          )}
+        </>
+      }
+    >
+      <p>{t(`chartStatus.explain.${to}`)}</p>
+      {event && (
+        <div className="border-t pt-4" data-testid="draft-event">
+          <EventPicker value={event.value} disabled={busy} onChange={event.onChange} />
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 /** Changes of a chart's status: `ask` opens the dialog that confirms and saves one. */
 function useStatusChange<C extends ChartBase>(chart: C, onSaved: (chart: C) => void) {
   const { t } = useTranslation()
   const session = useSession()
   const { notify } = useNotification()
   const [asked, setAsked] = useState<StatusMove | null>(null)
+  // The event a draft is entered in as it is published, '' for none. It is kept when publishing
+  // fails, so that asking again starts from the same choice.
+  const [eventId, setEventId] = useState('')
   const [busy, setBusy] = useState(false)
   const manager = !!session.user?.isAdmin
   const save = async (status: StatusMove) => {
@@ -70,7 +161,13 @@ function useStatusChange<C extends ChartBase>(chart: C, onSaved: (chart: C) => v
     try {
       const saved = await api<C>(
         endpoints.chartStatus(chart.id),
-        jsonRequest('PUT', { status }, session.csrfToken),
+        jsonRequest(
+          'PUT',
+          eventId && movesIntoEvent(chart, status, session.user?.id)
+            ? { status, eventId }
+            : { status },
+          session.csrfToken,
+        ),
       )
       setAsked(null)
       onSaved(saved)
@@ -84,32 +181,17 @@ function useStatusChange<C extends ChartBase>(chart: C, onSaved: (chart: C) => v
     }
   }
   const dialog = asked && (
-    <Modal
-      title={t(`chartStatus.ask.${asked}`)}
+    <StatusDialog
+      to={asked}
       busy={busy}
       onDismiss={() => setAsked(null)}
-      actions={
-        <>
-          <DialogClose
-            render={<Button type="button" variant="outline" size="default" />}
-            disabled={busy}
-          >
-            {t('messages.cancel')}
-          </DialogClose>
-          <Button
-            type="button"
-            variant="default"
-            size="default"
-            disabled={busy}
-            onClick={() => void save(asked)}
-          >
-            {t(`chartStatus.move.${asked}`)}
-          </Button>
-        </>
+      onSave={() => void save(asked)}
+      event={
+        movesIntoEvent(chart, asked, session.user?.id)
+          ? { value: eventId, onChange: setEventId }
+          : undefined
       }
-    >
-      {t(`chartStatus.explain.${asked}`)}
-    </Modal>
+    />
   )
   return { manager, moves: statusMoves(chart.status, manager), ask: setAsked, busy, dialog }
 }
