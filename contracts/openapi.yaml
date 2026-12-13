@@ -140,6 +140,8 @@ tags:
     description: The site's announcements.
   - name: Rewards
     description: What a player has earned and not yet been shown.
+  - name: Game settings
+    description: A player's own settings for the game, kept on their account. The game reads them (`GET /game/settings`); the website changes them.
   - name: Game
     description: The routes the game client calls, with the game's token.
 security: []
@@ -7233,6 +7235,69 @@ components:
           type: integer
       required:
         - revision
+      type: object
+    GamePlayOptions:
+      additionalProperties: false
+      description: 'The 演奏オプション a song starts with. オート is not among them: it is chosen for one song only and never kept.'
+      properties:
+        abekobe:
+          description: 'あべこべ: don and ka are swapped.'
+          type: boolean
+        doron:
+          description: 'ドロン: the notes are not drawn.'
+          type: boolean
+        neiro:
+          description: The hit-sound set, from 0 in the game's order; -1 is silence. A game that has fewer sets treats one it lacks as it treats any it does not know.
+          format: int64
+          maximum: 99
+          minimum: -1
+          type: integer
+        random:
+          description: 'ランダム: きまぐれ, でたらめ or none.'
+          enum:
+            - none
+            - kimagure
+            - detarame
+          type: string
+        speed:
+          description: 'The scroll speed in tenths: 10 is ×1.0.'
+          format: int64
+          maximum: 40
+          minimum: 1
+          type: integer
+      required:
+        - speed
+        - doron
+        - abekobe
+        - random
+        - neiro
+      type: object
+    GameSettings:
+      additionalProperties: false
+      description: A player's own settings for the game. Each stands in for the device's default; one that is absent follows the device.
+      properties:
+        playOptions:
+          $ref: '#/components/schemas/GamePlayOptions'
+          description: The 演奏オプション each of the player's songs starts with; set and cleared as a whole.
+        scoreTableCourses:
+          description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
+          enum:
+            - oni_ura
+            - easy
+            - normal
+            - hard
+            - oni
+            - ura
+          type: string
+      type: object
+    GameSettingsKept:
+      additionalProperties: false
+      description: A player's game settings as they are kept.
+      properties:
+        settings:
+          $ref: '#/components/schemas/GameSettings'
+      required:
+        - settings
       type: object
   responses:
     Problem:
@@ -15137,3 +15202,103 @@ paths:
       summary: Save the player's battle progress
       tags:
         - Game
+  /game/settings:
+    get:
+      description: |-
+        The signed-in player's own settings for the game, which stand in for the device's defaults wherever they play signed in. Only the settings the player has set are named: one that is absent follows the default of the device the player is on. The answer is `Cache-Control: no-store`.
+
+        The game only reads them; a player changes them on the website (`PATCH /me/game-settings`).
+      operationId: getGameSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSettingsKept'
+          description: The settings the player has set.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: Get the player's game settings
+      tags:
+        - Game
+  /me/game-settings:
+    get:
+      description: 'Requires sign-in. The caller''s own settings for the game, which stand in for a device''s defaults wherever they play signed in. Only the settings the player has set are named: one that is absent follows the default of the device the player is on. The answer is `Cache-Control: no-store`.'
+      operationId: getMyGameSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSettingsKept'
+          description: The settings the caller has set.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: Get your game settings
+      tags:
+        - Game settings
+    patch:
+      description: 'Requires sign-in. Sets the settings the body names to their values and clears the ones it names as `null`, which follow the device again; the settings it leaves out stay as they are. `playOptions` is set and cleared as a whole: all five options are sent. The answer is the settings after the change. The game takes a change up the next time it reads the settings. The body is at most 4 KiB.'
+      operationId: updateMyGameSettings
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            example:
+              playOptions: null
+              scoreTableCourses: oni
+            schema:
+              additionalProperties: false
+              description: A change to the player's settings. A setting with a value is set to it, one that is `null` is cleared and follows the device again, and one left out stays as it is.
+              properties:
+                playOptions:
+                  description: The 演奏オプション each of the player's songs starts with; set and cleared as a whole.
+                  oneOf:
+                    - $ref: '#/components/schemas/GamePlayOptions'
+                    - type: "null"
+                scoreTableCourses:
+                  description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
+                  enum:
+                    - oni_ura
+                    - easy
+                    - normal
+                    - hard
+                    - oni
+                    - ura
+                    - null
+                  type:
+                    - string
+                    - "null"
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSettingsKept'
+          description: The settings the caller has set, after the change.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`GAME_SETTINGS_INVALID` a value is not one its setting takes (the message names it), `REQUEST_INVALID` the body is not a JSON object or names a setting there is none of'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: Change your game settings
+      tags:
+        - Game settings

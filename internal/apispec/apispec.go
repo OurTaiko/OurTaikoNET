@@ -26,6 +26,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"gopkg.in/yaml.v3"
 	"ourtaiko.dev/net/internal/battle"
+	"ourtaiko.dev/net/internal/gamesettings"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
@@ -70,6 +71,13 @@ func Parts() []Part {
 	}, {
 		Dir:     "internal/battle",
 		Declare: battle.Store{}.Operations(nil),
+	}, {
+		Dir: "internal/gamesettings",
+		// Mounted twice at the root: for the game, which reads, and for the website.
+		Declare: func(api huma.API) {
+			gamesettings.Store{}.Operations(true, nil)(api)
+			gamesettings.Store{}.Operations(false, nil)(api)
+		},
 	}}
 }
 
