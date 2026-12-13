@@ -154,6 +154,8 @@ tags:
     description: The site's announcements.
   - name: Rewards
     description: What a player has earned and not yet been shown.
+  - name: Game settings
+    description: A player's own settings for the game, kept on their account. The game reads them (`GET /game/settings`); the website changes them.
   - name: Game
     description: The routes the game client calls, with the game's token.
 security: []

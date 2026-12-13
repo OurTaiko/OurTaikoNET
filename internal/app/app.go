@@ -27,6 +27,7 @@ import (
 	"ourtaiko.dev/net/internal/battle"
 	"ourtaiko.dev/net/internal/edit"
 	"ourtaiko.dev/net/internal/files"
+	"ourtaiko.dev/net/internal/gamesettings"
 	"ourtaiko.dev/net/internal/groups"
 	"ourtaiko.dev/net/internal/inproc"
 	"ourtaiko.dev/net/internal/kit/distribution"
@@ -317,7 +318,7 @@ func (a *App) Handler() http.Handler {
 	routes.Handle("/readyz", ready)
 	// The website and new clients use version 2; released games, version 1. The old hosts
 	// (a.legacy) only ever had version 1.
-	api := a.withRewards(a.withBattle(current))
+	api := a.withRewards(a.withBattle(a.withGameSettings(current)))
 	v1 := apiv1.Handler(api, a.v1)
 	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
 	// Every answer, the old domains' too, says how many rewards its player has not seen.
@@ -367,6 +368,18 @@ func (a *App) withRewards(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	a.rewards.Routes(mux, false, a.Players.Signed)
 	a.rewards.Routes(mux, true, a.Fanmade.Signed)
+	mux.Handle("/", next)
+	return mux
+}
+
+// withGameSettings serves the players' own settings for the game (package gamesettings) in front
+// of an API: the game reads them with its token, which either source knows, and the website
+// reads and changes them with its session, which the players' part knows.
+func (a *App) withGameSettings(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	store := gamesettings.Store{DB: a.shared}
+	store.Routes(mux, true, a.Fanmade.Signed)
+	store.Routes(mux, false, a.Players.Signed)
 	mux.Handle("/", next)
 	return mux
 }
