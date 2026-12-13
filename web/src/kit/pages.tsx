@@ -601,12 +601,17 @@ export function Detail() {
   const isOwner = isChartOwner(chart, session.user?.id)
   const canManage = isOwner || !!session.user?.isAdmin
   const hasFiles = chart.hasFiles !== false
+  // Only a published chart is played, voted on, commented, listed or tagged: one that is not is
+  // its owners' and the managers' alone (chart-status.tsx).
+  const onShow = chart.status === 'published'
   // A chart without files has no leaderboard to open.
   const pageTabs: [PageTab, string][] = [
     ['info', t('messages.aboutTab')],
     ['chart', t('messages.chartTab')],
-    ...(hasFiles ? [['leaderboard', t('messages.leaderboardTab')] as [PageTab, string]] : []),
-    ['comments', t('interactions.publicCommentCount')],
+    ...(hasFiles && onShow
+      ? [['leaderboard', t('messages.leaderboardTab')] as [PageTab, string]]
+      : []),
+    ...(onShow ? [['comments', t('interactions.publicCommentCount')] as [PageTab, string]] : []),
   ]
   const date = (value: string) =>
     new Date(value).toLocaleString(formatLocale(i18n.resolvedLanguage), {
@@ -677,7 +682,7 @@ export function Detail() {
             )
           })}
       </ul>
-      {hasFiles && <MyRecord difficulty={chosenDifficulty} />}
+      {hasFiles && onShow && <MyRecord difficulty={chosenDifficulty} />}
     </section>
   )
   return (
@@ -693,7 +698,7 @@ export function Detail() {
           <CategoryLabels ids={chart.categoryIds} />
           {chart.eventId && <EventBadge id={chart.eventId} />}
         </div>
-        <ChartTags chart={chart} />
+        {onShow && <ChartTags chart={chart} />}
         <h1
           id="chart-title"
           className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl"
@@ -763,7 +768,7 @@ export function Detail() {
                 {t('messages.uploadChartFiles')}
               </Link>
             ) : null}
-            {session.user && (
+            {session.user && onShow && (
               <Button
                 variant="secondary"
                 size="lg"
@@ -775,33 +780,37 @@ export function Detail() {
                 <span className="max-sm:hidden">{t('playlists.addToPlaylist')}</span>
               </Button>
             )}
-            <VoteControl
-              size="lg"
-              className="rounded-full bg-muted"
-              upvotes={chart.upvotes}
-              downvotes={chart.downvotes}
-              myVote={chart.myVote}
-              label={t('interactions.voteOnChart')}
-              onVote={(value: Vote) =>
-                api<VoteResult>(
-                  endpoints.chartVote(chart.id),
-                  jsonRequest('PUT', { value }, session.csrfToken),
-                )
-              }
-              onResult={(result) =>
-                setChart((current) =>
-                  current?.id === chart.id ? { ...current, ...result } : current,
-                )
-              }
-            />
-            <a
-              href="#comments"
-              onClick={() => setSection('comments')}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground max-sm:hidden"
-            >
-              <ChatCircleIcon size={18} aria-hidden="true" />
-              {t('interactions.commentCount', { count: chart.commentCount })}
-            </a>
+            {onShow && (
+              <>
+                <VoteControl
+                  size="lg"
+                  className="rounded-full bg-muted"
+                  upvotes={chart.upvotes}
+                  downvotes={chart.downvotes}
+                  myVote={chart.myVote}
+                  label={t('interactions.voteOnChart')}
+                  onVote={(value: Vote) =>
+                    api<VoteResult>(
+                      endpoints.chartVote(chart.id),
+                      jsonRequest('PUT', { value }, session.csrfToken),
+                    )
+                  }
+                  onResult={(result) =>
+                    setChart((current) =>
+                      current?.id === chart.id ? { ...current, ...result } : current,
+                    )
+                  }
+                />
+                <a
+                  href="#comments"
+                  onClick={() => setSection('comments')}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground max-sm:hidden"
+                >
+                  <ChatCircleIcon size={18} aria-hidden="true" />
+                  {t('interactions.commentCount', { count: chart.commentCount })}
+                </a>
+              </>
+            )}
           </div>
         </div>
         <Tabs
@@ -1112,6 +1121,7 @@ export function Detail() {
               course={course}
               onCourseChange={setChosenCourse}
               playRequest={playRequest}
+              leaderboard={onShow}
             />
           </div>
         ) : (
@@ -1139,18 +1149,20 @@ export function Detail() {
           </section>
         )}
       </div>
-      <div className={cn('min-w-0', section !== 'comments' && 'max-lg:hidden')}>
-        <CommentSection
-          subject={chartSubject(chart)}
-          focusId={commentId}
-          onCountChange={(delta) =>
-            setChart((current) =>
-              current?.id === chart.id
-                ? { ...current, commentCount: Math.max(0, current.commentCount + delta) }
-                : current,
-            )
-          }
-        />
+      <div className={cn('min-w-0', (section !== 'comments' || !onShow) && 'max-lg:hidden')}>
+        {onShow && (
+          <CommentSection
+            subject={chartSubject(chart)}
+            focusId={commentId}
+            onCountChange={(delta) =>
+              setChart((current) =>
+                current?.id === chart.id
+                  ? { ...current, commentCount: Math.max(0, current.commentCount + delta) }
+                  : current,
+              )
+            }
+          />
+        )}
       </div>
       <SimilarCharts
         key={`${chart.id}:${course}`}
