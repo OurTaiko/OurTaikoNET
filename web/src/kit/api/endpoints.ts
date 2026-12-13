@@ -104,6 +104,8 @@ const build = () =>
       withQuery(`${API_ROOT}/users/${encodeURIComponent(id)}/scores`, query),
     /** GET: the chart's updates, the newest first. */
     chartVersions: (id: string) => `${chartPath(id)}/versions`,
+    /** Publishes, hides or brings back a chart (chart-status.tsx). */
+    chartStatus: (id: string) => `${chartPath(id)}/status`,
     chartVote: (id: string) => `${chartPath(id)}/vote`,
     newComment: (chartId: string) => `${chartPath(chartId)}/comments`,
     comment: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}`,

@@ -428,44 +428,38 @@ func knownEvent(ctx context.Context, db tagQuerier, source, id string) (bool, er
 	return known, e
 }
 
-// uploadEvent judges the event a new chart is to be entered in: one of this source's, open
-// now, whose every requirement the uploader meets, and in which they have no chart yet when it
-// takes one of each (enterEvent judges that again). It answers the event with the platform
-// accounts it asks for as the uploader has them bound now, which the entry keeps. No ID is no
-// event. key is the request's idempotency key: what the same request entered before is no
-// second entry, so that sending it again is answered with its chart. It reports false after
-// answering.
-func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id, key string, u User) (string, map[string]string, bool) {
+// entryEvent judges the event a chart is to be entered in as it is published (a new upload, or
+// a draft being published): one of this source's, open now, whose every requirement the
+// uploader meets, and in which they have no chart yet when it takes one of each (enterEvent
+// judges that again). It answers the event with the platform accounts it asks for as the
+// uploader has them bound now, which the entry keeps. No ID is no event. key is an upload's
+// idempotency key ("" for none): what the same request entered before is no second entry, so
+// that sending it again is answered with its chart.
+func (s *Server) entryEvent(ctx context.Context, id, key string, u User) (string, map[string]string, error) {
 	if id == "" {
-		return "", nil, true
+		return "", nil, nil
 	}
-	event, e := s.eventOf(r.Context(), id, &u)
+	event, e := s.eventOf(ctx, id, &u)
 	if errors.Is(e, pgx.ErrNoRows) {
-		problem(w, 422, "EVENT_INVALID", "活动不存在")
-		return "", nil, false
+		return "", nil, web.NewProblem(422, "EVENT_INVALID", "活动不存在")
 	}
 	if e != nil {
-		internal(w, e)
-		return "", nil, false
+		return "", nil, e
 	}
 	if !event.Open {
-		problem(w, 409, "EVENT_CLOSED", "活动不在投稿时间内")
-		return "", nil, false
+		return "", nil, web.NewProblem(409, "EVENT_CLOSED", "活动不在投稿时间内")
 	}
 	if !event.Eligible {
-		problem(w, 403, "EVENT_REQUIREMENTS_UNMET", "你还不满足这个活动的参与要求")
-		return "", nil, false
+		return "", nil, web.NewProblem(403, "EVENT_REQUIREMENTS_UNMET", "你还不满足这个活动的参与要求")
 	}
 	if event.SingleEntry && event.Entered {
 		var another bool
-		if e = s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2 AND `+liveEntry+`
+		if e = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_events ce WHERE ce.event_id=$1 AND ce.entered_by=$2 AND `+liveEntry+`
  AND NOT EXISTS(SELECT 1 FROM upload_requests q WHERE q.user_id=$2 AND q.idempotency_key=$3 AND q.chart_id=ce.chart_id))`, event.ID, u.ID, key).Scan(&another); e != nil {
-			internal(w, e)
-			return "", nil, false
+			return "", nil, e
 		}
 		if another {
-			problem(w, 409, "EVENT_ALREADY_ENTERED", eventEnteredMessage)
-			return "", nil, false
+			return "", nil, web.NewProblem(409, "EVENT_ALREADY_ENTERED", eventEnteredMessage)
 		}
 	}
 	accounts := map[string]string{}
@@ -474,7 +468,7 @@ func (s *Server) uploadEvent(w http.ResponseWriter, r *http.Request, id, key str
 			accounts[platform] = platformAccount(u, platform)
 		}
 	}
-	return event.ID, accounts, true
+	return event.ID, accounts, nil
 }
 
 const eventEnteredMessage = "每位上传者只能有一份谱面参与这个活动，你已经有谱面参与了"

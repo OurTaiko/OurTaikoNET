@@ -74,7 +74,7 @@ func testChartVotes(t *testing.T, w interactionWorld) {
 	}
 	c.do("bob", "PUT", song+"/vote", `{"value":-1}`, nil)
 	hot(w.song, "hot after a 何意味")
-	if _, err := w.s.DB.Exec(context.Background(), `UPDATE charts SET created_at=created_at-interval '1 day' WHERE id=$1`, w.song); err != nil {
+	if _, err := w.s.DB.Exec(context.Background(), `UPDATE charts SET created_at=created_at-interval '1 day',published_at=published_at-interval '1 day' WHERE id=$1`, w.song); err != nil {
 		t.Fatal(err)
 	}
 	hot(w.other, "hot after a day more")

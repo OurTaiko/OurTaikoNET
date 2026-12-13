@@ -31,7 +31,7 @@ func songBPM(raw string) (float64, bool) {
 // categories, notes and a cover. Blocks, duration and the files come later
 // with PUT /charts/{id}/files. Called by upload once the form is read; the
 // category and identifier fields are already validated.
-func (s *Server) createSong(w http.ResponseWriter, r *http.Request, u session, key string, fields map[string]string, cf *stagedFile, categoryIDs []string, flags CategoryFlags, nijiiroID *int32, officialID *string, collaborators []string) {
+func (s *Server) createSong(w http.ResponseWriter, r *http.Request, u session, key string, fields map[string]string, cf *stagedFile, categoryIDs []string, flags CategoryFlags, nijiiroID *int32, officialID *string, collaborators []string, draft bool) {
 	title := strings.TrimSpace(fields["title"])
 	subtitle := strings.TrimSpace(fields["subtitle"])
 	if title == "" || !validDisplayText(title) || !validDisplayText(subtitle) {
@@ -63,6 +63,10 @@ func (s *Server) createSong(w http.ResponseWriter, r *http.Request, u session, k
 	// Requests without co-creators keep the digest they always had.
 	if len(collaborators) > 0 {
 		payload = web.Hash(payload + "\ncollaborators\n" + strings.Join(collaborators, ","))
+	}
+	// So do requests that publish.
+	if draft {
+		payload = web.Hash(payload + "\ndraft")
 	}
 
 	ctx := context.WithoutCancel(r.Context())
@@ -108,9 +112,9 @@ func (s *Server) createSong(w http.ResponseWriter, r *http.Request, u session, k
 	}
 	empty, _ := json.Marshal(map[string]string{})
 	id := web.NewID()
-	_, e = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end)
- VALUES($11,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,0,0,0,$9,$9,$10,15)`,
-		nijiiroID, officialID, s.newChartOwner(u.User.ID), coverFile, description, title, subtitle, bpm, empty, flags, id)
+	_, e = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end,status,published_at)
+ VALUES($11,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,0,0,0,$9,$9,$10,15,$12,`+publishedAtOnInsert("$12")+`)`,
+		nijiiroID, officialID, s.newChartOwner(u.User.ID), coverFile, description, title, subtitle, bpm, empty, flags, id, insertedStatus(draft))
 	if nijiiroConflict(e) {
 		problem(w, 409, "NIJIIRO_ID_TAKEN", nijiiroTakenMessage)
 		return

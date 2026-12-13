@@ -1,5 +1,6 @@
 import { isChartOwner } from '@sitekit/chart-owners'
 import { useTranslation } from 'react-i18next'
+import { sentAsDraft } from '@sitekit/chart-status'
 import { chartText } from '@sitekit/chart-language'
 import { i18n } from '@sitekit/i18n'
 import { Card } from '@sitekit/components/ui/card'
@@ -306,7 +307,7 @@ export function UploadPage({
       return
     }
     if (replacing) await startReview()
-    else await save()
+    else await save(new Set(), '', !existing && sentAsDraft(e))
   }
   const validPreview = () => {
     const start = Number(demoStart),
@@ -367,7 +368,7 @@ export function UploadPage({
       if (!abort.signal.aborted) notify((e as Error).message, 'error')
     }
   }
-  const save = async (kept = new Set<string>(), note = '') => {
+  const save = async (kept = new Set<string>(), note = '', draft = false) => {
     const preview = reviewing?.preview
     setReviewing(null)
     const fields =
@@ -388,7 +389,7 @@ export function UploadPage({
             })),
           }
     // Other choices are a different request; the same choices retry the last one.
-    const choices = [...kept].sort().join(',') + '\n' + note
+    const choices = [...kept].sort().join(',') + '\n' + note + (draft ? '\ndraft' : '')
     if (choices !== attemptedKeep.current) requestKey.current = createRequestKey()
     attemptedKeep.current = choices
     setBusy(true)
@@ -416,6 +417,7 @@ export function UploadPage({
       form.append('categoryIds', JSON.stringify(fields.categoryIds))
       form.append('nijiiroId', fields.nijiiroId)
       form.append('officialId', fields.officialId)
+      if (draft) form.append('status', 'draft')
       if (mode === 'files') form.append('difficultyMakers', JSON.stringify(fields.difficultyMakers))
       // A typed or kept range is sent; otherwise the server takes the new file's DEMOSTART.
       if (mode === 'files' && (typedDemo || kept.has('demo'))) {
@@ -430,7 +432,7 @@ export function UploadPage({
         setProgress,
         existing?.id,
       )
-      if ('status' in chart) {
+      if (chart.status === 'processing') {
         void chartWritten(existing?.id)
         navigate('/me/charts')
         notify(t('messages.uploadAcceptedResultByNotification'), 'success')
@@ -445,9 +447,11 @@ export function UploadPage({
                 ? 'messages.songUpdatedAllPreviousChartsAndScoresHaveBeenDeleted'
                 : 'messages.chartFilesUploaded',
             )
-          : mode === 'song'
-            ? t('messages.songRegistered')
-            : t('messages.chartPublished'),
+          : draft
+            ? t('chartStatus.draftSaved')
+            : mode === 'song'
+              ? t('messages.songRegistered')
+              : t('messages.chartPublished'),
         'success',
       )
     } catch (e) {
@@ -846,6 +850,21 @@ export function UploadPage({
                     ? t('db.registerSong')
                     : t('db.upload')}
               </Button>
+              {/* Only a new song is kept as a draft. */}
+              {!existing && (
+                <Button
+                  type="submit"
+                  data-draft
+                  variant="outline"
+                  size="lg"
+                  disabled={!ready || busy || !!fileError}
+                >
+                  {t('chartStatus.saveDraft')}
+                </Button>
+              )}
+              {!existing && (
+                <p className="text-xs text-muted-foreground">{t('chartStatus.draftHint')}</p>
+              )}
               {busy ? (
                 <Button
                   type="button"

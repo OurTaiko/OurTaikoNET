@@ -3,6 +3,13 @@
 import { PlayerLink } from './components/player-link'
 import { chartOwners, isChartOwner } from './chart-owners'
 import { CollaborationDialog } from './collaborations'
+import {
+  ChartStatusActions,
+  ChartStatusBadge,
+  ChartStatusNotice,
+  myChartStatuses,
+  type MyChartStatus,
+} from './chart-status'
 import { AddToPlaylistDialog } from './playlist-dialogs'
 import { formatLocale, i18n } from './i18n'
 import { chartText } from './chart-language'
@@ -127,12 +134,16 @@ export function Library({
   // is signed in.
   const filters = user ? read : { ...read, played: '', following: '' }
   const matching = { q, owner, ...filters }
+  // The user's own charts are all of theirs not deleted, unless narrowed to one status.
+  const status: MyChartStatus =
+    myChartStatuses.find((value) => value === params.get('status')) ?? 'all'
   const view = useLibraryView()
   const list = useQuery({
     ...chartQueries.list(
       // The rows of the list mode write each chart's constant; the tiles do not.
       {
         ...matching,
+        ...(mine && { status }),
         page,
         pageSize: libraryPageSize,
         ...(view === 'list' && { with: 'constants' }),
@@ -169,7 +180,10 @@ export function Library({
       return next
     })
   const publicSearch = !mine && !owner && !embedded && !!q.trim()
-  const filtered = !!q || Object.entries(filters).some(([key, value]) => key !== 'order' && value)
+  const filtered =
+    !!q ||
+    (mine && status !== 'all') ||
+    Object.entries(filters).some(([key, value]) => key !== 'order' && value)
   return (
     <>
       {!embedded && <PageMeta title={q ? t('messages.searchResults', { query: q }) : undefined} />}
@@ -198,6 +212,26 @@ export function Library({
       })}
       {!mine && !owner && !embedded && (
         <LibraryChannels filters={filters} signedIn={!!user} onChange={update} />
+      )}
+      {mine && (
+        <div
+          role="radiogroup"
+          aria-label={t('chartStatus.filter')}
+          className="flex w-fit flex-wrap gap-0.5 rounded-[18px] bg-muted p-0.5"
+        >
+          {myChartStatuses.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={status === value}
+              onClick={() => update({ status: value === 'all' ? '' : value })}
+              className="h-8 rounded-full px-3 text-sm font-semibold text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-elev-1"
+            >
+              {t(`chartStatus.${value}`)}
+            </button>
+          ))}
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2_span]:text-muted-foreground">
         <h2 className="text-base font-extrabold">
@@ -295,6 +329,7 @@ export function Library({
                 // The search and every filter go; the order and whose charts these are stay.
                 update({
                   q: '',
+                  status: '',
                   ...Object.fromEntries(
                     Object.keys(filters)
                       .filter((key) => key !== 'order')
@@ -566,12 +601,17 @@ export function Detail() {
   const isOwner = isChartOwner(chart, session.user?.id)
   const canManage = isOwner || !!session.user?.isAdmin
   const hasFiles = chart.hasFiles !== false
+  // Only a published chart is played, voted on, commented, listed or tagged: one that is not is
+  // its owners' and the managers' alone (chart-status.tsx).
+  const onShow = chart.status === 'published'
   // A chart without files has no leaderboard to open.
   const pageTabs: [PageTab, string][] = [
     ['info', t('messages.aboutTab')],
     ['chart', t('messages.chartTab')],
-    ...(hasFiles ? [['leaderboard', t('messages.leaderboardTab')] as [PageTab, string]] : []),
-    ['comments', t('interactions.publicCommentCount')],
+    ...(hasFiles && onShow
+      ? [['leaderboard', t('messages.leaderboardTab')] as [PageTab, string]]
+      : []),
+    ...(onShow ? [['comments', t('interactions.publicCommentCount')] as [PageTab, string]] : []),
   ]
   const date = (value: string) =>
     new Date(value).toLocaleString(formatLocale(i18n.resolvedLanguage), {
@@ -642,7 +682,7 @@ export function Detail() {
             )
           })}
       </ul>
-      {hasFiles && <MyRecord difficulty={chosenDifficulty} />}
+      {hasFiles && onShow && <MyRecord difficulty={chosenDifficulty} />}
     </section>
   )
   return (
@@ -658,12 +698,13 @@ export function Detail() {
           <CategoryLabels ids={chart.categoryIds} />
           {chart.eventId && <EventBadge id={chart.eventId} />}
         </div>
-        <ChartTags chart={chart} />
+        {onShow && <ChartTags chart={chart} />}
         <h1
           id="chart-title"
           className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl"
         >
           {text.title}
+          <ChartStatusBadge status={chart.status} className="ml-3 align-middle" />
         </h1>
         {text.subtitle && (
           <p className="text-muted-foreground wrap-anywhere sm:text-lg">{text.subtitle}</p>
@@ -672,6 +713,7 @@ export function Detail() {
           <p className="text-sm text-muted-foreground wrap-anywhere">{chart.title}</p>
         )}
       </header>
+      <ChartStatusNotice chart={chart} onSaved={(saved) => setChart(saved)} />
       {actionError && <Notice>{actionError}</Notice>}
       {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide. */}
       <div className="@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
@@ -726,7 +768,7 @@ export function Detail() {
                 {t('messages.uploadChartFiles')}
               </Link>
             ) : null}
-            {session.user && (
+            {session.user && onShow && (
               <Button
                 variant="secondary"
                 size="lg"
@@ -738,33 +780,37 @@ export function Detail() {
                 <span className="max-sm:hidden">{t('playlists.addToPlaylist')}</span>
               </Button>
             )}
-            <VoteControl
-              size="lg"
-              className="rounded-full bg-muted"
-              upvotes={chart.upvotes}
-              downvotes={chart.downvotes}
-              myVote={chart.myVote}
-              label={t('interactions.voteOnChart')}
-              onVote={(value: Vote) =>
-                api<VoteResult>(
-                  endpoints.chartVote(chart.id),
-                  jsonRequest('PUT', { value }, session.csrfToken),
-                )
-              }
-              onResult={(result) =>
-                setChart((current) =>
-                  current?.id === chart.id ? { ...current, ...result } : current,
-                )
-              }
-            />
-            <a
-              href="#comments"
-              onClick={() => setSection('comments')}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground max-sm:hidden"
-            >
-              <ChatCircleIcon size={18} aria-hidden="true" />
-              {t('interactions.commentCount', { count: chart.commentCount })}
-            </a>
+            {onShow && (
+              <>
+                <VoteControl
+                  size="lg"
+                  className="rounded-full bg-muted"
+                  upvotes={chart.upvotes}
+                  downvotes={chart.downvotes}
+                  myVote={chart.myVote}
+                  label={t('interactions.voteOnChart')}
+                  onVote={(value: Vote) =>
+                    api<VoteResult>(
+                      endpoints.chartVote(chart.id),
+                      jsonRequest('PUT', { value }, session.csrfToken),
+                    )
+                  }
+                  onResult={(result) =>
+                    setChart((current) =>
+                      current?.id === chart.id ? { ...current, ...result } : current,
+                    )
+                  }
+                />
+                <a
+                  href="#comments"
+                  onClick={() => setSection('comments')}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground max-sm:hidden"
+                >
+                  <ChatCircleIcon size={18} aria-hidden="true" />
+                  {t('interactions.commentCount', { count: chart.commentCount })}
+                </a>
+              </>
+            )}
           </div>
         </div>
         <Tabs
@@ -979,6 +1025,11 @@ export function Detail() {
                     </button>
                   </li>
                 )}
+                <ChartStatusActions
+                  chart={chart}
+                  onSaved={(saved) => setChart(saved)}
+                  className={manageItemClassName}
+                />
                 {canManage && (
                   <li>
                     <button
@@ -1070,6 +1121,7 @@ export function Detail() {
               course={course}
               onCourseChange={setChosenCourse}
               playRequest={playRequest}
+              leaderboard={onShow}
             />
           </div>
         ) : (
@@ -1097,18 +1149,20 @@ export function Detail() {
           </section>
         )}
       </div>
-      <div className={cn('min-w-0', section !== 'comments' && 'max-lg:hidden')}>
-        <CommentSection
-          subject={chartSubject(chart)}
-          focusId={commentId}
-          onCountChange={(delta) =>
-            setChart((current) =>
-              current?.id === chart.id
-                ? { ...current, commentCount: Math.max(0, current.commentCount + delta) }
-                : current,
-            )
-          }
-        />
+      <div className={cn('min-w-0', (section !== 'comments' || !onShow) && 'max-lg:hidden')}>
+        {onShow && (
+          <CommentSection
+            subject={chartSubject(chart)}
+            focusId={commentId}
+            onCountChange={(delta) =>
+              setChart((current) =>
+                current?.id === chart.id
+                  ? { ...current, commentCount: Math.max(0, current.commentCount + delta) }
+                  : current,
+              )
+            }
+          />
+        )}
       </div>
       <SimilarCharts
         key={`${chart.id}:${course}`}

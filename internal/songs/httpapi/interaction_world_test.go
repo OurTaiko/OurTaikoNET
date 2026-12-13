@@ -41,7 +41,7 @@ func interactionWorldOf(t *testing.T, src *Source) interactionWorld {
 			t.Fatal(err)
 		}
 	}
-	err := pool.QueryRow(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file,created_at) VALUES($2,ARRAY[$1::text],'Song',120,$3,$3,$4,$5,now()-interval '2 days') RETURNING id`, owner, web.NewID(), duration, tja, audio).Scan(&w.song)
+	err := pool.QueryRow(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file,created_at,published_at) VALUES($2,ARRAY[$1::text],'Song',120,$3,$3,$4,$5,now()-interval '2 days',now()-interval '2 days') RETURNING id`, owner, web.NewID(), duration, tja, audio).Scan(&w.song)
 	if err == nil {
 		err = pool.QueryRow(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file) VALUES($2,ARRAY[$1::text],'Other',120,$3,$3,$4,$5) RETURNING id`, owner, web.NewID(), duration, tja, audio).Scan(&w.other)
 	}

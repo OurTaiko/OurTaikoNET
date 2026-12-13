@@ -162,7 +162,7 @@ func (s *Server) editMetadata(ctx context.Context, in *updateChartInput) (*opera
 	}
 	defer tx.Rollback(ctx)
 	// update_at is refreshed by the charts trigger only when something changed.
-	tag, e := tx.Exec(ctx, `UPDATE charts c SET description=$2,category_flags=$3,nijiiro_id=$4,title_translations=$5,subtitle_translations=$6,title=$7,subtitle=$8,bpm=$9,demo_start=$10,demo_end=$11,official_id=$12 WHERE c.id=$1 AND `+publishedChart,
+	tag, e := tx.Exec(ctx, `UPDATE charts c SET description=$2,category_flags=$3,nijiiro_id=$4,title_translations=$5,subtitle_translations=$6,title=$7,subtitle=$8,bpm=$9,demo_start=$10,demo_end=$11,official_id=$12 WHERE c.id=$1 AND `+liveChart,
 		c.ID, description, flags, nijiiroID, titles, subtitles, title, subtitle, bpm, demoStart, demoEnd, officialID)
 	if nijiiroConflict(e) {
 		return nil, web.NewProblem(409, "NIJIIRO_ID_TAKEN", nijiiroTakenMessage)

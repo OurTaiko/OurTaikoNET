@@ -48,6 +48,7 @@ export function ChartActivity({
   course,
   onCourseChange: setCourse,
   playRequest,
+  leaderboard = true,
 }: {
   chart: ChartBase
   tab: ActivityTab
@@ -56,6 +57,8 @@ export function ChartActivity({
   onCourseChange: (course: string) => void
   // The page's play button, counted by press: the player opens practice on each.
   playRequest?: number
+  /** Whether it has a leaderboard: a chart that is not published has none. */
+  leaderboard?: boolean
 }) {
   const { t } = useTranslation()
   const groups = groupCourses(chart.difficulties)
@@ -88,10 +91,12 @@ export function ChartActivity({
             {t('messages.playerTab')}
           </TabsTrigger>
           {/* Below lg the page tabs open the leaderboard. */}
-          <TabsTrigger value="leaderboard" className={cn(tabButtonClassName, 'max-lg:hidden')}>
-            <TrophyIcon size={18} aria-hidden="true" />
-            {t('messages.leaderboard')}
-          </TabsTrigger>
+          {leaderboard && (
+            <TabsTrigger value="leaderboard" className={cn(tabButtonClassName, 'max-lg:hidden')}>
+              <TrophyIcon size={18} aria-hidden="true" />
+              {t('messages.leaderboard')}
+            </TabsTrigger>
+          )}
         </TabsList>
         {/* Below lg the chart tab has the page's own list of difficulties above; the leaderboard
             keeps these. */}

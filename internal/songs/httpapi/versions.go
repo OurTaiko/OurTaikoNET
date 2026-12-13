@@ -35,10 +35,13 @@ func (s *Server) chartVersions(ctx context.Context, in *ChartRef) (*operations.A
 	if !validID(id) {
 		return nil, errChartGone
 	}
-	var found string
-	err := s.DB.QueryRow(ctx, `SELECT id FROM charts c WHERE c.id=$1 AND `+publishedChart, id).Scan(&found)
+	c := Chart{ID: id}
+	err := s.DB.QueryRow(ctx, `SELECT c.status,c.owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart, id).Scan(&c.Status, &c.OwnerIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errChartGone
+	}
+	if err == nil {
+		err = s.readable(operations.Request(ctx), c)
 	}
 	if err != nil {
 		return nil, err

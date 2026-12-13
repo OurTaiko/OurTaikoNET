@@ -5,6 +5,9 @@ package netdb
 const (
 	// PublishedChart selects the charts that are on show.
 	PublishedChart = `c.status='published'`
+	// LiveChart selects the charts that are not deleted: those on show, and the drafts and hidden
+	// charts their owners and the source's managers still find (internal/songs/httpapi/status.go).
+	LiveChart = `c.status<>'deleted'`
 	// PublishedDan selects the 段位 courses that are on show.
 	PublishedDan = `d.status='published'`
 	// PublishedCommentSubject keeps comments of hidden songs and deleted courses out of sight.

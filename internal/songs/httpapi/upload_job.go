@@ -33,6 +33,7 @@ type uploadJob struct {
 	lyrics                   []byte      // its text, as stored (checkLyrics)
 	lyricsHash, lyricsFormat string      // that chart's lyric file and its extension
 	keepLyrics               bool        // a replacement still declaring LYRICS keeps lyricsHash
+	draft                    bool        // a new chart kept as a draft (status.go)
 	normalized               []byte
 	meta                     tja.Metadata
 	description              string
@@ -264,7 +265,7 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
  COALESCE(af.sha256,''),COALESCE(mf.sha256,''),COALESCE(cf.sha256,''),COALESCE(bf.sha256,''),COALESCE(lf.sha256,'') FROM charts c
  LEFT JOIN chart_resources af ON af.id=c.audio_file LEFT JOIN chart_resources mf ON mf.id=c.movie_file
  LEFT JOIN chart_resources cf ON cf.id=c.cover_file LEFT JOIN chart_resources bf ON bf.id=c.bgimage_file
- LEFT JOIN chart_resources lf ON lf.id=c.lyric_file WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE OF c`,
+ LEFT JOIN chart_resources lf ON lf.id=c.lyric_file WHERE c.id=$1 AND `+liveChart+` FOR UPDATE OF c`,
 			j.existingID).Scan(&previousTJA, &previousAudio, &previousCover, &previousMovie, &previousBackground, &previousLyrics,
 			&audioSHA, &movieHash, &coverHash, &backgroundHash, &lyricsHash)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -361,9 +362,9 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 			j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, demoEnd, duration, titles, subtitles, j.keepTitles, movieFile, j.meta.MovieOffset, backgroundFile, j.meta.ScenePreset, lyricFile)
 	} else {
 		id = web.NewID()
-		_, err = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,tja_file,audio_file,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end,movie_file,movie_offset,bgimage_file,scene_preset,lyric_file)
- VALUES($20,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$21,$22,$23)`,
-			j.nijiiroID, j.officialID, s.newChartOwner(j.user), tjaFile, audioFile, coverFile, j.description, j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, duration, titles, subtitles, j.flags, demoEnd, movieFile, j.meta.MovieOffset, id, backgroundFile, j.meta.ScenePreset, lyricFile)
+		_, err = tx.Exec(ctx, `INSERT INTO charts(id,nijiiro_id,official_id,owner_ids,tja_file,audio_file,cover_file,description,title,subtitle,bpm,offset_seconds,demo_start,duration,title_translations,subtitle_translations,category_flags,demo_end,movie_file,movie_offset,bgimage_file,scene_preset,lyric_file,status,published_at)
+ VALUES($20,$1,$2,ARRAY[$3::text],$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$21,$22,$23,$24,`+publishedAtOnInsert("$24")+`)`,
+			j.nijiiroID, j.officialID, s.newChartOwner(j.user), tjaFile, audioFile, coverFile, j.description, j.meta.Title, j.meta.Subtitle, j.meta.BPM, j.meta.Offset, demoStart, duration, titles, subtitles, j.flags, demoEnd, movieFile, j.meta.MovieOffset, id, backgroundFile, j.meta.ScenePreset, lyricFile, insertedStatus(j.draft))
 	}
 	if nijiiroConflict(err) {
 		return rejected(409, "NIJIIRO_ID_TAKEN", nijiiroTakenMessage)
@@ -388,8 +389,9 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 			return failed(err)
 		}
 	}
-	// A new chart, not new files of an old one, is news to the uploader's followers.
-	if j.existingID == "" {
+	// A new chart, not new files of an old one, is news to the uploader's followers once it is
+	// published: a draft is when it is (status.go).
+	if j.existingID == "" && !j.draft {
 		if err = notifyFollowers(ctx, tx, s.newChartOwner(j.user), id); err != nil {
 			return failed(err)
 		}

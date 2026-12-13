@@ -85,9 +85,12 @@ func (s *Server) resourceLinks(ctx context.Context, in *ChartRef) (*operations.A
 		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	c, e := s.readChart(tx.QueryRow(ctx, chartSelect+` WHERE c.id=$1 AND `+publishedChart, in.ID))
+	c, e := s.readChart(tx.QueryRow(ctx, chartSelect+` WHERE c.id=$1 AND `+liveChart, in.ID))
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在或已删除")
+	}
+	if e == nil {
+		e = s.readable(operations.Request(ctx), c)
 	}
 	if e != nil {
 		return nil, e

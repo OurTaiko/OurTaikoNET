@@ -23,7 +23,7 @@ func TestTheSitesLatestActivity(t *testing.T) {
 		err := pool.QueryRow(ctx, fmt.Sprintf(`
 WITH tja AS (INSERT INTO %[1]s.chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES ($1||$1||'.tja','a.tja',$1||$1,1,'tja') RETURNING id),
  audio AS (INSERT INTO %[1]s.chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES (repeat('a',32)||$1||'.ogg','a.ogg',repeat('a',32)||$1,1,'ogg') RETURNING id),
- chart AS (INSERT INTO %[1]s.charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file,created_at,status) SELECT $1,ARRAY[$2],'Song '||left($1,1),120,60,10,tja.id,audio.id,$3::timestamptz,$4 FROM tja,audio RETURNING id)
+ chart AS (INSERT INTO %[1]s.charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file,created_at,published_at,status) SELECT $1,ARRAY[$2],'Song '||left($1,1),120,60,10,tja.id,audio.id,$3::timestamptz,$3::timestamptz,$4 FROM tja,audio RETURNING id)
 INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SELECT id,'Oni','single',9,'v2:'||repeat('0',64) FROM chart RETURNING id`, source),
 			id, owner, at, status).Scan(&block)
 		if err != nil {

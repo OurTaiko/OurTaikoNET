@@ -87,8 +87,9 @@ func identifiers(nijiiro, official string) (*int32, *string, bool) {
 var uploadFields = []string{"difficultyMakers", "description", "categoryIds", "nijiiroId", "officialId", "title", "subtitle", "bpm", "demoStart", "demoEnd"}
 
 // A new chart also names the co-creators to invite, which an existing one invites from its
-// page, and the event it is entered in (events.go), which only a new chart can be.
-var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds", "eventId")
+// page, the event it is entered in (events.go), which only a chart being published can be, and
+// whether it is published or kept as a draft (status.go).
+var newUploadFields = append(append([]string{}, uploadFields...), "collaboratorIds", "eventId", "status")
 
 // uploadFileFields are the files a chart submission may carry, each at most once.
 var uploadFileFields = []string{"tja", "audio", "cover", "bgimage", "movie", "lyrics"}
@@ -301,8 +302,16 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	event, eventAccounts, ok := s.uploadEvent(w, r, fields["eventId"], key, u.User)
+	draft, ok := uploadDraft(w, fields["status"])
 	if !ok {
+		return
+	}
+	if draft && fields["eventId"] != "" {
+		problem(w, 422, "EVENT_INVALID", draftEventMessage)
+		return
+	}
+	event, eventAccounts, e := s.entryEvent(r.Context(), fields["eventId"], key, u.User)
+	if answered(w, e) {
 		return
 	}
 	tf, af, cf, mv, bg, lf := files["tja"], files["audio"], files["cover"], files["movie"], files["bgimage"], files["lyrics"]
@@ -311,7 +320,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			problem(w, 422, "EVENT_INVALID", "没有谱面文件的乐曲不能参加活动")
 			return
 		}
-		s.createSong(w, r, u, key, fields, cf, categoryIDs, flags, nijiiroID, officialID, collaborators)
+		s.createSong(w, r, u, key, fields, cf, categoryIDs, flags, nijiiroID, officialID, collaborators, draft)
 		return
 	}
 	if tf == nil || af == nil {
@@ -372,12 +381,15 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if len(collaborators) > 0 {
 		parts = append(parts, "collaborators", strings.Join(collaborators, ","))
 	}
-	// So do requests that enter no event.
+	// So do requests that enter no event, and those that publish.
 	if event != "" {
 		parts = append(parts, "event", event)
 	}
+	if draft {
+		parts = append(parts, "draft")
+	}
 	job := &uploadJob{
-		event: event, eventAccounts: eventAccounts,
+		event: event, eventAccounts: eventAccounts, draft: draft,
 		user: u.User.ID, key: key, dir: dir, tja: tf, audio: af, cover: cf, background: bg, movie: mv, lyricFile: lf, lyrics: lyrics, normalized: data, meta: meta,
 		description: description, flags: flags, nijiiroID: nijiiroID, officialID: officialID, fields: fields, keepMovie: keepMovie, keepBackground: keepBackground, collaborators: collaborators,
 		// RFC 7240: the client asks not to wait for processing.

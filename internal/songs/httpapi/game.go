@@ -91,7 +91,7 @@ func (s *Server) gameCatalog(ctx context.Context, _ *struct{}) (*operations.Answ
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, chartSelect+` WHERE `+gameChart+` ORDER BY c.created_at DESC,c.id DESC`)
+	rows, err := tx.Query(ctx, chartSelect+` WHERE `+gameChart+` ORDER BY c.published_at DESC,c.id DESC`)
 	if err != nil {
 		return nil, err
 	}

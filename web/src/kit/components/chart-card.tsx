@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import type { ChartBase, Difficulty } from '../api/types'
 import { chartText } from '../chart-language'
+import { ChartStatusBadge } from '../chart-status'
 import { i18n } from '../i18n'
 import { coverSource } from '../cover'
 import { CoverCategories } from '../categories'
@@ -68,6 +69,8 @@ export function ChartCard({
           <h3 className="font-bold text-sm leading-snug" title={text.title}>
             <ScrollingText>{text.title}</ScrollingText>
           </h3>
+          {/* Only its owners and the managers find a chart that is not published. */}
+          <ChartStatusBadge status={chart.status} />
           <p className="h-4 text-muted-foreground text-xs truncate" title={text.subtitle}>
             {text.subtitle}
           </p>

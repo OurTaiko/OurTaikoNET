@@ -19,18 +19,21 @@ import (
 	"ourtaiko.dev/net/internal/kit/video"
 )
 
-// publishedFile resolves one file role of a published chart. It does not read the whole
-// chart: a player asks here on every seek, and the uploader lookup a full read makes would
-// make playback wait for an unrelated service.
-func (s *Server) publishedFile(w http.ResponseWriter, r *http.Request, column string) (key, name, digest string, ok bool) {
+// readableFile resolves one file role of a chart the request may read (mayRead). It does not
+// read the whole chart: a player asks here on every seek, and the uploader lookup a full read
+// makes would make playback wait for an unrelated service.
+func (s *Server) readableFile(w http.ResponseWriter, r *http.Request, column string) (key, name, digest string, ok bool) {
 	var stored struct{ key, name, digest *string }
-	err := s.DB.QueryRow(r.Context(), `SELECT f.storage_key,f.original_filename,f.sha256 FROM charts c LEFT JOIN chart_resources f ON f.id=c.`+column+` WHERE c.id=$1 AND `+publishedChart, r.PathValue("id")).Scan(&stored.key, &stored.name, &stored.digest)
+	var c Chart
+	err := s.DB.QueryRow(r.Context(), `SELECT c.status,c.owner_ids,f.storage_key,f.original_filename,f.sha256 FROM charts c LEFT JOIN chart_resources f ON f.id=c.`+column+` WHERE c.id=$1 AND `+liveChart, r.PathValue("id")).Scan(&c.Status, &c.OwnerIDs, &stored.key, &stored.name, &stored.digest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
 		return "", "", "", false
 	}
-	if err != nil {
-		internal(w, err)
+	if err == nil {
+		err = s.readable(r, c)
+	}
+	if answered(w, err) {
 		return "", "", "", false
 	}
 	if stored.key == nil {
@@ -77,21 +80,21 @@ func (s *Server) serveObject(w http.ResponseWriter, r *http.Request, key, name, 
 }
 
 func (s *Server) downloadTJA(w http.ResponseWriter, r *http.Request) {
-	if key, name, digest, ok := s.publishedFile(w, r, "tja_file"); ok {
+	if key, name, digest, ok := s.readableFile(w, r, "tja_file"); ok {
 		s.serveObject(w, r, key, name, digest, "application/octet-stream", "attachment")
 	}
 }
 
 // streamMovie sends the chart's background movie (BGMOVIE).
 func (s *Server) streamMovie(w http.ResponseWriter, r *http.Request) {
-	if key, _, digest, ok := s.publishedFile(w, r, "movie_file"); ok {
+	if key, _, digest, ok := s.readableFile(w, r, "movie_file"); ok {
 		s.serveObject(w, r, key, digest+"."+video.Extension, digest, video.MediaType, "inline")
 	}
 }
 
 // streamBackground sends the chart's background image (BGIMAGE).
 func (s *Server) streamBackground(w http.ResponseWriter, r *http.Request) {
-	if key, _, digest, ok := s.publishedFile(w, r, "bgimage_file"); ok {
+	if key, _, digest, ok := s.readableFile(w, r, "bgimage_file"); ok {
 		s.serveObject(w, r, key, digest+".webp", digest, "image/webp", "inline")
 	}
 }
@@ -102,14 +105,14 @@ const lyricsMediaType = "text/plain; charset=utf-8"
 // streamLyrics sends the chart's lyric file (LYRICS) under its stored name, whose extension
 // says its format.
 func (s *Server) streamLyrics(w http.ResponseWriter, r *http.Request) {
-	if key, name, digest, ok := s.publishedFile(w, r, "lyric_file"); ok {
+	if key, name, digest, ok := s.readableFile(w, r, "lyric_file"); ok {
 		s.serveObject(w, r, key, digest+filepath.Ext(name), digest, lyricsMediaType, "inline")
 	}
 }
 
 // streamPreview sends the game's song-select preview clip.
 func (s *Server) streamPreview(w http.ResponseWriter, r *http.Request) {
-	if key, _, digest, ok := s.publishedFile(w, r, "preview_file"); ok {
+	if key, _, digest, ok := s.readableFile(w, r, "preview_file"); ok {
 		s.serveObject(w, r, key, "preview.ogg", digest, "audio/ogg", "inline")
 	}
 }
@@ -119,13 +122,15 @@ func (s *Server) streamPreview(w http.ResponseWriter, r *http.Request) {
 // go in under the names the stored TJA declares; a file awaiting rekeying still declares its
 // uploaded name.
 func (s *Server) downloadPackage(w http.ResponseWriter, r *http.Request) {
-	c, e := s.readChart(s.DB.QueryRow(r.Context(), chartSelect+` WHERE c.id=$1 AND `+publishedChart, r.PathValue("id")))
+	c, e := s.readChart(s.DB.QueryRow(r.Context(), chartSelect+` WHERE c.id=$1 AND `+liveChart, r.PathValue("id")))
 	if errors.Is(e, pgx.ErrNoRows) {
 		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
 		return
 	}
-	if e != nil {
-		internal(w, e)
+	if e == nil {
+		e = s.readable(r, c)
+	}
+	if answered(w, e) {
 		return
 	}
 	if !c.HasFiles {

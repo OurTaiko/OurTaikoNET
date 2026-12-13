@@ -32,6 +32,7 @@ func (s *Server) Operations(api huma.API) {
 	s.eventOperations(api)
 	s.categoryOperations(api)
 	s.chartOperations(api)
+	s.statusOperations(api)
 	operations.Register(api, huma.Operation{
 		OperationID: "getUploadRules",
 		Method:      http.MethodGet,

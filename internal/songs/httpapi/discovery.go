@@ -134,7 +134,7 @@ func (f discoveryFilters) match(args *[]any, viewer string) (where, block string
 		where += " AND c.duration>0" + bounds("floor(c.duration)", f.minDuration, f.maxDuration)
 	}
 	if f.recent != "" {
-		where += " AND c.created_at>=now()-interval '" + recentSpans[f.recent] + "'"
+		where += " AND c.published_at>=now()-interval '" + recentSpans[f.recent] + "'"
 	}
 	if f.following {
 		where += ` AND EXISTS(SELECT 1 FROM net.follows fw WHERE fw.follower_id=` + bind(viewer) + ` AND fw.followee_id=ANY(c.owner_ids))`
