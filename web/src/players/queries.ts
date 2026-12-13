@@ -32,6 +32,7 @@ import type {
   TitleParts,
   VisitReport,
 } from '@players/api/types'
+import type { GameSettings } from '@players/game-settings'
 import { sourceApi } from '@players/components/song-tile'
 import { forgetDonCatalog, readDonCatalog } from '@players/don-catalog'
 import { withTotals, type ProfileAnswer } from '@players/profile-totals'
@@ -66,6 +67,7 @@ export const playerKeys = {
   titles: () => [...playerKeys.all(), 'titles'] as const,
   titleParts: () => [...playerKeys.all(), 'title-parts'] as const,
   myTitles: () => [...playerKeys.all(), 'my-titles'] as const,
+  myGameSettings: () => [...playerKeys.all(), 'my-game-settings'] as const,
   adminTitles: () => [...playerKeys.all(), 'admin-titles'] as const,
   reviews: (status: 'pending' | 'decided', page: number) =>
     [...playerKeys.all(), 'title-reviews', status, page] as const,
@@ -170,6 +172,15 @@ export const playerQueries = {
     queryOptions({
       queryKey: playerKeys.myTitles(),
       queryFn: ({ signal }) => api<MyTitles>(endpoints.myTitles, { signal }),
+    }),
+  /** The signed-in player's own game settings; one they have not set is absent. */
+  myGameSettings: () =>
+    queryOptions({
+      queryKey: playerKeys.myGameSettings(),
+      queryFn: ({ signal }) =>
+        api<{ settings: GameSettings }>(endpoints.myGameSettings, { signal }).then(
+          (answer) => answer.settings,
+        ),
     }),
   /** Every title there is, private ones too, for the title managers. */
   adminTitles: () =>

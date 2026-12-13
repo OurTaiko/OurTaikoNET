@@ -17,6 +17,8 @@ export const endpoints = {
   adminDonItems: `${API_ROOT}/admin/don/items`,
   adminDonRules: (part: string, id: number) => `${API_ROOT}/admin/don/items/${part}/${id}/rules`,
   myDon: `${API_ROOT}/me/don`,
+  // The player's own game settings, which the game reads: all of them (GET), some of them (PATCH).
+  myGameSettings: `${API_ROOT}/me/game-settings`,
   userDon: (id: string) => `${API_ROOT}/users/${id}/don`,
   titles: `${API_ROOT}/titles`,
   // The parts titles are made of and the looks to start from.
