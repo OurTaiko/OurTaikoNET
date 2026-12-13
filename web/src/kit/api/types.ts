@@ -130,6 +130,11 @@ export type ChartVersion = {
   scoresReset: boolean
   createdAt: string
 }
+/**
+ * What a chart is (README, "A chart's status"): only a published one is on show; its owners and
+ * the source's managers still find the others.
+ */
+export type ChartStatus = 'published' | 'draft' | 'hidden' | 'hidden-by-admin'
 export type ChartBase = {
   /** 32 lowercase hex digits. */
   id: string
@@ -161,7 +166,11 @@ export type ChartBase = {
   author: string
   authorAvatarPath?: string
   description: string
+  /** When it was uploaded. */
   createdAt: string
+  /** When it was first published; null for a draft. */
+  publishedAt: string | null
+  status: ChartStatus
   /** When the chart or anything about it last changed (votes, comments, files, blocks). */
   updateAt: string
   duration: number

@@ -182,6 +182,14 @@ A chart may carry one lyric file, which the game shows during play (`0044_chart_
 
 The chart's JSON gives `lyricsHash`, `lyricsSize` and `lyricsFormat` (the extension), `GET /charts/{id}/lyrics` sends the file as `text/plain; charset=utf-8`, the resource list (`/charts/{id}/resources`) has `lyrics` with `format`, which a client reads it by (an address given in version 1's resource list may end in `/lyrics`), and the package (`/download` and the website's archive) holds it under the name the stored TJA gives.
 
+## A chart's status
+
+A chart is `published`, a `draft`, `hidden`, `hidden-by-admin` or `deleted` (`charts.status`, migration `0051_chart_drafts`; `internal/songs/httpapi/status.go`). Only a published chart is on show: every reader of the site and the game asks for `netdb.PublishedChart`, so a chart that is not published has no place in any list, search, catalog, leaderboard, playlist, tag or category count, total or rule, takes no score, vote or comment, and its page, files and versions answer 404 `CHART_NOT_FOUND`, as for one that does not exist. Its owners (its collaborators too) and the source's managers are the exception, on the website only (`mayRead`): they read its page, files and versions, find it in `GET /me/charts?status=draft|hidden|hidden-by-admin|all` (without `status`, the published ones as before), and change it as any other (`netdb.LiveChart`, every status but deleted). A notice about it stays shown to its owners and to whoever is invited to become one. A chart that is not published still holds its Nijiiro ID, its event entry and its content against a duplicate upload.
+
+- **Draft.** An upload with the form field `status=draft` (`published`, or none, publishes) is kept as a draft: checked as any upload, never on show, and entered in no event (422 `EVENT_INVALID` with `eventId`). `published_at` is when a chart was first published, NULL for a draft; the chart list's newest-first orders, the `recent` filter, the game's catalog and the site's latest uploads go by it, so a draft is new when it is published.
+- **Changing it.** `PUT …/charts/{id}/status` `{"status": "published" | "hidden" | "hidden-by-admin", "eventId"?}`, for the chart's owners and the source's managers. `published` publishes a draft (the uploader's followers are told then, and with `eventId` an owner enters it in an event, judged as an upload's) or brings back a hidden chart; `hidden` withdraws a published chart from show; `hidden-by-admin` is a manager's: only a manager changes such a chart's status again (403 `FORBIDDEN` to its owners). A draft is only published (409 `CHART_STATUS_INVALID`), and nothing goes back to being a draft. To whoever may not change it, a chart that is not published is 404.
+- **Before.** `hidden` was in the constraint since the baseline: Fanmade's old server withdrew the songs that had a Tower or 段位 course so. `0051` made them `hidden-by-admin`, so their owners now find them, marked, and only a manager brings one back.
+
 ## Deleting a chart
 
 `DELETE …/charts/{id}`, for the chart's owners (its collaborators too) and the source's managers, only sets `charts.status` to `deleted`. Every reader shows `published` charts alone (`netdb.PublishedChart`), so the chart, its leaderboard, the plays on it, its comments and notices are gone from the site and the game, it counts for no one's totals or rules, a 段位 course with it says the song is unavailable, and its uploader may enter an event again. Nothing else changes: its files, scores, replays, comments, votes, places in playlists and event entry stay, for good. It gives up its Nijiiro ID (the unique index `charts_nijiiro_id` leaves deleted charts out, migration `0047_kept_deleted_charts`). The files' own addresses at the storage keep answering whoever has them.
@@ -189,11 +197,11 @@ The chart's JSON gives `lyricsHash`, `lyricsSize` and `lyricsFormat` (the extens
 There is no route to bring a chart back: an administrator does it in the database, in the source's schema (`fanmade` or `official`). `update_at` is when it was deleted, unless something touched it since.
 
 ```sql
-SELECT id, title, owner_ids, update_at FROM fanmade.charts WHERE status = 'deleted' ORDER BY update_at DESC;
+SELECT id, title, owner_ids, published_at, update_at FROM fanmade.charts WHERE status = 'deleted' ORDER BY update_at DESC;
 UPDATE fanmade.charts SET status = 'published' WHERE id = '<id>' AND status = 'deleted';
 ```
 
-All of it is there again at once. Two things to look at: the update is refused (`charts_nijiiro_id`) when another chart has taken its Nijiiro ID, until its `nijiiro_id` is set to NULL; and when its uploader has meanwhile entered another chart in an event that takes one of each, one of the two rows of `chart_events` has to be deleted by hand.
+All of it is there again at once. A chart deleted as a draft (`published_at` NULL) comes back as a draft (`status = 'draft'`; the constraint `charts_published_at` refuses `published`), and one that was hidden is best brought back hidden, as it was. Two things to look at: the update is refused (`charts_nijiiro_id`) when another chart has taken its Nijiiro ID, until its `nijiiro_id` is set to NULL; and when its uploader has meanwhile entered another chart in an event that takes one of each, one of the two rows of `chart_events` has to be deleted by hand.
 
 ## Fanmade's categories
 

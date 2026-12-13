@@ -267,7 +267,7 @@ function ChartEditor({
         chart.id,
         true,
       )
-      if ('status' in updated) throw new Error(t('messages.requestFailed'))
+      if (updated.status === 'processing') throw new Error(t('messages.requestFailed'))
       requestKey.current = createRequestKey()
       attempted.current = ''
       setChart(updated)

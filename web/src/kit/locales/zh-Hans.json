@@ -502,7 +502,9 @@
     "DAN_CODE_INVALID": "段位码需为 6 位大写字母或数字。",
     "EVENT_NOT_FOUND": "活动不存在。",
     "EVENT_EXISTS": "已经有这个 ID 的活动。",
-    "EVENT_HAS_ENTRIES": "已经有谱面参与的活动不能删除。"
+    "EVENT_HAS_ENTRIES": "已经有谱面参与的活动不能删除。",
+    "STATUS_INVALID": "谱面状态无效",
+    "CHART_STATUS_INVALID": "草稿只能发布"
   },
   "interactions": {
     "upvote": "赞",
@@ -1430,5 +1432,48 @@
     "entrantAt": "参与时间",
     "entrantHidden": "已隐藏",
     "downloadEntrants": "下载 CSV"
+  },
+  "chartStatus": {
+    "all": "全部",
+    "published": "已发布",
+    "draft": "草稿",
+    "hidden": "已隐藏",
+    "hidden-by-admin": "管理员隐藏",
+    "filter": "按状态筛选",
+    "title": {
+      "draft": "这是一份草稿",
+      "hidden": "这份谱面已隐藏",
+      "hidden-by-admin": "这份谱面已被管理员隐藏"
+    },
+    "notice": {
+      "draft": "只有所有者和管理员能看到它，游戏里也找不到。完成后发布，它就会出现在谱面列表和游戏里。",
+      "hidden": "只有所有者和管理员能看到它。成绩、评论和收藏都还在，恢复后会原样回来。",
+      "hidden-by-admin": "只有所有者和管理员能看到它，成绩、评论和收藏都还在。"
+    },
+    "askManager": "需要恢复的话，请联系管理员。",
+    "move": {
+      "published": "发布",
+      "hidden": "隐藏谱面",
+      "hidden-by-admin": "以管理员身份隐藏"
+    },
+    "ask": {
+      "published": "发布这份谱面？",
+      "hidden": "隐藏这份谱面？",
+      "hidden-by-admin": "以管理员身份隐藏这份谱面？"
+    },
+    "explain": {
+      "published": "发布后，所有人都能在谱面列表和游戏里看到它。草稿发布后不能再变回草稿，但随时可以隐藏。",
+      "hidden": "隐藏后，只有所有者和管理员能看到它，游戏里也找不到。成绩、评论和收藏都会保留，之后可以恢复。",
+      "hidden-by-admin": "隐藏后，只有所有者和管理员能看到它，并且只有管理员能恢复。成绩、评论和收藏都会保留。"
+    },
+    "done": {
+      "published": "谱面已发布",
+      "hidden": "谱面已隐藏",
+      "hidden-by-admin": "谱面已由管理员隐藏"
+    },
+    "saveDraft": "保存为草稿",
+    "draftSaved": "草稿已保存，只有你和管理员能看到它",
+    "draftHint": "草稿只有你和管理员能看到，完成后在谱面页面发布。",
+    "draftNoEvent": "草稿不能参加活动，发布时请直接上传并选择活动。"
   }
 }

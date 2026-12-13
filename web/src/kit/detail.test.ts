@@ -17,7 +17,7 @@ vi.mock('./comments', async (load) => ({
   CommentSection: () => null,
 }))
 
-function detail(description: string, rated: boolean, owner: boolean) {
+function detail(description: string, rated: boolean, owner: boolean, status = 'published') {
   setArea('fanmade')
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
   const constants = rated
@@ -43,6 +43,8 @@ function detail(description: string, rated: boolean, owner: boolean) {
     ownerId: 'owner',
     owners: [],
     createdAt: '2026-12-01',
+    publishedAt: status === 'draft' ? null : '2026-12-01',
+    status,
     updateAt: '2026-12-01',
     categoryIds: [],
     upvotes: 0,
@@ -114,4 +116,22 @@ it("puts the difficulties and constants before the chart's facts", () => {
   expect(at('>' + i18n.t('constants.title') + '</h2>')).toBeLessThan(
     at('id="chart-information-heading"'),
   )
+})
+
+it('tells the owner of a chart not on show what it is, and what they may do with it', () => {
+  const button = (key: Parameters<typeof i18n.t>[0]) => '>' + i18n.t(key) + '</button>'
+  const draft = detail('', false, true, 'draft')
+  expect(draft).toContain('data-testid="chart-status-notice"')
+  expect(draft).toContain(i18n.t('chartStatus.title.draft'))
+  expect(draft).toContain(button('chartStatus.move.published'))
+  expect(draft).not.toContain(button('chartStatus.move.hidden'))
+  // Hidden by a manager: only a manager brings it back.
+  const locked = detail('', false, true, 'hidden-by-admin')
+  expect(locked).toContain(i18n.t('chartStatus.askManager'))
+  expect(locked).not.toContain(button('chartStatus.move.published'))
+  // Published: no notice, and hiding it is among what its owner manages.
+  const shown = detail('', false, true)
+  expect(shown).not.toContain('data-testid="chart-status-notice"')
+  expect(shown).toContain(button('chartStatus.move.hidden'))
+  expect(shown).not.toContain(button('chartStatus.move.hidden-by-admin'))
 })

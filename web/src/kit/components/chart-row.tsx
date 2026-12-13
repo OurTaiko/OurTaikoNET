@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowFatUpIcon } from '@phosphor-icons/react'
 import type { ChartBase } from '../api/types'
 import { chartText } from '../chart-language'
+import { ChartStatusBadge } from '../chart-status'
 import { supportsChart } from '../courses'
 import { coverSource } from '../cover'
 import { formatConstant } from '../difficulty-constants'
@@ -41,8 +42,11 @@ export function ChartRow({ chart }: { chart: ChartBase & { hasFiles?: boolean } 
         className="size-12 shrink-0 rounded-[10px]"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold" title={text.title}>
-          {text.title}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-bold" title={text.title}>
+            {text.title}
+          </span>
+          <ChartStatusBadge status={chart.status} />
         </span>
         <span className="block truncate text-xs text-muted-foreground">
           {text.subtitle || chart.maker}

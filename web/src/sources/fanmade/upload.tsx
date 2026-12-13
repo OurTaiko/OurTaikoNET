@@ -1,5 +1,6 @@
 import { isChartOwner } from '@sitekit/chart-owners'
 import { chartText } from '@sitekit/chart-language'
+import { sentAsDraft } from '@sitekit/chart-status'
 import { i18n } from '@sitekit/i18n'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@sitekit/components/ui/tabs'
@@ -344,9 +345,9 @@ export function UploadPage({
     e.preventDefault()
     if (!tja || !metadata || busy || !!imageError || !validPreview()) return
     if (existing) void startReview()
-    else void save()
+    else void save(new Set(), '', sentAsDraft(e))
   }
-  const save = async (kept = new Set<string>(), note = '') => {
+  const save = async (kept = new Set<string>(), note = '', draft = false) => {
     if (!tja || (!audio && !existing) || !metadata || busy || !validPreview()) return
     const review = reviewing
     setReviewing(null)
@@ -373,7 +374,7 @@ export function UploadPage({
               })),
             }
       // Other choices are a different request; the same choices retry the last one.
-      const choices = [...kept].sort().join(',') + '\n' + note
+      const choices = [...kept].sort().join(',') + '\n' + note + (draft ? '\ndraft' : '')
       if (choices !== attemptedKeep.current) requestKey.current = createRequestKey()
       attemptedKeep.current = choices
       const form = new FormData()
@@ -398,7 +399,8 @@ export function UploadPage({
       form.append('difficultyMakers', JSON.stringify(fields.difficultyMakers))
       if (!existing && collaborators.length)
         form.append('collaboratorIds', JSON.stringify(collaborators.map((user) => user.id)))
-      if (!existing && eventId) form.append('eventId', eventId)
+      if (!existing && draft) form.append('status', 'draft')
+      else if (!existing && eventId) form.append('eventId', eventId)
       const chart = await uploadChart<Chart>(
         form,
         session.csrfToken,
@@ -407,7 +409,7 @@ export function UploadPage({
         setProgress,
         existing?.id,
       )
-      if ('status' in chart) {
+      if (chart.status === 'processing') {
         void chartWritten(existing?.id)
         navigate('/me/charts')
         notify(t('messages.uploadAcceptedResultByNotification'), 'success')
@@ -418,7 +420,9 @@ export function UploadPage({
       notify(
         existing
           ? t('messages.songUpdatedAllPreviousChartsAndScoresHaveBeenDeleted')
-          : t('messages.chartPublished'),
+          : draft
+            ? t('chartStatus.draftSaved')
+            : t('messages.chartPublished'),
         'success',
       )
     } catch (e) {
@@ -913,6 +917,24 @@ export function UploadPage({
                         : t('messages.publishChart')}
                   {!busy && <ArrowRight size={17} />}
                 </Button>
+                {/* Only a new chart is kept as a draft, and a draft enters no event. */}
+                {!existing && (
+                  <Button
+                    type="submit"
+                    data-draft
+                    variant="outline"
+                    size="default"
+                    className="w-full"
+                    disabled={
+                      !metadata || validating || busy || !!imageError || !session.user || !!eventId
+                    }
+                  >
+                    {t('chartStatus.saveDraft')}
+                  </Button>
+                )}
+                {!existing && (
+                  <p>{eventId ? t('chartStatus.draftNoEvent') : t('chartStatus.draftHint')}</p>
+                )}
                 {eventBlock && event && (
                   <div
                     role="alert"

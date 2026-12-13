@@ -3,6 +3,13 @@
 import { PlayerLink } from './components/player-link'
 import { chartOwners, isChartOwner } from './chart-owners'
 import { CollaborationDialog } from './collaborations'
+import {
+  ChartStatusActions,
+  ChartStatusBadge,
+  ChartStatusNotice,
+  myChartStatuses,
+  type MyChartStatus,
+} from './chart-status'
 import { AddToPlaylistDialog } from './playlist-dialogs'
 import { formatLocale, i18n } from './i18n'
 import { chartText } from './chart-language'
@@ -127,12 +134,16 @@ export function Library({
   // is signed in.
   const filters = user ? read : { ...read, played: '', following: '' }
   const matching = { q, owner, ...filters }
+  // The user's own charts are all of theirs not deleted, unless narrowed to one status.
+  const status: MyChartStatus =
+    myChartStatuses.find((value) => value === params.get('status')) ?? 'all'
   const view = useLibraryView()
   const list = useQuery({
     ...chartQueries.list(
       // The rows of the list mode write each chart's constant; the tiles do not.
       {
         ...matching,
+        ...(mine && { status }),
         page,
         pageSize: libraryPageSize,
         ...(view === 'list' && { with: 'constants' }),
@@ -169,7 +180,10 @@ export function Library({
       return next
     })
   const publicSearch = !mine && !owner && !embedded && !!q.trim()
-  const filtered = !!q || Object.entries(filters).some(([key, value]) => key !== 'order' && value)
+  const filtered =
+    !!q ||
+    (mine && status !== 'all') ||
+    Object.entries(filters).some(([key, value]) => key !== 'order' && value)
   return (
     <>
       {!embedded && <PageMeta title={q ? t('messages.searchResults', { query: q }) : undefined} />}
@@ -198,6 +212,26 @@ export function Library({
       })}
       {!mine && !owner && !embedded && (
         <LibraryChannels filters={filters} signedIn={!!user} onChange={update} />
+      )}
+      {mine && (
+        <div
+          role="radiogroup"
+          aria-label={t('chartStatus.filter')}
+          className="flex w-fit flex-wrap gap-0.5 rounded-[18px] bg-muted p-0.5"
+        >
+          {myChartStatuses.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={status === value}
+              onClick={() => update({ status: value === 'all' ? '' : value })}
+              className="h-8 rounded-full px-3 text-sm font-semibold text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-elev-1"
+            >
+              {t(`chartStatus.${value}`)}
+            </button>
+          ))}
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2_span]:text-muted-foreground">
         <h2 className="text-base font-extrabold">
@@ -295,6 +329,7 @@ export function Library({
                 // The search and every filter go; the order and whose charts these are stay.
                 update({
                   q: '',
+                  status: '',
                   ...Object.fromEntries(
                     Object.keys(filters)
                       .filter((key) => key !== 'order')
@@ -664,6 +699,7 @@ export function Detail() {
           className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl"
         >
           {text.title}
+          <ChartStatusBadge status={chart.status} className="ml-3 align-middle" />
         </h1>
         {text.subtitle && (
           <p className="text-muted-foreground wrap-anywhere sm:text-lg">{text.subtitle}</p>
@@ -672,6 +708,7 @@ export function Detail() {
           <p className="text-sm text-muted-foreground wrap-anywhere">{chart.title}</p>
         )}
       </header>
+      <ChartStatusNotice chart={chart} onSaved={(saved) => setChart(saved)} />
       {actionError && <Notice>{actionError}</Notice>}
       {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide. */}
       <div className="@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
@@ -979,6 +1016,11 @@ export function Detail() {
                     </button>
                   </li>
                 )}
+                <ChartStatusActions
+                  chart={chart}
+                  onSaved={(saved) => setChart(saved)}
+                  className={manageItemClassName}
+                />
                 {canManage && (
                   <li>
                     <button

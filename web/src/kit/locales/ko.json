@@ -502,7 +502,9 @@
     "DAN_CODE_INVALID": "단위 코드는 영문 대문자와 숫자 6자리입니다.",
     "EVENT_NOT_FOUND": "없는 이벤트입니다.",
     "EVENT_EXISTS": "이 ID의 이벤트가 이미 있습니다.",
-    "EVENT_HAS_ENTRIES": "채보가 참가한 이벤트는 삭제할 수 없습니다."
+    "EVENT_HAS_ENTRIES": "채보가 참가한 이벤트는 삭제할 수 없습니다.",
+    "STATUS_INVALID": "채보 상태가 올바르지 않습니다",
+    "CHART_STATUS_INVALID": "초안은 공개만 할 수 있습니다"
   },
   "interactions": {
     "upvote": "추천",
@@ -1430,5 +1432,48 @@
     "entrantAt": "참가 시각",
     "entrantHidden": "숨김",
     "downloadEntrants": "CSV 다운로드"
+  },
+  "chartStatus": {
+    "all": "전체",
+    "published": "공개됨",
+    "draft": "초안",
+    "hidden": "숨김",
+    "hidden-by-admin": "관리자 숨김",
+    "filter": "상태로 거르기",
+    "title": {
+      "draft": "초안입니다",
+      "hidden": "숨긴 채보입니다",
+      "hidden-by-admin": "관리자가 숨긴 채보입니다"
+    },
+    "notice": {
+      "draft": "소유자와 관리자만 볼 수 있고 게임에도 나오지 않습니다. 완성되면 공개해서 채보 목록과 게임에 올리세요.",
+      "hidden": "소유자와 관리자만 볼 수 있습니다. 기록, 댓글, 플레이리스트는 그대로 남고 다시 공개하면 돌아옵니다.",
+      "hidden-by-admin": "소유자와 관리자만 볼 수 있습니다. 기록, 댓글, 플레이리스트는 그대로 남습니다."
+    },
+    "askManager": "다시 공개하려면 관리자에게 문의하세요.",
+    "move": {
+      "published": "공개",
+      "hidden": "채보 숨기기",
+      "hidden-by-admin": "관리자로 숨기기"
+    },
+    "ask": {
+      "published": "이 채보를 공개할까요?",
+      "hidden": "이 채보를 숨길까요?",
+      "hidden-by-admin": "관리자로 이 채보를 숨길까요?"
+    },
+    "explain": {
+      "published": "공개하면 누구나 채보 목록과 게임에서 볼 수 있습니다. 공개한 채보는 초안으로 돌릴 수 없지만 언제든 숨길 수 있습니다.",
+      "hidden": "숨기면 소유자와 관리자만 볼 수 있고 게임에도 나오지 않습니다. 기록, 댓글, 플레이리스트는 남고 나중에 다시 공개할 수 있습니다.",
+      "hidden-by-admin": "숨기면 소유자와 관리자만 볼 수 있고 관리자만 다시 공개할 수 있습니다. 기록, 댓글, 플레이리스트는 남습니다."
+    },
+    "done": {
+      "published": "채보를 공개했습니다",
+      "hidden": "채보를 숨겼습니다",
+      "hidden-by-admin": "관리자로 채보를 숨겼습니다"
+    },
+    "saveDraft": "초안으로 저장",
+    "draftSaved": "초안을 저장했습니다. 나와 관리자만 볼 수 있습니다",
+    "draftHint": "초안은 나와 관리자만 볼 수 있습니다. 완성되면 채보 페이지에서 공개하세요.",
+    "draftNoEvent": "초안은 이벤트에 참가할 수 없습니다. 참가하려면 이벤트를 고르고 바로 공개하세요."
   }
 }

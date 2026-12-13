@@ -504,7 +504,9 @@
     "DAN_CODE_INVALID": "A course code is six capital letters or digits.",
     "EVENT_NOT_FOUND": "There is no such event.",
     "EVENT_EXISTS": "An event with this ID already exists.",
-    "EVENT_HAS_ENTRIES": "An event that charts have entered cannot be deleted."
+    "EVENT_HAS_ENTRIES": "An event that charts have entered cannot be deleted.",
+    "STATUS_INVALID": "Invalid chart status",
+    "CHART_STATUS_INVALID": "A draft can only be published"
   },
   "interactions": {
     "upvote": "Upvote",
@@ -1443,5 +1445,48 @@
     "entrantAt": "Entered",
     "entrantHidden": "Hidden",
     "downloadEntrants": "Download CSV"
+  },
+  "chartStatus": {
+    "all": "All",
+    "published": "Published",
+    "draft": "Draft",
+    "hidden": "Hidden",
+    "hidden-by-admin": "Hidden by admin",
+    "filter": "Filter by status",
+    "title": {
+      "draft": "This is a draft",
+      "hidden": "This chart is hidden",
+      "hidden-by-admin": "This chart was hidden by an admin"
+    },
+    "notice": {
+      "draft": "Only its owners and the admins can see it, and it is not in the game. Publish it when it is done to put it in the chart list and the game.",
+      "hidden": "Only its owners and the admins can see it. Its scores, comments and playlist places are kept and come back when it is unhidden.",
+      "hidden-by-admin": "Only its owners and the admins can see it. Its scores, comments and playlist places are kept."
+    },
+    "askManager": "Contact an admin to bring it back.",
+    "move": {
+      "published": "Publish",
+      "hidden": "Hide chart",
+      "hidden-by-admin": "Hide as admin"
+    },
+    "ask": {
+      "published": "Publish this chart?",
+      "hidden": "Hide this chart?",
+      "hidden-by-admin": "Hide this chart as an admin?"
+    },
+    "explain": {
+      "published": "Once published, everyone can find it in the chart list and the game. A published chart cannot become a draft again, but it can be hidden at any time.",
+      "hidden": "Once hidden, only its owners and the admins can see it, and it is not in the game. Its scores, comments and playlist places are kept, and it can be brought back.",
+      "hidden-by-admin": "Once hidden, only its owners and the admins can see it, and only an admin can bring it back. Its scores, comments and playlist places are kept."
+    },
+    "done": {
+      "published": "Chart published",
+      "hidden": "Chart hidden",
+      "hidden-by-admin": "Chart hidden by an admin"
+    },
+    "saveDraft": "Save as draft",
+    "draftSaved": "Draft saved; only you and the admins can see it",
+    "draftHint": "Only you and the admins can see a draft. Publish it from its page when it is done.",
+    "draftNoEvent": "A draft cannot enter an event. To enter one, publish the chart with the event chosen."
   }
 }
