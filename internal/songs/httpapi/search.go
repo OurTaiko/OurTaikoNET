@@ -42,7 +42,7 @@ func (s *Server) gameSearch(ctx context.Context, in *searchGameChartsInput) (*op
 	 ORDER BY ($5::text<>'' AND EXISTS(`+matching+`
 	 AND NOT EXISTS(SELECT 1 FROM scores sc WHERE sc.user_id=$5 AND sc.difficulty_id=d.id
 	 AND (sc.is_latest OR NOT EXISTS(SELECT 1 FROM scores cur WHERE cur.user_id=$5 AND cur.difficulty_id=d.id AND cur.is_latest))
-	 AND sc.bad=0 AND (sc.good>0 OR sc.ok>0) AND ($6::text='unfc' OR sc.ok=0)))) DESC, c.created_at DESC,c.id DESC`,
+	 AND sc.bad=0 AND (sc.good>0 OR sc.ok>0) AND ($6::text='unfc' OR sc.ok=0)))) DESC, c.published_at DESC,c.id DESC`,
 		q, keywordNumber(q), course, level, userID, order)
 	if e != nil {
 		return nil, e

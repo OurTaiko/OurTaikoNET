@@ -49,7 +49,12 @@ type Chart struct {
 	// files count too.
 	PlayCount int       `json:"playCount" doc:"How many scores the chart has over all its blocks, including scores of replaced files."`
 	MyVote    int       `json:"myVote" enum:"-1,0,1" doc:"The signed-in viewer's vote; filled only when a single chart is answered to a website session, otherwise 0."`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt" doc:"When the chart was uploaded."`
+	// PublishedAt is when the chart was first published; nil for a draft.
+	PublishedAt *time.Time `json:"publishedAt" nullable:"true" doc:"When the chart was first published; null for a draft."`
+	// Status is what the chart is (status.go): anyone but its owners and the source's managers
+	// only ever finds published ones.
+	Status string "json:\"status\" enum:\"published,draft,hidden,hidden-by-admin\" doc:\"`published`: on show. `draft`: not yet published. `hidden`: withdrawn from show by an owner or a manager. `hidden-by-admin`: withdrawn from show by a manager, and only a manager brings it back. Only a chart's owners and the source's managers ever find one that is not published, on the website only.\""
 	// UpdateAt is when the chart or anything about it last changed.
 	UpdateAt    time.Time `json:"updateAt" doc:"When the chart or anything about it last changed."`
 	Duration    float64   `json:"duration" doc:"Length of the audio in seconds; 0 for a song without files."`
@@ -156,6 +161,10 @@ func audioPreview(c Chart) *AudioPreview {
 
 const publishedChart = netdb.PublishedChart
 
+// liveChart is a chart that is not deleted: what its owners and the source's managers still
+// find and change, whatever its status.
+const liveChart = netdb.LiveChart
+
 // playableChart is a published chart with files: what the game can play.
 const playableChart = publishedChart + ` AND c.tja_file IS NOT NULL`
 
@@ -164,7 +173,7 @@ const slotOrder = `array_position(ARRAY['Easy','Normal','Hard','Oni','Edit'],d.c
 
 // chartSelect reads charts for readChart. A song without files (official source) has empty
 // file fields.
-const chartSelect = `SELECT c.id,c.number_id,c.nijiiro_id,c.official_id,c.owner_ids,c.description,c.created_at,c.update_at,c.duration,c.demo_end,c.category_flags,
+const chartSelect = `SELECT c.id,c.number_id,c.nijiiro_id,c.official_id,c.owner_ids,c.description,c.created_at,c.published_at,c.status,c.update_at,c.duration,c.demo_end,c.category_flags,
  COALESCE(tf.original_filename,''),COALESCE(af.original_filename,''),COALESCE(tf.sha256,''),COALESCE(tf.byte_size,0),COALESCE(af.sha256,''),COALESCE(af.byte_size,0),COALESCE(tf.storage_key,''),COALESCE(af.storage_key,''),
  COALESCE(cf.sha256,''),COALESCE(pf.storage_key,''),
  c.title,c.subtitle,c.bpm,c.offset_seconds,c.demo_start,COALESCE(af.sha256||'.'||af.extension,''),c.title_translations,c.subtitle_translations,
@@ -188,7 +197,7 @@ func (s *Server) readChart(row pgx.Row) (Chart, error) {
 	var difficulties []byte
 	var flags CategoryFlags
 	var coverKey string
-	e := row.Scan(&c.ID, &c.NumberID, &c.NijiiroID, &c.OfficialID, &c.OwnerIDs, &c.Description, &c.CreatedAt, &c.UpdateAt, &c.Duration, &c.DemoEnd, &flags,
+	e := row.Scan(&c.ID, &c.NumberID, &c.NijiiroID, &c.OfficialID, &c.OwnerIDs, &c.Description, &c.CreatedAt, &c.PublishedAt, &c.Status, &c.UpdateAt, &c.Duration, &c.DemoEnd, &flags,
 		&c.TJAName, &c.AudioName, &c.TJAHash, &c.TJASize, &c.AudioHash, &c.AudioSize, &c.TJAKey, &c.AudioKey, &c.CoverHash, &c.PreviewPath,
 		&c.Title, &c.Subtitle, &c.BPM, &c.Offset, &c.DemoStart, &c.Wave, &c.TitleTranslations, &c.SubtitleTranslations, &difficulties,
 		&c.Upvotes, &c.Downvotes, &c.CommentCount, &c.PlayCount, &c.MovieOffset, &c.MovieHash, &c.MovieSize, &c.MovieKey,
@@ -259,9 +268,10 @@ func (s *Server) chart(ctx context.Context, id string) (Chart, error) {
 	return s.chartWhere(ctx, "c.id", id)
 }
 
-// chartWhere reads the published chart whose column (c.id, c.number_id or c.nijiiro_id) is value.
+// chartWhere reads the chart, not deleted, whose column (c.id, c.number_id or c.nijiiro_id) is
+// value, whatever its status: a route that shows it to anyone asks mayRead first.
 func (s *Server) chartWhere(ctx context.Context, column string, value any) (Chart, error) {
-	c, e := s.readChart(s.DB.QueryRow(ctx, chartSelect+` WHERE `+column+`=$1 AND `+publishedChart, value))
+	c, e := s.readChart(s.DB.QueryRow(ctx, chartSelect+` WHERE `+column+`=$1 AND `+liveChart, value))
 	if e == nil {
 		items := []Chart{c}
 		s.chartNames(ctx, items)
@@ -328,16 +338,26 @@ type listChartsResponse struct {
 	PageSize int     `json:"pageSize" doc:"The page size used."`
 }
 
-func (s *Server) list(ctx context.Context, in *listChartsInput) (*operations.Answer[listChartsResponse], error) {
-	return s.search(ctx, &in.ChartFilters, in.Owner)
+// listMyChartsInput is GET /me/charts's: the filters, and which of the user's charts by status.
+type listMyChartsInput struct {
+	Status string "query:\"status\" enum:\"published,draft,hidden,hidden-by-admin,all\" default:\"published\" doc:\"Only the user's charts of this status; `all` for every one that is not deleted.\""
+	ChartFilters
 }
 
-func (s *Server) mine(ctx context.Context, in *ChartFilters) (*operations.Answer[listChartsResponse], error) {
+func (s *Server) list(ctx context.Context, in *listChartsInput) (*operations.Answer[listChartsResponse], error) {
+	return s.search(ctx, &in.ChartFilters, in.Owner, []string{statusPublished})
+}
+
+func (s *Server) mine(ctx context.Context, in *listMyChartsInput) (*operations.Answer[listChartsResponse], error) {
 	u, err := s.user(ctx, false)
 	if err != nil {
 		return nil, err
 	}
-	return s.search(ctx, in, u.User.ID)
+	statuses := []string{in.Status}
+	if in.Status == "all" {
+		statuses = []string{statusPublished, statusDraft, statusHidden, statusHiddenByAdmin}
+	}
+	return s.search(ctx, &in.ChartFilters, u.User.ID, statuses)
 }
 
 // chartOperations declares the source's songs.
@@ -376,12 +396,12 @@ func (s *Server) chartOperations(api huma.API) {
 		Path:        "/charts/{id}",
 		Tags:        []string{"Charts"},
 		Summary:     "Get one chart",
-		Description: "A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer's vote. `{id}` is the chart's ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.",
+		Description: "A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer's vote. `{id}` is the chart's ID, its number ID or, with `by=nijiiro`, its Nijiiro ID. A chart that is not published (a draft, a hidden chart) is found only by its owners and the source's managers, with a website session; to anyone else it does not exist.",
 		Security:    operations.MaybeSession,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The chart"},
 			"400": operations.Problem("`QUERY_INVALID` (`by` is not one of its values)"),
-			"404": operations.Problem("`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)"),
+			"404": operations.Problem("`CHART_NOT_FOUND` (no such chart the caller may read, or `{id}` does not have the form `by` asks for)"),
 		},
 	}, s.detail)
 	operations.Register(api, huma.Operation{
@@ -404,7 +424,7 @@ func (s *Server) chartOperations(api huma.API) {
 		Path:        "/me/charts",
 		Tags:        []string{"Charts"},
 		Summary:     "List the signed-in user's charts",
-		Description: "The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.",
+		Description: "The charts the signed-in user is an owner of, the published ones unless `status` says otherwise. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer; a draft, which was never published, comes first in the newest-first orders.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "One page of the user's charts"},
 			"400": operations.Problem("`QUERY_INVALID` (as on `GET /sources/{source}/charts`)"),
@@ -428,7 +448,8 @@ func init() {
 // and what the viewer has yet to do on the same block (discoveryFilters), whether it has a
 // Nijiiro ID, and whether it has files. Every filter and order is there on both sources; which
 // of them a source's website offers is the website's business.
-func (s *Server) search(ctx context.Context, in *ChartFilters, owner string) (*operations.Answer[listChartsResponse], error) {
+// statuses are the statuses of the charts listed: published alone, but for an owner's own list.
+func (s *Server) search(ctx context.Context, in *ChartFilters, owner string, statuses []string) (*operations.Answer[listChartsResponse], error) {
 	invalid := func(message string) error { return web.NewProblem(http.StatusBadRequest, "QUERY_INVALID", message) }
 	q := strings.TrimSpace(in.Q)
 	if len(q) > 200 {
@@ -473,9 +494,9 @@ func (s *Server) search(ctx context.Context, in *ChartFilters, owner string) (*o
 			return nil, errSignIn
 		}
 	}
-	args := []any{q, owner, int(flag), course, level, mapped, keywordNumber(q), files, tag, event}
+	args := []any{q, owner, int(flag), course, level, mapped, keywordNumber(q), files, tag, event, statuses}
 	discovery, block := filters.match(&args, viewer)
-	ordering := ` ORDER BY c.created_at DESC,c.id DESC`
+	ordering := ` ORDER BY c.published_at DESC,c.id DESC`
 	switch in.Order {
 	case "", "default":
 	case "nijiiro":
@@ -491,23 +512,23 @@ func (s *Server) search(ctx context.Context, in *ChartFilters, owner string) (*o
 	// Reddit's "hot" at this site's pace: the upvotes count logarithmically against age, so every
 	// tenfold (9 upvotes over none) keeps a chart as high as one a week newer.
 	case "hot":
-		ordering = ` ORDER BY log(1+` + chartScoreSQL + `)+extract(epoch FROM c.created_at)/604800 DESC,c.created_at DESC,c.id DESC`
+		ordering = ` ORDER BY log(1+` + chartScoreSQL + `)+extract(epoch FROM COALESCE(c.published_at,c.created_at))/604800 DESC,c.published_at DESC,c.id DESC`
 	case "top":
-		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
+		ordering = ` ORDER BY ` + chartScoreSQL + ` DESC,c.published_at DESC,c.id DESC`
 	case "comments":
-		ordering = ` ORDER BY COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0) DESC,c.created_at DESC,c.id DESC`
+		ordering = ` ORDER BY COALESCE((SELECT comment_count FROM chart_stats WHERE chart_id=c.id),0) DESC,c.published_at DESC,c.id DESC`
 	// For a search by name: a chart named exactly as the keyword first, then one whose name
 	// begins with it, in the origin title or any translation; the most liked first among equals.
 	case "relevance":
 		const names = `(SELECT c.title AS name UNION ALL SELECT t.value FROM jsonb_each_text(c.title_translations) t)`
 		ordering = ` ORDER BY CASE WHEN $1='' THEN 0
  WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE lower(n.name)=lower($1)) THEN 0
- WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE starts_with(lower(n.name),lower($1))) THEN 1 ELSE 2 END,` + chartScoreSQL + ` DESC,c.created_at DESC,c.id DESC`
+ WHEN EXISTS(SELECT 1 FROM ` + names + ` n WHERE starts_with(lower(n.name),lower($1))) THEN 1 ELSE 2 END,` + chartScoreSQL + ` DESC,c.published_at DESC,c.id DESC`
 	// A fresh draw each time: for picking a chart, not for paging through them.
 	case "random":
 		ordering = ` ORDER BY random()`
 	}
-	where := ` WHERE ` + publishedChart + ` AND ` + keywordClause("$1", "$7") + `
+	where := ` WHERE c.status=ANY($11::text[]) AND ` + keywordClause("$1", "$7") + `
  AND ($2='' OR c.owner_ids @> ARRAY[$2::text])
  AND ($3::int=0 OR (c.category_flags & $3::int)<>0)
  AND ($6='' OR (c.nijiiro_id IS NOT NULL)=($6='yes'))
@@ -583,6 +604,9 @@ func (s *Server) detail(ctx context.Context, in *getChartInput) (*operations.Ans
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, errChartGone
 	}
+	if e == nil {
+		e = s.readable(operations.Request(ctx), c)
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -650,8 +674,18 @@ func canManage(u User, c Chart) bool {
 	return u.IsAdmin || c.hasOwner(u.ID)
 }
 
-// managed answers a request to change a chart: the signed-in user and the published chart
-// the path names, when the user may manage it.
+// notManaged is how a change of chart c is refused to someone who may not manage it: FORBIDDEN
+// with message when they can see the chart, and CHART_NOT_FOUND, as if there were none, when it
+// is not published.
+func notManaged(c Chart, message string) error {
+	if c.Status != statusPublished {
+		return errChartGone
+	}
+	return web.NewProblem(http.StatusForbidden, "FORBIDDEN", message)
+}
+
+// managed answers a request to change a chart: the signed-in user and the chart the path names,
+// whatever its status, when the user may manage it.
 func (s *Server) managed(w http.ResponseWriter, r *http.Request) (session, Chart, bool) {
 	u, c, e := s.managedChart(r, r.PathValue("id"))
 	return u, c, !answered(w, e)
@@ -668,7 +702,7 @@ func (s *Server) managedChart(r *http.Request, id string) (session, Chart, error
 		return u, c, errChartGone
 	}
 	if e == nil && !canManage(u.User, c) {
-		e = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "只有所有者或管理员可以修改谱面")
+		e = notManaged(c, "只有所有者或管理员可以修改谱面")
 	}
 	return u, c, e
 }
@@ -690,10 +724,10 @@ func (s *Server) remove(ctx context.Context, in *ChartRef) (*operations.Answer[o
 		return nil, e
 	}
 	if !canManage(u.User, c) {
-		return nil, web.NewProblem(403, "FORBIDDEN", "只有所有者或管理员可以删除谱面")
+		return nil, notManaged(c, "只有所有者或管理员可以删除谱面")
 	}
 	// The row lock waits for a score being submitted, which holds the row FOR SHARE.
-	tag, e := s.DB.Exec(ctx, `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+publishedChart, c.ID)
+	tag, e := s.DB.Exec(ctx, `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+liveChart, c.ID)
 	if e != nil {
 		return nil, e
 	}

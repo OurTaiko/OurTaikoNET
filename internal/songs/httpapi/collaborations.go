@@ -44,7 +44,7 @@ func (s *Server) listCollaborations(ctx context.Context, in *ChartRef) (*operati
 		return nil, err
 	}
 	var owners []string
-	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart, in.ID).Scan(&owners)
+	e := s.DB.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
@@ -256,7 +256,7 @@ func (s *Server) inviteCollaborator(ctx context.Context, in *inviteChartCollabor
 	}
 	defer tx.Rollback(ctx)
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
@@ -320,7 +320,7 @@ func (s *Server) revokeCollaboration(ctx context.Context, in *revokeChartCollabo
 	defer tx.Rollback(ctx)
 	// The chart lock serializes this with the recipient accepting.
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
@@ -392,7 +392,7 @@ func (s *Server) respondCollaboration(ctx context.Context, in *respondToCollabor
 		return nil, e
 	}
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, chartID).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart+` FOR UPDATE`, chartID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}
@@ -460,7 +460,7 @@ func (s *Server) leaveChart(ctx context.Context, in *ChartRef) (*operations.Answ
 	// The chart lock serializes this with invitations being accepted and with
 	// other owners leaving, so two owners cannot both leave a chart of two.
 	var owners []string
-	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, in.ID).Scan(&owners)
+	e = tx.QueryRow(ctx, `SELECT owner_ids FROM charts c WHERE c.id=$1 AND `+liveChart+` FOR UPDATE`, in.ID).Scan(&owners)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "作品不存在")
 	}

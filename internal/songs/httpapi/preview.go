@@ -31,7 +31,7 @@ func (s *Server) refreshPreview(parent context.Context, id string, source string
 	var start, end, duration float64
 	var previous *int64
 	err = tx.QueryRow(ctx, `SELECT r.storage_key,r.sha256,r.byte_size,c.demo_start,c.demo_end,c.duration,c.preview_file FROM charts c JOIN chart_resources r ON r.id=c.audio_file
- WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE OF c`, id).Scan(&audioKey, &audioSHA, &audioSize, &start, &end, &duration, &previous)
+ WHERE c.id=$1 AND `+liveChart+` FOR UPDATE OF c`, id).Scan(&audioKey, &audioSHA, &audioSize, &start, &end, &duration, &previous)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -88,10 +88,10 @@ func (s *Server) previewAfter(ctx context.Context, id string, source string) {
 	}
 }
 
-// BackfillPreviews cuts the clip of every published chart with files that has none,
+// BackfillPreviews cuts the clip of every chart with files that has none and is not deleted,
 // oldest first; a failure is logged and retried on the next pass.
 func (s *Server) BackfillPreviews(ctx context.Context) error {
-	rows, err := s.DB.Query(ctx, `SELECT c.id FROM charts c WHERE `+publishedChart+` AND c.audio_file IS NOT NULL AND c.preview_file IS NULL ORDER BY c.created_at,c.id`)
+	rows, err := s.DB.Query(ctx, `SELECT c.id FROM charts c WHERE `+liveChart+` AND c.audio_file IS NOT NULL AND c.preview_file IS NULL ORDER BY c.created_at,c.id`)
 	if err != nil {
 		return err
 	}

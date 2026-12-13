@@ -128,7 +128,7 @@ func TestCategoriesFlow(t *testing.T) {
 	}
 	// Deliberately disagree with ID order and include a timestamp tie.
 	sort.Strings(defaultIDs)
-	if _, err = pool.Exec(ctx, `UPDATE charts SET created_at=CASE WHEN id=$1 THEN '2024-01-01'::timestamptz WHEN id=$2 THEN '2020-01-01'::timestamptz ELSE '2022-01-01'::timestamptz END`, c.ID, defaultIDs[1]); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE charts SET published_at=CASE WHEN id=$1 THEN '2024-01-01'::timestamptz WHEN id=$2 THEN '2020-01-01'::timestamptz ELSE '2022-01-01'::timestamptz END`, c.ID, defaultIDs[1]); err != nil {
 		t.Fatal(err)
 	}
 	if w = call("GET", "/api/game/bootstrap", "", gameToken); w.Code != 404 {

@@ -182,7 +182,7 @@ func (s *Server) processMovie(ctx context.Context, j *uploadJob) uploadResult {
 	defer tx.Rollback(context.Background())
 	// Serialize with replacements, deletion and metadata edits.
 	var previousMovie *int64
-	err = tx.QueryRow(ctx, `SELECT c.movie_file FROM charts c WHERE c.id=$1 AND c.tja_file IS NOT NULL AND `+publishedChart+` FOR UPDATE`, j.existingID).Scan(&previousMovie)
+	err = tx.QueryRow(ctx, `SELECT c.movie_file FROM charts c WHERE c.id=$1 AND c.tja_file IS NOT NULL AND `+liveChart+` FOR UPDATE`, j.existingID).Scan(&previousMovie)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return rejected(404, "CHART_NOT_FOUND", "谱面不存在或已删除")
 	}

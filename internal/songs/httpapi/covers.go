@@ -56,7 +56,7 @@ func (s *Server) replaceCover(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var previous *int64
 	var hasFiles bool
-	err = tx.QueryRow(ctx, `SELECT cover_file,tja_file IS NOT NULL FROM charts c WHERE c.id=$1 AND `+publishedChart+` FOR UPDATE`, c.ID).Scan(&previous, &hasFiles)
+	err = tx.QueryRow(ctx, `SELECT cover_file,tja_file IS NOT NULL FROM charts c WHERE c.id=$1 AND `+liveChart+` FOR UPDATE`, c.ID).Scan(&previous, &hasFiles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		problem(w, 404, "CHART_NOT_FOUND", "谱面不存在或已删除")
 		return

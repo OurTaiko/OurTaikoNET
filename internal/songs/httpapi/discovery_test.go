@@ -91,7 +91,7 @@ func TestDiscoveryMatchesSameBlockAndRoute(t *testing.T) {
 		check("course=Hard&minNotes=301", 0)
 		check("minNotes=350&maxNotes=450&minConstant=11", 0)
 		// The length as written (whole seconds) and when it was published.
-		exec(`UPDATE charts SET duration=95.9, created_at=now()-interval '10 days' WHERE id=$1`, w.song)
+		exec(`UPDATE charts SET duration=95.9, created_at=now()-interval '10 days', published_at=now()-interval '10 days' WHERE id=$1`, w.song)
 		check("minDuration=95&maxDuration=95", 1)
 		check("minDuration=96", 0)
 		check("recent=month&q=Song", 1)

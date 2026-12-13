@@ -4060,6 +4060,7 @@ components:
           description: SHA-256 (hex) of the stored cover (WebP); left out when the chart has no cover.
           type: string
         createdAt:
+          description: When the chart was uploaded.
           format: date-time
           type: string
         demoEnd:
@@ -4179,6 +4180,12 @@ components:
         previewPath:
           description: Fanmade source only. The song-select preview clip (Ogg), a path under the distribution root, see GET /distribution/source; left out until the clip has been cut.
           type: string
+        publishedAt:
+          description: When the chart was first published; null for a draft.
+          format: date-time
+          type:
+            - string
+            - "null"
         scenePreset:
           description: The stage preset the chart's TJA names (SCENEPRESET), which the game plays it on; empty for none.
           type: string
@@ -4188,6 +4195,14 @@ components:
           type: integer
         songCoverPath:
           description: The cover's file, a path under the distribution root, see GET /distribution/source; left out when the chart has no cover.
+          type: string
+        status:
+          description: '`published`: on show. `draft`: not yet published. `hidden`: withdrawn from show by an owner or a manager. `hidden-by-admin`: withdrawn from show by a manager, and only a manager brings it back. Only a chart''s owners and the source''s managers ever find one that is not published, on the website only.'
+          enum:
+            - published
+            - draft
+            - hidden
+            - hidden-by-admin
           type: string
         subtitle:
           type: string
@@ -4243,6 +4258,8 @@ components:
         - playCount
         - myVote
         - createdAt
+        - publishedAt
+        - status
         - updateAt
         - duration
         - demoEnd
@@ -6877,6 +6894,22 @@ components:
       required:
         - items
         - total
+      type: object
+    SetChartStatusInputBody:
+      additionalProperties: false
+      properties:
+        eventId:
+          description: 'Only when an owner publishes a draft: the event to enter it in, judged as an upload''s `eventId` is.'
+          type: string
+        status:
+          description: 'What the chart is to be: `published` (publishes a draft, or brings back a hidden chart), `hidden` (withdraws a published chart from show) or `hidden-by-admin` (the same, by a manager, so that only a manager brings it back; managers only). A chart never goes back to being a draft.'
+          enum:
+            - published
+            - hidden
+            - hidden-by-admin
+          type: string
+      required:
+        - status
       type: object
     SetDanOfficialRequest:
       additionalProperties: false
@@ -10798,7 +10831,7 @@ paths:
       tags:
         - Charts
     get:
-      description: 'A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer''s vote. `{id}` is the chart''s ID, its number ID or, with `by=nijiiro`, its Nijiiro ID.'
+      description: 'A published chart in its detail form: every block carries its difficulty constants once rated, and `myVote` is the signed-in viewer''s vote. `{id}` is the chart''s ID, its number ID or, with `by=nijiiro`, its Nijiiro ID. A chart that is not published (a draft, a hidden chart) is found only by its owners and the source''s managers, with a website session; to anyone else it does not exist.'
       operationId: getChart
       parameters:
         - $ref: '#/components/parameters/Source'
@@ -10838,7 +10871,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND` (no such published chart, or `{id}` does not have the form `by` asks for)'
+          description: '`CHART_NOT_FOUND` (no such chart the caller may read, or `{id}` does not have the form `by` asks for)'
       security:
         - {}
         - session: []
@@ -11321,6 +11354,64 @@ paths:
       summary: Get a chart's resource manifest
       tags:
         - Chart files
+  /sources/{source}/charts/{id}/status:
+    put:
+      description: The chart's owners and the source's managers. `published` publishes a draft (from then on it is new in the chart list, the uploader's followers are told, and with `eventId` an owner enters it in an event) or brings back a hidden chart; `hidden` withdraws a published chart from show; `hidden-by-admin` does the same for a manager, and then only a manager changes the chart's status again. Only a published chart is on show, on the website and in the game; the owners and the managers still find a draft or a hidden chart on the website, and change it as any other. A draft is only published. Asking for the status the chart has changes nothing. Answers the chart as `GET /sources/{source}/charts/{id}` does.
+      operationId: setChartStatus
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetChartStatusInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chart'
+          description: The chart after the change
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager; `hidden-by-admin` asked for, or the chart hidden so, by an owner; `eventId` from a manager who is not an owner), `EVENT_REQUIREMENTS_UNMET`'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_STATUS_INVALID` (a draft can only be published), `EVENT_CLOSED`, `EVENT_ALREADY_ENTERED`'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`STATUS_INVALID` (not one of the three), `EVENT_INVALID` (no such event, or `eventId` when the chart is not a draft)'
+      security:
+        - session: []
+      summary: Publish, hide or bring back a chart
+      tags:
+        - Charts
   /sources/{source}/charts/{id}/tags:
     get:
       description: The tags players voted onto a published chart, the most voted first. A signed-in viewer also learns which votes are theirs (`mine`), which tags they have a pending report on, and whether they decide reports.
@@ -13299,10 +13390,24 @@ paths:
         - $ref: '#/components/parameters/Source'
   /sources/{source}/me/charts:
     get:
-      description: The published charts the signed-in user is an owner of. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer.
+      description: The charts the signed-in user is an owner of, the published ones unless `status` says otherwise. Takes every query parameter of `GET /sources/{source}/charts` except `owner` (which is ignored), with the same meaning, validation and answer; a draft, which was never published, comes first in the newest-first orders.
       operationId: listMyCharts
       parameters:
         - $ref: '#/components/parameters/Source'
+        - description: Only the user's charts of this status; `all` for every one that is not deleted.
+          explode: false
+          in: query
+          name: status
+          schema:
+            default: published
+            description: Only the user's charts of this status; `all` for every one that is not deleted.
+            enum:
+              - published
+              - draft
+              - hidden
+              - hidden-by-admin
+              - all
+            type: string
         - description: The page, from 1.
           explode: false
           in: query

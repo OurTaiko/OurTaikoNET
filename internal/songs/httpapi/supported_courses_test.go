@@ -17,21 +17,23 @@ import (
 )
 
 // Songs withdrawn for a Tower or Dan course (migrations 012 and 042) keep
-// their rows and scores, and no reader exposes them.
+// their rows and scores, and no reader exposes them. They were hidden by the
+// managers (0051_chart_drafts); that their owners still find them is
+// TestChartStatusVisibility's.
 func TestWithdrawnChartsAPI(t *testing.T) {
 	pool := testDB(t, Fanmade)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash) VALUES('89b6ef3a5cb57b6e04f74711d15a8a5f','tester','unused')`)
+	_, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash) VALUES('89b6ef3a5cb57b6e04f74711d15a8a5f','tester','unused'),(repeat('e',32),'uploader','unused')`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ids := []string{strings.Repeat("1", 32), strings.Repeat("2", 32), strings.Repeat("3", 32)}
 	for i, id := range ids {
-		status := "hidden"
+		status, owner := "hidden-by-admin", strings.Repeat("e", 32)
 		if i == 0 {
-			status = "published"
+			status, owner = "published", "89b6ef3a5cb57b6e04f74711d15a8a5f"
 		}
-		_, err = pool.Exec(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,status,tja_file,audio_file) VALUES($1,ARRAY['89b6ef3a5cb57b6e04f74711d15a8a5f'],'Chart',120,10,$2,test_file('chart.tja','chart.tja',repeat('a',64),1),test_file('music.ogg','music.ogg',repeat('b',64),1))`, id, status)
+		_, err = pool.Exec(ctx, `INSERT INTO charts(id,owner_ids,title,bpm,duration,status,tja_file,audio_file) VALUES($1,ARRAY[$3],'Chart',120,10,$2,test_file('chart.tja','chart.tja',repeat('a',64),1),test_file('music.ogg','music.ogg',repeat('b',64),1))`, id, status, owner)
 		if err != nil {
 			t.Fatal(err)
 		}

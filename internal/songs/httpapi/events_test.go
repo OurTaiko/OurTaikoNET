@@ -31,6 +31,16 @@ var entryRequests atomic.Int32
 // that idempotency key.
 func sendEntry(t *testing.T, c testClient, method, path, title, event, key string) *httptest.ResponseRecorder {
 	t.Helper()
+	fields := map[string]string{}
+	if event != "" {
+		fields["eventId"] = event
+	}
+	return sendChartForm(t, c, method, path, title, fields, key)
+}
+
+// sendChartForm is sendEntry with the form's other fields as given.
+func sendChartForm(t *testing.T, c testClient, method, path, title string, fields map[string]string, key string) *httptest.ResponseRecorder {
+	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	out, _ := form.CreateFormFile("tja", "chart.tja")
@@ -43,8 +53,8 @@ func sendEntry(t *testing.T, c testClient, method, path, title, event, key strin
 		out, _ = form.CreateFormFile("audio", "vorbis.ogg")
 		_, _ = out.Write(audio)
 	}
-	if event != "" {
-		_ = form.WriteField("eventId", event)
+	for name, value := range fields {
+		_ = form.WriteField(name, value)
 	}
 	_ = form.Close()
 	r := httptest.NewRequest(method, path, &body)

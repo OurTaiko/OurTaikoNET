@@ -101,8 +101,8 @@ func (s *Server) sourceActivity(ctx context.Context, source Source) ([]Activity,
 	}); err != nil {
 		return nil, nil, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT c.id,c.owner_ids[1],c.created_at,c.title,c.title_translations FROM `+schema+`.charts c
- WHERE c.status='published' AND c.tja_file IS NOT NULL ORDER BY c.created_at DESC,c.id DESC LIMIT $1`, activityUploads)
+	rows, err = s.DB.Query(ctx, `SELECT c.id,c.owner_ids[1],c.published_at,c.title,c.title_translations FROM `+schema+`.charts c
+ WHERE c.status='published' AND c.tja_file IS NOT NULL ORDER BY c.published_at DESC,c.id DESC LIMIT $1`, activityUploads)
 	if err != nil {
 		return nil, nil, err
 	}

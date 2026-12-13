@@ -166,9 +166,12 @@ type countUnreadNotificationsResponse struct {
 }
 
 // Notices about charts that are no longer public or comments that were deleted
-// stay stored but are not shown; n is the notice, $1 the recipient.
+// stay stored but are not shown; n is the notice, $1 the recipient. A chart that is not
+// published but not deleted either (a draft, a hidden chart) is still there for its owners and
+// for whoever is invited to become one.
 const visibleNotification = `n.recipient_id=$1
- AND (n.chart_id IS NULL OR EXISTS(SELECT 1 FROM charts c WHERE c.id=n.chart_id AND ` + publishedChart + `))
+ AND (n.chart_id IS NULL OR EXISTS(SELECT 1 FROM charts c WHERE c.id=n.chart_id AND (` + publishedChart + `
+   OR (` + liveChart + ` AND (n.kind='chart_collaboration' OR c.owner_ids @> ARRAY[n.recipient_id])))))
  AND (n.dan_id IS NULL OR EXISTS(SELECT 1 FROM dan_courses d WHERE d.id=n.dan_id AND d.status='published'))
  AND (n.comment_id IS NULL OR EXISTS(SELECT 1 FROM comments m WHERE m.id=n.comment_id AND m.deleted_at IS NULL AND m.removed_at IS NULL))`
 
