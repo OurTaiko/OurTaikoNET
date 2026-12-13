@@ -12,7 +12,8 @@
 //                locks the members once 2 or more are in the room, or the room is full and
 //                every member is in it, when it begins by itself. There is no countdown.
 //   SONG_SELECT  90 s. Each player picks a song of one of the site's sources with the course they
-//                would play, or leaves the song to chance (おまかせ).
+//                would play, or leaves the song to chance (おまかせ). A pick can be taken back
+//                and made again until the draw, which begins once every player has picked.
 //   SONG_DRAW    4 s. The song is drawn at random from the songs that were picked; only when
 //                everyone left it to chance (おまかせ) is it any playable song.
 //   COURSE       15 s. Each player picks one of the drawn song's courses, then is ready. A player
@@ -63,6 +64,7 @@ message ClientMessage {
     Ping ping = 12;
     Kick kick = 13;
     Returned returned = 14;
+    UnpickSong unpick_song = 15;
   }
 }
 
@@ -100,6 +102,10 @@ message PickSong {
   // The course the player would play (Easy, Normal, Hard, Oni, Edit), also with おまかせ.
   string course = 3;
 }
+
+// Takes the player's pick of SONG_SELECT back: they have not picked again, and the room waits
+// for them as before. One that comes once the draw has begun is dropped: the picks are settled.
+message UnpickSong {}
 
 message PickCourse {
   // One of the drawn song's `courses`.

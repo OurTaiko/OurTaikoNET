@@ -468,6 +468,8 @@ func (s *Server) handle(c *streamConn, message *pb.ClientMessage) {
 		err = room.Kick(user, m.Kick.GetUserId())
 	case *pb.ClientMessage_PickSong:
 		err = room.PickSong(user, m.PickSong.GetSource(), m.PickSong.GetChartId(), m.PickSong.GetCourse())
+	case *pb.ClientMessage_UnpickSong:
+		err = room.UnpickSong(user)
 	case *pb.ClientMessage_PickCourse:
 		err = room.PickCourse(user, m.PickCourse.GetCourse())
 	case *pb.ClientMessage_SetReady:

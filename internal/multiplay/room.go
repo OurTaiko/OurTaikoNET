@@ -22,6 +22,9 @@ type member struct {
 	// SONG_SELECT: picked says the player has chosen; pick is the song, nil for おまかせ.
 	picked bool
 	pick   *Song
+	// pickSeq counts the player's picks and takings back of this room, so that a pick whose
+	// chart was still being looked up when a later one came does not undo the later one.
+	pickSeq uint64
 	// preferred is the course asked for with this round's pick, lastCourse the one played in
 	// the last round; both may be empty.
 	preferred  string
@@ -519,7 +522,7 @@ func (r *Room) PickSong(userID, source, chartID, course string) error {
 	mgr := r.m
 	source, chartID, course = strings.TrimSpace(source), strings.TrimSpace(chartID), strings.TrimSpace(course)
 	mgr.mu.Lock()
-	_, err := r.member(userID)
+	asking, err := r.member(userID)
 	switch {
 	case err != nil:
 	case r.phase != pb.Phase_SONG_SELECT:
@@ -531,6 +534,11 @@ func (r *Room) PickSong(userID, source, chartID, course string) error {
 	}
 	// Once the draw has begun the picks are settled; a late one is dropped.
 	round, late := r.round, r.drawing
+	var seq uint64
+	if err == nil && !late {
+		asking.pickSeq++
+		seq = asking.pickSeq
+	}
 	mgr.unlock()
 	if err != nil || late {
 		return err
@@ -555,9 +563,39 @@ func (r *Room) PickSong(userID, source, chartID, course string) error {
 	if m == nil || r.closed || r.round != round || r.phase != pb.Phase_SONG_SELECT || r.drawing {
 		return nil
 	}
+	// The player has picked again, or taken the pick back, while the catalog was asked.
+	if m.pickSeq != seq {
+		return nil
+	}
 	m.picked, m.pick, m.preferred = true, pick, course
 	r.changed()
 	r.maybeEndSongSelect()
+	return nil
+}
+
+// UnpickSong takes the player's pick of SONG_SELECT back, so that they can pick again: the room
+// waits for them as it did before they picked. Once the draw has begun the picks are settled,
+// and a taking back that comes then is dropped, as a late pick is.
+func (r *Room) UnpickSong(userID string) error {
+	r.m.mu.Lock()
+	defer r.m.unlock()
+	m, err := r.member(userID)
+	if err != nil {
+		return err
+	}
+	if r.phase != pb.Phase_SONG_SELECT {
+		return refuse("BAD_PHASE", "No song pick can be taken back now")
+	}
+	if r.drawing {
+		return nil
+	}
+	// A pick still being looked up is taken back too.
+	m.pickSeq++
+	if !m.picked {
+		return nil
+	}
+	m.picked, m.pick, m.preferred = false, nil, ""
+	r.changed()
 	return nil
 }
 
