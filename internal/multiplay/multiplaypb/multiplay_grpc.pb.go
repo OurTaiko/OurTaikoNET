@@ -12,7 +12,8 @@
 //                locks the members once 2 or more are in the room, or the room is full and
 //                every member is in it, when it begins by itself. There is no countdown.
 //   SONG_SELECT  90 s. Each player picks a song of one of the site's sources with the course they
-//                would play, or leaves the song to chance (おまかせ).
+//                would play, or leaves the song to chance (おまかせ). A pick can be taken back
+//                and made again until the draw, which begins once every player has picked.
 //   SONG_DRAW    4 s. The song is drawn at random from the songs that were picked; only when
 //                everyone left it to chance (おまかせ) is it any playable song.
 //   COURSE       15 s. Each player picks one of the drawn song's courses, then is ready. A player

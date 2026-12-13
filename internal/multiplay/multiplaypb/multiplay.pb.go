@@ -12,7 +12,8 @@
 //                locks the members once 2 or more are in the room, or the room is full and
 //                every member is in it, when it begins by itself. There is no countdown.
 //   SONG_SELECT  90 s. Each player picks a song of one of the site's sources with the course they
-//                would play, or leaves the song to chance (おまかせ).
+//                would play, or leaves the song to chance (おまかせ). A pick can be taken back
+//                and made again until the draw, which begins once every player has picked.
 //   SONG_DRAW    4 s. The song is drawn at random from the songs that were picked; only when
 //                everyone left it to chance (おまかせ) is it any playable song.
 //   COURSE       15 s. Each player picks one of the drawn song's courses, then is ready. A player
@@ -194,6 +195,7 @@ type ClientMessage struct {
 	//	*ClientMessage_Ping
 	//	*ClientMessage_Kick
 	//	*ClientMessage_Returned
+	//	*ClientMessage_UnpickSong
 	Kind          isClientMessage_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -362,6 +364,15 @@ func (x *ClientMessage) GetReturned() *Returned {
 	return nil
 }
 
+func (x *ClientMessage) GetUnpickSong() *UnpickSong {
+	if x != nil {
+		if x, ok := x.Kind.(*ClientMessage_UnpickSong); ok {
+			return x.UnpickSong
+		}
+	}
+	return nil
+}
+
 type isClientMessage_Kind interface {
 	isClientMessage_Kind()
 }
@@ -422,6 +433,10 @@ type ClientMessage_Returned struct {
 	Returned *Returned `protobuf:"bytes,14,opt,name=returned,proto3,oneof"`
 }
 
+type ClientMessage_UnpickSong struct {
+	UnpickSong *UnpickSong `protobuf:"bytes,15,opt,name=unpick_song,json=unpickSong,proto3,oneof"`
+}
+
 func (*ClientMessage_Join) isClientMessage_Kind() {}
 
 func (*ClientMessage_Leave) isClientMessage_Kind() {}
@@ -449,6 +464,8 @@ func (*ClientMessage_Ping) isClientMessage_Kind() {}
 func (*ClientMessage_Kick) isClientMessage_Kind() {}
 
 func (*ClientMessage_Returned) isClientMessage_Kind() {}
+
+func (*ClientMessage_UnpickSong) isClientMessage_Kind() {}
 
 type Join struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -851,6 +868,44 @@ func (x *PickSong) GetCourse() string {
 	return ""
 }
 
+// Takes the player's pick of SONG_SELECT back: they have not picked again, and the room waits
+// for them as before. One that comes once the draw has begun is dropped: the picks are settled.
+type UnpickSong struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpickSong) Reset() {
+	*x = UnpickSong{}
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpickSong) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpickSong) ProtoMessage() {}
+
+func (x *UnpickSong) ProtoReflect() protoreflect.Message {
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpickSong.ProtoReflect.Descriptor instead.
+func (*UnpickSong) Descriptor() ([]byte, []int) {
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{9}
+}
+
 type PickCourse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// One of the drawn song's `courses`.
@@ -861,7 +916,7 @@ type PickCourse struct {
 
 func (x *PickCourse) Reset() {
 	*x = PickCourse{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[9]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -873,7 +928,7 @@ func (x *PickCourse) String() string {
 func (*PickCourse) ProtoMessage() {}
 
 func (x *PickCourse) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[9]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -886,7 +941,7 @@ func (x *PickCourse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PickCourse.ProtoReflect.Descriptor instead.
 func (*PickCourse) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{9}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PickCourse) GetCourse() string {
@@ -906,7 +961,7 @@ type SetReady struct {
 
 func (x *SetReady) Reset() {
 	*x = SetReady{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[10]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -918,7 +973,7 @@ func (x *SetReady) String() string {
 func (*SetReady) ProtoMessage() {}
 
 func (x *SetReady) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[10]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -931,7 +986,7 @@ func (x *SetReady) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReady.ProtoReflect.Descriptor instead.
 func (*SetReady) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{10}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetReady) GetReady() bool {
@@ -952,7 +1007,7 @@ type Loaded struct {
 
 func (x *Loaded) Reset() {
 	*x = Loaded{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[11]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1019,7 @@ func (x *Loaded) String() string {
 func (*Loaded) ProtoMessage() {}
 
 func (x *Loaded) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[11]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1032,7 @@ func (x *Loaded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Loaded.ProtoReflect.Descriptor instead.
 func (*Loaded) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{11}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Loaded) GetOk() bool {
@@ -1016,7 +1071,7 @@ type PlayerStatus struct {
 
 func (x *PlayerStatus) Reset() {
 	*x = PlayerStatus{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[12]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1028,7 +1083,7 @@ func (x *PlayerStatus) String() string {
 func (*PlayerStatus) ProtoMessage() {}
 
 func (x *PlayerStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[12]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1041,7 +1096,7 @@ func (x *PlayerStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerStatus.ProtoReflect.Descriptor instead.
 func (*PlayerStatus) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{12}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PlayerStatus) GetScore() int32 {
@@ -1118,7 +1173,7 @@ type FinishPlay struct {
 
 func (x *FinishPlay) Reset() {
 	*x = FinishPlay{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[13]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1130,7 +1185,7 @@ func (x *FinishPlay) String() string {
 func (*FinishPlay) ProtoMessage() {}
 
 func (x *FinishPlay) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[13]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1143,7 +1198,7 @@ func (x *FinishPlay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishPlay.ProtoReflect.Descriptor instead.
 func (*FinishPlay) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{13}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FinishPlay) GetFinal() *PlayerStatus {
@@ -1169,7 +1224,7 @@ type SendStamp struct {
 
 func (x *SendStamp) Reset() {
 	*x = SendStamp{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[14]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1181,7 +1236,7 @@ func (x *SendStamp) String() string {
 func (*SendStamp) ProtoMessage() {}
 
 func (x *SendStamp) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[14]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1194,7 +1249,7 @@ func (x *SendStamp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendStamp.ProtoReflect.Descriptor instead.
 func (*SendStamp) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{14}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SendStamp) GetStampId() int32 {
@@ -1213,7 +1268,7 @@ type Ping struct {
 
 func (x *Ping) Reset() {
 	*x = Ping{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[15]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1225,7 +1280,7 @@ func (x *Ping) String() string {
 func (*Ping) ProtoMessage() {}
 
 func (x *Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[15]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1238,7 +1293,7 @@ func (x *Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ping.ProtoReflect.Descriptor instead.
 func (*Ping) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{15}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Ping) GetClientTimeMs() int64 {
@@ -1258,7 +1313,7 @@ type Returned struct {
 
 func (x *Returned) Reset() {
 	*x = Returned{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[16]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1270,7 +1325,7 @@ func (x *Returned) String() string {
 func (*Returned) ProtoMessage() {}
 
 func (x *Returned) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[16]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1283,7 +1338,7 @@ func (x *Returned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Returned.ProtoReflect.Descriptor instead.
 func (*Returned) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{16}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{17}
 }
 
 type ServerMessage struct {
@@ -1305,7 +1360,7 @@ type ServerMessage struct {
 
 func (x *ServerMessage) Reset() {
 	*x = ServerMessage{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[17]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1317,7 +1372,7 @@ func (x *ServerMessage) String() string {
 func (*ServerMessage) ProtoMessage() {}
 
 func (x *ServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[17]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1330,7 +1385,7 @@ func (x *ServerMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
 func (*ServerMessage) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{17}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ServerMessage) GetKind() isServerMessage_Kind {
@@ -1475,7 +1530,7 @@ type Welcome struct {
 
 func (x *Welcome) Reset() {
 	*x = Welcome{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[18]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1487,7 +1542,7 @@ func (x *Welcome) String() string {
 func (*Welcome) ProtoMessage() {}
 
 func (x *Welcome) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[18]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1500,7 +1555,7 @@ func (x *Welcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Welcome.ProtoReflect.Descriptor instead.
 func (*Welcome) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{18}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Welcome) GetUserId() string {
@@ -1551,7 +1606,7 @@ type Room struct {
 
 func (x *Room) Reset() {
 	*x = Room{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[19]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +1618,7 @@ func (x *Room) String() string {
 func (*Room) ProtoMessage() {}
 
 func (x *Room) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[19]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +1631,7 @@ func (x *Room) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Room.ProtoReflect.Descriptor instead.
 func (*Room) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{19}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Room) GetCode() string {
@@ -1698,7 +1753,7 @@ type Member struct {
 
 func (x *Member) Reset() {
 	*x = Member{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[20]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1710,7 +1765,7 @@ func (x *Member) String() string {
 func (*Member) ProtoMessage() {}
 
 func (x *Member) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[20]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1723,7 +1778,7 @@ func (x *Member) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Member.ProtoReflect.Descriptor instead.
 func (*Member) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{20}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Member) GetUserId() string {
@@ -1841,7 +1896,7 @@ type Song struct {
 
 func (x *Song) Reset() {
 	*x = Song{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[21]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1853,7 +1908,7 @@ func (x *Song) String() string {
 func (*Song) ProtoMessage() {}
 
 func (x *Song) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[21]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1866,7 +1921,7 @@ func (x *Song) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Song.ProtoReflect.Descriptor instead.
 func (*Song) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{21}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Song) GetSource() string {
@@ -1922,7 +1977,7 @@ type Course struct {
 
 func (x *Course) Reset() {
 	*x = Course{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[22]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1934,7 +1989,7 @@ func (x *Course) String() string {
 func (*Course) ProtoMessage() {}
 
 func (x *Course) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[22]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1947,7 +2002,7 @@ func (x *Course) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Course.ProtoReflect.Descriptor instead.
 func (*Course) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{22}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Course) GetCourse() string {
@@ -1973,7 +2028,7 @@ type StartPlay struct {
 
 func (x *StartPlay) Reset() {
 	*x = StartPlay{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[23]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +2040,7 @@ func (x *StartPlay) String() string {
 func (*StartPlay) ProtoMessage() {}
 
 func (x *StartPlay) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[23]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +2053,7 @@ func (x *StartPlay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartPlay.ProtoReflect.Descriptor instead.
 func (*StartPlay) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{23}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *StartPlay) GetRound() int32 {
@@ -2020,7 +2075,7 @@ type MemberStatus struct {
 
 func (x *MemberStatus) Reset() {
 	*x = MemberStatus{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[24]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2032,7 +2087,7 @@ func (x *MemberStatus) String() string {
 func (*MemberStatus) ProtoMessage() {}
 
 func (x *MemberStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[24]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2045,7 +2100,7 @@ func (x *MemberStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemberStatus.ProtoReflect.Descriptor instead.
 func (*MemberStatus) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{24}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *MemberStatus) GetUserId() string {
@@ -2085,7 +2140,7 @@ type PlayStatuses struct {
 
 func (x *PlayStatuses) Reset() {
 	*x = PlayStatuses{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[25]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2097,7 +2152,7 @@ func (x *PlayStatuses) String() string {
 func (*PlayStatuses) ProtoMessage() {}
 
 func (x *PlayStatuses) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[25]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2110,7 +2165,7 @@ func (x *PlayStatuses) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayStatuses.ProtoReflect.Descriptor instead.
 func (*PlayStatuses) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{25}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PlayStatuses) GetMembers() []*MemberStatus {
@@ -2147,7 +2202,7 @@ type PlayerResult struct {
 
 func (x *PlayerResult) Reset() {
 	*x = PlayerResult{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[26]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2159,7 +2214,7 @@ func (x *PlayerResult) String() string {
 func (*PlayerResult) ProtoMessage() {}
 
 func (x *PlayerResult) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[26]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2172,7 +2227,7 @@ func (x *PlayerResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerResult.ProtoReflect.Descriptor instead.
 func (*PlayerResult) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{26}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PlayerResult) GetUserId() string {
@@ -2281,7 +2336,7 @@ type PlayResult struct {
 
 func (x *PlayResult) Reset() {
 	*x = PlayResult{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[27]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2348,7 @@ func (x *PlayResult) String() string {
 func (*PlayResult) ProtoMessage() {}
 
 func (x *PlayResult) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[27]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2306,7 +2361,7 @@ func (x *PlayResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayResult.ProtoReflect.Descriptor instead.
 func (*PlayResult) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{27}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PlayResult) GetRound() int32 {
@@ -2361,7 +2416,7 @@ type StampSent struct {
 
 func (x *StampSent) Reset() {
 	*x = StampSent{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[28]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2373,7 +2428,7 @@ func (x *StampSent) String() string {
 func (*StampSent) ProtoMessage() {}
 
 func (x *StampSent) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[28]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2386,7 +2441,7 @@ func (x *StampSent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StampSent.ProtoReflect.Descriptor instead.
 func (*StampSent) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{28}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StampSent) GetUserId() string {
@@ -2413,7 +2468,7 @@ type Pong struct {
 
 func (x *Pong) Reset() {
 	*x = Pong{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[29]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2425,7 +2480,7 @@ func (x *Pong) String() string {
 func (*Pong) ProtoMessage() {}
 
 func (x *Pong) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[29]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2438,7 +2493,7 @@ func (x *Pong) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pong.ProtoReflect.Descriptor instead.
 func (*Pong) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{29}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Pong) GetClientTimeMs() int64 {
@@ -2467,7 +2522,7 @@ type Notice struct {
 
 func (x *Notice) Reset() {
 	*x = Notice{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[30]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2479,7 +2534,7 @@ func (x *Notice) String() string {
 func (*Notice) ProtoMessage() {}
 
 func (x *Notice) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[30]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2492,7 +2547,7 @@ func (x *Notice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notice.ProtoReflect.Descriptor instead.
 func (*Notice) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{30}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Notice) GetCode() string {
@@ -2520,7 +2575,7 @@ type Closed struct {
 
 func (x *Closed) Reset() {
 	*x = Closed{}
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[31]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2532,7 +2587,7 @@ func (x *Closed) String() string {
 func (*Closed) ProtoMessage() {}
 
 func (x *Closed) ProtoReflect() protoreflect.Message {
-	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[31]
+	mi := &file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2545,7 +2600,7 @@ func (x *Closed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Closed.ProtoReflect.Descriptor instead.
 func (*Closed) Descriptor() ([]byte, []int) {
-	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{31}
+	return file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Closed) GetCode() string {
@@ -2566,7 +2621,7 @@ var File_ourtaiko_multiplay_v1_multiplay_proto protoreflect.FileDescriptor
 
 const file_ourtaiko_multiplay_v1_multiplay_proto_rawDesc = "" +
 	"\n" +
-	"%ourtaiko/multiplay/v1/multiplay.proto\x12\x15ourtaiko.multiplay.v1\"\xe3\x06\n" +
+	"%ourtaiko/multiplay/v1/multiplay.proto\x12\x15ourtaiko.multiplay.v1\"\xa9\a\n" +
 	"\rClientMessage\x121\n" +
 	"\x04join\x18\x01 \x01(\v2\x1b.ourtaiko.multiplay.v1.JoinH\x00R\x04join\x124\n" +
 	"\x05leave\x18\x02 \x01(\v2\x1c.ourtaiko.multiplay.v1.LeaveH\x00R\x05leave\x12G\n" +
@@ -2583,7 +2638,9 @@ const file_ourtaiko_multiplay_v1_multiplay_proto_rawDesc = "" +
 	"\x05stamp\x18\v \x01(\v2 .ourtaiko.multiplay.v1.SendStampH\x00R\x05stamp\x121\n" +
 	"\x04ping\x18\f \x01(\v2\x1b.ourtaiko.multiplay.v1.PingH\x00R\x04ping\x121\n" +
 	"\x04kick\x18\r \x01(\v2\x1b.ourtaiko.multiplay.v1.KickH\x00R\x04kick\x12=\n" +
-	"\breturned\x18\x0e \x01(\v2\x1f.ourtaiko.multiplay.v1.ReturnedH\x00R\breturnedB\x06\n" +
+	"\breturned\x18\x0e \x01(\v2\x1f.ourtaiko.multiplay.v1.ReturnedH\x00R\breturned\x12D\n" +
+	"\vunpick_song\x18\x0f \x01(\v2!.ourtaiko.multiplay.v1.UnpickSongH\x00R\n" +
+	"unpickSongB\x06\n" +
 	"\x04kind\"\xe0\x01\n" +
 	"\x04Join\x12D\n" +
 	"\vquick_match\x18\x01 \x01(\v2!.ourtaiko.multiplay.v1.QuickMatchH\x00R\n" +
@@ -2604,7 +2661,9 @@ const file_ourtaiko_multiplay_v1_multiplay_proto_rawDesc = "" +
 	"\bPickSong\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x19\n" +
 	"\bchart_id\x18\x02 \x01(\tR\achartId\x12\x16\n" +
-	"\x06course\x18\x03 \x01(\tR\x06course\"$\n" +
+	"\x06course\x18\x03 \x01(\tR\x06course\"\f\n" +
+	"\n" +
+	"UnpickSong\"$\n" +
 	"\n" +
 	"PickCourse\x12\x16\n" +
 	"\x06course\x18\x01 \x01(\tR\x06course\" \n" +
@@ -2774,7 +2833,7 @@ func file_ourtaiko_multiplay_v1_multiplay_proto_rawDescGZIP() []byte {
 }
 
 var file_ourtaiko_multiplay_v1_multiplay_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_ourtaiko_multiplay_v1_multiplay_proto_goTypes = []any{
 	(Phase)(0),            // 0: ourtaiko.multiplay.v1.Phase
 	(Award)(0),            // 1: ourtaiko.multiplay.v1.Award
@@ -2787,29 +2846,30 @@ var file_ourtaiko_multiplay_v1_multiplay_proto_goTypes = []any{
 	(*OpenRoom)(nil),      // 8: ourtaiko.multiplay.v1.OpenRoom
 	(*Kick)(nil),          // 9: ourtaiko.multiplay.v1.Kick
 	(*PickSong)(nil),      // 10: ourtaiko.multiplay.v1.PickSong
-	(*PickCourse)(nil),    // 11: ourtaiko.multiplay.v1.PickCourse
-	(*SetReady)(nil),      // 12: ourtaiko.multiplay.v1.SetReady
-	(*Loaded)(nil),        // 13: ourtaiko.multiplay.v1.Loaded
-	(*PlayerStatus)(nil),  // 14: ourtaiko.multiplay.v1.PlayerStatus
-	(*FinishPlay)(nil),    // 15: ourtaiko.multiplay.v1.FinishPlay
-	(*SendStamp)(nil),     // 16: ourtaiko.multiplay.v1.SendStamp
-	(*Ping)(nil),          // 17: ourtaiko.multiplay.v1.Ping
-	(*Returned)(nil),      // 18: ourtaiko.multiplay.v1.Returned
-	(*ServerMessage)(nil), // 19: ourtaiko.multiplay.v1.ServerMessage
-	(*Welcome)(nil),       // 20: ourtaiko.multiplay.v1.Welcome
-	(*Room)(nil),          // 21: ourtaiko.multiplay.v1.Room
-	(*Member)(nil),        // 22: ourtaiko.multiplay.v1.Member
-	(*Song)(nil),          // 23: ourtaiko.multiplay.v1.Song
-	(*Course)(nil),        // 24: ourtaiko.multiplay.v1.Course
-	(*StartPlay)(nil),     // 25: ourtaiko.multiplay.v1.StartPlay
-	(*MemberStatus)(nil),  // 26: ourtaiko.multiplay.v1.MemberStatus
-	(*PlayStatuses)(nil),  // 27: ourtaiko.multiplay.v1.PlayStatuses
-	(*PlayerResult)(nil),  // 28: ourtaiko.multiplay.v1.PlayerResult
-	(*PlayResult)(nil),    // 29: ourtaiko.multiplay.v1.PlayResult
-	(*StampSent)(nil),     // 30: ourtaiko.multiplay.v1.StampSent
-	(*Pong)(nil),          // 31: ourtaiko.multiplay.v1.Pong
-	(*Notice)(nil),        // 32: ourtaiko.multiplay.v1.Notice
-	(*Closed)(nil),        // 33: ourtaiko.multiplay.v1.Closed
+	(*UnpickSong)(nil),    // 11: ourtaiko.multiplay.v1.UnpickSong
+	(*PickCourse)(nil),    // 12: ourtaiko.multiplay.v1.PickCourse
+	(*SetReady)(nil),      // 13: ourtaiko.multiplay.v1.SetReady
+	(*Loaded)(nil),        // 14: ourtaiko.multiplay.v1.Loaded
+	(*PlayerStatus)(nil),  // 15: ourtaiko.multiplay.v1.PlayerStatus
+	(*FinishPlay)(nil),    // 16: ourtaiko.multiplay.v1.FinishPlay
+	(*SendStamp)(nil),     // 17: ourtaiko.multiplay.v1.SendStamp
+	(*Ping)(nil),          // 18: ourtaiko.multiplay.v1.Ping
+	(*Returned)(nil),      // 19: ourtaiko.multiplay.v1.Returned
+	(*ServerMessage)(nil), // 20: ourtaiko.multiplay.v1.ServerMessage
+	(*Welcome)(nil),       // 21: ourtaiko.multiplay.v1.Welcome
+	(*Room)(nil),          // 22: ourtaiko.multiplay.v1.Room
+	(*Member)(nil),        // 23: ourtaiko.multiplay.v1.Member
+	(*Song)(nil),          // 24: ourtaiko.multiplay.v1.Song
+	(*Course)(nil),        // 25: ourtaiko.multiplay.v1.Course
+	(*StartPlay)(nil),     // 26: ourtaiko.multiplay.v1.StartPlay
+	(*MemberStatus)(nil),  // 27: ourtaiko.multiplay.v1.MemberStatus
+	(*PlayStatuses)(nil),  // 28: ourtaiko.multiplay.v1.PlayStatuses
+	(*PlayerResult)(nil),  // 29: ourtaiko.multiplay.v1.PlayerResult
+	(*PlayResult)(nil),    // 30: ourtaiko.multiplay.v1.PlayResult
+	(*StampSent)(nil),     // 31: ourtaiko.multiplay.v1.StampSent
+	(*Pong)(nil),          // 32: ourtaiko.multiplay.v1.Pong
+	(*Notice)(nil),        // 33: ourtaiko.multiplay.v1.Notice
+	(*Closed)(nil),        // 34: ourtaiko.multiplay.v1.Closed
 }
 var file_ourtaiko_multiplay_v1_multiplay_proto_depIdxs = []int32{
 	3,  // 0: ourtaiko.multiplay.v1.ClientMessage.join:type_name -> ourtaiko.multiplay.v1.Join
@@ -2817,43 +2877,44 @@ var file_ourtaiko_multiplay_v1_multiplay_proto_depIdxs = []int32{
 	7,  // 2: ourtaiko.multiplay.v1.ClientMessage.lock_members:type_name -> ourtaiko.multiplay.v1.LockMembers
 	8,  // 3: ourtaiko.multiplay.v1.ClientMessage.open_room:type_name -> ourtaiko.multiplay.v1.OpenRoom
 	10, // 4: ourtaiko.multiplay.v1.ClientMessage.pick_song:type_name -> ourtaiko.multiplay.v1.PickSong
-	11, // 5: ourtaiko.multiplay.v1.ClientMessage.pick_course:type_name -> ourtaiko.multiplay.v1.PickCourse
-	12, // 6: ourtaiko.multiplay.v1.ClientMessage.set_ready:type_name -> ourtaiko.multiplay.v1.SetReady
-	13, // 7: ourtaiko.multiplay.v1.ClientMessage.loaded:type_name -> ourtaiko.multiplay.v1.Loaded
-	14, // 8: ourtaiko.multiplay.v1.ClientMessage.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
-	15, // 9: ourtaiko.multiplay.v1.ClientMessage.finish:type_name -> ourtaiko.multiplay.v1.FinishPlay
-	16, // 10: ourtaiko.multiplay.v1.ClientMessage.stamp:type_name -> ourtaiko.multiplay.v1.SendStamp
-	17, // 11: ourtaiko.multiplay.v1.ClientMessage.ping:type_name -> ourtaiko.multiplay.v1.Ping
+	12, // 5: ourtaiko.multiplay.v1.ClientMessage.pick_course:type_name -> ourtaiko.multiplay.v1.PickCourse
+	13, // 6: ourtaiko.multiplay.v1.ClientMessage.set_ready:type_name -> ourtaiko.multiplay.v1.SetReady
+	14, // 7: ourtaiko.multiplay.v1.ClientMessage.loaded:type_name -> ourtaiko.multiplay.v1.Loaded
+	15, // 8: ourtaiko.multiplay.v1.ClientMessage.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
+	16, // 9: ourtaiko.multiplay.v1.ClientMessage.finish:type_name -> ourtaiko.multiplay.v1.FinishPlay
+	17, // 10: ourtaiko.multiplay.v1.ClientMessage.stamp:type_name -> ourtaiko.multiplay.v1.SendStamp
+	18, // 11: ourtaiko.multiplay.v1.ClientMessage.ping:type_name -> ourtaiko.multiplay.v1.Ping
 	9,  // 12: ourtaiko.multiplay.v1.ClientMessage.kick:type_name -> ourtaiko.multiplay.v1.Kick
-	18, // 13: ourtaiko.multiplay.v1.ClientMessage.returned:type_name -> ourtaiko.multiplay.v1.Returned
-	4,  // 14: ourtaiko.multiplay.v1.Join.quick_match:type_name -> ourtaiko.multiplay.v1.QuickMatch
-	5,  // 15: ourtaiko.multiplay.v1.Join.create_private:type_name -> ourtaiko.multiplay.v1.CreatePrivate
-	14, // 16: ourtaiko.multiplay.v1.FinishPlay.final:type_name -> ourtaiko.multiplay.v1.PlayerStatus
-	20, // 17: ourtaiko.multiplay.v1.ServerMessage.welcome:type_name -> ourtaiko.multiplay.v1.Welcome
-	21, // 18: ourtaiko.multiplay.v1.ServerMessage.room:type_name -> ourtaiko.multiplay.v1.Room
-	25, // 19: ourtaiko.multiplay.v1.ServerMessage.start_play:type_name -> ourtaiko.multiplay.v1.StartPlay
-	27, // 20: ourtaiko.multiplay.v1.ServerMessage.statuses:type_name -> ourtaiko.multiplay.v1.PlayStatuses
-	30, // 21: ourtaiko.multiplay.v1.ServerMessage.stamp:type_name -> ourtaiko.multiplay.v1.StampSent
-	31, // 22: ourtaiko.multiplay.v1.ServerMessage.pong:type_name -> ourtaiko.multiplay.v1.Pong
-	32, // 23: ourtaiko.multiplay.v1.ServerMessage.notice:type_name -> ourtaiko.multiplay.v1.Notice
-	33, // 24: ourtaiko.multiplay.v1.ServerMessage.closed:type_name -> ourtaiko.multiplay.v1.Closed
-	0,  // 25: ourtaiko.multiplay.v1.Room.phase:type_name -> ourtaiko.multiplay.v1.Phase
-	22, // 26: ourtaiko.multiplay.v1.Room.members:type_name -> ourtaiko.multiplay.v1.Member
-	23, // 27: ourtaiko.multiplay.v1.Room.song:type_name -> ourtaiko.multiplay.v1.Song
-	29, // 28: ourtaiko.multiplay.v1.Room.result:type_name -> ourtaiko.multiplay.v1.PlayResult
-	24, // 29: ourtaiko.multiplay.v1.Song.courses:type_name -> ourtaiko.multiplay.v1.Course
-	14, // 30: ourtaiko.multiplay.v1.MemberStatus.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
-	26, // 31: ourtaiko.multiplay.v1.PlayStatuses.members:type_name -> ourtaiko.multiplay.v1.MemberStatus
-	14, // 32: ourtaiko.multiplay.v1.PlayerResult.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
-	1,  // 33: ourtaiko.multiplay.v1.PlayerResult.award:type_name -> ourtaiko.multiplay.v1.Award
-	28, // 34: ourtaiko.multiplay.v1.PlayResult.players:type_name -> ourtaiko.multiplay.v1.PlayerResult
-	2,  // 35: ourtaiko.multiplay.v1.MultiEnso.Connect:input_type -> ourtaiko.multiplay.v1.ClientMessage
-	19, // 36: ourtaiko.multiplay.v1.MultiEnso.Connect:output_type -> ourtaiko.multiplay.v1.ServerMessage
-	36, // [36:37] is the sub-list for method output_type
-	35, // [35:36] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	19, // 13: ourtaiko.multiplay.v1.ClientMessage.returned:type_name -> ourtaiko.multiplay.v1.Returned
+	11, // 14: ourtaiko.multiplay.v1.ClientMessage.unpick_song:type_name -> ourtaiko.multiplay.v1.UnpickSong
+	4,  // 15: ourtaiko.multiplay.v1.Join.quick_match:type_name -> ourtaiko.multiplay.v1.QuickMatch
+	5,  // 16: ourtaiko.multiplay.v1.Join.create_private:type_name -> ourtaiko.multiplay.v1.CreatePrivate
+	15, // 17: ourtaiko.multiplay.v1.FinishPlay.final:type_name -> ourtaiko.multiplay.v1.PlayerStatus
+	21, // 18: ourtaiko.multiplay.v1.ServerMessage.welcome:type_name -> ourtaiko.multiplay.v1.Welcome
+	22, // 19: ourtaiko.multiplay.v1.ServerMessage.room:type_name -> ourtaiko.multiplay.v1.Room
+	26, // 20: ourtaiko.multiplay.v1.ServerMessage.start_play:type_name -> ourtaiko.multiplay.v1.StartPlay
+	28, // 21: ourtaiko.multiplay.v1.ServerMessage.statuses:type_name -> ourtaiko.multiplay.v1.PlayStatuses
+	31, // 22: ourtaiko.multiplay.v1.ServerMessage.stamp:type_name -> ourtaiko.multiplay.v1.StampSent
+	32, // 23: ourtaiko.multiplay.v1.ServerMessage.pong:type_name -> ourtaiko.multiplay.v1.Pong
+	33, // 24: ourtaiko.multiplay.v1.ServerMessage.notice:type_name -> ourtaiko.multiplay.v1.Notice
+	34, // 25: ourtaiko.multiplay.v1.ServerMessage.closed:type_name -> ourtaiko.multiplay.v1.Closed
+	0,  // 26: ourtaiko.multiplay.v1.Room.phase:type_name -> ourtaiko.multiplay.v1.Phase
+	23, // 27: ourtaiko.multiplay.v1.Room.members:type_name -> ourtaiko.multiplay.v1.Member
+	24, // 28: ourtaiko.multiplay.v1.Room.song:type_name -> ourtaiko.multiplay.v1.Song
+	30, // 29: ourtaiko.multiplay.v1.Room.result:type_name -> ourtaiko.multiplay.v1.PlayResult
+	25, // 30: ourtaiko.multiplay.v1.Song.courses:type_name -> ourtaiko.multiplay.v1.Course
+	15, // 31: ourtaiko.multiplay.v1.MemberStatus.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
+	27, // 32: ourtaiko.multiplay.v1.PlayStatuses.members:type_name -> ourtaiko.multiplay.v1.MemberStatus
+	15, // 33: ourtaiko.multiplay.v1.PlayerResult.status:type_name -> ourtaiko.multiplay.v1.PlayerStatus
+	1,  // 34: ourtaiko.multiplay.v1.PlayerResult.award:type_name -> ourtaiko.multiplay.v1.Award
+	29, // 35: ourtaiko.multiplay.v1.PlayResult.players:type_name -> ourtaiko.multiplay.v1.PlayerResult
+	2,  // 36: ourtaiko.multiplay.v1.MultiEnso.Connect:input_type -> ourtaiko.multiplay.v1.ClientMessage
+	20, // 37: ourtaiko.multiplay.v1.MultiEnso.Connect:output_type -> ourtaiko.multiplay.v1.ServerMessage
+	37, // [37:38] is the sub-list for method output_type
+	36, // [36:37] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_ourtaiko_multiplay_v1_multiplay_proto_init() }
@@ -2876,13 +2937,14 @@ func file_ourtaiko_multiplay_v1_multiplay_proto_init() {
 		(*ClientMessage_Ping)(nil),
 		(*ClientMessage_Kick)(nil),
 		(*ClientMessage_Returned)(nil),
+		(*ClientMessage_UnpickSong)(nil),
 	}
 	file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[1].OneofWrappers = []any{
 		(*Join_QuickMatch)(nil),
 		(*Join_CreatePrivate)(nil),
 		(*Join_RoomCode)(nil),
 	}
-	file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[17].OneofWrappers = []any{
+	file_ourtaiko_multiplay_v1_multiplay_proto_msgTypes[18].OneofWrappers = []any{
 		(*ServerMessage_Welcome)(nil),
 		(*ServerMessage_Room)(nil),
 		(*ServerMessage_StartPlay)(nil),
@@ -2898,7 +2960,7 @@ func file_ourtaiko_multiplay_v1_multiplay_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ourtaiko_multiplay_v1_multiplay_proto_rawDesc), len(file_ourtaiko_multiplay_v1_multiplay_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

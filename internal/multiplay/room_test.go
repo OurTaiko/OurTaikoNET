@@ -471,6 +471,65 @@ func TestAPickCanBeChangedUntilTheDraw(t *testing.T) {
 	}
 }
 
+func TestAPickCanBeTakenBackUntilTheDraw(t *testing.T) {
+	w := newWorld(t, nil)
+	room, conns := w.private(2)
+	w.must(room.LockMembers(uid(1)))
+	// Nothing picked yet: taking back changes nothing.
+	w.must(room.UnpickSong(uid(1)))
+	w.must(room.PickSong(uid(1), songA.Source, songA.ChartID, "Oni"))
+	if !conns[2].member(uid(1)).Picked {
+		t.Fatal("the pick was not kept")
+	}
+	w.must(room.UnpickSong(uid(1)))
+	if conns[2].member(uid(1)).Picked {
+		t.Fatal("the pick was not taken back")
+	}
+	// The room waits for the player again: the other's pick alone does not begin the draw.
+	w.must(room.PickSong(uid(2), songB.Source, songB.ChartID, "Hard"))
+	w.phase(room, pb.Phase_SONG_SELECT)
+	// The pick made again is the one that counts, with its own course.
+	w.must(room.UnpickSong(uid(2)))
+	w.must(room.PickSong(uid(1), songC.Source, songC.ChartID, "Easy"))
+	w.phase(room, pb.Phase_SONG_SELECT)
+	w.must(room.PickSong(uid(2), "", "", ""))
+	if snap := conns[2].room(); snap.Phase != pb.Phase_SONG_DRAW || snap.Song.ChartId != songC.ChartID || snap.Members[0].Course != "Easy" {
+		t.Fatalf("snapshot: %v", snap)
+	}
+	// The draw has begun: the picks are settled.
+	if err := room.UnpickSong(uid(1)); err == nil {
+		t.Fatal("a pick was taken back after the draw")
+	}
+	if !conns[2].member(uid(1)).Picked {
+		t.Fatal("the drawn pick was taken back")
+	}
+	if err := room.UnpickSong("nobody"); err == nil {
+		t.Fatal("a stranger took a pick back")
+	}
+}
+
+func TestAPickTakenBackWhileItIsLookedUpIsNotKept(t *testing.T) {
+	w := newWorld(t, nil)
+	room, conns := w.private(2)
+	w.must(room.LockMembers(uid(1)))
+	// While the catalog looks the chart up, the player takes the pick back.
+	w.catalog.onGet = func() { w.must(room.UnpickSong(uid(1))) }
+	w.must(room.PickSong(uid(1), songA.Source, songA.ChartID, "Oni"))
+	if conns[2].member(uid(1)).Picked {
+		t.Fatal("a pick taken back was kept")
+	}
+	// And a pick that is looked up while a later one is made does not undo the later one.
+	w.catalog.onGet = func() {
+		w.catalog.onGet = nil
+		w.must(room.PickSong(uid(1), songC.Source, songC.ChartID, "Easy"))
+	}
+	w.must(room.PickSong(uid(1), songA.Source, songA.ChartID, "Oni"))
+	w.must(room.PickSong(uid(2), "", "", ""))
+	if snap := conns[2].room(); snap.Song.ChartId != songC.ChartID || snap.Members[0].Course != "Easy" {
+		t.Fatalf("snapshot: %v", snap)
+	}
+}
+
 func TestOmakaseDrawsAnySong(t *testing.T) {
 	w := newWorld(t, nil)
 	room, conns := w.private(2)
