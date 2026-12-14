@@ -394,19 +394,31 @@ export function otanimPass(clip: OtanimClip, seconds: number): number {
   return n > 1 ? Math.floor(at / (n - 1)) : Math.floor(at)
 }
 
+// The tempo a puchichara's frame rates are for: at it, a clip plays as authored. The game's
+// Chara3D.PuchiAnimBpm.
+export const otanimBpm = 120
+
 // Plays a puchichara: the clip asked for, over and over (a one-shot starts again when it ends; a
 // loop plays its intro once, then its loop). Asked for another, it changes at once only from the
 // resting clip ("idle", or what stands in for it); any other first plays to the end of its pass,
-// so a reaction is never cut short. The game's PuchiAnimGraphic does the same.
+// so a reaction is never cut short. It keeps pace with the Don: its clock runs bpm / otanimBpm as
+// fast as the one it is given, never backwards. The game's PuchiAnimGraphic on Chara3D.PuchiAnimMs
+// does the same.
 export class OtanimPlayer {
   clip: OtanimClip | null = null
   private since = 0
   private pass = 0
+  private at = NaN
+  private tempoMs = 0
 
   constructor(readonly file: Otanim) {}
 
-  // The clip and the time into it to draw at `ms`, `wanted` being what the Don's state asks for.
-  update(ms: number, wanted: OtanimClip): { clip: OtanimClip; seconds: number } {
+  // The clip and the time into it to draw at `now` (ms), `wanted` being what the Don's state asks
+  // for and `bpm` the Don's tempo.
+  update(now: number, wanted: OtanimClip, bpm = otanimBpm): { clip: OtanimClip; seconds: number } {
+    if (now > this.at) this.tempoMs += ((now - this.at) * Math.max(0, bpm)) / otanimBpm
+    this.at = now
+    const ms = this.tempoMs
     const rest = otanimClipFor(this.file, 'Normal')
     if (!this.clip) this.start(wanted, ms)
     else if (wanted !== this.clip) {
