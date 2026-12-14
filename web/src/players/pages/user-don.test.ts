@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemName, sameLook } from './user-don'
+import { itemName, previewBpm, sameLook } from './user-don'
 
 describe('the Don tab', () => {
   const look = { costume: true, cos: 3, head: 0, body: 0, puchi: 0, colors: null }
@@ -31,5 +31,21 @@ describe('the Don tab', () => {
     expect(itemName(item, 'zh-Hans', 30)).toBe('鏡もち')
     expect(itemName({ ...item, name: {} }, 'ja', 30)).toBe('#30')
     expect(itemName(undefined, 'ja', 7)).toBe('#7')
+  })
+})
+
+describe('previewBpm', () => {
+  it('takes a typed tempo in range, rounded', () => {
+    expect(previewBpm('100')).toBe(100)
+    expect(previewBpm(' 180.6 ')).toBe(181)
+    expect(previewBpm('30')).toBe(30)
+    expect(previewBpm('400')).toBe(400)
+  })
+
+  it('waits on what is not one yet', () => {
+    expect(previewBpm('')).toBeNull()
+    expect(previewBpm('2')).toBeNull()
+    expect(previewBpm('401')).toBeNull()
+    expect(previewBpm('abc')).toBeNull()
   })
 })

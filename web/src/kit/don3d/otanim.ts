@@ -2,6 +2,7 @@
 // with fixed texture coordinates) and clips whose frames give every drawn part's vertices. The
 // format is SPEC.md in the otanim folder beside this repository (the game's Otanim.cs reads the
 // same; that folder's spine2otanim writes them).
+import { donRestBpm } from './chara'
 
 export type OtanimPart = {
   name: string
@@ -394,9 +395,9 @@ export function otanimPass(clip: OtanimClip, seconds: number): number {
   return n > 1 ? Math.floor(at / (n - 1)) : Math.floor(at)
 }
 
-// The tempo a puchichara's frame rates are for: at it, a clip plays as authored. The game's
-// Chara3D.PuchiAnimBpm, the game's Don's resting tempo.
-export const otanimBpm = 100
+// The tempo a puchichara's frame rates are for: at it, a clip plays as authored. The Don's resting
+// tempo, as the game's Chara3D.PuchiAnimBpm.
+export const otanimBpm = donRestBpm
 
 // Plays a puchichara: the clip asked for, over and over (a one-shot starts again when it ends; a
 // loop plays its intro once, then its loop). Asked for another, it changes at once only from the

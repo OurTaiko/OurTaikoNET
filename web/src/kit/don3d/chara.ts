@@ -64,13 +64,17 @@ export type MotionInfo = {
   readonly frameCounts: readonly number[]
 }
 
+// The Don's tempo when nothing sets one (the game's Chara3D.Bpm default): its motions and an
+// .otanim puchichara (otanimBpm) play as authored at it.
+export const donRestBpm = 100
+
 // YataiDON's Chara3D motion and face logic (the game's Chara3D SetAnim / Update / SetMirror /
 // SetFrozen / SetAnimProgress / ApplyFace), without the drawing. Times are in milliseconds.
 export class DonAnimator {
   readonly motions: MotionInfo
   readonly faceTimelines: Map<number, FaceTimeline>
   readonly faceCount: number
-  bpm = 120
+  bpm = donRestBpm
   mirrored = false
   animIndex: number = DonAnim.Normal
   animFrame = 0

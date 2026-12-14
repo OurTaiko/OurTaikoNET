@@ -50,6 +50,7 @@ import {
 import {
   DonAnim,
   DonAnimator,
+  donRestBpm,
   modelMatrix,
   parseHexColor,
   recolorPixels,
@@ -263,7 +264,7 @@ export function createDonRenderer(
   const paintTextures = new Map<string, { texture: Texture; count: number }>()
   let clock = 0
 
-  let bpm = options.bpm ?? 120
+  let bpm = options.bpm ?? donRestBpm
   let mirrored = false
   let motion: DonMotionName = 'Normal'
   let frozenAt: number | null = null
