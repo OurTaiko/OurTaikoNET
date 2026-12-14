@@ -395,8 +395,8 @@ export function otanimPass(clip: OtanimClip, seconds: number): number {
 }
 
 // The tempo a puchichara's frame rates are for: at it, a clip plays as authored. The game's
-// Chara3D.PuchiAnimBpm.
-export const otanimBpm = 120
+// Chara3D.PuchiAnimBpm, the game's Don's resting tempo.
+export const otanimBpm = 100
 
 // Plays a puchichara: the clip asked for, over and over (a one-shot starts again when it ends; a
 // loop plays its intro once, then its loop). Asked for another, it changes at once only from the
