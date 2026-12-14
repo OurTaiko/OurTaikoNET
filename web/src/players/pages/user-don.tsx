@@ -19,7 +19,9 @@ import { useSession } from '@players/session'
 import { queryClient } from '@sitekit/query/client'
 import { Button } from '@sitekit/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@sitekit/components/ui/card'
+import { Input } from '@sitekit/components/ui/input'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
+import { Slider } from '@sitekit/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sitekit/components/ui/tabs'
 import { cn } from '@sitekit/lib/utils'
 import {
@@ -28,6 +30,7 @@ import {
   donImage,
   donItemName,
   donSource,
+  donRestBpm,
   type DonCatalog,
   type DonLook,
   type DonMotionName,
@@ -46,6 +49,61 @@ const motions = [
 ] as const satisfies readonly DonMotionName[]
 
 const colorKeys = ['body', 'face', 'rim'] as const
+
+// The tempos the preview can be set to: the Don's motions and an animated puchichara follow it.
+export const previewBpmRange = { min: 30, max: 400 } as const
+
+/** A typed tempo the preview takes: a number in previewBpmRange, rounded; null otherwise. */
+export function previewBpm(text: string): number | null {
+  const value = Number(text.trim())
+  if (!text.trim() || !Number.isFinite(value)) return null
+  const rounded = Math.round(value)
+  return rounded >= previewBpmRange.min && rounded <= previewBpmRange.max ? rounded : null
+}
+
+// The preview's tempo: dragged on a slider or typed. A typed number shows as it is typed and takes
+// effect once it is a tempo the range allows; leaving the field puts back the one in effect.
+function BpmControl({ bpm, onChange }: { bpm: number; onChange: (bpm: number) => void }) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(String(bpm))
+  const [typing, setTyping] = useState(false)
+  const shown = typing ? text : String(bpm)
+  return (
+    <div className="flex items-center gap-3">
+      <span className="shrink-0 text-sm font-medium">{t('don.bpm')}</span>
+      <Slider
+        className="flex-1"
+        aria-label={t('don.bpm')}
+        value={[bpm]}
+        min={previewBpmRange.min}
+        max={previewBpmRange.max}
+        step={1}
+        onValueChange={(value) => onChange(typeof value === 'number' ? value : value[0])}
+      />
+      <Input
+        className="h-8 w-20 shrink-0 text-right tabular-nums"
+        type="number"
+        inputMode="numeric"
+        aria-label={t('don.bpm')}
+        min={previewBpmRange.min}
+        max={previewBpmRange.max}
+        step={1}
+        value={shown}
+        aria-invalid={typing && previewBpm(text) === null}
+        onFocus={() => {
+          setText(String(bpm))
+          setTyping(true)
+        }}
+        onChange={(e) => {
+          setText(e.target.value)
+          const next = previewBpm(e.target.value)
+          if (next !== null) onChange(next)
+        }}
+        onBlur={() => setTyping(false)}
+      />
+    </div>
+  )
+}
 
 // The dressing room's tabs: what the Don wears, its puchichara, its makeup, what it stands in.
 type DressTab = 'outfit' | 'puchi' | 'paint' | 'background'
@@ -109,6 +167,7 @@ function DonRoom({
   const [saved, setSaved] = useState(look)
   const [draft, setDraft] = useState(look)
   const [motion, setMotion] = useState<(typeof motions)[number]>('Normal')
+  const [bpm, setBpm] = useState<number>(donRestBpm)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
@@ -159,6 +218,7 @@ function DonRoom({
               root={catalog.root}
               look={draft}
               motion={motion}
+              bpm={bpm}
               repeatMotion
               className="absolute inset-0"
             />
@@ -176,6 +236,7 @@ function DonRoom({
               </Button>
             ))}
           </div>
+          <BpmControl bpm={bpm} onChange={setBpm} />
           <p className="text-sm text-muted-foreground">{describe(catalog, draft, language, t)}</p>
         </CardContent>
       </Card>

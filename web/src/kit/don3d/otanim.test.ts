@@ -5,6 +5,7 @@ import {
   otanimFrameAt,
   otanimMesh,
   OtanimPlayer,
+  otanimBpm,
   parseOtanim,
 } from './otanim'
 
@@ -207,5 +208,17 @@ describe('OtanimPlayer', () => {
     expect(player.update(1300, idle).clip).toBe(gogo)
     expect(player.update(1550, idle).clip).toBe(gogo)
     expect(player.update(1650, idle).clip).toBe(idle)
+  })
+
+  it('keeps pace with the Don: its clock runs at the tempo over otanimBpm, never backwards', async () => {
+    const file = await parseOtanim(
+      await fixture({ name: 'idle', loop: true, fps: 10, lefts: [0, 10, 20, 30] }),
+    )
+    const [idle] = file.clips
+    const player = new OtanimPlayer(file)
+    player.update(1000, idle, otanimBpm * 2)
+    expect(player.update(1100, idle, otanimBpm * 2).seconds).toBeCloseTo(0.2)
+    expect(player.update(1000, idle, otanimBpm).seconds).toBeCloseTo(0.2)
+    expect(player.update(1200, idle, otanimBpm / 2).seconds).toBeCloseTo(0.3)
   })
 })

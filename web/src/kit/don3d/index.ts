@@ -24,4 +24,4 @@ export {
   type DonRoot,
   type DonSource,
 } from './catalog'
-export { donMotionNames, type DonMotionName } from './chara'
+export { donMotionNames, donRestBpm, type DonMotionName } from './chara'

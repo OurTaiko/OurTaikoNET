@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/utils'
 import type { DonCatalog, DonLook, DonRoot } from './catalog'
-import type { DonMotionName } from './chara'
+import { donRestBpm, type DonMotionName } from './chara'
 import {
   createDonRenderer,
   type DonFrame,
@@ -38,7 +38,7 @@ export function DonPreview({
   look,
   motion = 'Normal',
   mirrored = false,
-  bpm = 120,
+  bpm = donRestBpm,
   frozenAt = null,
   frame,
   repeatMotion = false,

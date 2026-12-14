@@ -50,6 +50,7 @@ import {
 import {
   DonAnim,
   DonAnimator,
+  donRestBpm,
   modelMatrix,
   parseHexColor,
   recolorPixels,
@@ -263,7 +264,7 @@ export function createDonRenderer(
   const paintTextures = new Map<string, { texture: Texture; count: number }>()
   let clock = 0
 
-  let bpm = options.bpm ?? 120
+  let bpm = options.bpm ?? donRestBpm
   let mirrored = false
   let motion: DonMotionName = 'Normal'
   let frozenAt: number | null = null
@@ -716,7 +717,8 @@ export function createDonRenderer(
   }
 
   // An animated puchichara: the same 150 px square as the two-frame one (without its bob: it moves
-  // by itself), playing the clip the Don's motion asks for (the game's PuchiAnimGraphic).
+  // by itself), playing the clip the Don's motion asks for at the Don's tempo (the game's
+  // PuchiAnimGraphic).
   function drawPuchiAnim(
     anim: Otanim,
     texture: Texture,
@@ -727,7 +729,7 @@ export function createDonRenderer(
   ) {
     const name = donMotionNames[(animator?.animIndex ?? DonAnim.Normal) % mirrorOffset]
     if (puchiPlayer?.file !== anim) puchiPlayer = new OtanimPlayer(anim)
-    const { clip, seconds } = puchiPlayer.update(t, otanimClipFor(anim, name))
+    const { clip, seconds } = puchiPlayer.update(t, otanimClipFor(anim, name), bpm)
     const s = layoutScale * frame.drawScale * ppu
     const half = (150 * s) / 2
     const px = x + (mirrored ? 90 : -90) * s
