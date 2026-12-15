@@ -20,7 +20,6 @@ export const endpoints = {
   // The player's own game settings, which the game reads: all of them (GET), some of them (PATCH).
   myGameSettings: `${API_ROOT}/me/game-settings`,
   userDon: (id: string) => `${API_ROOT}/users/${id}/don`,
-  titles: `${API_ROOT}/titles`,
   // The parts titles are made of and the looks to start from.
   titleParts: `${API_ROOT}/title/items`,
   // What players have just done on either source, for the home page.

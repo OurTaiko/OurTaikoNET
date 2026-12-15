@@ -5,22 +5,18 @@ import { api } from '../api/client'
 import { endpoints } from '../api/endpoints'
 import type { Dan } from '../api/types'
 import { queryClient } from '../query/client'
+import { danListKey, danListQuery } from '../search/catalogs'
 import { SOURCE } from '../source'
 
 export const danKeys = {
   all: () => [SOURCE, 'dans'] as const,
-  list: () => [...danKeys.all(), 'list'] as const,
+  // The search of the whole site reads every source's list under the same key.
+  list: () => danListKey(SOURCE),
   detail: (id: string) => [...danKeys.all(), 'detail', id] as const,
 }
 
 export const danQueries = {
-  list: () => {
-    const address = endpoints.dans
-    return queryOptions({
-      queryKey: danKeys.list(),
-      queryFn: ({ signal }) => api<{ dans: Dan[] }>(address, { signal }).then(({ dans }) => dans),
-    })
-  },
+  list: () => danListQuery(SOURCE),
   detail: (id: string) => {
     const address = endpoints.dan(id)
     return queryOptions({

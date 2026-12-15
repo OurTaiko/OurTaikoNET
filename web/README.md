@@ -8,28 +8,49 @@ Status: in production since 2026-11-14; see "Releasing" below.
 
 The site has three areas, told apart by how the address starts: the two song sources, `/fanmade/…` and `/official/…`, and the pages that belong to no source (home, players, titles), at the top. Each has a router and pages of its own, fetched the first time one of its pages is opened; `src/root.tsx` shows one area at a time and moves between them without loading the page anew. What depends on the area (`SOURCE`, `BASE`, `AREA` in `src/kit/source.ts`, the API addresses in `src/kit/api/endpoints.ts`, the words) follows the area being shown, so code reads these when it needs them and never keeps a copy at module level. An address outside all three goes to the source used last.
 
-| Folder | What it is |
-|---|---|
-| `src/kit` | What both sources share: pages, components, the API client. From OurTaikoSiteKit's `web/src` |
-| `src/sources/fanmade`, `src/sources/official` | Each source's own parts: its chart card and search, upload form, metadata editor, text. From the two old sites' `web/src`. Loaded only on that source's pages |
-| `src/players` | The pages about players, whichever source they play: scores on both, titles, dan badges, nameplate, and for the site's administrator the manage panel (user groups). From OurTaikoProfile's `web/src` |
-| `src/TJARenderer` | The chart renderer, another project's source kept as it came |
-| `../contracts/validation.json` | Upload rules the backend runs too: one file for both, at the repository's root |
-| `../contracts/chart-text.json` | How `chartText` picks a song's name by language; the server's link cards run the same cases |
+| Folder                                        | What it is                                                                                                                                                                                            |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/kit`                                     | What both sources share: pages, components, the API client. From OurTaikoSiteKit's `web/src`                                                                                                          |
+| `src/sources/fanmade`, `src/sources/official` | Each source's own parts: its chart card and search, upload form, metadata editor, text. From the two old sites' `web/src`. Loaded only on that source's pages                                         |
+| `src/players`                                 | The pages about players, whichever source they play: scores on both, titles, dan badges, nameplate, and for the site's administrator the manage panel (user groups). From OurTaikoProfile's `web/src` |
+| `src/TJARenderer`                             | The chart renderer, another project's source kept as it came                                                                                                                                          |
+| `../contracts/validation.json`                | Upload rules the backend runs too: one file for both, at the repository's root                                                                                                                        |
+| `../contracts/chart-text.json`                | How `chartText` picks a song's name by language; the server's link cards run the same cases                                                                                                           |
 
 The API of a source is under `/api/v1/sources/<source>/`. Signing in is the whole site's: `/api/v1/auth/…`.
 
 ## Finding charts
 
 The top bar's search box searches the whole site (`src/kit/shell/site-search.tsx`): it goes to
-`/search?q=` (`src/players/pages/search.tsx`), a page of no source, which asks both sources'
-chart lists (`order=relevance`, 24 each), their public playlists and the players at once and
-shows them under tabs that count what each found: everything (six songs of each source, four
-playlists, four players), the official songs, the fanmade ones, playlists, players. A source's
-songs link on to that source's library with the same keyword, where its filters are. While a
-text is typed the box offers up to four songs of each source, asked for once the typing pauses;
-while it is empty, what was searched before (the last eight, kept in this browser only,
-`src/kit/search-history.ts`). The arrow keys walk the options and Escape closes them.
+`/search?q=` (`src/players/pages/search.tsx`), a page of no source. Both go by one search of the
+site, `src/kit/search/` (`useSiteSearch`):
+
+- each source's songs, by its chart list (`order=relevance`, 24 each): the server matches the
+  title and subtitle with their translations (Japanese title, Chinese and other names, the
+  romaji written as a title), the charter, the official ID and the chart's number;
+- each source's 段位 courses, events and the title catalog, read whole and matched in the browser
+  (`search/catalogs.ts`): a course by its name in any language, its maker, code, the 段位 it stands
+  for and its songs' names (a hidden song only for whoever may see it), so the dojo and the search
+  find the same courses; a title by its names, description, how it is obtained and its maker; an
+  event by its name, ID and description. The dojo, the event pages and the title catalog read the
+  same queries, so the lists are read once;
+- what the text is the very name of (`search/text.ts`, `directQuery`): a chart's number (a leading
+  `#` allowed) or 32-digit ID, asked of both sources' chart pages, and a course's six-character
+  code. These lead the page and the suggestions, and Enter in the top bar goes straight to the
+  one thing the text names.
+
+Text is compared as `normalizeSearch` reads it: full-width forms as ordinary ones, any case,
+katakana as hiragana, 級/達 as 级/达, and a search's words in any order (`2026 六段` finds
+`2026六段` and the other way round). The page shows its finds under tabs that count them:
+everything (six songs of each source, four of each other kind), the official songs, the fanmade
+ones, 段位 courses, playlists (by name and description), titles, events, players. A source's songs
+link on to that source's library with the same keyword, where its filters are. When the text
+finds nothing, its parts are searched instead (`relaxedQueries`: `xyz六段` tries `xyz` and `六段`)
+and shown as related finds. While a text is typed the box offers what it names, up to four songs
+of each source and three of each other kind, asked for once the typing pauses, or the parts to try
+when nothing matches; while it is empty, what was searched before (the last eight, kept in this
+browser only, `src/kit/search-history.ts`). The arrow keys walk the options and Escape closes
+them.
 
 A non-empty public search shows results for the current library and a link to the other
 library with its count. The count comes from the same chart list API with `pageSize=1`.

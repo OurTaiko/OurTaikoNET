@@ -1087,12 +1087,12 @@
     "buddyHidden": "非表示",
     "buddyReset": "位置をリセット",
     "buddyHint": "どんちゃんはナビゲーションバーの間の好きな位置にドラッグできます。リセットすると右下に戻ります。",
-    "searchAll": "曲・プレイリスト・プレイヤーを検索",
+    "searchAll": "曲・段位・称号・イベント・プレイリスト・プレイヤーを検索",
     "recentSearches": "最近の検索",
     "clearSearches": "消去",
     "allResults": "「{{q}}」のすべての結果を見る",
     "suggestions": "検索候補",
-    "noSuggestions": "一致する曲はありません",
+    "noSuggestions": "一致する内容がありません",
     "home": "ホーム",
     "songs": "楽曲",
     "browse": "さがす",
@@ -1179,7 +1179,10 @@
     "danAdmin": "段位の審査",
     "tagAdmin": "タグ管理",
     "events": "イベント",
-    "eventAdmin": "イベント管理"
+    "eventAdmin": "イベント管理",
+    "goTo": "直接移動",
+    "danCode": "段位コード {{code}}",
+    "tryInstead": "こちらで検索"
   },
   "chat": {
     "title": "メッセージ",

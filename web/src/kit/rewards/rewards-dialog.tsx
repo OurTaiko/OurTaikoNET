@@ -15,7 +15,7 @@ import {
 } from '../components/ui/dialog'
 import { DanEmblem, TitleBandArt } from '../components/nameplate-art'
 import { layersOf } from '../nameplate-layers'
-import { danNames } from '../components/profile-plate'
+import { danNames } from '../dan-names'
 import { catalogItem, donImage, donItemName, donSource, type DonPartKind } from '../don3d'
 import { readDonCatalog, type ServedDonCatalog } from '../don3d/catalog-request'
 import { visit } from '../navigation'

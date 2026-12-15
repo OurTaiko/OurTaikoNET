@@ -933,15 +933,24 @@
   },
   "search": {
     "title": "搜索",
-    "placeholder": "搜索曲名、译名、谱师、歌单或玩家",
-    "prompt": "可以搜索两个曲库里的曲名、译名、谱师和 Nijiiro ID，也可以搜索公开歌单和玩家昵称。",
+    "placeholder": "搜索曲名、译名、谱师、段位、称号、活动、谱面编号或段位码",
+    "prompt": "搜索歌曲、段位、歌单、称号、活动和玩家。输入谱面编号或六位段位码可以直接前往。",
     "all": "全部",
     "kinds": "搜索结果分类",
     "searching": "正在搜索",
     "none": "没有找到与“{{q}}”相关的内容",
     "partial": "部分结果暂时无法读取，下面是已经找到的。",
     "allIn": "在{{source}}曲库中查看全部 {{n}} 首",
-    "allPlayers": "查看全部 {{n}} 位玩家"
+    "allPlayers": "查看全部 {{n}} 位玩家",
+    "dans": "段位",
+    "direct": "直接前往",
+    "danSongs": "{{count}} 首",
+    "danCode": "段位码 {{code}}",
+    "eventEntries": "{{count}} 份参赛谱面",
+    "related": "下面是拆开搜索后找到的相近内容。",
+    "relatedFor": "“{{q}}”的结果",
+    "searchFor": "搜索“{{q}}”",
+    "tryOther": "换个写法试试，比如日文原名、罗马音或谱面编号。"
   },
   "gameSettings": {
     "heading": "游戏设置",

@@ -10,8 +10,6 @@ import {
   entriesCsv,
   eventAddress,
   eventManagerOf,
-  eventsAddress,
-  eventsKey,
   fromLocalInput,
   orderEvents,
   refreshEvents,
@@ -23,6 +21,7 @@ import type { EventEntry, SiteEvent } from '@sitekit/api/types'
 import { chartText } from '@sitekit/chart-language'
 import { saveBlob } from '@sitekit/chart-package'
 import { PlayerLink } from '@sitekit/components/player-link'
+import { eventListAddress, eventListKey, eventListQuery } from '@sitekit/search/catalogs'
 import { Button } from '@sitekit/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@sitekit/components/ui/card'
 import { Checkbox } from '@sitekit/components/ui/checkbox'
@@ -106,12 +105,7 @@ function SourceEvents({ source }: { source: SourceId }) {
   const session = useSession()
   const period = useEventPeriod()
   const requirementText = useRequirementText()
-  const read = useQuery({
-    queryKey: eventsKey(source),
-    queryFn: ({ signal }) =>
-      api<{ items: SiteEvent[] }>(eventsAddress(source), { signal }).then((page) => page.items),
-    staleTime: 0,
-  })
+  const read = useQuery({ ...eventListQuery(source), staleTime: 0 })
   // What is being written, and which event it changes (none: a new one).
   const [draft, setDraft] = useState(blank)
   const [editing, setEditing] = useState<SiteEvent | null>(null)
@@ -174,7 +168,7 @@ function SourceEvents({ source }: { source: SourceId }) {
         editing
           ? api(eventAddress(source, editing.id), jsonRequest('PUT', said, session.csrfToken))
           : api(
-              eventsAddress(source),
+              eventListAddress(source),
               jsonRequest('POST', { id: draft.id, ...said }, session.csrfToken),
             ),
       t(editing ? 'events.saved' : 'events.created'),
@@ -409,7 +403,7 @@ function SourceEvents({ source }: { source: SourceId }) {
 function Entrants({ source, event }: { source: SourceId; event: SiteEvent }) {
   const { t, i18n } = useTranslation()
   const read = useQuery({
-    queryKey: [...eventsKey(source), event.id, 'entries'],
+    queryKey: [...eventListKey(source), event.id, 'entries'],
     queryFn: ({ signal }) =>
       api<{ items: EventEntry[] }>(`${eventAddress(source, event.id)}/entries`, { signal }).then(
         (page) => page.items,

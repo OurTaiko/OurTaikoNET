@@ -3,6 +3,7 @@ import { SITE_API_ROOT } from '../api/config'
 import { PLAYERS_BASE } from '../source'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/utils'
+import { danNames } from '../dan-names'
 import { DanEmblem, TitleBandArt } from './nameplate-art'
 import { layersOf, type TitleLayers } from '../nameplate-layers'
 
@@ -23,33 +24,6 @@ export type Plate = {
   dan: { index: number; gold: boolean; combo?: 0 | 1 | 2 } | null
 }
 
-export const danNames = [
-  '初級',
-  '十級',
-  '九級',
-  '八級',
-  '七級',
-  '六級',
-  '五級',
-  '四級',
-  '三級',
-  '二級',
-  '一級',
-  '初段',
-  '二段',
-  '三段',
-  '四段',
-  '五段',
-  '六段',
-  '七段',
-  '八段',
-  '九段',
-  '十段',
-  '玄人',
-  '名人',
-  '超人',
-  '達人',
-]
 const plates = new Map<string, Promise<Plate | null>>()
 let waiting: { id: string; resolve: (plate: Plate | null) => void }[] = []
 

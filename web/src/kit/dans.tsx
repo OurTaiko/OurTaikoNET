@@ -5,6 +5,7 @@ import { slotFromKey, slotKey } from './courses'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { CommentSection, danSubject } from './comments'
+import { danNames } from './dan-names'
 import { danTitle } from './dan-title'
 export { danTitle }
 import { VoteControl, VoteCounts } from './components/vote-control'
@@ -53,6 +54,7 @@ import { usePageMeta } from './head'
 import { chartQueries } from './queries/charts'
 import { danKeys, danQueries, invalidateDanList, invalidateDans } from './queries/dans'
 import { queryClient } from './query/client'
+import { danMatches } from './search/catalogs'
 
 // 段位 courses as OurTaikoPlay plays them (one to three songs with conditions). The game reads
 // them from this server; passing an official one gives a 段位 badge. A course's maker may fix it:
@@ -60,33 +62,6 @@ import { queryClient } from './query/client'
 // then may the title managers give titles and other items for passing it (rules of kind
 // dan_clear, kept with the title catalog).
 
-export const danNames = [
-  '初級',
-  '十級',
-  '九級',
-  '八級',
-  '七級',
-  '六級',
-  '五級',
-  '四級',
-  '三級',
-  '二級',
-  '一級',
-  '初段',
-  '二段',
-  '三段',
-  '四段',
-  '五段',
-  '六段',
-  '七段',
-  '八段',
-  '九段',
-  '十段',
-  '玄人',
-  '名人',
-  '超人',
-  '達人',
-] as const
 const titleLanguages = ['ja', 'en', 'zh', 'ko'] as const
 const examTypes = ['gauge', 'good', 'ok', 'bad', 'hits', 'score', 'combo', 'rolls'] as const
 const courses = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit'] as const
@@ -482,21 +457,6 @@ const danOrders: Record<DanSort, (a: Dan, b: Dan) => number> = {
   new: byNew,
 }
 
-/** Whether a course answers a search: by its name in any language, maker, code, rank or songs. */
-function danMatches(dan: Dan, query: string, readsHidden: boolean) {
-  const words = [
-    ...Object.values(dan.title),
-    dan.owner,
-    dan.code,
-    dan.rewards.dan === undefined ? '' : danNames[dan.rewards.dan],
-    // A hidden song is not found by a name the visitor is not shown.
-    ...dan.songs
-      .filter((song) => !song.hidden || readsHidden)
-      .flatMap((song) => [song.title, ...Object.values(song.titleTranslations ?? {})]),
-  ]
-  return words.some((word) => word?.toLowerCase().includes(query))
-}
-
 const noPending = () => {}
 
 export function DansPage() {
@@ -526,14 +486,14 @@ export function DansPage() {
     [setParams],
   )
   const search = useCallback((value: string) => change('q', value.trim(), ''), [change])
-  const needle = query.toLowerCase()
+  // The search of the whole site finds a course by the same words (search/catalogs).
   const shown = (dans ?? [])
     .filter((dan) => filter === 'all' || dan.official === (filter === 'official'))
-    .filter((dan) => !needle || danMatches(dan, needle, session.user?.id === dan.ownerId))
+    .filter((dan) => danMatches(dan, query, session.user?.id === dan.ownerId))
     .sort(danOrders[sort])
   // Choosing between official and community courses means something once there are both.
   const mixed = !!dans?.some((d) => d.official) && !!dans?.some((d) => !d.official)
-  const narrowed = !!needle || filter !== 'all'
+  const narrowed = !!query.trim() || filter !== 'all'
   const create = session.user && (
     <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
       <PlusIcon aria-hidden="true" />
