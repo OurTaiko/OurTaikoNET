@@ -147,6 +147,25 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 	}
 	kept(alice, `{}`)
 
+	// What the score table counts is a setting of its own beside the courses it counts on: it is
+	// kept, and cleared, without touching them.
+	if w := send("PATCH", SitePath, alice, `{"scoreTableCourses":"hard","scoreTableScope":"all"}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"scoreTableCourses":"hard","scoreTableScope":"all"}}` {
+		t.Fatal("the score table's scope", w.Code, w.Body.String())
+	}
+	if w := send("PATCH", SitePath, alice, `{"scoreTableScope":"folder"}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"scoreTableCourses":"hard","scoreTableScope":"folder"}}` {
+		t.Fatal("the score table's scope again", w.Code, w.Body.String())
+	}
+	kept(alice, `{"scoreTableCourses":"hard","scoreTableScope":"folder"}`)
+	if w := send("PATCH", SitePath, alice, `{"scoreTableScope":null}`); w.Code != 200 || answer(w) != `{"settings":{"scoreTableCourses":"hard"}}` {
+		t.Fatal("the score table's scope cleared", w.Code, w.Body.String())
+	}
+	if w := send("PATCH", SitePath, alice, `{"scoreTableCourses":null}`); w.Code != 200 || answer(w) != `{"settings":{}}` {
+		t.Fatal("the score table all cleared", w.Code, w.Body.String())
+	}
+	kept(alice, `{}`)
+
 	// What is out of shape or range is refused, and nothing is changed.
 	with := func(field, value string) string {
 		return `{"playOptions":` + strings.Replace(options, field, value, 1) + `}`
@@ -171,6 +190,9 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 		"an unknown random":      {with(`"random":"kimagure"`, `"random":"off"`), "GAME_SETTINGS_INVALID"},
 		"neiro -2":               {with(`"neiro":2`, `"neiro":-2`), "GAME_SETTINGS_INVALID"},
 		"neiro 100":              {with(`"neiro":2`, `"neiro":100`), "GAME_SETTINGS_INVALID"},
+		"an unknown scope":       {`{"scoreTableScope":"genre"}`, "GAME_SETTINGS_INVALID"},
+		"scope in capitals":      {`{"scoreTableScope":"All"}`, "GAME_SETTINGS_INVALID"},
+		"scope as a switch":      {`{"scoreTableScope":true}`, "GAME_SETTINGS_INVALID"},
 		"an unknown display":     {`{"timingDisplay":"good"}`, "GAME_SETTINGS_INVALID"},
 		"display in capitals":    {`{"timingDisplay":"OK"}`, "GAME_SETTINGS_INVALID"},
 		"display by number":      {`{"timingDisplay":1}`, "GAME_SETTINGS_INVALID"},

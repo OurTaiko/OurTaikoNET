@@ -10,6 +10,7 @@ import {
   playScreenSwitches,
   randomModes,
   scoreTableCourses,
+  scoreTableScopes,
   soundChoices,
   soundCount,
   speedChoices,
@@ -19,6 +20,7 @@ import {
   type PlayOptions,
   type RandomMode,
   type ScoreTableCourses,
+  type ScoreTableScope,
   type TimingDisplay,
   timingDisplays,
 } from '@players/game-settings'
@@ -161,6 +163,10 @@ export function GameSettingsPage() {
     oni: t('courses.Oni'),
     ura: t('courses.Edit'),
   }
+  const scopeNames: Record<ScoreTableScope, string> = {
+    folder: t('gameSettings.scoreTableScopeFolder'),
+    all: t('gameSettings.scoreTableScopeAll'),
+  }
   const randomNames: Record<RandomMode, string> = {
     none: t('gameSettings.randomNone'),
     kimagure: t('gameSettings.kimagure'),
@@ -196,7 +202,7 @@ export function GameSettingsPage() {
           <Cards
             short={
               <>
-                <Skeleton className="h-36 rounded-[24px]" />
+                <Skeleton className="h-52 rounded-[24px]" />
                 <Skeleton className="h-64 rounded-[24px]" />
               </>
             }
@@ -225,6 +231,22 @@ export function GameSettingsPage() {
                           value,
                           label: courseNames[value],
                         })),
+                      ]}
+                    />
+                  </Row>
+                  <Row label={t('gameSettings.scoreTableScope')}>
+                    <ChoiceSelect
+                      label={t('gameSettings.scoreTableScope')}
+                      value={settings.scoreTableScope ?? device}
+                      disabled={busy}
+                      onValueChange={(value) =>
+                        change({
+                          scoreTableScope: value === device ? null : (value as ScoreTableScope),
+                        })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        ...scoreTableScopes.map((value) => ({ value, label: scopeNames[value] })),
                       ]}
                     />
                   </Row>

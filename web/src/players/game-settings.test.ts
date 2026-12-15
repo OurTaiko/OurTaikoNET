@@ -7,6 +7,8 @@ import {
   mute,
   plainOptions,
   playScreenSwitches,
+  scoreTableCourses,
+  scoreTableScopes,
   soundChoices,
   soundCount,
   speedChoices,
@@ -45,6 +47,26 @@ describe('a player’s game settings', () => {
     for (const words of [zh, en, ja, ko]) {
       const names = Object.keys(words.gameSettings.sounds)
       expect(names).toEqual(Array.from({ length: soundCount }, (_, i) => String(i)))
+    }
+  })
+
+  it('offers what the game’s score table counts, as the server names it', () => {
+    expect(scoreTableCourses).toEqual(['oni_ura', 'easy', 'normal', 'hard', 'oni', 'ura'])
+    expect(scoreTableScopes).toEqual(['folder', 'all'])
+  })
+
+  it('names the score table’s settings in every language', () => {
+    for (const words of [zh, en, ja, ko]) {
+      const s = words.gameSettings
+      for (const text of [
+        s.scoreTable,
+        s.scoreTableHint,
+        s.scoreTableCourses,
+        s.scoreTableScope,
+        s.scoreTableScopeFolder,
+        s.scoreTableScopeAll,
+      ])
+        expect(text).toBeTruthy()
     }
   })
 

@@ -7328,6 +7328,12 @@ components:
             - oni
             - ura
           type: string
+        scoreTableScope:
+          description: 'What song select''s score table counts: the folder the player is in, or every song whatever folder is open.'
+          enum:
+            - folder
+            - all
+          type: string
         timingDisplay:
           description: 'Which pressed judgments show their early/late offset beside the player''s lane while playing: 良 and 可, 可 only, or none.'
           enum:
@@ -15398,6 +15404,15 @@ paths:
                     - hard
                     - oni
                     - ura
+                    - null
+                  type:
+                    - string
+                    - "null"
+                scoreTableScope:
+                  description: 'What song select''s score table counts: the folder the player is in, or every song whatever folder is open.'
+                  enum:
+                    - folder
+                    - all
                     - null
                   type:
                     - string
