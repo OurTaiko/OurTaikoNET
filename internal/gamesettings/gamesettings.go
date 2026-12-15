@@ -43,6 +43,10 @@ const (
 // Courses are the choices of courses song select's score table counts a folder's bests on.
 var Courses = []string{"oni_ura", "easy", "normal", "hard", "oni", "ura"}
 
+// Scopes are the choices of what song select's score table counts: the folder the player is in
+// (and the folders inside it), or every song whatever folder is open.
+var Scopes = []string{"folder", "all"}
+
 // Randoms are the choices of ランダム.
 var Randoms = []string{"none", "kimagure", "detarame"}
 
@@ -63,6 +67,7 @@ type PlayOptions struct {
 // Settings are the settings a player has set. One left out follows the device the player is on.
 type Settings struct {
 	ScoreTableCourses    string       `json:"scoreTableCourses,omitempty" enum:"oni_ura,easy,normal,hard,oni,ura" doc:"The courses song select's score table counts the player's bests on: one course, or Oni and Ura together."`
+	ScoreTableScope      string       `json:"scoreTableScope,omitempty" enum:"folder,all" doc:"What song select's score table counts: the folder the player is in, or every song whatever folder is open."`
 	PlayOptions          *PlayOptions `json:"playOptions,omitempty" doc:"The 演奏オプション each of the player's songs starts with; set and cleared as a whole."`
 	TimingDisplay        string       `json:"timingDisplay,omitempty" enum:"good_ok,ok,off" doc:"Which pressed judgments show their early/late offset beside the player's lane while playing: 良 and 可, 可 only, or none."`
 	JudgeCounter         *bool        `json:"judgeCounter,omitempty" doc:"Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing."`
@@ -97,6 +102,13 @@ var readers = map[string]func(json.RawMessage) (any, error){
 			return nil, errors.New("scoreTableCourses must be oni_ura, easy, normal, hard, oni or ura")
 		}
 		return courses, nil
+	},
+	"scoreTableScope": func(raw json.RawMessage) (any, error) {
+		var scope string
+		if json.Unmarshal(raw, &scope) != nil || !slices.Contains(Scopes, scope) {
+			return nil, errors.New("scoreTableScope must be folder or all")
+		}
+		return scope, nil
 	},
 	"timingDisplay": func(raw json.RawMessage) (any, error) {
 		var display string
@@ -180,6 +192,7 @@ func (Patch) Schema(r huma.Registry) *huma.Schema {
 		AdditionalProperties: false,
 		Properties: map[string]*huma.Schema{
 			"scoreTableCourses": nullable("scoreTableCourses"),
+			"scoreTableScope":   nullable("scoreTableScope"),
 			"playOptions": {Description: settings.Properties["playOptions"].Description,
 				OneOf: []*huma.Schema{options, {Type: "null"}}},
 			"timingDisplay":        nullable("timingDisplay"),

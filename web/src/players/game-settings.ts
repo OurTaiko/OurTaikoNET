@@ -5,6 +5,10 @@
 export const scoreTableCourses = ['oni_ura', 'easy', 'normal', 'hard', 'oni', 'ura'] as const
 export type ScoreTableCourses = (typeof scoreTableCourses)[number]
 
+/** What the score table counts: the folder the player is in, or every song whatever folder is open. */
+export const scoreTableScopes = ['folder', 'all'] as const
+export type ScoreTableScope = (typeof scoreTableScopes)[number]
+
 export const randomModes = ['none', 'kimagure', 'detarame'] as const
 export type RandomMode = (typeof randomModes)[number]
 
@@ -25,6 +29,7 @@ export type TimingDisplay = (typeof timingDisplays)[number]
 
 export type GameSettings = {
   scoreTableCourses?: ScoreTableCourses
+  scoreTableScope?: ScoreTableScope
   playOptions?: PlayOptions
   timingDisplay?: TimingDisplay
   judgeCounter?: boolean
