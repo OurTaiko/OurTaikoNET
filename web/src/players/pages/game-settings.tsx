@@ -28,7 +28,13 @@ import { useSession } from '@players/session'
 import { useRun } from '@players/use-run'
 import { EmptyState } from '@sitekit/components/empty-state'
 import { buttonVariants } from '@sitekit/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@sitekit/components/ui/card'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@sitekit/components/ui/card'
 import { Checkbox } from '@sitekit/components/ui/checkbox'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 
@@ -41,13 +47,74 @@ const device = 'device'
 const on = 'on'
 const off = 'off'
 
+/**
+ * The page's cards, laid out by the room the page has, not the window: the menu beside it opens
+ * and closes. One column on a phone; then the short cards in a column beside the long one, which
+ * is about as tall as the two together; and each card a column of its own on a wide screen.
+ */
+function Cards({ short, long }: { short: ReactNode; long: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="grid items-start gap-5 @3xl:grid-cols-2 @7xl:grid-cols-3">
+        <div className="grid gap-5 @7xl:contents">{short}</div>
+        {long}
+      </div>
+    </div>
+  )
+}
+
+/** One card: what its settings are about, a line on what they do, and the settings. */
+function Group({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{hint}</CardDescription>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+/** A card's settings, one to a line. */
+function Rows({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <div className="divide-y" data-testid={testId}>
+      {children}
+    </div>
+  )
+}
+
+const row =
+  'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 text-sm font-medium first:pt-0 last:pb-0'
+
 /** One setting: what it is at the left, its control at the right. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <span className="text-sm font-medium">{label}</span>
+    <div className={row}>
+      <span>{label}</span>
       {children}
     </div>
+  )
+}
+
+/** A setting that is on or off: the whole line turns it. */
+function CheckRow({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <label className={row}>
+      {label}
+      <Checkbox checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </label>
   )
 }
 
@@ -125,153 +192,155 @@ export function GameSettingsPage() {
       </div>
       {!settings && read.error && <Notice>{read.error.message}</Notice>}
       {!settings ? (
-        !read.error && <Skeleton className="h-64 w-full rounded-3xl" />
+        !read.error && (
+          <Cards
+            short={
+              <>
+                <Skeleton className="h-36 rounded-[24px]" />
+                <Skeleton className="h-64 rounded-[24px]" />
+              </>
+            }
+            long={<Skeleton className="h-48 rounded-[24px]" />}
+          />
+        )
       ) : (
-        <>
-          <Card className="rounded-3xl">
-            <CardHeader>
-              <CardTitle>{t('gameSettings.scoreTable')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">{t('gameSettings.scoreTableHint')}</p>
-              <Row label={t('gameSettings.scoreTableCourses')}>
-                <ChoiceSelect
-                  label={t('gameSettings.scoreTableCourses')}
-                  value={settings.scoreTableCourses ?? device}
-                  disabled={busy}
-                  onValueChange={(value) =>
-                    change({
-                      scoreTableCourses: value === device ? null : (value as ScoreTableCourses),
-                    })
-                  }
-                  items={[
-                    { value: device, label: t('gameSettings.followDevice') },
-                    ...scoreTableCourses.map((value) => ({ value, label: courseNames[value] })),
-                  ]}
-                />
-              </Row>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-3xl">
-            <CardHeader>
-              <CardTitle>{t('gameSettings.playScreen')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">{t('gameSettings.playScreenHint')}</p>
-              <Row label={t('gameSettings.timingDisplay')}>
-                <ChoiceSelect
-                  label={t('gameSettings.timingDisplay')}
-                  value={settings.timingDisplay ?? device}
-                  disabled={busy}
-                  onValueChange={(value) =>
-                    change({
-                      timingDisplay: value === device ? null : (value as TimingDisplay),
-                    })
-                  }
-                  items={[
-                    { value: device, label: t('gameSettings.followDevice') },
-                    ...timingDisplays.map((value) => ({ value, label: timingNames[value] })),
-                  ]}
-                />
-              </Row>
-              {playScreenSwitches.map((name) => {
-                const value = settings[name]
-                return (
-                  <Row key={name} label={switchNames[name]}>
+        <Cards
+          short={
+            <>
+              <Group title={t('gameSettings.scoreTable')} hint={t('gameSettings.scoreTableHint')}>
+                <Rows>
+                  <Row label={t('gameSettings.scoreTableCourses')}>
                     <ChoiceSelect
-                      label={switchNames[name]}
-                      value={value === undefined ? device : value ? on : off}
+                      label={t('gameSettings.scoreTableCourses')}
+                      value={settings.scoreTableCourses ?? device}
                       disabled={busy}
-                      onValueChange={(chosen) =>
-                        change({ [name]: chosen === device ? null : chosen === on })
+                      onValueChange={(value) =>
+                        change({
+                          scoreTableCourses: value === device ? null : (value as ScoreTableCourses),
+                        })
                       }
                       items={[
                         { value: device, label: t('gameSettings.followDevice') },
-                        { value: on, label: t('gameSettings.on') },
-                        { value: off, label: t('gameSettings.off') },
+                        ...scoreTableCourses.map((value) => ({
+                          value,
+                          label: courseNames[value],
+                        })),
                       ]}
                     />
                   </Row>
-                )
-              })}
-            </CardContent>
-          </Card>
+                </Rows>
+              </Group>
 
-          <Card className="rounded-3xl">
-            <CardHeader>
-              <CardTitle>{t('gameSettings.playOptions')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">{t('gameSettings.playOptionsHint')}</p>
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Checkbox
-                  checked={!!options}
-                  disabled={busy}
-                  onCheckedChange={(checked) =>
-                    change({ playOptions: checked ? plainOptions : null })
-                  }
-                />
-                {t('gameSettings.ownOptions')}
-              </label>
-              {!options ? (
-                <p className="text-sm text-muted-foreground">{t('gameSettings.ownOptionsOff')}</p>
-              ) : (
-                <div className="space-y-3" data-testid="own-play-options">
-                  <Row label={t('gameSettings.speed')}>
+              <Group title={t('gameSettings.playScreen')} hint={t('gameSettings.playScreenHint')}>
+                <Rows>
+                  <Row label={t('gameSettings.timingDisplay')}>
                     <ChoiceSelect
-                      label={t('gameSettings.speed')}
-                      value={String(options.speed)}
+                      label={t('gameSettings.timingDisplay')}
+                      value={settings.timingDisplay ?? device}
                       disabled={busy}
-                      onValueChange={(value) => setOption({ speed: Number(value) })}
-                      items={speedChoices(options.speed).map((speed) => ({
-                        value: String(speed),
-                        label: speedLabel(speed),
-                      }))}
+                      onValueChange={(value) =>
+                        change({
+                          timingDisplay: value === device ? null : (value as TimingDisplay),
+                        })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        ...timingDisplays.map((value) => ({ value, label: timingNames[value] })),
+                      ]}
                     />
                   </Row>
-                  <Row label={t('gameSettings.doron')}>
-                    <Checkbox
-                      aria-label={t('gameSettings.doron')}
+                  {playScreenSwitches.map((name) => {
+                    const value = settings[name]
+                    return (
+                      <Row key={name} label={switchNames[name]}>
+                        <ChoiceSelect
+                          label={switchNames[name]}
+                          value={value === undefined ? device : value ? on : off}
+                          disabled={busy}
+                          onValueChange={(chosen) =>
+                            change({ [name]: chosen === device ? null : chosen === on })
+                          }
+                          items={[
+                            { value: device, label: t('gameSettings.followDevice') },
+                            { value: on, label: t('gameSettings.on') },
+                            { value: off, label: t('gameSettings.off') },
+                          ]}
+                        />
+                      </Row>
+                    )
+                  })}
+                </Rows>
+              </Group>
+            </>
+          }
+          long={
+            <Group title={t('gameSettings.playOptions')} hint={t('gameSettings.playOptionsHint')}>
+              <div className="space-y-4">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Checkbox
+                    checked={!!options}
+                    disabled={busy}
+                    onCheckedChange={(checked) =>
+                      change({ playOptions: checked ? plainOptions : null })
+                    }
+                  />
+                  {t('gameSettings.ownOptions')}
+                </label>
+                {!options ? (
+                  <p className="text-sm text-muted-foreground">{t('gameSettings.ownOptionsOff')}</p>
+                ) : (
+                  <Rows testId="own-play-options">
+                    <Row label={t('gameSettings.speed')}>
+                      <ChoiceSelect
+                        label={t('gameSettings.speed')}
+                        value={String(options.speed)}
+                        disabled={busy}
+                        onValueChange={(value) => setOption({ speed: Number(value) })}
+                        items={speedChoices(options.speed).map((speed) => ({
+                          value: String(speed),
+                          label: speedLabel(speed),
+                        }))}
+                      />
+                    </Row>
+                    <CheckRow
+                      label={t('gameSettings.doron')}
                       checked={options.doron}
                       disabled={busy}
-                      onCheckedChange={(checked) => setOption({ doron: Boolean(checked) })}
+                      onChange={(doron) => setOption({ doron })}
                     />
-                  </Row>
-                  <Row label={t('gameSettings.abekobe')}>
-                    <Checkbox
-                      aria-label={t('gameSettings.abekobe')}
+                    <CheckRow
+                      label={t('gameSettings.abekobe')}
                       checked={options.abekobe}
                       disabled={busy}
-                      onCheckedChange={(checked) => setOption({ abekobe: Boolean(checked) })}
+                      onChange={(abekobe) => setOption({ abekobe })}
                     />
-                  </Row>
-                  <Row label={t('gameSettings.random')}>
-                    <ChoiceSelect
-                      label={t('gameSettings.random')}
-                      value={options.random}
-                      disabled={busy}
-                      onValueChange={(value) => setOption({ random: value as RandomMode })}
-                      items={randomModes.map((value) => ({ value, label: randomNames[value] }))}
-                    />
-                  </Row>
-                  <Row label={t('gameSettings.neiro')}>
-                    <ChoiceSelect
-                      label={t('gameSettings.neiro')}
-                      value={String(options.neiro)}
-                      disabled={busy}
-                      onValueChange={(value) => setOption({ neiro: Number(value) })}
-                      items={soundChoices(options.neiro).map((sound) => ({
-                        value: String(sound),
-                        label: soundName(sound),
-                      }))}
-                    />
-                  </Row>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
+                    <Row label={t('gameSettings.random')}>
+                      <ChoiceSelect
+                        label={t('gameSettings.random')}
+                        value={options.random}
+                        disabled={busy}
+                        onValueChange={(value) => setOption({ random: value as RandomMode })}
+                        items={randomModes.map((value) => ({ value, label: randomNames[value] }))}
+                      />
+                    </Row>
+                    <Row label={t('gameSettings.neiro')}>
+                      <ChoiceSelect
+                        label={t('gameSettings.neiro')}
+                        value={String(options.neiro)}
+                        disabled={busy}
+                        onValueChange={(value) => setOption({ neiro: Number(value) })}
+                        items={soundChoices(options.neiro).map((sound) => ({
+                          value: String(sound),
+                          label: soundName(sound),
+                        }))}
+                      />
+                    </Row>
+                  </Rows>
+                )}
+              </div>
+            </Group>
+          }
+        />
       )}
     </div>
   )
