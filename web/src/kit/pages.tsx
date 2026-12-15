@@ -1,10 +1,9 @@
 // The pages both sites share: the chart list, sign-in, a chart's page and the chart manager.
 // What a site still has its own of comes from its Site (site.tsx).
 import { PlayerLink } from './components/player-link'
-import { chartOwners, isChartOwner } from './chart-owners'
-import { CollaborationDialog } from './collaborations'
+import { chartOwners } from './chart-owners'
+import { ChartManage, canManageChart, type ManagedChart } from './chart-manage'
 import {
-  ChartStatusActions,
   ChartStatusBadge,
   ChartStatusNotice,
   myChartStatuses,
@@ -16,8 +15,7 @@ import { chartText } from './chart-language'
 import { buildChartPackage, packageFilename, saveBlob } from './chart-package'
 import { useTranslation } from 'react-i18next'
 import { endpoints } from './api/endpoints'
-import { DialogClose } from './components/ui/dialog'
-import { ChartCover, CoverDialog } from './components/chart-cover'
+import { ChartCover } from './components/chart-cover'
 import { ChartAudioPlayer } from './components/audio-player'
 import { buttonVariants, Button } from './components/ui/button'
 import { ChartRow } from './components/chart-row'
@@ -36,14 +34,12 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, type Updater } from '@tanstack/react-query'
 import { queryClient } from './query/client'
-import { chartDeleted } from './queries/chart-writes'
 import { chartQueries, invalidateChartLists } from './queries/charts'
 import {
   DownloadSimpleIcon as Download,
   UploadSimpleIcon as Upload,
   GitBranchIcon,
   ChatCircleIcon,
-  CaretRightIcon,
   ListBulletsIcon,
   SquaresFourIcon,
   FileDashedIcon,
@@ -52,7 +48,7 @@ import {
   PlayIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
-import type { ChartBase, Vote, VoteResult } from './api/types'
+import type { Vote, VoteResult } from './api/types'
 import { SiteChartCard, formatDuration } from './components/chart-card'
 import { formatBpm } from './components/song-cover'
 import { blockName, isSupportedCourse, sideName, slotKey, supportsChart } from './courses'
@@ -63,7 +59,7 @@ import { useSite } from './site'
 import { scorePage } from './score-page'
 import { ChartActivity } from './chart-activity'
 import type { ActivityTab } from './chart-activity'
-import { Modal, Notice } from './notifications'
+import { Notice } from './notifications'
 import { useNotification } from './notification-context'
 import { CategoryLabels } from './categories'
 import { ChartTags } from './tags'
@@ -86,7 +82,7 @@ import { canonicalFileUrl } from './distribution'
 import type { TFunction } from 'i18next'
 
 // A chart registered without its files yet (OurTaiko Database) has hasFiles false.
-type Chart = ChartBase & { hasFiles?: boolean }
+type Chart = ManagedChart
 
 // The same in both sources. It divides evenly by the song grid's usual numbers of columns.
 const libraryPageSize = 24
@@ -413,8 +409,6 @@ function ChartNotes({ description, className }: { description: string; className
 // A list of facts, one to a row: the name at the left, what it is at the right.
 const rowsClassName =
   '-mt-px grid grid-cols-[auto_minmax(0,1fr)] text-sm [&>dd]:border-t [&>dd]:py-2.5 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:wrap-anywhere [&>dt]:border-t [&>dt]:py-2.5 [&>dt]:pr-4 [&>dt]:text-muted-foreground'
-const manageItemClassName =
-  'flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm text-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md'
 
 type DetailSection = 'info' | 'activity' | 'comments'
 type PageTab = 'info' | 'chart' | 'leaderboard' | 'comments'
@@ -441,22 +435,13 @@ function chartMeta(chart: Chart | null, missing: boolean, t: TFunction): PageMet
 
 export function Detail() {
   const { t } = useTranslation()
-  const { EditMetadata, chartStats, chartRecord } = useSite()
+  const { chartStats, chartRecord } = useSite()
   const { notify } = useNotification()
   const { id, commentId } = useParams(),
     session = useSession(),
     navigate = useNavigate(),
     location = useLocation()
-  const [actionError, setError] = useState(''),
-    [confirm, setConfirm] = useState(false),
-    [leaving, setLeaving] = useState(false),
-    [busy, setBusy] = useState(false),
-    [packaging, setPackaging] = useState(false)
-  const [editing, setEditing] = useState(false)
-  // The saved notice hands focus back here; the edit dialog is gone by then.
-  const editButton = useRef<HTMLButtonElement>(null)
-  const [coverEditing, setCoverEditing] = useState(false)
-  const [collaborating, setCollaborating] = useState(false)
+  const [packaging, setPackaging] = useState(false)
   const [collecting, setCollecting] = useState(false)
   // Below lg the page shows one section at a time; wider screens show them all.
   const [section, setSection] = useState<DetailSection>('info')
@@ -509,13 +494,7 @@ export function Detail() {
     if (playRequest || boardRequest) activity.current?.scrollIntoView({ block: 'start' })
   }, [playRequest, boardRequest])
   useEffect(() => {
-    setError('')
-    setEditing(false)
-    setCoverEditing(false)
-    setCollaborating(false)
     setCollecting(false)
-    setConfirm(false)
-    setLeaving(false)
     setActivityTab('image')
     setChosenCourse('')
     setPlayRequest(0)
@@ -538,39 +517,6 @@ export function Detail() {
       if (!controller.signal.aborted) notify(t('messages.chartPackageDownloadFailed'), 'error')
     } finally {
       if (packageRequest.current === controller) setPackaging(false)
-    }
-  }
-  // Give up one's share of a co-owned chart; the other owners keep it.
-  const leave = async () => {
-    if (!chart) return
-    setBusy(true)
-    try {
-      await api(endpoints.chartOwnership(chart.id), jsonRequest('DELETE', {}, session.csrfToken))
-      setLeaving(false)
-      setChart(await api<Chart>(endpoints.chartDetail(chart.id)))
-      notify(t('collaboration.left'), 'success')
-    } catch (e) {
-      setLeaving(false)
-      notify((e as Error).message, 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const remove = async () => {
-    if (!chart) return
-    setError('')
-    setBusy(true)
-    try {
-      await api(endpoints.chart(chart.id), jsonRequest('DELETE', {}, session.csrfToken))
-      setConfirm(false)
-      navigate('/me/charts')
-      void chartDeleted(chart.id)
-      notify(t('messages.chartDeleted'), 'success')
-    } catch (e) {
-      setConfirm(false)
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
     }
   }
   usePageMeta(chartMeta(chart, isMissing(readProblem), t))
@@ -598,8 +544,7 @@ export function Detail() {
   const showConstants = hasConstants(chart.difficulties)
   const hasNotes = !!chart.description.trim()
   // The API decides; this only hides controls that would be refused.
-  const isOwner = isChartOwner(chart, session.user?.id)
-  const canManage = isOwner || !!session.user?.isAdmin
+  const canManage = canManageChart(chart, session.user)
   const hasFiles = chart.hasFiles !== false
   // Only a published chart is played, voted on, commented, listed or tagged: one that is not is
   // its owners' and the managers' alone (chart-status.tsx).
@@ -714,9 +659,15 @@ export function Detail() {
         )}
       </header>
       <ChartStatusNotice chart={chart} onSaved={(saved) => setChart(saved)} />
-      {actionError && <Notice>{actionError}</Notice>}
-      {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide. */}
-      <div className="@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide.
+          With notes under the cover, the second row takes whatever the taller right column adds:
+          shared between both rows, it would push the notes away from the cover. */}
+      <div
+        className={cn(
+          '@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]',
+          hasNotes && 'lg:grid-rows-[auto_1fr]',
+        )}
+      >
         {/* The cover with what one does with the song: listen, take it, keep it, rate it. */}
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
           {/* Below lg the cover is kept small, so what one does with the song is on screen. */}
@@ -811,6 +762,8 @@ export function Detail() {
                 </a>
               </>
             )}
+            {/* Last, so that the buttons everyone has stay where they are for those who manage. */}
+            <ChartManage key={chart.id} chart={chart} setChart={setChart} className="size-11" />
           </div>
         </div>
         <Tabs
@@ -840,7 +793,7 @@ export function Detail() {
         <div
           className={cn(
             'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1',
-            (hasNotes || canManage) && 'lg:row-span-2',
+            hasNotes && 'lg:row-span-2',
             section !== 'info' && 'max-lg:hidden',
           )}
         >
@@ -927,180 +880,13 @@ export function Detail() {
             )}
           </div>
         </div>
-        {/* From lg these go under the cover, where the other column leaves room. */}
-        <div
-          className={cn(
-            'flex min-w-0 flex-col gap-5 empty:hidden lg:col-start-1 lg:row-start-2',
-            !canManage && 'max-lg:hidden @min-[73.25rem]/detail:hidden',
-            section !== 'info' && 'max-lg:hidden',
-          )}
-        >
-          {hasNotes && (
-            <ChartNotes
-              description={chart.description}
-              className="max-lg:hidden @min-[73.25rem]/detail:hidden"
-            />
-          )}
-          {canManage && (
-            <section
-              aria-labelledby="chart-manage-heading"
-              className={cn(detailCardClassName, 'space-y-1')}
-            >
-              <h2 id="chart-manage-heading" className="pb-2 text-lg font-extrabold">
-                {t('messages.manageChart')}
-              </h2>
-              <ul className="divide-y">
-                <li>
-                  <Link className={manageItemClassName} to={`/charts/${chart.id}/update`}>
-                    {hasFiles ? t('messages.updateSongAndCharts') : t('messages.uploadChartFiles')}
-                    <CaretRightIcon
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-                {hasFiles && (
-                  <li>
-                    <Link className={manageItemClassName} to={`/charts/${chart.id}/edit`}>
-                      {t('editor.open')}
-                      <CaretRightIcon
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                )}
-                <li>
-                  <button
-                    ref={editButton}
-                    type="button"
-                    className={manageItemClassName}
-                    onClick={() => setEditing(true)}
-                  >
-                    {t('messages.editInformation')}
-                    <CaretRightIcon
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </li>
-                {canManage && (
-                  <li>
-                    <button
-                      type="button"
-                      className={manageItemClassName}
-                      onClick={() => setCoverEditing(true)}
-                    >
-                      {coverSource(chart) ? t('messages.changeCover') : t('messages.addCover')}
-                      <CaretRightIcon
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </li>
-                )}
-                {isOwner && (
-                  <li>
-                    <button
-                      type="button"
-                      className={manageItemClassName}
-                      onClick={() => setCollaborating(true)}
-                    >
-                      {t('collaboration.add')}
-                      <CaretRightIcon
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </li>
-                )}
-                {isOwner && chartOwners(chart).length > 1 && (
-                  <li>
-                    <button
-                      type="button"
-                      className={manageItemClassName}
-                      onClick={() => setLeaving(true)}
-                    >
-                      {t('collaboration.leave')}
-                    </button>
-                  </li>
-                )}
-                <ChartStatusActions
-                  chart={chart}
-                  onSaved={(saved) => setChart(saved)}
-                  className={manageItemClassName}
-                />
-                {canManage && (
-                  <li>
-                    <button
-                      type="button"
-                      className={cn(manageItemClassName, 'text-destructive hover:text-destructive')}
-                      onClick={() => setConfirm(true)}
-                    >
-                      {t('messages.deleteChart')}
-                    </button>
-                  </li>
-                )}
-              </ul>
-              {leaving && (
-                <Modal
-                  title={t('collaboration.leaveTitle')}
-                  busy={busy}
-                  onDismiss={() => setLeaving(false)}
-                  actions={
-                    <>
-                      <DialogClose
-                        render={<Button type="button" variant="outline" size="default" />}
-                        disabled={busy}
-                      >
-                        {t('messages.cancel')}
-                      </DialogClose>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="default"
-                        disabled={busy}
-                        onClick={leave}
-                      >
-                        {busy ? t('collaboration.leavingNow') : t('collaboration.leaveConfirm')}
-                      </Button>
-                    </>
-                  }
-                >
-                  {t('collaboration.leaveDescription')}
-                </Modal>
-              )}
-              {confirm && (
-                <Modal
-                  title={t('messages.deleteThisChart')}
-                  busy={busy}
-                  onDismiss={() => setConfirm(false)}
-                  actions={
-                    <>
-                      <DialogClose
-                        render={<Button type="button" variant="outline" size="default" />}
-                        disabled={busy}
-                      >
-                        {t('messages.cancel')}
-                      </DialogClose>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="default"
-                        disabled={busy}
-                        onClick={remove}
-                      >
-                        {busy ? t('messages.deleting') : t('messages.confirmDeletion')}
-                      </Button>
-                    </>
-                  }
-                >
-                  {t('messages.deleteChartText')}
-                </Modal>
-              )}
-            </section>
-          )}
-        </div>
+        {/* On narrower desktops the notes go under the cover, where the other column leaves room. */}
+        {hasNotes && (
+          <ChartNotes
+            description={chart.description}
+            className="min-w-0 max-lg:hidden lg:col-start-1 lg:row-start-2 @min-[73.25rem]/detail:hidden"
+          />
+        )}
       </div>
       <div className={cn('flex min-w-0 flex-col gap-5', section !== 'activity' && 'max-lg:hidden')}>
         {/* Below lg the difficulties and their constants head the chart tab (not the leaderboard);
@@ -1170,35 +956,8 @@ export function Detail() {
         difficulty={chosenDifficulty}
         className={cn(section !== 'info' && 'max-lg:hidden')}
       />
-      {editing && canManage && (
-        <EditMetadata
-          key={chart.id}
-          chart={chart}
-          csrf={session.csrfToken}
-          onDismiss={() => setEditing(false)}
-          onSaved={(updated) => {
-            setChart(updated as Chart)
-            setEditing(false)
-            notify(t('messages.chartInformationSaved'), 'success', '', editButton)
-          }}
-        />
-      )}
       {collecting && session.user && (
         <AddToPlaylistDialog chart={chart} onDismiss={() => setCollecting(false)} />
-      )}
-      {collaborating && isOwner && (
-        <CollaborationDialog chart={chart} onDismiss={() => setCollaborating(false)} />
-      )}
-      {coverEditing && canManage && (
-        <CoverDialog
-          chart={chart}
-          onDismiss={() => setCoverEditing(false)}
-          onSaved={({ coverHash, songCoverPath }) =>
-            setChart((current) =>
-              current?.id === chart.id ? { ...current, coverHash, songCoverPath } : current,
-            )
-          }
-        />
       )}
     </div>
   )

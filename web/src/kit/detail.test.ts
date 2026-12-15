@@ -82,7 +82,7 @@ it.each(['', ' \n\t　'])(
     expect(html).not.toContain('>' + i18n.t('messages.notes') + '</h2>')
     expect(html).toContain('id="chart-difficulties-heading"')
     expect(html).toContain('>' + i18n.t('constants.title') + '</h2>')
-    expect(html).not.toContain('id="chart-manage-heading"')
+    expect(html).not.toContain('data-testid="chart-manage"')
   },
 )
 
@@ -90,8 +90,17 @@ it('keeps management available to owners when neither notes nor constants exist'
   const html = detail('', false, true)
   expect(html).not.toContain('>' + i18n.t('messages.notes') + '</h2>')
   expect(html).not.toContain('>' + i18n.t('constants.title') + '</h2>')
-  expect(html).toContain('id="chart-manage-heading"')
+  expect(html).toContain('data-testid="chart-manage"')
   expect(html).toContain('id="chart-difficulties-heading"')
+})
+
+it('keeps what an owner manages off the page until its button is pressed', () => {
+  const html = detail('Some notes', true, true)
+  // One button among the page's actions; the list is a dialog's (chart-manage.test.ts).
+  expect(html.split('data-testid="chart-manage"').length).toBe(2)
+  expect(html).toContain('aria-label="' + i18n.t('messages.manageChart') + '"')
+  expect(html).not.toContain('data-testid="chart-manage-list"')
+  expect(html).not.toContain(i18n.t('messages.deleteChart'))
 })
 
 it.each([true, false])(
@@ -124,14 +133,11 @@ it('tells the owner of a chart not on show what it is, and what they may do with
   expect(draft).toContain('data-testid="chart-status-notice"')
   expect(draft).toContain(i18n.t('chartStatus.title.draft'))
   expect(draft).toContain(button('chartStatus.move.published'))
-  expect(draft).not.toContain(button('chartStatus.move.hidden'))
   // Hidden by a manager: only a manager brings it back.
   const locked = detail('', false, true, 'hidden-by-admin')
   expect(locked).toContain(i18n.t('chartStatus.askManager'))
   expect(locked).not.toContain(button('chartStatus.move.published'))
-  // Published: no notice, and hiding it is among what its owner manages.
+  // Published: no notice. Hiding it is among what its owner manages (chart-manage.test.ts).
   const shown = detail('', false, true)
   expect(shown).not.toContain('data-testid="chart-status-notice"')
-  expect(shown).toContain(button('chartStatus.move.hidden'))
-  expect(shown).not.toContain(button('chartStatus.move.hidden-by-admin'))
 })

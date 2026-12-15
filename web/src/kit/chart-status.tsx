@@ -145,8 +145,11 @@ function StatusDialog({
   )
 }
 
-/** Changes of a chart's status: `ask` opens the dialog that confirms and saves one. */
-function useStatusChange<C extends ChartBase>(chart: C, onSaved: (chart: C) => void) {
+/**
+ * Changes of a chart's status: `ask` opens the dialog that confirms and saves one. The notice
+ * here publishes; the manage list of the chart's page (chart-manage.tsx) asks for the others.
+ */
+export function useStatusChange<C extends ChartBase>(chart: C, onSaved: (chart: C) => void) {
   const { t } = useTranslation()
   const session = useSession()
   const { notify } = useNotification()
@@ -238,34 +241,6 @@ export function ChartStatusNotice<C extends ChartBase>({
       )}
       {dialog}
     </section>
-  )
-}
-
-/** The manage list's changes of status: each the viewer may make but publishing (the notice's). */
-export function ChartStatusActions<C extends ChartBase>({
-  chart,
-  onSaved,
-  className,
-}: {
-  chart: C
-  onSaved: (chart: C) => void
-  className: string
-}) {
-  const { t } = useTranslation()
-  const { moves, ask, dialog } = useStatusChange(chart, onSaved)
-  return (
-    <>
-      {moves
-        .filter((status) => status !== 'published')
-        .map((status) => (
-          <li key={status}>
-            <button type="button" className={className} onClick={() => ask(status)}>
-              {t(`chartStatus.move.${status}`)}
-            </button>
-          </li>
-        ))}
-      {dialog}
-    </>
   )
 }
 
