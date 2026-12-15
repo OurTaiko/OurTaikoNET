@@ -19,10 +19,21 @@ export type PlayOptions = {
   neiro: number
 }
 
+/** Which pressed judgments show their early/late offset beside the lane: 良 and 可, 可, or none. */
+export const timingDisplays = ['good_ok', 'ok', 'off'] as const
+export type TimingDisplay = (typeof timingDisplays)[number]
+
 export type GameSettings = {
   scoreTableCourses?: ScoreTableCourses
   playOptions?: PlayOptions
+  timingDisplay?: TimingDisplay
+  judgeCounter?: boolean
+  practiceTimingReview?: boolean
 }
+
+/** The settings of the play screen that are on or off. */
+export const playScreenSwitches = ['judgeCounter', 'practiceTimingReview'] as const
+export type PlayScreenSwitch = (typeof playScreenSwitches)[number]
 
 /** What a PATCH sends: the settings to change, and null for one to follow the device again. */
 export type GameSettingsPatch = { [K in keyof GameSettings]?: GameSettings[K] | null }

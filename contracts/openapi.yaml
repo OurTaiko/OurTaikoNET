@@ -7309,9 +7309,15 @@ components:
       additionalProperties: false
       description: A player's own settings for the game. Each stands in for the device's default; one that is absent follows the device.
       properties:
+        judgeCounter:
+          description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
+          type: boolean
         playOptions:
           $ref: '#/components/schemas/GamePlayOptions'
           description: The 演奏オプション each of the player's songs starts with; set and cleared as a whole.
+        practiceTimingReview:
+          description: Whether a paused or finished practice attempt shows each note's offset and the misses.
+          type: boolean
         scoreTableCourses:
           description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
           enum:
@@ -7321,6 +7327,13 @@ components:
             - hard
             - oni
             - ura
+          type: string
+        timingDisplay:
+          description: 'Which pressed judgments show their early/late offset beside the player''s lane while playing: 良 and 可, 可 only, or none.'
+          enum:
+            - good_ok
+            - ok
+            - off
           type: string
       type: object
     GameSettingsKept:
@@ -15361,11 +15374,21 @@ paths:
               additionalProperties: false
               description: A change to the player's settings. A setting with a value is set to it, one that is `null` is cleared and follows the device again, and one left out stays as it is.
               properties:
+                judgeCounter:
+                  description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
+                  type:
+                    - boolean
+                    - "null"
                 playOptions:
                   description: The 演奏オプション each of the player's songs starts with; set and cleared as a whole.
                   oneOf:
                     - $ref: '#/components/schemas/GamePlayOptions'
                     - type: "null"
+                practiceTimingReview:
+                  description: Whether a paused or finished practice attempt shows each note's offset and the misses.
+                  type:
+                    - boolean
+                    - "null"
                 scoreTableCourses:
                   description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
                   enum:
@@ -15375,6 +15398,16 @@ paths:
                     - hard
                     - oni
                     - ura
+                    - null
+                  type:
+                    - string
+                    - "null"
+                timingDisplay:
+                  description: 'Which pressed judgments show their early/late offset beside the player''s lane while playing: 良 and 可, 可 only, or none.'
+                  enum:
+                    - good_ok
+                    - ok
+                    - off
                     - null
                   type:
                     - string
