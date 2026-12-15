@@ -7,6 +7,7 @@ import { ChoiceSelect } from '@players/components/choice-select'
 import {
   mute,
   plainOptions,
+  playScreenSwitches,
   randomModes,
   scoreTableCourses,
   soundChoices,
@@ -18,6 +19,8 @@ import {
   type PlayOptions,
   type RandomMode,
   type ScoreTableCourses,
+  type TimingDisplay,
+  timingDisplays,
 } from '@players/game-settings'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
@@ -33,6 +36,10 @@ export const gameSettingsPage = '/me/game-settings'
 
 /** The choice that takes a setting back: it follows the device again. */
 const device = 'device'
+
+/** A switch's choices beside the device: as a select's values. */
+const on = 'on'
+const off = 'off'
 
 /** One setting: what it is at the left, its control at the right. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -92,6 +99,15 @@ export function GameSettingsPage() {
     kimagure: t('gameSettings.kimagure'),
     detarame: t('gameSettings.detarame'),
   }
+  const timingNames: Record<TimingDisplay, string> = {
+    good_ok: t('gameSettings.timingDisplayGoodOk'),
+    ok: t('gameSettings.timingDisplayOk'),
+    off: t('gameSettings.off'),
+  }
+  const switchNames = {
+    judgeCounter: t('gameSettings.judgeCounter'),
+    practiceTimingReview: t('gameSettings.practiceTimingReview'),
+  }
   const soundName = (sound: number) =>
     sound === mute
       ? t('gameSettings.mute')
@@ -134,6 +150,51 @@ export function GameSettingsPage() {
                   ]}
                 />
               </Row>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-3xl">
+            <CardHeader>
+              <CardTitle>{t('gameSettings.playScreen')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">{t('gameSettings.playScreenHint')}</p>
+              <Row label={t('gameSettings.timingDisplay')}>
+                <ChoiceSelect
+                  label={t('gameSettings.timingDisplay')}
+                  value={settings.timingDisplay ?? device}
+                  disabled={busy}
+                  onValueChange={(value) =>
+                    change({
+                      timingDisplay: value === device ? null : (value as TimingDisplay),
+                    })
+                  }
+                  items={[
+                    { value: device, label: t('gameSettings.followDevice') },
+                    ...timingDisplays.map((value) => ({ value, label: timingNames[value] })),
+                  ]}
+                />
+              </Row>
+              {playScreenSwitches.map((name) => {
+                const value = settings[name]
+                return (
+                  <Row key={name} label={switchNames[name]}>
+                    <ChoiceSelect
+                      label={switchNames[name]}
+                      value={value === undefined ? device : value ? on : off}
+                      disabled={busy}
+                      onValueChange={(chosen) =>
+                        change({ [name]: chosen === device ? null : chosen === on })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        { value: on, label: t('gameSettings.on') },
+                        { value: off, label: t('gameSettings.off') },
+                      ]}
+                    />
+                  </Row>
+                )
+              })}
             </CardContent>
           </Card>
 

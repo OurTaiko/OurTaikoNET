@@ -46,6 +46,10 @@ var Courses = []string{"oni_ura", "easy", "normal", "hard", "oni", "ura"}
 // Randoms are the choices of ランダム.
 var Randoms = []string{"none", "kimagure", "detarame"}
 
+// TimingDisplays are the choices of which pressed judgments show their early/late offset beside
+// the lane while playing: 良 and 可, 可 only, or none.
+var TimingDisplays = []string{"good_ok", "ok", "off"}
+
 // PlayOptions are the 演奏オプション every song starts with. オート is not among them: it is only
 // ever chosen for the song at hand.
 type PlayOptions struct {
@@ -58,8 +62,11 @@ type PlayOptions struct {
 
 // Settings are the settings a player has set. One left out follows the device the player is on.
 type Settings struct {
-	ScoreTableCourses string       `json:"scoreTableCourses,omitempty" enum:"oni_ura,easy,normal,hard,oni,ura" doc:"The courses song select's score table counts the player's bests on: one course, or Oni and Ura together."`
-	PlayOptions       *PlayOptions `json:"playOptions,omitempty" doc:"The 演奏オプション each of the player's songs starts with; set and cleared as a whole."`
+	ScoreTableCourses    string       `json:"scoreTableCourses,omitempty" enum:"oni_ura,easy,normal,hard,oni,ura" doc:"The courses song select's score table counts the player's bests on: one course, or Oni and Ura together."`
+	PlayOptions          *PlayOptions `json:"playOptions,omitempty" doc:"The 演奏オプション each of the player's songs starts with; set and cleared as a whole."`
+	TimingDisplay        string       `json:"timingDisplay,omitempty" enum:"good_ok,ok,off" doc:"Which pressed judgments show their early/late offset beside the player's lane while playing: 良 and 可, 可 only, or none."`
+	JudgeCounter         *bool        `json:"judgeCounter,omitempty" doc:"Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing."`
+	PracticeTimingReview *bool        `json:"practiceTimingReview,omitempty" doc:"Whether a paused or finished practice attempt shows each note's offset and the misses."`
 }
 
 // Kept is what the routes answer: the settings as they are kept.
@@ -91,6 +98,15 @@ var readers = map[string]func(json.RawMessage) (any, error){
 		}
 		return courses, nil
 	},
+	"timingDisplay": func(raw json.RawMessage) (any, error) {
+		var display string
+		if json.Unmarshal(raw, &display) != nil || !slices.Contains(TimingDisplays, display) {
+			return nil, errors.New("timingDisplay must be good_ok, ok or off")
+		}
+		return display, nil
+	},
+	"judgeCounter":         readSwitch("judgeCounter"),
+	"practiceTimingReview": readSwitch("practiceTimingReview"),
 	"playOptions": func(raw json.RawMessage) (any, error) {
 		// Every option is sent: the options are set as a whole.
 		var sent struct {
@@ -108,6 +124,17 @@ var readers = map[string]func(json.RawMessage) (any, error){
 		options := PlayOptions{*sent.Speed, *sent.Doron, *sent.Abekobe, *sent.Random, *sent.Neiro}
 		return options, options.validate()
 	},
+}
+
+// readSwitch reads the value of a setting that is on or off: true or false, and nothing else.
+func readSwitch(name string) func(json.RawMessage) (any, error) {
+	return func(raw json.RawMessage) (any, error) {
+		var on bool
+		if json.Unmarshal(raw, &on) != nil {
+			return nil, fmt.Errorf("%s must be true or false", name)
+		}
+		return on, nil
+	}
 }
 
 // Patch is a change to a player's settings: {"<setting>": value | null, …}. A setting with a
@@ -138,17 +165,26 @@ func (p *Patch) UnmarshalJSON(data []byte) error {
 func (Patch) Schema(r huma.Registry) *huma.Schema {
 	settings := r.Schema(reflect.TypeFor[Settings](), false, "")
 	options := r.Schema(reflect.TypeFor[PlayOptions](), true, "")
-	courses := *settings.Properties["scoreTableCourses"]
-	courses.Nullable = true
-	courses.Enum = append(slices.Clone(courses.Enum), nil)
+	// nullable is the setting's schema that also takes null, which clears it.
+	nullable := func(name string) *huma.Schema {
+		schema := *settings.Properties[name]
+		schema.Nullable = true
+		if schema.Enum != nil {
+			schema.Enum = append(slices.Clone(schema.Enum), nil)
+		}
+		return &schema
+	}
 	return &huma.Schema{
 		Type:                 "object",
 		Description:          "A change to the player's settings. A setting with a value is set to it, one that is `null` is cleared and follows the device again, and one left out stays as it is.",
 		AdditionalProperties: false,
 		Properties: map[string]*huma.Schema{
-			"scoreTableCourses": &courses,
+			"scoreTableCourses": nullable("scoreTableCourses"),
 			"playOptions": {Description: settings.Properties["playOptions"].Description,
 				OneOf: []*huma.Schema{options, {Type: "null"}}},
+			"timingDisplay":        nullable("timingDisplay"),
+			"judgeCounter":         nullable("judgeCounter"),
+			"practiceTimingReview": nullable("practiceTimingReview"),
 		},
 	}
 }

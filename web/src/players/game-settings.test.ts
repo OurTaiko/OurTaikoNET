@@ -6,11 +6,13 @@ import zh from './locales/zh-Hans.json'
 import {
   mute,
   plainOptions,
+  playScreenSwitches,
   soundChoices,
   soundCount,
   speedChoices,
   speedLabel,
   speeds,
+  timingDisplays,
 } from './game-settings'
 
 describe('a player’s game settings', () => {
@@ -43,6 +45,29 @@ describe('a player’s game settings', () => {
     for (const words of [zh, en, ja, ko]) {
       const names = Object.keys(words.gameSettings.sounds)
       expect(names).toEqual(Array.from({ length: soundCount }, (_, i) => String(i)))
+    }
+  })
+
+  it('offers the game’s timing displays, in its order', () => {
+    expect(timingDisplays).toEqual(['good_ok', 'ok', 'off'])
+    expect(playScreenSwitches).toEqual(['judgeCounter', 'practiceTimingReview'])
+  })
+
+  it('names the play screen’s settings in every language', () => {
+    for (const words of [zh, en, ja, ko]) {
+      const s = words.gameSettings
+      for (const text of [
+        s.playScreen,
+        s.playScreenHint,
+        s.timingDisplay,
+        s.timingDisplayGoodOk,
+        s.timingDisplayOk,
+        s.judgeCounter,
+        s.practiceTimingReview,
+        s.on,
+        s.off,
+      ])
+        expect(text).toBeTruthy()
     }
   })
 })

@@ -127,6 +127,26 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 	kept(bob, `{"scoreTableCourses":"oni_ura"}`)
 	kept(alice, `{}`)
 
+	// What the play screen shows is set one setting at a time; off is a value of its own, kept
+	// as it is, not a setting cleared.
+	if w := send("PATCH", SitePath, alice, `{"timingDisplay":"ok","judgeCounter":false}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"timingDisplay":"ok","judgeCounter":false}}` {
+		t.Fatal("the play screen", w.Code, w.Body.String())
+	}
+	if w := send("PATCH", SitePath, alice, `{"timingDisplay":"off","practiceTimingReview":false}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"timingDisplay":"off","judgeCounter":false,"practiceTimingReview":false}}` {
+		t.Fatal("the play screen again", w.Code, w.Body.String())
+	}
+	kept(alice, `{"timingDisplay":"off","judgeCounter":false,"practiceTimingReview":false}`)
+	if w := send("PATCH", SitePath, alice, `{"judgeCounter":true,"timingDisplay":null,"practiceTimingReview":null}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"judgeCounter":true}}` {
+		t.Fatal("the play screen cleared", w.Code, w.Body.String())
+	}
+	if w := send("PATCH", SitePath, alice, `{"judgeCounter":null}`); w.Code != 200 || answer(w) != `{"settings":{}}` {
+		t.Fatal("the play screen all cleared", w.Code, w.Body.String())
+	}
+	kept(alice, `{}`)
+
 	// What is out of shape or range is refused, and nothing is changed.
 	with := func(field, value string) string {
 		return `{"playOptions":` + strings.Replace(options, field, value, 1) + `}`
@@ -151,6 +171,12 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 		"an unknown random":      {with(`"random":"kimagure"`, `"random":"off"`), "GAME_SETTINGS_INVALID"},
 		"neiro -2":               {with(`"neiro":2`, `"neiro":-2`), "GAME_SETTINGS_INVALID"},
 		"neiro 100":              {with(`"neiro":2`, `"neiro":100`), "GAME_SETTINGS_INVALID"},
+		"an unknown display":     {`{"timingDisplay":"good"}`, "GAME_SETTINGS_INVALID"},
+		"display in capitals":    {`{"timingDisplay":"OK"}`, "GAME_SETTINGS_INVALID"},
+		"display by number":      {`{"timingDisplay":1}`, "GAME_SETTINGS_INVALID"},
+		"a counter as a string":  {`{"judgeCounter":"true"}`, "GAME_SETTINGS_INVALID"},
+		"a counter as a number":  {`{"judgeCounter":1}`, "GAME_SETTINGS_INVALID"},
+		"a review as an object":  {`{"practiceTimingReview":{}}`, "GAME_SETTINGS_INVALID"},
 		// A good setting beside a bad one is not kept either.
 		"one good, one bad": {`{"scoreTableCourses":"easy","playOptions":{}}`, "GAME_SETTINGS_INVALID"},
 	} {
