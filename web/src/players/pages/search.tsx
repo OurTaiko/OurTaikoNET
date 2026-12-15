@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { CaretRightIcon, ClockCounterClockwiseIcon } from '@phosphor-icons/react'
+import type { Dan, Playlist, SiteEvent } from '@sitekit/api/types'
+import {
+  CalendarDotsIcon,
+  CaretRightIcon,
+  ClockCounterClockwiseIcon,
+  MedalIcon,
+  TagIcon,
+} from '@phosphor-icons/react'
 import { EmptyState } from '@sitekit/components/empty-state'
 import { PageHero } from '@sitekit/components/page-hero'
 import { PublicUserCard } from '@sitekit/components/public-user-card'
@@ -10,23 +17,39 @@ import { SearchInput } from '@sitekit/components/search-input'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { PageMeta } from '@sitekit/head'
 import { cn } from '@sitekit/lib/utils'
-import { chartQueries } from '@sitekit/queries/charts'
 import { directoryQuery } from '@sitekit/queries/directory'
 import { clearSearchHistory, readSearchHistory, rememberSearch } from '@sitekit/search-history'
+import { danAddress, titleAddress, type CatalogTitle } from '@sitekit/search/catalogs'
+import { relaxedQueries } from '@sitekit/search/text'
+import { searchSources, useSiteSearch } from '@sitekit/search/use-site-search'
 import type { SourceId } from '@sitekit/source'
-import type { Playlist } from '@sitekit/api/types'
+import { danNames } from '@sitekit/dan-names'
+import { danTitle } from '@sitekit/dan-title'
+import { EventPhase, eventPage } from '@sitekit/events'
+import { titleName } from '@sitekit/title-name'
 import { SongTile, SourceTag } from '@players/components/song-tile'
 import { PlaylistCover, playlistPage } from '@players/featured'
 import { playerQueries } from '@players/queries'
 
-// The official songs first: a name typed here is most often one of theirs.
-const sources: SourceId[] = ['official', 'fanmade']
-export const searchTabs = ['all', 'official', 'fanmade', 'playlists', 'players'] as const
+export const searchTabs = [
+  'all',
+  'official',
+  'fanmade',
+  'dans',
+  'playlists',
+  'titles',
+  'events',
+  'players',
+] as const
 type Tab = (typeof searchTabs)[number]
 
 // A source's page of charts, and how many of it the tab of everything shows.
 const chartsAsked = 24
 const few = 6
+// How many courses, playlists, titles, events and players the tab of everything shows.
+const fewRows = 4
+// The shorter searches offered when one finds nothing, and how much each shows.
+const relatedRows = 3
 
 function Section({
   title,
@@ -70,11 +93,7 @@ function PlaylistRow({ source, playlist }: { source: SourceId; playlist: Playlis
   const { t } = useTranslation()
   const count = t('playlists.songCount', { count: playlist.chartCount })
   return (
-    <a
-      href={playlistPage(source, playlist.id)}
-      data-accent={source}
-      className="flex items-center gap-3 bg-card shadow-elev-1 hover:shadow-elev-2 p-3 rounded-[20px] outline-none focus-visible:ring-3 focus-visible:ring-ring min-w-0 transition-shadow"
-    >
+    <a href={playlistPage(source, playlist.id)} data-accent={source} className={rowClass}>
       <PlaylistCover playlist={playlist} className="rounded-[14px] size-14 shrink-0" />
       <span className="min-w-0">
         <span className="block font-bold text-sm truncate">{playlist.name}</span>
@@ -89,10 +108,144 @@ function PlaylistRow({ source, playlist }: { source: SourceId; playlist: Playlis
   )
 }
 
+const rowClass =
+  'flex items-center gap-3 bg-card shadow-elev-1 hover:shadow-elev-2 p-3 rounded-[20px] outline-none focus-visible:ring-3 focus-visible:ring-ring min-w-0 transition-shadow'
+const rowsClass = 'gap-3 grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))]'
+
+/** A row's mark: the kind of thing it is, in the colour given or the page's own. */
+function RowMark({ children, color }: { children: ReactNode; color?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex justify-center items-center bg-muted rounded-[14px] size-14 text-muted-foreground shrink-0"
+      style={color ? { backgroundColor: color, color: 'white' } : undefined}
+    >
+      {children}
+    </span>
+  )
+}
+
+function DanRow({ source, dan }: { source: SourceId; dan: Dan }) {
+  const { t, i18n } = useTranslation()
+  const rank = dan.rewards.dan === undefined ? undefined : danNames[dan.rewards.dan]
+  return (
+    <a href={danAddress(source, dan.id)} data-accent={source} className={rowClass}>
+      <RowMark color={`#${dan.color.toString(16).padStart(6, '0')}`}>
+        <MedalIcon className="size-7" weight="fill" />
+      </RowMark>
+      <span className="min-w-0">
+        <span className="block font-bold text-sm truncate">
+          {danTitle(dan.title, i18n.resolvedLanguage)}
+        </span>
+        <span className="flex items-center gap-2 mt-1 text-muted-foreground text-xs">
+          <SourceTag source={source} />
+          <span className="truncate">
+            {[
+              rank,
+              t('search.danSongs', { count: dan.songs.length }),
+              t('search.danCode', { code: dan.code }),
+              dan.owner,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </span>
+      </span>
+    </a>
+  )
+}
+
+function TitleRow({ title }: { title: CatalogTitle }) {
+  const { i18n } = useTranslation()
+  return (
+    <a href={titleAddress(title)} className={rowClass}>
+      <RowMark>
+        <TagIcon className="size-7" weight="fill" />
+      </RowMark>
+      <span className="min-w-0">
+        <span className="block font-bold text-sm truncate">
+          {titleName(title, i18n.resolvedLanguage ?? '')}
+        </span>
+        <span className="block mt-1 text-muted-foreground text-xs truncate">
+          {title.obtain || title.description || title.ownerName}
+        </span>
+      </span>
+    </a>
+  )
+}
+
+function EventRow({ source, event }: { source: SourceId; event: SiteEvent }) {
+  const { t } = useTranslation()
+  return (
+    <a href={eventPage(event.id)} data-accent={source} className={rowClass}>
+      <RowMark>
+        <CalendarDotsIcon className="size-7" weight="fill" />
+      </RowMark>
+      <span className="min-w-0">
+        <span className="block font-bold text-sm truncate">{event.name}</span>
+        <span className="flex items-center gap-2 mt-1 text-muted-foreground text-xs">
+          <SourceTag source={source} />
+          <EventPhase event={event} />
+          <span className="truncate">{t('search.eventEntries', { count: event.entryCount })}</span>
+        </span>
+      </span>
+    </a>
+  )
+}
+
+/** Where the search for `text` is. */
+const searchAddress = (text: string) => `/search?${new URLSearchParams({ q: text })}`
+
 /**
- * The whole site searched for one text: the songs of both sources (named exactly so first),
- * their public playlists and the players, each under a tab that counts what it found. The top
- * bar's search box comes here; a source's own list and filters are a link away.
+ * What a shorter search finds, offered when the whole one finds nothing: `2026六段` is no song,
+ * but `六段` is a course and `2026` may be in a name.
+ */
+function Related({ query }: { query: string }) {
+  const { t } = useTranslation()
+  const found = useSiteSearch(query, { enabled: true, songs: relatedRows })
+  const songs = searchSources.flatMap((source, index) =>
+    (found.charts[index]?.items ?? []).map((chart) => ({ source, chart })),
+  )
+  const rows = [
+    ...found.direct
+      .filter((hit) => hit.kind === 'dan')
+      .map(({ source, dan }) => (
+        <DanRow key={`direct/${source}/${dan.id}`} source={source} dan={dan} />
+      )),
+    ...found.dans
+      .filter(({ dan }) => !found.direct.some((hit) => hit.kind === 'dan' && hit.dan.id === dan.id))
+      .map(({ source, dan }) => <DanRow key={`${source}/${dan.id}`} source={source} dan={dan} />),
+    ...found.titles.map((title) => <TitleRow key={title.id} title={title} />),
+    ...found.events.map(({ source, event }) => (
+      <EventRow key={`${source}/${event.id}`} source={source} event={event} />
+    )),
+  ].slice(0, relatedRows)
+  if (!found.settled || (!songs.length && !rows.length)) return null
+  return (
+    <Section
+      title={t('search.relatedFor', { q: query })}
+      more={{ href: searchAddress(query), label: t('search.searchFor', { q: query }) }}
+    >
+      <div className="space-y-3" data-testid="search-related">
+        {songs.length > 0 && (
+          <div className="song-grid">
+            {songs.slice(0, relatedRows).map(({ source, chart }) => (
+              <SongTile key={`${source}/${chart.id}`} source={source} chart={chart} />
+            ))}
+          </div>
+        )}
+        {rows.length > 0 && <div className={rowsClass}>{rows}</div>}
+      </div>
+    </Section>
+  )
+}
+
+/**
+ * The whole site searched for one text, each kind under a tab that counts what it found: the
+ * songs of both sources (named exactly so first), the 段位 courses, public playlists, titles,
+ * events and players. A chart's number or ID and a course's code lead to it first. When the text
+ * finds nothing, its parts are searched instead. The top bar's search box comes here; a source's
+ * own list and filters are a link away.
  */
 export function SearchPage() {
   const { t } = useTranslation()
@@ -117,20 +270,10 @@ export function SearchPage() {
       ),
     [setParams],
   )
-  const charts = useQueries({
-    queries: sources.map((source) => ({
-      ...chartQueries.list(
-        { q, page: 1, pageSize: chartsAsked, order: 'relevance' },
-        false,
-        source,
-      ),
-      enabled: !!q,
-      // Never another search's songs under this one's name.
-      placeholderData: undefined,
-    })),
-  })
+  const site = useSiteSearch(q, { enabled: !!q, songs: chartsAsked })
+  const charts = site.charts
   const playlists = useQueries({
-    queries: sources.map((source) => ({
+    queries: searchSources.map((source) => ({
       ...playerQueries.playlistsFound(source, q),
       enabled: !!q,
     })),
@@ -142,34 +285,46 @@ export function SearchPage() {
     // The songs do not wait for a list of players that cannot be read.
     retry: false,
   })
+  // The course a code names is shown once, among the hits, not again under the courses.
+  const directDans = new Set(
+    site.direct.flatMap((hit) => (hit.kind === 'dan' ? [`${hit.source}/${hit.dan.id}`] : [])),
+  )
+  const dans = site.dans.filter(({ source, dan }) => !directDans.has(`${source}/${dan.id}`))
   const found: Record<Tab, number | undefined> = {
-    official: charts[0].data?.total,
-    fanmade: charts[1].data?.total,
+    official: charts[0]?.total,
+    fanmade: charts[1]?.total,
+    dans: site.settled ? site.dans.length : undefined,
     playlists: playlists.every((list) => list.data)
       ? playlists.reduce((sum, list) => sum + (list.data?.length ?? 0), 0)
       : undefined,
+    titles: site.settled ? site.titles.length : undefined,
+    events: site.settled ? site.events.length : undefined,
     players: players.data?.total,
     all: undefined,
   }
-  const settled =
-    charts.every((list) => !list.isPending) &&
-    playlists.every((list) => !list.isPending) &&
-    !players.isPending
+  const settled = site.settled && playlists.every((list) => !list.isPending) && !players.isPending
   // Nothing under the chosen tab; under the tab of everything, nothing of any kind.
   const nothing =
     settled &&
     !pending &&
-    (tab === 'all' ? searchTabs.every((name) => name === 'all' || !found[name]) : !found[tab])
-  const failed =
-    charts.some((list) => list.isError) || playlists.some((list) => list.isError) || players.isError
+    (tab === 'all'
+      ? !site.direct.length && searchTabs.every((name) => name === 'all' || !found[name])
+      : !found[tab])
+  const failed = site.failed || playlists.some((list) => list.isError) || players.isError
   const labels: Record<Tab, string> = {
     all: t('search.all'),
     official: t('shell.official'),
     fanmade: t('shell.fanmade'),
+    dans: t('search.dans'),
     playlists: t('shell.playlists'),
+    titles: t('shell.titles'),
+    events: t('shell.events'),
     players: t('shell.players'),
   }
   const shows = (name: Tab) => tab === 'all' || tab === name
+  const some = <T,>(items: T[]) => (tab === 'all' ? items.slice(0, fewRows) : items)
+  // Under the tab of everything only: what the text's parts find, when the whole finds nothing.
+  const related = nothing && tab === 'all' ? relaxedQueries(q) : []
   return (
     <div className="space-y-6">
       <PageMeta title={q ? t('messages.searchResults', { query: q }) : t('search.title')} noindex />
@@ -270,17 +425,60 @@ export function SearchPage() {
               {t('search.partial')}
             </p>
           )}
-          {/* The songs lead the page; the playlists and players come under them as they are read. */}
-          {charts.some((list) => list.isPending) && (
+          {tab === 'all' && site.direct.length > 0 && (
+            <Section title={t('search.direct')}>
+              <div className="space-y-3" data-testid="search-direct">
+                {site.direct.some((hit) => hit.kind === 'chart') && (
+                  <div className="song-grid">
+                    {site.direct.map((hit) =>
+                      hit.kind === 'chart' ? (
+                        <SongTile
+                          key={`${hit.source}/${hit.chart.id}`}
+                          source={hit.source}
+                          chart={hit.chart}
+                        />
+                      ) : null,
+                    )}
+                  </div>
+                )}
+                {directDans.size > 0 && (
+                  <div className={rowsClass}>
+                    {site.direct.map((hit) =>
+                      hit.kind === 'dan' ? (
+                        <DanRow
+                          key={`${hit.source}/${hit.dan.id}`}
+                          source={hit.source}
+                          dan={hit.dan}
+                        />
+                      ) : null,
+                    )}
+                  </div>
+                )}
+              </div>
+            </Section>
+          )}
+          {/* The songs lead the page; the rest comes under them as it is read. */}
+          {charts.some((list) => !list) && !site.settled && (
             <div className="song-grid" aria-label={t('search.searching')} aria-busy="true">
               {Array.from({ length: few }, (_, n) => (
                 <Skeleton key={n} className="rounded-[20px] aspect-[3/4]" />
               ))}
             </div>
           )}
-          {nothing && <EmptyState title={t('search.none', { q })} />}
-          {sources.map((source, index) => {
-            const list = charts[index].data
+          {nothing && (
+            <EmptyState title={t('search.none', { q })}>
+              {tab === 'all' && (
+                <p className="text-muted-foreground text-sm">
+                  {t(related.length ? 'search.related' : 'search.tryOther')}
+                </p>
+              )}
+            </EmptyState>
+          )}
+          {related.map((part) => (
+            <Related key={part} query={part} />
+          ))}
+          {searchSources.map((source, index) => {
+            const list = charts[index]
             if (!shows(source) || !list?.items.length) return null
             const shown = tab === 'all' ? list.items.slice(0, few) : list.items
             return (
@@ -305,24 +503,47 @@ export function SearchPage() {
               </Section>
             )
           })}
+          {shows('dans') && dans.length > 0 && (
+            <Section title={labels.dans} count={site.dans.length}>
+              <div className={rowsClass} data-testid="search-dans">
+                {some(dans).map(({ source, dan }) => (
+                  <DanRow key={`${source}/${dan.id}`} source={source} dan={dan} />
+                ))}
+              </div>
+            </Section>
+          )}
           {shows('playlists') && !!found.playlists && (
             <Section title={labels.playlists} count={found.playlists}>
-              <div
-                className="gap-3 grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))]"
-                data-testid="search-playlists"
-              >
-                {sources
-                  .flatMap((source, index) =>
+              <div className={rowsClass} data-testid="search-playlists">
+                {some(
+                  searchSources.flatMap((source, index) =>
                     (playlists[index].data ?? []).map((playlist) => ({ source, playlist })),
-                  )
-                  .slice(0, tab === 'all' ? 4 : undefined)
-                  .map(({ source, playlist }) => (
-                    <PlaylistRow
-                      key={`${source}/${playlist.id}`}
-                      source={source}
-                      playlist={playlist}
-                    />
-                  ))}
+                  ),
+                ).map(({ source, playlist }) => (
+                  <PlaylistRow
+                    key={`${source}/${playlist.id}`}
+                    source={source}
+                    playlist={playlist}
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
+          {shows('titles') && site.titles.length > 0 && (
+            <Section title={labels.titles} count={site.titles.length}>
+              <div className={rowsClass} data-testid="search-titles">
+                {some(site.titles).map((title) => (
+                  <TitleRow key={title.id} title={title} />
+                ))}
+              </div>
+            </Section>
+          )}
+          {shows('events') && site.events.length > 0 && (
+            <Section title={labels.events} count={site.events.length}>
+              <div className={rowsClass} data-testid="search-events">
+                {some(site.events).map(({ source, event }) => (
+                  <EventRow key={`${source}/${event.id}`} source={source} event={event} />
+                ))}
               </div>
             </Section>
           )}
@@ -331,7 +552,7 @@ export function SearchPage() {
               title={labels.players}
               count={players.data.total}
               more={
-                players.data.total > (tab === 'all' ? 4 : players.data.items.length)
+                players.data.total > (tab === 'all' ? fewRows : players.data.items.length)
                   ? {
                       href: `/players?${new URLSearchParams({ q })}`,
                       label: t('search.allPlayers', { n: players.data.total }),
@@ -339,11 +560,8 @@ export function SearchPage() {
                   : undefined
               }
             >
-              <div
-                className="gap-3 grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))]"
-                data-testid="search-players"
-              >
-                {players.data.items.slice(0, tab === 'all' ? 4 : undefined).map((user) => (
+              <div className={rowsClass} data-testid="search-players">
+                {some(players.data.items).map((user) => (
                   <PublicUserCard key={user.id} user={user} sort="active" />
                 ))}
               </div>

@@ -7,6 +7,7 @@ import type { ChartBase, ChartList, Playlist, PlaylistPage } from '@sitekit/api/
 import { supportsChart } from '@sitekit/courses'
 import { playlistKeys } from '@sitekit/queries/playlists'
 import { queryClient } from '@sitekit/query/client'
+import { titleCatalogKey, titleCatalogQuery } from '@sitekit/search/catalogs'
 import type { SourceId } from '@sitekit/source'
 import { api } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
@@ -64,7 +65,8 @@ export const playerKeys = {
   dans: (id: string) => [...playerKeys.user(id), 'dans'] as const,
   don: (id: string, mine: boolean) => [...playerKeys.user(id), 'don', mine] as const,
   donItems: (mine: boolean) => [...playerKeys.all(), 'don-items', mine] as const,
-  titles: () => [...playerKeys.all(), 'titles'] as const,
+  // The search of the whole site reads the catalog under the same key.
+  titles: titleCatalogKey,
   titleParts: () => [...playerKeys.all(), 'title-parts'] as const,
   myTitles: () => [...playerKeys.all(), 'my-titles'] as const,
   myGameSettings: () => [...playerKeys.all(), 'my-game-settings'] as const,
@@ -159,14 +161,11 @@ export const playerQueries = {
     })
   },
   titles: () =>
-    queryOptions({
-      queryKey: playerKeys.titles(),
-      queryFn: ({ signal }) =>
-        api<{ titles: ListedTitle[]; rules?: RewardRule[]; categories?: RuleCategories }>(
-          endpoints.titles,
-          { signal },
-        ),
-    }),
+    titleCatalogQuery<{
+      titles: ListedTitle[]
+      rules?: RewardRule[]
+      categories?: RuleCategories
+    }>(),
   /** The titles the signed-in player made, with each one's latest review. */
   myTitles: () =>
     queryOptions({

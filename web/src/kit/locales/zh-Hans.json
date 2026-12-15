@@ -1087,12 +1087,12 @@
     "buddyHidden": "隐藏",
     "buddyReset": "复位位置",
     "buddyHint": "咚酱可以拖到两条导航栏之间的任意位置；复位后回到右下角。",
-    "searchAll": "搜索歌曲、歌单、玩家",
+    "searchAll": "搜索歌曲、段位、称号、活动、歌单、玩家",
     "recentSearches": "最近搜索",
     "clearSearches": "清除",
     "allResults": "查看“{{q}}”的全部结果",
     "suggestions": "搜索建议",
-    "noSuggestions": "没有匹配的歌曲",
+    "noSuggestions": "没有匹配的内容",
     "home": "首页",
     "songs": "歌曲",
     "browse": "发现",
@@ -1179,7 +1179,10 @@
     "danAdmin": "段位审核",
     "tagAdmin": "标签管理",
     "events": "活动",
-    "eventAdmin": "活动管理"
+    "eventAdmin": "活动管理",
+    "goTo": "直接前往",
+    "danCode": "段位码 {{code}}",
+    "tryInstead": "试试搜索"
   },
   "chat": {
     "title": "消息",

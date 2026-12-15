@@ -1087,12 +1087,12 @@
     "buddyHidden": "숨김",
     "buddyReset": "위치 초기화",
     "buddyHint": "동이는 내비게이션 바 사이 어디로든 끌어 놓을 수 있습니다. 초기화하면 오른쪽 아래로 돌아갑니다.",
-    "searchAll": "곡, 플레이리스트, 플레이어 검색",
+    "searchAll": "곡, 단위, 칭호, 이벤트, 플레이리스트, 플레이어 검색",
     "recentSearches": "최근 검색",
     "clearSearches": "지우기",
     "allResults": "“{{q}}”의 모든 결과 보기",
     "suggestions": "검색 제안",
-    "noSuggestions": "일치하는 곡이 없습니다",
+    "noSuggestions": "일치하는 내용이 없습니다",
     "home": "홈",
     "songs": "곡",
     "browse": "둘러보기",
@@ -1179,7 +1179,10 @@
     "danAdmin": "단위 심사",
     "tagAdmin": "태그 관리",
     "events": "이벤트",
-    "eventAdmin": "이벤트 관리"
+    "eventAdmin": "이벤트 관리",
+    "goTo": "바로 가기",
+    "danCode": "단위 코드 {{code}}",
+    "tryInstead": "이렇게 검색해 보세요"
   },
   "chat": {
     "title": "메시지",

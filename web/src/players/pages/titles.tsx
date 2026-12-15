@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircleIcon, TagIcon, UsersIcon } from '@phosphor-icons/react'
@@ -17,6 +17,7 @@ import { SearchInput } from '@sitekit/components/search-input'
 import { buttonVariants } from '@sitekit/components/ui/button'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { cn } from '@sitekit/lib/utils'
+import { titleMatches } from '@sitekit/search/catalogs'
 
 const noRules: RewardRule[] = []
 const noCategories: RuleCategories = {}
@@ -121,23 +122,31 @@ export function TitlesPage() {
   const user = session.user
   const mine = useQuery({ ...playerQueries.heldTitles(user?.id ?? ''), enabled: !!user })
   const held = useMemo(() => new Set(mine.data?.titles.map((h) => h.title.id) ?? []), [mine.data])
-  const [query, setQuery] = useState('')
+  // What is searched is in the address: the search of the whole site links a title by its name.
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const setQuery = useCallback(
+    (text: string) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          if (text.trim()) next.set('q', text.trim())
+          else next.delete('q')
+          return next
+        },
+        { replace: true },
+      ),
+    [setParams],
+  )
   // What is typed is searched for a moment later; the list waits dimmed meanwhile.
   const [typing, setTyping] = useState(false)
   const [show, setShow] = useState<Held>('all')
   const shown = useMemo(() => {
-    const text = query.trim().toLowerCase()
-    return (titles ?? []).filter((title) => {
-      if (show !== 'all' && held.has(title.id) !== (show === 'held')) return false
-      if (!text) return true
-      return [
-        title.name,
-        ...Object.values(title.nameTranslations),
-        title.description,
-        title.obtain,
-        title.ownerName,
-      ].some((value) => value.toLowerCase().includes(text))
-    })
+    // The search of the whole site finds a title by the same words (search/catalogs).
+    return (titles ?? []).filter(
+      (title) =>
+        (show === 'all' || held.has(title.id) === (show === 'held')) && titleMatches(title, query),
+    )
   }, [titles, query, show, held])
   return (
     <section className="space-y-4" aria-labelledby="titles-heading">

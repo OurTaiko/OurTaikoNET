@@ -1099,12 +1099,12 @@
     "buddyHidden": "Hide",
     "buddyReset": "Reset position",
     "buddyHint": "Drag the Don anywhere between the navigation bars. Resetting puts it back in the bottom right corner.",
-    "searchAll": "Search songs, playlists, players",
+    "searchAll": "Search songs, dan courses, titles, events, playlists, players",
     "recentSearches": "Recent searches",
     "clearSearches": "Clear",
     "allResults": "All results for “{{q}}”",
     "suggestions": "Suggestions",
-    "noSuggestions": "No matching songs",
+    "noSuggestions": "Nothing matches",
     "home": "Home",
     "songs": "Songs",
     "browse": "Browse",
@@ -1191,7 +1191,10 @@
     "danAdmin": "Review Dan courses",
     "tagAdmin": "Manage tags",
     "events": "Events",
-    "eventAdmin": "Events admin"
+    "eventAdmin": "Events admin",
+    "goTo": "Go straight to",
+    "danCode": "Code {{code}}",
+    "tryInstead": "Try searching"
   },
   "chat": {
     "title": "Messages",

@@ -12,16 +12,14 @@ import {
   ConfettiIcon,
   XCircleIcon,
 } from '@phosphor-icons/react'
-import { api } from './api/client'
 import { endpoints } from './api/endpoints'
 import type { EventRequirement, SiteEvent } from './api/types'
 import { Button } from './components/ui/button'
 import { ToggleRow } from './components/toggle-row'
 import { formatLocale } from './i18n'
 import { cn } from './lib/utils'
+import { eventListQuery } from './search/catalogs'
 import { SOURCE } from './source'
-
-const eventsKey = () => [SOURCE, 'events'] as const
 
 /**
  * The source's events, the newest first, past ones too. What the viewer meets changes when they
@@ -29,12 +27,9 @@ const eventsKey = () => [SOURCE, 'events'] as const
  * page is come back to, and `recheck` reads it at once.
  */
 export function useEvents() {
-  // The address is taken when the query is made, as every source-bound one is.
-  const address = endpoints.events
+  // The source is taken when the query is made, as every source-bound one is.
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: eventsKey(),
-    queryFn: ({ signal }) =>
-      api<{ items: SiteEvent[] }>(address, { signal }).then((page) => page.items),
+    ...eventListQuery(SOURCE),
     staleTime: 0,
   })
   return {

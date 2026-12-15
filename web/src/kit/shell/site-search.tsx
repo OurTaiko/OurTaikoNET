@@ -1,27 +1,44 @@
-// The top bar's search box: it searches the whole site (the /search page), offers the songs of
-// both sources that match what is typed so far, and what was searched before while it is empty.
+// The top bar's search box: it searches the whole site (the /search page) and, as the text is
+// typed, offers what it is the very name of (a chart's number or ID, a 段位 course's code), the
+// songs of both sources, and the 段位 courses, titles and events that match; while it is empty,
+// what was searched before. Enter goes straight to the one thing the text names, else the page.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueries } from '@tanstack/react-query'
 import {
   ArrowRightIcon,
+  CalendarDotsIcon,
   ClockCounterClockwiseIcon,
   MagnifyingGlassIcon,
+  MedalIcon,
+  TagIcon,
   XIcon,
+  type Icon,
 } from '@phosphor-icons/react'
 import { chartText } from '../chart-language'
+import type { ChartBase } from '../api/types'
+import { danTitle } from '../dan-title'
+import { eventPage } from '../events'
 import { Button } from '../components/ui/button'
 import { SourceTag } from '../components/source-tag'
 import { cn } from '../lib/utils'
 import { visit } from '../navigation'
-import { chartQueries } from '../queries/charts'
 import { clearSearchHistory, readSearchHistory, rememberSearch } from '../search-history'
+import { danAddress, titleAddress } from '../search/catalogs'
+import { relaxedQueries } from '../search/text'
+import { searchSources, useSiteSearch, type DirectHit } from '../search/use-site-search'
 import type { SourceId } from '../source'
+import { titleName } from '../title-name'
 
-// The official songs first, as on the search page.
-const sources: SourceId[] = ['official', 'fanmade']
 const perSource = 4
+// How many courses, titles and events are offered under the songs.
+const perKind = 3
 const pause = 250
+
+/** Where a thing a search names is. */
+export const directAddress = (hit: DirectHit) =>
+  hit.kind === 'chart'
+    ? `/${hit.source}/charts/${hit.chart.id}`
+    : danAddress(hit.source, hit.dan.id)
 
 /** Where the whole site is searched for a text. */
 export const searchAddress = (text: string) =>
@@ -51,38 +68,57 @@ export function SiteSearch({
     return () => clearTimeout(timer)
   }, [text])
   const typed = text.trim()
-  const lists = useQueries({
-    queries: sources.map((source) => ({
-      ...chartQueries.list(
-        { q: asked, page: 1, pageSize: perSource, order: 'relevance' },
-        false,
-        source,
-      ),
-      enabled: open && !!asked,
-      placeholderData: undefined,
-      refetchOnMount: false,
-      retry: false,
-    })),
-  })
+  const found = useSiteSearch(asked, { enabled: open, songs: perSource })
   // What is shown answers what is in the box now, not what was typed a moment ago.
-  const current = asked === typed
+  const current = asked === typed && !!asked
+  const direct = current ? found.direct : []
   const songs = current
-    ? sources.flatMap((source, index) =>
-        (lists[index].data?.items ?? []).map((chart) => ({ source, chart })),
+    ? searchSources.flatMap((source, index) =>
+        (found.charts[index]?.items ?? [])
+          // A chart named by its number is offered once, first.
+          .filter(
+            (chart) =>
+              !direct.some(
+                (hit) => hit.kind === 'chart' && hit.source === source && hit.chart.id === chart.id,
+              ),
+          )
+          .map((chart) => ({ source, chart })),
       )
     : []
-  const answered = current && !!asked && lists.every((list) => !list.isPending)
+  const dans = current
+    ? found.dans
+        .filter(
+          ({ source, dan }) =>
+            !direct.some(
+              (hit) => hit.kind === 'dan' && hit.source === source && hit.dan.id === dan.id,
+            ),
+        )
+        .slice(0, perKind)
+    : []
+  const titles = current ? found.titles.slice(0, perKind) : []
+  const events = current ? found.events.slice(0, perKind) : []
+  const answered = current && found.settled
+  const empty =
+    answered && !direct.length && !songs.length && !dans.length && !titles.length && !events.length
+  // Nothing for the whole text: its parts, each a search of its own.
+  const parts = empty ? relaxedQueries(asked) : []
 
   const close = () => {
     setOpen(false)
     onClose()
   }
-  const go = (query: string) => {
+  const go = (query: string, address = searchAddress(query)) => {
     if (query.trim()) rememberSearch(query)
     setText('')
     setAsked('')
     close()
-    visit(searchAddress(query))
+    visit(address)
+  }
+  // Leaving by a suggestion's own link: the search is remembered, the box emptied.
+  const left = () => {
+    rememberSearch(typed)
+    setText('')
+    close()
   }
   // The arrows walk the box and its options; Escape gives the page back.
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -114,7 +150,9 @@ export function SiteSearch({
       // scripts did not load.
       onSubmit={(event) => {
         event.preventDefault()
-        go(text)
+        // The one thing the text names is where it leads; else every result.
+        const only = asked === text.trim() && found.settled && found.direct.length === 1
+        go(text, only ? directAddress(found.direct[0]) : undefined)
       }}
       onKeyDown={onKeyDown}
       onBlur={(event) => {
@@ -197,37 +235,97 @@ export function SiteSearch({
           )}
           {showSongs && (
             <>
-              {songs.map(({ source, chart }) => {
-                const names = chartText(chart, i18n.resolvedLanguage)
-                return (
-                  <a
-                    key={`${source}/${chart.id}`}
-                    href={`/${source}/charts/${chart.id}`}
-                    data-option
-                    className={optionClassName}
-                    onClick={() => {
-                      rememberSearch(typed)
-                      setText('')
-                      close()
-                    }}
-                  >
-                    <SourceTag source={source} />
-                    <span className="min-w-0">
-                      <span className="block font-semibold truncate">{names.title}</span>
-                      {names.subtitle && (
-                        <span className="block text-muted-foreground text-xs truncate">
-                          {names.subtitle}
-                        </span>
-                      )}
-                    </span>
-                  </a>
-                )
-              })}
-              {answered && !songs.length && (
+              {direct.length > 0 && <Heading>{t('shell.goTo')}</Heading>}
+              {direct.map((hit) =>
+                hit.kind === 'chart' ? (
+                  <ChartOption
+                    key={`direct/${hit.source}/${hit.chart.id}`}
+                    source={hit.source}
+                    chart={hit.chart}
+                    language={i18n.resolvedLanguage}
+                    onClick={left}
+                  />
+                ) : (
+                  <Option
+                    key={`direct/${hit.source}/${hit.dan.id}`}
+                    href={directAddress(hit)}
+                    icon={MedalIcon}
+                    source={hit.source}
+                    name={danTitle(hit.dan.title, i18n.resolvedLanguage)}
+                    detail={t('shell.danCode', { code: hit.dan.code })}
+                    onClick={left}
+                  />
+                ),
+              )}
+              {direct.length > 0 && songs.length > 0 && <Heading>{t('shell.songs')}</Heading>}
+              {songs.map(({ source, chart }) => (
+                <ChartOption
+                  key={`${source}/${chart.id}`}
+                  source={source}
+                  chart={chart}
+                  language={i18n.resolvedLanguage}
+                  onClick={left}
+                />
+              ))}
+              {dans.length > 0 && <Heading>{t('shell.dans')}</Heading>}
+              {dans.map(({ source, dan }) => (
+                <Option
+                  key={`${source}/${dan.id}`}
+                  href={danAddress(source, dan.id)}
+                  icon={MedalIcon}
+                  source={source}
+                  name={danTitle(dan.title, i18n.resolvedLanguage)}
+                  detail={dan.owner}
+                  onClick={left}
+                />
+              ))}
+              {titles.length > 0 && <Heading>{t('shell.titles')}</Heading>}
+              {titles.map((title) => (
+                <Option
+                  key={title.id}
+                  href={titleAddress(title)}
+                  icon={TagIcon}
+                  name={titleName(title, i18n.resolvedLanguage ?? '')}
+                  detail={title.obtain || title.description}
+                  onClick={left}
+                />
+              ))}
+              {events.length > 0 && <Heading>{t('shell.events')}</Heading>}
+              {events.map(({ source, event }) => (
+                <Option
+                  key={`${source}/${event.id}`}
+                  href={eventPage(event.id)}
+                  icon={CalendarDotsIcon}
+                  source={source}
+                  name={event.name}
+                  onClick={left}
+                />
+              ))}
+              {empty && (
                 <p className="px-3 py-2 text-muted-foreground text-sm">
                   {t('shell.noSuggestions')}
                 </p>
               )}
+              {parts.length > 0 && <Heading>{t('shell.tryInstead')}</Heading>}
+              {parts.map((part) => (
+                <button
+                  key={part}
+                  type="button"
+                  data-option
+                  className={optionClassName}
+                  onClick={() => {
+                    setText(part)
+                    setAsked(part)
+                    input.current?.focus()
+                  }}
+                >
+                  <MagnifyingGlassIcon
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground shrink-0"
+                  />
+                  <span className="truncate">{part}</span>
+                </button>
+              ))}
               {/* Playlists and players are on the page of every result. */}
               <button type="submit" data-option className={cn(optionClassName, 'text-link')}>
                 <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -240,5 +338,74 @@ export function SiteSearch({
         </div>
       )}
     </form>
+  )
+}
+
+function Heading({ children }: { children: string }) {
+  return <div className="px-3 pt-2 pb-1 font-bold text-muted-foreground text-xs">{children}</div>
+}
+
+function Option({
+  href,
+  icon: Mark,
+  source,
+  name,
+  detail,
+  onClick,
+}: {
+  href: string
+  icon: Icon
+  source?: SourceId
+  name: string
+  detail?: string
+  onClick: () => void
+}) {
+  return (
+    <a href={href} data-option className={optionClassName} onClick={onClick}>
+      {source ? (
+        <SourceTag source={source} />
+      ) : (
+        <Mark aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+      )}
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 font-semibold">
+          {source && (
+            <Mark aria-hidden="true" className="size-3.5 text-muted-foreground shrink-0" />
+          )}
+          <span className="truncate">{name}</span>
+        </span>
+        {detail && <span className="block text-muted-foreground text-xs truncate">{detail}</span>}
+      </span>
+    </a>
+  )
+}
+
+function ChartOption({
+  source,
+  chart,
+  language,
+  onClick,
+}: {
+  source: SourceId
+  chart: ChartBase
+  language?: string
+  onClick: () => void
+}) {
+  const names = chartText(chart, language)
+  return (
+    <a
+      href={`/${source}/charts/${chart.id}`}
+      data-option
+      className={optionClassName}
+      onClick={onClick}
+    >
+      <SourceTag source={source} />
+      <span className="min-w-0">
+        <span className="block font-semibold truncate">{names.title}</span>
+        {names.subtitle && (
+          <span className="block text-muted-foreground text-xs truncate">{names.subtitle}</span>
+        )}
+      </span>
+    </a>
   )
 }

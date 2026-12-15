@@ -2,11 +2,10 @@
 // /manage/events). An event is of one source and is read from it; its ID is its own across
 // the site.
 import { useQueries } from '@tanstack/react-query'
-import { api } from '@players/api/client'
-import { sourceApi } from '@players/components/song-tile'
 import type { SiteEvent } from '@sitekit/api/types'
 import { eventPhase } from '@sitekit/events'
 import { queryClient } from '@sitekit/query/client'
+import { eventListAddress, eventListKey, eventListQuery } from '@sitekit/search/catalogs'
 import { sources, type SourceId } from '@sitekit/source'
 
 /** An event with the source it is of. */
@@ -18,16 +17,14 @@ export const eventManagerOf: Record<SourceId, string> = {
   official: 'OFFICIAL_MANAGER',
 }
 
-/** The same key the source's own pages read its events under, so both see one answer. */
-export const eventsKey = (source: SourceId) => [source, 'events'] as const
-export const eventsAddress = (source: SourceId) => `${sourceApi(source)}/events`
+/** One event of a source, as its holders change it. */
 export const eventAddress = (source: SourceId, id: string) =>
-  `${eventsAddress(source)}/${encodeURIComponent(id)}`
+  `${eventListAddress(source)}/${encodeURIComponent(id)}`
 
 /** Reads every source's events anew, after a manager changed one. */
 export const refreshEvents = () =>
   Promise.all(
-    sources.map((source) => queryClient.invalidateQueries({ queryKey: eventsKey(source.id) })),
+    sources.map((source) => queryClient.invalidateQueries({ queryKey: eventListKey(source.id) })),
   )
 
 const phaseOrder = { open: 0, upcoming: 1, ended: 2 }
@@ -49,14 +46,8 @@ export function orderEvents(events: SourceEvent[], now = Date.now()): SourceEven
  */
 export function useAllEvents() {
   const answers = useQueries({
-    queries: sources.map((source) => ({
-      queryKey: eventsKey(source.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api<{ items: SiteEvent[] }>(eventsAddress(source.id), { signal }).then(
-          (page) => page.items,
-        ),
-      staleTime: 0,
-    })),
+    // The same answers the source's own pages read, so both see one.
+    queries: sources.map((source) => ({ ...eventListQuery(source.id), staleTime: 0 })),
   })
   const read = answers.filter((answer) => answer.data)
   const events = answers.flatMap((answer, i) =>
