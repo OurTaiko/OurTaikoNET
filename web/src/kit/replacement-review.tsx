@@ -265,7 +265,7 @@ export function ReplacementReview({
                     }
                   >
                     {t(`review.change_${block.change}`)}
-                    {block.scores > 0 && (block.effect === 'retire' || block.effect === 'delete')
+                    {block.scores > 0 && block.effect !== 'none' && block.effect !== 'new'
                       ? ` · ${t(`review.${block.effect}`, { count: block.scores })}`
                       : ''}
                   </span>

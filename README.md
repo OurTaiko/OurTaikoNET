@@ -136,6 +136,17 @@ Each time a chart's TJA or audio is replaced (`PUT /charts/{id}/files`) the sour
 
 The website asks for the note where a replacement is confirmed and shows the log on the chart's page, so that a score that left the leaderboard has its reason beside it.
 
+Which plays stop being of the latest files is judged block by block, by the two hashes TJAParser gives a block (`chart_difficulties.content_hash`, `hash_without_offset`) and the audio's content:
+
+| The block in the new TJA | Its scores |
+|---|---|
+| is gone | deleted with the block |
+| plays the same (same `content_hash`): titles, comments, another spelling of the same notes | untouched |
+| plays the same at another `OFFSET` (same `hash_without_offset`) | stay the latest; the inputs of their recordings (`replay_data`) are moved by old `OFFSET` − new `OFFSET`, as the notes are, so each still plays as it was played. 段位 songs with the block stay valid |
+| plays differently | kept, no longer the latest (`is_latest`); 段位 songs with the block turn invalid |
+
+A new audio (other content, not another file of the same bytes) retires the scores of every block whatever the TJA did, so an `OFFSET` corrected together with a re-cut audio still retires. The database does this itself, in the statement that writes the block's new hashes (trigger `chart_difficulties_retire_scores`, migration `0052_offset_keeps_scores`; `net.shift_replay` moves a recording). `POST /charts/{id}/files/preview` says of each block which of these it would be (`same`, `shifted`, `changed`, `removed`, `added`), and the website shows it before a replacement is confirmed. A block stored before the migration has no `hash_without_offset` until the server has read its chart's file again after starting (`RunContentHashBackfill`); until then a new `OFFSET` retires its scores as it used to.
+
 ## Following players
 
 Players follow one another, chart makers above all (`net.follows`, migration 0048; `internal/profile/httpapi/follows.go`).
@@ -446,7 +457,7 @@ Open <http://127.0.0.1:5173> (that address, not `localhost`: the backend accepts
 | `LISTEN_ADDR`, `APP_ORIGIN` | `127.0.0.1:8090` and `http://127.0.0.1:5173` |
 | `APP_OTHER_ORIGINS` | Usually empty. More addresses of the same site, comma-separated: a request to one of their hosts is answered in it (sign-in, the origin of writes, full addresses). Production uses it for the address in mainland China (`deploy/README.md`) |
 | `STORAGE_DIR` | Where uploaded files go, for example `.data` |
-| `TJAPARSER_BIN` | A build of TJAParser `v0.24.0`, for example kept under `.data/tools/` |
+| `TJAPARSER_BIN` | A build of TJAParser `v0.25.0`, for example kept under `.data/tools/` |
 | `DEV_USER_ID` | 32 lowercase hex digits. With no account center configured, signing in signs in as this player, who may manage everything. Only accepted on a loopback address |
 
 Multi-Enso is off unless these are set as well, in `.env` or before the command:

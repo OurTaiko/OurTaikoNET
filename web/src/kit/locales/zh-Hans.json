@@ -1019,6 +1019,7 @@
     "chart": "谱面参数",
     "blocks": "难度",
     "change_same": "内容未变",
+    "change_shifted": "仅 OFFSET 变化",
     "change_changed": "内容有变化",
     "change_added": "新增",
     "change_removed": "删除",
@@ -1026,6 +1027,8 @@
     "retire_other": "{{count}} 条成绩移出排行榜",
     "delete_one": "{{count}} 条成绩一并删除",
     "delete_other": "{{count}} 条成绩一并删除",
+    "move_one": "{{count}} 条成绩保留，回放随之平移",
+    "move_other": "{{count}} 条成绩保留，回放随之平移",
     "audioChanged": "音频内容有变化，所有难度的成绩都会移出排行榜。",
     "traditionalChinese": "繁体中文"
   },

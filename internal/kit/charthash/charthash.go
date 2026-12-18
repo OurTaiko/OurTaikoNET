@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -64,15 +65,31 @@ type Block struct {
 	HasNotes  bool   `json:"hasNotes"`
 	Maker     string `json:"maker"` // NOTESDESIGNERn of the course, else MAKER
 	// The content hash ("v1:" + 64 hex), or why the game cannot play the block.
-	Hash     string   `json:"hash"`
-	Error    string   `json:"error"`
-	Warnings []string `json:"warnings"`
+	Hash  string `json:"hash"`
+	Error string `json:"error"`
+	// Offset is the OFFSET in force for the block, in seconds, and HashWithoutOffset the hash
+	// the block would have were it 0: two files' blocks with the same one play alike, their
+	// offsets apart against the audio. Absent when the block cannot be played, or from a tool
+	// older than v0.25.0, which does not say.
+	Offset            *float64 `json:"offset"`
+	HashWithoutOffset string   `json:"hashWithoutOffset"`
+	Warnings          []string `json:"warnings"`
 	// The don and ka notes each route plays ("unbranched", or "normal", "expert", "master"),
 	// for the difficulty constants; absent when the block cannot be played.
 	Notes map[string]constants.Notes `json:"notes"`
 	// Scoring is the block's 真打 scoring; nil when the block cannot be played, or from a tool
 	// older than v0.18.0, which does not say.
 	Scoring *Scoring `json:"scoring"`
+}
+
+// OffsetMicroseconds is the block's OFFSET in microseconds, the grid TJAParser keeps chart times
+// on, with its HashWithoutOffset; ok is false when the tool gave either without the other or
+// neither.
+func (b Block) OffsetMicroseconds() (hash string, us int64, ok bool) {
+	if b.Offset == nil || b.HashWithoutOffset == "" {
+		return "", 0, false
+	}
+	return b.HashWithoutOffset, int64(math.Round(*b.Offset * 1e6)), true
 }
 
 // Scoring is TJAParser's ShinuchiScoring of a block: a play scores

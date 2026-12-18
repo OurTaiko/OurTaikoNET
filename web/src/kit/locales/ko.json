@@ -1019,6 +1019,7 @@
     "chart": "채보 설정값",
     "blocks": "난이도",
     "change_same": "변경 없음",
+    "change_shifted": "OFFSET만 변경",
     "change_changed": "내용 변경",
     "change_added": "추가",
     "change_removed": "삭제",
@@ -1026,6 +1027,8 @@
     "retire_other": "기록 {{count}}개가 랭킹에서 빠집니다",
     "delete_one": "기록 {{count}}개도 삭제됩니다",
     "delete_other": "기록 {{count}}개도 삭제됩니다",
+    "move_one": "기록 {{count}}개는 유지되고 리플레이도 함께 이동합니다",
+    "move_other": "기록 {{count}}개는 유지되고 리플레이도 함께 이동합니다",
     "audioChanged": "음원 내용이 바뀌어 모든 난이도의 기록이 랭킹에서 빠집니다.",
     "traditionalChinese": "번체 중국어"
   },

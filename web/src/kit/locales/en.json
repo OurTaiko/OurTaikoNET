@@ -1031,6 +1031,7 @@
     "chart": "Chart values",
     "blocks": "Difficulties",
     "change_same": "Unchanged",
+    "change_shifted": "Only OFFSET changed",
     "change_changed": "Changed",
     "change_added": "New",
     "change_removed": "Removed",
@@ -1038,6 +1039,8 @@
     "retire_other": "{{count}} scores leave the leaderboard",
     "delete_one": "{{count}} score is deleted with it",
     "delete_other": "{{count}} scores are deleted with it",
+    "move_one": "{{count}} score stays, its replay moved to match",
+    "move_other": "{{count}} scores stay, their replays moved to match",
     "audioChanged": "The audio changed, so scores on every difficulty leave the leaderboard.",
     "traditionalChinese": "Traditional Chinese"
   },

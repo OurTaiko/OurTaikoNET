@@ -1019,6 +1019,7 @@
     "chart": "譜面の設定値",
     "blocks": "難易度",
     "change_same": "変更なし",
+    "change_shifted": "OFFSET のみ変更",
     "change_changed": "内容が変更",
     "change_added": "追加",
     "change_removed": "削除",
@@ -1026,6 +1027,8 @@
     "retire_other": "{{count}} 件の記録がランキングから外れます",
     "delete_one": "{{count}} 件の記録も削除されます",
     "delete_other": "{{count}} 件の記録も削除されます",
+    "move_one": "{{count}} 件の記録はそのまま残り、リプレイも合わせて移動します",
+    "move_other": "{{count}} 件の記録はそのまま残り、リプレイも合わせて移動します",
     "audioChanged": "音源の内容が変わったため、すべての難易度の記録がランキングから外れます。",
     "traditionalChinese": "繁体字中国語"
   },

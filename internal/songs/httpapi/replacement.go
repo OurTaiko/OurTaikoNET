@@ -47,9 +47,11 @@ func previewRange(fields map[string]string, fileStart, duration float64) (float6
 // movie while the new TJA still declares one. Scores are
 // judged block by block (setDifficulties): a block the new TJA no longer has goes with its
 // scores; a remaining block whose TJAParser content hash changed keeps its scores but they
-// stop being the latest (trigger chart_difficulties_retire_scores), and an unchanged block
-// is left alone, so header-only edits such as titles touch no score. A new audio retires
-// the scores of every block (trigger charts_retire_scores).
+// stop being the latest (trigger chart_difficulties_retire_scores), unless its hash without
+// OFFSET stayed: then the block only moved against the audio, its scores stay the latest and
+// their recordings move with it. An unchanged block is left alone, so header-only edits such
+// as titles touch no score. A new audio retires the scores of every block (trigger
+// charts_retire_scores).
 // A song registered without files gets its first TJA and audio here; both are then
 // required, and there is nothing to confirm.
 func (s *Server) replaceFiles(w http.ResponseWriter, r *http.Request) {

@@ -64,6 +64,12 @@ type Difficulty struct {
 	// Hash is the block's content hash from TJAParser ("v1:" + 64 hex): what the block plays
 	// as, whatever its headers say. Scores and 段位 songs follow it (chart_difficulties.content_hash).
 	Hash string "json:\"chartHash,omitempty\" doc:\"The block's content hash, `v1:` followed by 64 hex digits: what the block plays as, whatever its headers say. Scores follow it. Left out when not computed.\""
+	// HashWithoutOffset is the hash the block would have were its OFFSET 0, and OffsetUS that
+	// OFFSET in microseconds (chart_difficulties.hash_without_offset, offset_us): a slot whose
+	// new content has the same HashWithoutOffset only moved against the audio, and keeps its
+	// scores. Empty and nil from a tool that does not say.
+	HashWithoutOffset string `json:"-"`
+	OffsetUS          *int64 `json:"-"`
 	// Routes are the raw values of the difficulty constants (定数) TJAParser's notes give, by
 	// route (difficulty_constants); nil when the tool reported no notes.
 	Routes constants.Routes `json:"-"`
@@ -203,6 +209,9 @@ func Parse(data []byte, audioName string) (Metadata, *Issue) {
 			return m, fail("TJA_PARSER_UNAVAILABLE", "谱面解析服务没有给出内容哈希", b.Line)
 		}
 		d.Hash, d.Line = b.Hash, b.Line
+		if hash, us, ok := b.OffsetMicroseconds(); ok {
+			d.HashWithoutOffset, d.OffsetUS = hash, &us
+		}
 		d.Routes = constants.OfRoutes(b.Notes)
 		d.Scoring = b.Scoring
 		if b.Maker != "" {

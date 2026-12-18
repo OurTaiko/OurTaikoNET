@@ -7,9 +7,9 @@
 # whose hashes match the game's (OurTaikoPlay Packages/manifest.json).
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS tjaparser
 ARG TARGETARCH
-ARG TJAPARSER_REF=v0.24.0
+ARG TJAPARSER_REF=v0.25.0
 RUN apk add --no-cache git \
-    && git clone --depth 1 --branch "$TJAPARSER_REF" https://github.com/OurTaiko/TJAParser.git /src
+    && git clone --depth 1 --branch "$TJAPARSER_REF" https://github.com/OurTaiko/TJAParser-CSharp.git /src
 WORKDIR "/src/dotnet~"
 # Self-contained, single-file and trimmed: the options live in tjaparser.csproj.
 RUN rid=linux-musl-x64; [ "$TARGETARCH" = "arm64" ] && rid=linux-musl-arm64; \

@@ -17,13 +17,14 @@ import (
 )
 
 // RunContentHashBackfill fills chart_difficulties.content_hash for charts stored before
-// migration 010, or hashed by an older algorithm than the tool now reports, and the raw
-// difficulty constants (difficulty_constants, every route) for blocks without them in the
-// current constants.Version; a chart that has no titles from its file yet gets the ones
-// TJAParser reads (origin and every locale), never removing a key. It runs after start-up, resumes on the next
-// start, and leaves a block the tool cannot play NULL with a log line; the retire trigger
-// ignores a hash set for the first time, and the constants touch neither scores nor the
-// chart's update_at.
+// migration 010, or hashed by an older algorithm than the tool now reports, each block's hash
+// without OFFSET and its OFFSET (hash_without_offset, offset_us) for blocks stored before
+// migration 0052, and the raw difficulty constants (difficulty_constants, every route) for
+// blocks without them in the current constants.Version; a chart that has no titles from its
+// file yet gets the ones TJAParser reads (origin and every locale), never removing a key. It
+// runs after start-up, resumes on the next start, and leaves a block the tool cannot play NULL
+// with a log line; the retire trigger ignores a hash set for the first time, and the hash
+// without OFFSET and the constants touch neither scores nor the chart's update_at.
 func (s *Server) RunContentHashBackfill(ctx context.Context) {
 	cli, ok := tja.Inspector.(charthash.CLI)
 	if !ok {
@@ -45,6 +46,7 @@ func (s *Server) RunContentHashBackfill(ctx context.Context) {
 func (s *Server) backfillContentHashes(ctx context.Context, prefix string, constantsVersion int) error {
 	rows, err := s.DB.Query(ctx, `SELECT DISTINCT c.id FROM charts c JOIN chart_difficulties d ON d.chart_id=c.id
  WHERE c.status<>'deleted' AND c.tja_file IS NOT NULL AND (d.content_hash IS NULL OR left(d.content_hash,length($1))<>$1
+  OR d.hash_without_offset IS NULL OR left(d.hash_without_offset,length($1))<>$1
   OR NOT EXISTS (SELECT 1 FROM difficulty_constants k WHERE k.content_hash=d.content_hash AND k.constants_version=$2)) ORDER BY c.id`, prefix, constantsVersion)
 	if err != nil {
 		return err
@@ -63,10 +65,14 @@ func (s *Server) backfillContentHashes(ctx context.Context, prefix string, const
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := s.backfillChartHashes(ctx, id); err != nil {
+		reported, err := s.backfillChartHashes(ctx, id)
+		if err != nil {
 			log.Printf("content hash backfill for %s failed: %v", id, err)
 			failures = append(failures, err)
 			continue
+		}
+		if !reported {
+			return errors.New("this tjaparser does not report hashWithoutOffset (v0.25.0 or newer does)")
 		}
 		done++
 	}
@@ -74,18 +80,21 @@ func (s *Server) backfillContentHashes(ctx context.Context, prefix string, const
 	return errors.Join(failures...)
 }
 
-func (s *Server) backfillChartHashes(parent context.Context, id string) error {
+// backfillChartHashes reads one chart; reported is false when the tool does not say a block's
+// hash without OFFSET, which would leave the chart to be read again at every start.
+func (s *Server) backfillChartHashes(parent context.Context, id string) (reported bool, err error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return true, err
 	}
 	defer tx.Rollback(ctx)
 	result, found, err := s.inspectStored(ctx, tx, id)
 	if err != nil || !found {
-		return err
+		return true, err
 	}
+	reported = true
 	for _, b := range result.Blocks {
 		if b.Error != "" {
 			log.Printf("content hash backfill: chart %s %s/%s cannot be played: %s", id, b.Name, b.Side, b.Error)
@@ -94,11 +103,14 @@ func (s *Server) backfillChartHashes(parent context.Context, id string) error {
 		if b.Hash == "" {
 			continue
 		}
-		if _, err = tx.Exec(ctx, `UPDATE chart_difficulties SET content_hash=$4 WHERE chart_id=$1 AND course=$2 AND side=$3 AND content_hash IS DISTINCT FROM $4`, id, b.Name, b.Side, b.Hash); err != nil {
-			return err
+		if err = storeHashes(ctx, tx, id, b); err != nil {
+			return reported, err
+		}
+		if _, _, said := b.OffsetMicroseconds(); !said {
+			reported = false
 		}
 		if err = constants.Store(ctx, tx, b.Hash, constants.OfRoutes(b.Notes)); err != nil {
-			return err
+			return reported, err
 		}
 	}
 	// Titles: for a chart that has not had them from its file yet (no origin), add what the file
@@ -111,9 +123,36 @@ func (s *Server) backfillChartHashes(parent context.Context, id string) error {
 	if _, err = tx.Exec(ctx, `UPDATE charts SET title_translations=COALESCE(title_translations,'{}'::jsonb)||$2::jsonb,
  subtitle_translations=COALESCE(subtitle_translations,'{}'::jsonb)||$3::jsonb
  WHERE id=$1 AND NOT (COALESCE(title_translations,'{}'::jsonb) ? 'origin')`, id, titles, subtitles); err != nil {
+		return reported, err
+	}
+	return reported, tx.Commit(ctx)
+}
+
+// storeHashes writes what the stored file reads as for one block: its content hash, and its
+// hash without OFFSET with the OFFSET when the tool says them.
+func storeHashes(ctx context.Context, tx pgx.Tx, id string, b charthash.Block) error {
+	withoutOffset, offset, said := b.OffsetMicroseconds()
+	if !said {
+		_, err := tx.Exec(ctx, `UPDATE chart_difficulties SET content_hash=$4 WHERE chart_id=$1 AND course=$2 AND side=$3 AND content_hash IS DISTINCT FROM $4`, id, b.Name, b.Side, b.Hash)
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := learnOffset(ctx, tx, id, b.Name, b.Side, b.Hash, withoutOffset, offset); err != nil {
+		return err
+	}
+	// A stored file that reads as other content than its row says: the three in one statement,
+	// as setDifficulties writes them, for the retire trigger to judge by.
+	_, err := tx.Exec(ctx, `UPDATE chart_difficulties SET content_hash=$4,hash_without_offset=$5,offset_us=$6 WHERE chart_id=$1 AND course=$2 AND side=$3
+ AND content_hash IS DISTINCT FROM $4`, id, b.Name, b.Side, b.Hash, withoutOffset, offset)
+	return err
+}
+
+// learnOffset gives a row that already says this content its hash without OFFSET and its
+// OFFSET, when it has none or other ones. content_hash is not written, so neither the retire
+// trigger nor the chart's update_at hears of it: what the block plays has not changed.
+func learnOffset(ctx context.Context, tx pgx.Tx, chartID, course, side, hash, withoutOffset string, offsetUS int64) error {
+	_, err := tx.Exec(ctx, `UPDATE chart_difficulties SET hash_without_offset=$5,offset_us=$6 WHERE chart_id=$1 AND course=$2 AND side=$3
+ AND content_hash=$4 AND (hash_without_offset,offset_us) IS DISTINCT FROM ($5,$6::bigint)`, chartID, course, side, hash, withoutOffset, offsetUS)
+	return err
 }
 
 // inspectStored locks the chart's row and reads its stored TJA with TJAParser; found is false

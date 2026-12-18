@@ -760,12 +760,14 @@ components:
           type: string
           enum:
             - same
+            - shifted
             - changed
             - removed
             - added
-          description: "`same`: the block's content is unchanged and its scores stay. `changed`: its scores
-            stop counting as of the latest files. `removed`: the block and its scores are deleted.
-            `added`: a new block."
+          description: "`same`: the block's content is unchanged and its scores stay. `shifted`: the block
+            plays the same at another `OFFSET`; its scores stay and their recordings are moved by the
+            difference. `changed`: its scores stop counting as of the latest files. `removed`: the block
+            and its scores are deleted. `added`: a new block."
         scores:
           type: integer
           description: How many scores of the latest files the slot has now; 0 for an added block.
@@ -2302,7 +2304,7 @@ paths:
       description: |-
         Only the chart's owners and the source's managers may call it. Replaces the chart's TJA and optionally its audio, cover, background image, movie and lyric file, keeping its ID, owners and creation time. The body is `multipart/form-data` as for `POST /sources/{source}/charts` (files as parts or by `stagedFiles`). A new TJA is always required. The audio is kept when none is sent; the movie, background image and lyric file are kept while the new TJA still declares them and no new file is sent, and dropped when it no longer does; the cover is kept unless a new one is sent. Omitted text fields keep the chart's values. A song registered without files gets its first TJA and audio here (both then required, nothing to confirm).
 
-        Scores are judged block by block: a block the new TJA no longer has is deleted with its scores; a block whose playable content changed keeps its scores but they stop counting as of the latest files; an unchanged block is left alone. A new audio retires the scores of every block. Because of this a chart that has files needs `confirmReset=true` (`POST /sources/{source}/charts/{id}/files/preview` shows what would happen). A changed TJA or audio adds an entry to the chart's versions.
+        Scores are judged block by block: a block the new TJA no longer has is deleted with its scores; a block whose playable content changed keeps its scores but they stop counting as of the latest files; a block that only moved against the audio (another `OFFSET`, everything else played the same) keeps its scores as they are, and the inputs of their recordings are moved by the difference, so that they still play as they were played; an unchanged block is left alone. A new audio retires the scores of every block, moved or not. Because of this a chart that has files needs `confirmReset=true` (`POST /sources/{source}/charts/{id}/files/preview` shows what would happen). A changed TJA or audio adds an entry to the chart's versions.
 
         Processing, `Prefer: respond-async`, `Idempotency-Key` and `failedFiles` work as for `POST /sources/{source}/charts`; the notification's `status` is `updated` or `failed`.
       security:

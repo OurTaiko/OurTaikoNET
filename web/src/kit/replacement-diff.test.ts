@@ -49,6 +49,10 @@ const blocks: ReplacementPreview['blocks'] = [
   { course: 'Oni', side: 'single', change: 'changed', scores: 3 },
   { course: 'Edit', side: 'single', change: 'removed', scores: 1 },
 ]
+// Only OFFSET differs on Hard: the block plays the same, earlier or later against the audio.
+const moved: ReplacementPreview['blocks'] = [
+  { course: 'Hard', side: 'single', change: 'shifted', scores: 2 },
+]
 
 describe('reviewReplacement', () => {
   it('keeps site edits the new file did not touch', () => {
@@ -144,6 +148,14 @@ describe('reviewReplacement', () => {
     expect(reviewReplacement(chart, preview, proposal, true, editable).blocks[0].effect).toBe(
       'retire',
     )
+  })
+
+  it('keeps the scores of a block that only moved, unless the audio is new', () => {
+    const preview = { metadata: file(), previous: file(), blocks: moved }
+    const effect = (audioChanged: boolean) =>
+      reviewReplacement(chart, preview, proposal, audioChanged, editable).blocks[0].effect
+    expect(effect(false)).toBe('move')
+    expect(effect(true)).toBe('retire')
   })
 
   it('lists values only the file sets', () => {

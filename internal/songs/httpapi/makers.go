@@ -73,9 +73,14 @@ func difficultyMakers(difficulties []tja.Difficulty) string {
 // setDifficulties makes chart_difficulties hold exactly the given blocks of a
 // chart. Rows are rewritten only when something differs, so storing the same
 // file again neither changes their IDs nor touches the chart's update_at.
+// A slot's new content is written with its hash without OFFSET and its OFFSET
+// in the one statement, so the retire trigger can tell a block that only moved
+// against the audio (scores stay, recordings move) from one that plays
+// differently (scores stop being the latest). A row of the same content that
+// lacks the two learns them first (learnOffset), which is no change of it.
 func setDifficulties(ctx context.Context, tx pgx.Tx, chartID string, blocks []tja.Difficulty) error {
 	// Scoring read under another rule counts as none, so it is read again.
-	rows, err := tx.Query(ctx, `SELECT course,side,level,maker,branching,COALESCE(content_hash,''),
+	rows, err := tx.Query(ctx, `SELECT course,side,level,maker,branching,COALESCE(content_hash,''),COALESCE(hash_without_offset,''),offset_us,
  CASE WHEN scoring_version=$2 THEN good_points END,CASE WHEN scoring_version=$2 THEN ok_points END,
  CASE WHEN scoring_version=$2 THEN long_hit_points END,CASE WHEN scoring_version=$2 THEN kiwami_threshold END
  FROM chart_difficulties WHERE chart_id=$1`, chartID, tja.ScoringVersion)
@@ -85,7 +90,7 @@ func setDifficulties(ctx context.Context, tx pgx.Tx, chartID string, blocks []tj
 	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tja.Difficulty, error) {
 		var d tja.Difficulty
 		var good, ok, long, kiwami *int
-		err := row.Scan(&d.Course, &d.Side, &d.Level, &d.Maker, &d.Branching, &d.Hash, &good, &ok, &long, &kiwami)
+		err := row.Scan(&d.Course, &d.Side, &d.Level, &d.Maker, &d.Branching, &d.Hash, &d.HashWithoutOffset, &d.OffsetUS, &good, &ok, &long, &kiwami)
 		if good != nil && ok != nil && long != nil && kiwami != nil {
 			d.Scoring = &charthash.Scoring{GoodPoints: *good, OkPoints: *ok, LongHitPoints: *long, KiwamiThreshold: *kiwami}
 		}
@@ -104,6 +109,26 @@ func setDifficulties(ctx context.Context, tx pgx.Tx, chartID string, blocks []tj
 	for _, d := range blocks {
 		d.ID, d.Line, d.Routes = 0, 0, nil
 		wanted[[2]string{d.Course, d.Side}] = d
+	}
+	// The hash without OFFSET of content a row already holds is the row's to learn or keep,
+	// not a difference: a row read by a tool that did not say it has none yet, and a tool that
+	// does not say it leaves what is stored. For other content the row takes what the tool
+	// gave, and without it the slot's scores are retired.
+	for i, d := range stored {
+		slot := [2]string{d.Course, d.Side}
+		w, found := wanted[slot]
+		if !found || w.Hash != "" && w.Hash != d.Hash {
+			continue
+		}
+		if w.HashWithoutOffset == "" {
+			w.HashWithoutOffset, w.OffsetUS = d.HashWithoutOffset, d.OffsetUS
+			wanted[slot] = w
+			continue
+		}
+		if err = learnOffset(ctx, tx, chartID, d.Course, d.Side, d.Hash, w.HashWithoutOffset, *w.OffsetUS); err != nil {
+			return err
+		}
+		stored[i].HashWithoutOffset, stored[i].OffsetUS = w.HashWithoutOffset, w.OffsetUS
 	}
 	same := len(stored) == len(wanted) && !slices.ContainsFunc(stored, func(d tja.Difficulty) bool {
 		w := wanted[[2]string{d.Course, d.Side}]
@@ -135,15 +160,23 @@ func setDifficulties(ctx context.Context, tx pgx.Tx, chartID string, blocks []tj
 		}
 	}
 	for _, d := range blocks {
-		var hash *string
+		var hash, withoutOffset *string
 		if d.Hash != "" {
 			hash = &d.Hash
 		}
-		// A changed content_hash retires the row's scores and invalidates 段位 songs (trigger).
-		_, err = tx.Exec(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level,maker,branching,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7)
- ON CONFLICT(chart_id,course,side) DO UPDATE SET level=EXCLUDED.level,maker=EXCLUDED.maker,branching=EXCLUDED.branching,content_hash=COALESCE(EXCLUDED.content_hash,chart_difficulties.content_hash)
- WHERE (chart_difficulties.level,chart_difficulties.maker,chart_difficulties.branching,chart_difficulties.content_hash) IS DISTINCT FROM (EXCLUDED.level,EXCLUDED.maker,EXCLUDED.branching,COALESCE(EXCLUDED.content_hash,chart_difficulties.content_hash))`,
-			chartID, d.Course, d.Side, d.Level, d.Maker, d.Branching, hash)
+		w := wanted[[2]string{d.Course, d.Side}]
+		if w.HashWithoutOffset != "" {
+			withoutOffset = &w.HashWithoutOffset
+		}
+		// A changed content_hash retires the row's scores and invalidates 段位 songs, unless its
+		// hash without OFFSET stays: then the scores' recordings move by the change of OFFSET
+		// (trigger chart_difficulties_retire_scores).
+		_, err = tx.Exec(ctx, `INSERT INTO chart_difficulties(chart_id,course,side,level,maker,branching,content_hash,hash_without_offset,offset_us) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ ON CONFLICT(chart_id,course,side) DO UPDATE SET level=EXCLUDED.level,maker=EXCLUDED.maker,branching=EXCLUDED.branching,content_hash=COALESCE(EXCLUDED.content_hash,chart_difficulties.content_hash),
+  hash_without_offset=EXCLUDED.hash_without_offset,offset_us=EXCLUDED.offset_us
+ WHERE (chart_difficulties.level,chart_difficulties.maker,chart_difficulties.branching,chart_difficulties.content_hash,chart_difficulties.hash_without_offset,chart_difficulties.offset_us)
+  IS DISTINCT FROM (EXCLUDED.level,EXCLUDED.maker,EXCLUDED.branching,COALESCE(EXCLUDED.content_hash,chart_difficulties.content_hash),EXCLUDED.hash_without_offset,EXCLUDED.offset_us)`,
+			chartID, d.Course, d.Side, d.Level, d.Maker, d.Branching, hash, withoutOffset, w.OffsetUS)
 		if err != nil {
 			return err
 		}

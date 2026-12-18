@@ -12,9 +12,10 @@ import (
 )
 
 // replacementBlock is one course×side slot of a replacement as it would land:
-// "same" keeps its content hash, "changed" retires its scores from the
-// leaderboard, "removed" deletes the block with its scores, "added" is new.
-// Scores counts the slot's current leaderboard scores.
+// "same" keeps its content hash, "shifted" plays the same at another OFFSET
+// and keeps its scores, whose recordings move with it, "changed" retires its
+// scores from the leaderboard, "removed" deletes the block with its scores,
+// "added" is new. Scores counts the slot's current leaderboard scores.
 type replacementBlock struct {
 	Course string `json:"course"`
 	Side   string `json:"side"`
@@ -78,22 +79,22 @@ func (s *Server) previewReplacement(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT d.course,d.side,COALESCE(d.content_hash,''),count(sc.difficulty_id) FILTER (WHERE sc.is_latest)
+	rows, err := s.DB.Query(r.Context(), `SELECT d.course,d.side,COALESCE(d.content_hash,''),COALESCE(d.hash_without_offset,''),count(sc.difficulty_id) FILTER (WHERE sc.is_latest)
  FROM chart_difficulties d LEFT JOIN scores sc ON sc.difficulty_id=d.id WHERE d.chart_id=$1 GROUP BY d.id ORDER BY d.id`, c.ID)
 	if err != nil {
 		internal(w, err)
 		return
 	}
 	type stored struct {
-		hash   string
-		scores int
+		hash, withoutOffset string
+		scores              int
 	}
 	current := map[[2]string]stored{}
 	var order [][2]string
 	for rows.Next() {
 		var slot [2]string
 		var v stored
-		if err = rows.Scan(&slot[0], &slot[1], &v.hash, &v.scores); err != nil {
+		if err = rows.Scan(&slot[0], &slot[1], &v.hash, &v.withoutOffset, &v.scores); err != nil {
 			rows.Close()
 			internal(w, err)
 			return
@@ -111,9 +112,12 @@ func (s *Server) previewReplacement(w http.ResponseWriter, r *http.Request) {
 		old, found := current[slot]
 		block := replacementBlock{Course: d.Course, Side: d.Side, Change: "added"}
 		if found {
+			// As the retire trigger judges the row setDifficulties would write.
 			block.Change, block.Scores = "changed", old.scores
 			if old.hash == d.Hash {
 				block.Change = "same"
+			} else if old.withoutOffset != "" && old.withoutOffset == d.HashWithoutOffset {
+				block.Change = "shifted"
 			}
 			delete(current, slot)
 		}

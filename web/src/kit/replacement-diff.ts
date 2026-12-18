@@ -39,7 +39,8 @@ export type CurrentChart = Named & {
 export type ReplacementBlock = {
   course: string
   side: Side
-  change: 'same' | 'changed' | 'added' | 'removed'
+  /** shifted: the block plays the same at another OFFSET. */
+  change: 'same' | 'shifted' | 'changed' | 'added' | 'removed'
   /** The slot's current leaderboard scores. */
   scores: number
 }
@@ -101,8 +102,11 @@ export type BlockChange = {
   from?: number
   to?: number
   scores: number
-  /** What happens to the slot's leaderboard scores. */
-  effect: 'none' | 'retire' | 'delete' | 'new'
+  /**
+   * What happens to the slot's leaderboard scores; move keeps them and moves
+   * their recordings with the block's OFFSET.
+   */
+  effect: 'none' | 'move' | 'retire' | 'delete' | 'new'
 }
 export type Review = {
   keepable: KeepableChange[]
@@ -228,7 +232,9 @@ export function reviewReplacement(
           ? 'delete'
           : b.change === 'changed' || audioChanged
             ? 'retire'
-            : 'none'
+            : b.change === 'shifted'
+              ? 'move'
+              : 'none'
     return {
       slot,
       course: b.course,
