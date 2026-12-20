@@ -43,7 +43,7 @@ import { scoreCard, scoreCardImage } from './score-card'
 import { saveBlob } from './chart-package'
 import { SOURCE } from './source'
 
-const EmbeddedPlayer = lazy(() => import('./embedded-player'))
+const ChartPlayer = lazy(() => import('./chart-player'))
 
 /** A play's page, on its own source. */
 export const scorePage = (id: string) => `/scores/${encodeURIComponent(id)}`
@@ -351,14 +351,7 @@ function ScoreView({ data }: { data: ScoreDetail }) {
 
       <Judgements score={score} percent={percent} options={data.options} locale={locale} />
 
-      {watching && (
-        <Replay
-          scoreId={score.id}
-          chart={chart}
-          course={slotKey(score)}
-          onClose={() => watch(false)}
-        />
-      )}
+      {watching && <Replay scoreId={score.id} chart={chart} course={slotKey(score)} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Standing data={data} locale={locale} />
@@ -466,12 +459,10 @@ function Replay({
   scoreId,
   chart,
   course,
-  onClose,
 }: {
   scoreId: string
   chart: ChartBase | null
   course: string
-  onClose: () => void
 }) {
   const { t } = useTranslation()
   const recording = useQuery(scoreQueries.replay(scoreId))
@@ -516,14 +507,7 @@ function Replay({
             </p>
           }
         >
-          <EmbeddedPlayer
-            chart={chart}
-            source={tja.titled}
-            course={course}
-            replay={recording.data}
-            onReplayClose={onClose}
-            replayOnly
-          />
+          <ChartPlayer chart={chart} source={tja.titled} course={course} replay={recording.data} />
         </Suspense>
       )}
     </section>

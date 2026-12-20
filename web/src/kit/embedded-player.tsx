@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { CornersOutIcon } from '@phosphor-icons/react'
 import { Button } from './components/ui/button'
 import { Slider } from './components/ui/slider'
-import type { ChartBase, ScoreReplay } from './api/types'
-import { formatLocale } from './i18n'
+import type { ChartBase } from './api/types'
 import { canonicalPlayerUrl, resolvePlayerUrl } from './embedded-player-source'
 import { askSource } from './distribution'
 import { PlayerAudioLoad, type PlayerFiles } from './embedded-player-audio'
@@ -14,10 +13,13 @@ import {
   isPlayerMessage,
   playerChannel,
   playerDrumVolume,
-  playerReplayResult,
   type PlayerMode,
-  type PlayerReplayResult,
 } from './embedded-player-protocol'
+
+// The Unity player (OurTaikoView_Web), in an iframe: the one a visitor plays the chart on. It is
+// here for practice only; the chart playing itself and a recorded play are shown by the lighter
+// player in chart-player.tsx.
+const mode: PlayerMode = 'practice'
 
 // The chart's audio and movie for the player: from their paths in the chart's manifest, so a
 // mainland visitor takes them from the mirror (the canonical root once that fails).
@@ -32,8 +34,6 @@ async function playerFiles(
   return { audio: await pathResource(resources.audio.path), movie }
 }
 
-// `replay`: a recorded play of this block to show instead of practice or the chart alone; the
-// other two modes close it (onReplayClose).
 /**
  * Turns a phone on its side for the fullscreen player. Only some browsers can (and only in
  * fullscreen); where they cannot the player still shows upright, so a refusal is not an error.
@@ -49,34 +49,21 @@ export default function EmbeddedPlayer({
   chart,
   source,
   course,
-  replay,
-  onReplayClose,
-  replayOnly = false,
-  playRequest = 0,
+  onClose,
 }: {
   chart: ChartBase
   source: string
   course: string
-  replay?: ScoreReplay | null
-  onReplayClose?: () => void
-  // The recording is all this player is for (a play's own page): no practice, no chart alone.
-  replayOnly?: boolean
-  // Counts the presses of the page's own play button: each opens practice, unless the player
-  // is already open on practice or the chart alone.
-  playRequest?: number
+  // The visitor closed the player, here or inside it.
+  onClose: () => void
 }) {
-  const { t, i18n } = useTranslation()
-  const locale = formatLocale(i18n.resolvedLanguage)
-  const replayData = replay ? JSON.stringify(replay.replay) : ''
-  const replayId = replay?.score.id ?? ''
-  const [replayResult, setReplayResult] = useState<PlayerReplayResult | null>(null)
+  const { t } = useTranslation()
   const chartId = chart.id
   const audioType = chart.audioName.split('.').pop()?.toLowerCase() || 'ogg'
   const hasMovie = Boolean(chart.movieHash)
   const iframe = useRef<HTMLIFrameElement>(null)
   const request = useRef('')
   const audioLoad = useRef<PlayerAudioLoad | null>(null)
-  const [mode, setMode] = useState<PlayerMode | null>(null)
   // A finger, not keys: the help names the pads, and fullscreen is the main button.
   const [touch] = useState(() => !!window.matchMedia?.('(pointer: coarse)').matches)
   const [ready, setReady] = useState(false)
@@ -87,21 +74,7 @@ export default function EmbeddedPlayer({
   const drumVolumeRef = useRef(defaultDrumVolume)
   const [playerUrl, setPlayerUrl] = useState('')
   const playerOrigin = playerUrl ? new URL(playerUrl).origin : window.location.origin
-  const opened = mode !== null
-  // A recording opens the player on it; taking it away leaves a player that showed it closed.
   useEffect(() => {
-    setReplayResult(null)
-    setMode((current) => (replayId ? 'replay' : current === 'replay' ? null : current))
-    if (!replayId) {
-      setStatus((current) => (current === 'finished' ? 'idle' : current))
-    }
-  }, [replayId])
-  useEffect(() => {
-    if (playRequest) setMode((current) => current ?? 'practice')
-  }, [playRequest])
-
-  useEffect(() => {
-    if (!opened) return
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 30_000)
     async function resolvePlayer() {
@@ -139,7 +112,7 @@ export default function EmbeddedPlayer({
       controller.abort()
       window.clearTimeout(timeout)
     }
-  }, [opened, attempt])
+  }, [attempt])
   const retryPlayerOrigin = useCallback(() => {
     if (!playerUrl) return false
     const canonical = canonicalPlayerUrl(playerUrl)
@@ -149,12 +122,12 @@ export default function EmbeddedPlayer({
     return true
   }, [playerUrl])
   useEffect(() => {
-    if (!opened || !playerUrl || ready || canonicalPlayerUrl(playerUrl) === playerUrl) return
+    if (!playerUrl || ready || canonicalPlayerUrl(playerUrl) === playerUrl) return
     // Only a mirror that never starts the player (a missing object shows OSS's own page) is
     // left for the origin; a slow mainland download of the ~40 MB build is not.
     const timeout = window.setTimeout(retryPlayerOrigin, 90_000)
     return () => window.clearTimeout(timeout)
-  }, [opened, playerUrl, ready, retryPlayerOrigin])
+  }, [playerUrl, ready, retryPlayerOrigin])
   const send = useCallback(
     (type: string) => {
       iframe.current?.contentWindow?.postMessage(
@@ -196,27 +169,22 @@ export default function EmbeddedPlayer({
         setStatus('error')
       } else if (data.type === 'exit') {
         audioLoad.current?.dispose()
-        setMode(null)
-        setPlayerUrl('')
-        setReady(false)
-        setStatus('idle')
+        onClose()
       } else if (['loading', 'loaded', 'finished'].includes(data.type)) {
-        if (data.type === 'finished') setReplayResult(playerReplayResult(data.payload))
         setStatus(data.type)
       }
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
-  }, [playerOrigin, sendDrumVolume, ready, retryPlayerOrigin])
+  }, [playerOrigin, sendDrumVolume, ready, retryPlayerOrigin, onClose])
 
   useEffect(() => {
-    if (!ready || !mode || !source || (mode === 'replay' && !replayData)) return
+    if (!ready || !source) return
     const load = new PlayerAudioLoad({
       files: (signal) => playerFiles(chartId, hasMovie, signal),
       chartText: source,
       course,
       mode,
-      replayData: mode === 'replay' ? replayData : undefined,
       audioType,
       post: (message, transfer) => {
         const target = iframe.current?.contentWindow
@@ -240,23 +208,17 @@ export default function EmbeddedPlayer({
       if (audioLoad.current === load) audioLoad.current = null
       request.current = ''
     }
-  }, [ready, mode, source, chartId, course, playerOrigin, audioType, hasMovie, replayData])
+  }, [ready, source, chartId, course, playerOrigin, audioType, hasMovie])
 
   useEffect(() => {
-    if (!mode || ready || error) return
+    if (ready || error) return
     const timeout = window.setTimeout(() => {
       setError('PLAYER_BOOT_TIMEOUT')
       setStatus('error')
     }, 120_000)
     return () => window.clearTimeout(timeout)
-  }, [mode, ready, error, attempt])
+  }, [ready, error, attempt])
 
-  function choose(value: PlayerMode) {
-    if (mode && mode !== value) send('pause')
-    if (replay) onReplayClose?.()
-    setReplayResult(null)
-    setMode(value)
-  }
   function reload() {
     audioLoad.current?.dispose()
     setPlayerUrl('')
@@ -268,58 +230,19 @@ export default function EmbeddedPlayer({
   return (
     <section className="space-y-4" aria-label={t('messages.playerTab')}>
       <div className="flex flex-wrap items-center gap-2">
-        {!replayOnly && (
-          <>
-            <Button
-              variant={mode === 'practice' ? 'default' : 'outline'}
-              disabled={!source || status === 'loading'}
-              onClick={() => choose('practice')}
-            >
-              {t('messages.playerPractice')}
-            </Button>
-            <Button
-              variant={mode === 'auto' ? 'default' : 'outline'}
-              disabled={!source || status === 'loading'}
-              onClick={() => choose('auto')}
-            >
-              {t('messages.playerWatch')}
-            </Button>
-          </>
-        )}
-        {/* A play's page closes the recording itself. */}
-        {mode && !replayOnly && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              audioLoad.current?.dispose()
-              send('unload')
-              setMode(null)
-              setPlayerUrl('')
-              setReady(false)
-              setStatus('idle')
-              setError('')
-              setReplayResult(null)
-              if (replay) onReplayClose?.()
-            }}
-          >
-            {t('messages.playerClose')}
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          onClick={() => {
+            audioLoad.current?.dispose()
+            send('unload')
+            onClose()
+          }}
+        >
+          {t('messages.playerClose')}
+        </Button>
       </div>
-      {replay && mode === 'replay' && (
-        <p className="text-sm font-semibold" data-testid="replay-heading">
-          {t('messages.replayOf', {
-            player: replay.nickname,
-            score: replay.score.score.toLocaleString(locale),
-          })}
-        </p>
-      )}
       <p className="text-sm text-muted-foreground">
-        {mode === 'replay'
-          ? t('messages.replayHelp')
-          : touch
-            ? t('messages.playerHelpTouch')
-            : t('messages.playerHelp')}
+        {touch ? t('messages.playerHelpTouch') : t('messages.playerHelp')}
       </p>
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
@@ -331,7 +254,7 @@ export default function EmbeddedPlayer({
           </Button>
         </div>
       )}
-      {mode && document.fullscreenEnabled && (
+      {document.fullscreenEnabled && (
         <Button
           // On a phone the player in the page is too small to play: fullscreen is the way in.
           variant={touch ? 'default' : 'outline'}
@@ -347,34 +270,29 @@ export default function EmbeddedPlayer({
           {t('messages.playerFullscreen')}
         </Button>
       )}
-      {mode && (
-        <div className="flex max-w-sm items-center gap-3 text-sm">
-          <span className="shrink-0">{t('messages.playerDrumVolume')}</span>
-          <Slider
-            aria-label={t('messages.playerDrumVolume')}
-            value={[drumVolume]}
-            min={0}
-            max={100}
-            step={1}
-            onValueChange={(value) => {
-              const next = typeof value === 'number' ? value : value[0]
-              drumVolumeRef.current = next
-              setDrumVolume(next)
-              sendDrumVolume(next)
-            }}
-          />
-          <span className="w-9 shrink-0 text-right tabular-nums">{drumVolume}</span>
-        </div>
-      )}
+      <div className="flex max-w-sm items-center gap-3 text-sm">
+        <span className="shrink-0">{t('messages.playerDrumVolume')}</span>
+        <Slider
+          aria-label={t('messages.playerDrumVolume')}
+          value={[drumVolume]}
+          min={0}
+          max={100}
+          step={1}
+          onValueChange={(value) => {
+            const next = typeof value === 'number' ? value : value[0]
+            drumVolumeRef.current = next
+            setDrumVolume(next)
+            sendDrumVolume(next)
+          }}
+        />
+        <span className="w-9 shrink-0 text-right tabular-nums">{drumVolume}</span>
+      </div>
       {status === 'finished' && (
         <p role="status" className="text-sm text-muted-foreground">
           {t('messages.playerFinished')}
         </p>
       )}
-      {status === 'finished' && replay && replayResult && (
-        <ReplaySummary replay={replay} result={replayResult} locale={locale} />
-      )}
-      {mode && playerUrl ? (
+      {playerUrl ? (
         <iframe
           onError={retryPlayerOrigin}
           key={attempt}
@@ -388,75 +306,9 @@ export default function EmbeddedPlayer({
         />
       ) : (
         <div className="flex min-h-40 items-center justify-center rounded-xl bg-muted/40 p-6 text-sm text-muted-foreground">
-          {t('messages.playerChoose')}
+          {t('messages.loadingChartPreview')}
         </div>
       )}
-    </section>
-  )
-}
-
-// A replay played to the end: the play as the player judged it again, and how early or late its
-// hits were. A count that differs from the stored score means the recording was not shown as it
-// was played (a chart or a player of another version).
-function ReplaySummary({
-  replay,
-  result,
-  locale,
-}: {
-  replay: ScoreReplay
-  result: PlayerReplayResult
-  locale: string
-}) {
-  const { t } = useTranslation()
-  const stored = replay.score
-  const differs =
-    result.score !== stored.score ||
-    result.good !== stored.good ||
-    result.ok !== stored.ok ||
-    result.bad !== stored.bad
-  const ms = (value: number | null) =>
-    value === null
-      ? t('messages.replayNoTiming')
-      : t('messages.replayMilliseconds', {
-          value:
-            (value > 0 ? '+' : '') + value.toLocaleString(locale, { maximumFractionDigits: 1 }),
-        })
-  // A spread has no sign.
-  const deviation = (value: number | null) =>
-    value === null
-      ? t('messages.replayNoTiming')
-      : t('messages.replayMilliseconds', {
-          value: value.toLocaleString(locale, { maximumFractionDigits: 1 }),
-        })
-  const rows: [string, string][] = [
-    [t('messages.score'), result.score.toLocaleString(locale)],
-    [t('messages.good'), result.good.toLocaleString(locale)],
-    [t('messages.ok'), result.ok.toLocaleString(locale)],
-    [t('messages.bad'), result.bad.toLocaleString(locale)],
-    [t('messages.drumroll'), result.drumroll.toLocaleString(locale)],
-    [t('messages.replayMaxCombo'), result.maxCombo.toLocaleString(locale)],
-    [t('messages.replayMeanOffset'), ms(result.meanMs)],
-    [t('messages.replayDeviation'), deviation(result.deviationMs)],
-    [t('messages.replayEarly'), result.early.toLocaleString(locale)],
-    [t('messages.replayLate'), result.late.toLocaleString(locale)],
-  ]
-  return (
-    <section
-      className="space-y-3 rounded-xl border p-4 text-sm"
-      aria-label={t('messages.replaySummary')}
-      data-testid="replay-summary"
-    >
-      <h3 className="font-extrabold">{t('messages.replaySummary')}</h3>
-      {differs && <p role="alert">{t('messages.replayDiffers')}</p>}
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-5">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex flex-col">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-semibold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-muted-foreground">{t('messages.replayOffsetNote')}</p>
     </section>
   )
 }

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { cn } from './lib/utils'
 import { Button } from './components/ui/button'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   FileAudioIcon as FileMusic,
   GitBranchIcon,
@@ -28,6 +28,7 @@ import { ChartLeaderboard } from './chart-leaderboard'
 export type ActivityTab = 'image' | 'preview' | 'leaderboard'
 
 const ChartPreview = lazy(() => import('./chart-preview'))
+const ChartPlayer = lazy(() => import('./chart-player'))
 const EmbeddedPlayer = lazy(() => import('./embedded-player'))
 
 const difficultyTabColors = {
@@ -45,7 +46,45 @@ const tabButtonClassName =
 const difficultyTabClassName =
   'bg-transparent font-bold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring data-active:bg-[var(--difficulty-bg)] data-active:text-white data-active:hover:bg-[var(--difficulty-bg)] data-active:hover:text-white'
 
-// The chart image of one block, the embedded player playing it, or its leaderboard. A course
+// The chart of one block playing: by itself, like a video (the light player), or for the visitor
+// to play (practice, the Unity player, which is asked for: it is some 40 MB).
+function Playback({
+  chart,
+  source,
+  course,
+  playRequest = 0,
+}: {
+  chart: ChartBase
+  source: string
+  course: string
+  // Counts the presses of the page's own play button: each opens practice.
+  playRequest?: number
+}) {
+  const { t } = useTranslation()
+  const [practice, setPractice] = useState(false)
+  useEffect(() => {
+    if (playRequest) setPractice(true)
+  }, [playRequest])
+  if (practice)
+    return (
+      <EmbeddedPlayer
+        chart={chart}
+        source={source}
+        course={course}
+        onClose={() => setPractice(false)}
+      />
+    )
+  return (
+    <div className="space-y-4">
+      <ChartPlayer chart={chart} source={source} course={course} />
+      <Button variant="outline" disabled={!source} onClick={() => setPractice(true)}>
+        {t('messages.playerPractice')}
+      </Button>
+    </div>
+  )
+}
+
+// The chart image of one block, a player playing it, or its leaderboard. A course
 // may have a single, a 1P and a 2P chart: one tab per course, then a side
 // switch. `course` is the block's key.
 // The chosen block is the page's (Detail), so the difficulty constants beside follow it.
@@ -221,7 +260,7 @@ export function ChartActivity({
                     </p>
                   }
                 >
-                  <EmbeddedPlayer
+                  <Playback
                     chart={chart}
                     source={titled}
                     course={course}

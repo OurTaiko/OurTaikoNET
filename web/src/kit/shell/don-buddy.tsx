@@ -8,17 +8,15 @@
 // comes only with a signed-in player; it draws nothing until the catalog and look are read.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FileTextIcon, PlaylistIcon, UserIcon } from '@phosphor-icons/react'
-import { api } from '../api/client'
-import { SITE_API_ROOT } from '../api/config'
 import { danNames } from '../dan-names'
 import { usePlate } from '../components/profile-plate'
 import { NameplateArt } from '../components/nameplate-art'
 import { layersOf } from '../nameplate-layers'
-import { DonPreview, type DonLook, type DonMotionName } from '../don3d'
-import { readDonCatalog, type ServedDonCatalog } from '../don3d/catalog-request'
+import { DonPreview, type DonMotionName } from '../don3d'
+import { donLookQuery } from '../don3d/look-query'
 import { cn } from '../lib/utils'
 import { visit } from '../navigation'
 import type { SourceId } from '../source'
@@ -58,25 +56,6 @@ function keepSpot(spot: Spot) {
   }
 }
 
-type Look = { catalog: ServedDonCatalog; look: DonLook }
-// The same for every area's frame (the frame is drawn anew when the area changes).
-const lookQuery = (userId: string) =>
-  queryOptions({
-    queryKey: ['don', 'look', userId],
-    queryFn: async ({ signal }): Promise<Look> => {
-      const [catalog, answer] = await Promise.all([
-        readDonCatalog(),
-        api<{ look: DonLook }>(`${SITE_API_ROOT}/users/${encodeURIComponent(userId)}/don`, {
-          signal,
-        }),
-      ])
-      return { catalog, look: answer.look }
-    },
-    staleTime: Infinity,
-    gcTime: Infinity,
-    retry: false, // an extra on every page: without it the page is as it was
-  })
-
 function useViewport(): Viewport {
   const read = () => ({
     width: window.innerWidth,
@@ -101,7 +80,7 @@ export default function DonBuddy({
   source: SourceId
 }) {
   const { t, i18n } = useTranslation()
-  const { data: don } = useQuery(lookQuery(user.id))
+  const { data: don } = useQuery(donLookQuery(user.id))
   const [open, setOpen] = useState(false)
   const [motion, setMotion] = useState<DonMotionName>('SelectLoop')
   // Drawn at the corner's size: true once it has come back there.
