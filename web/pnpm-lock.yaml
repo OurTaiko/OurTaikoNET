@@ -143,8 +143,8 @@ importers:
         specifier: ^3.1.4
         version: 3.1.4
       otview:
-        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz
-        version: https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz
+        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz
+        version: https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -2344,9 +2344,9 @@ packages:
     resolution: {integrity: sha512-weP+BZ8MVNnlCm8c0Qdc1WSWq4Qn7I+9CJGm7Qali6g44e/PUzbjNqJX5NJ9ljlNMosfJvg1fKEGILklK9cwnw==}
     engines: {node: '>=18'}
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz:
-    resolution: {integrity: sha512-Z1NlUFtXFd/IbYPrHomyE9Nc1rnZ2mT8cV9ZykFw207tpb06hsZg9JxbhqVp2H66S5Ev6raAnfAf8drVE8MhXw==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz}
-    version: 0.7.0
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz:
+    resolution: {integrity: sha512-jhqSOZX/9/EmflxXUC9NFDCIUUqJKlWU+F6ywqnxyjN1bk8lpNL1jLsa4cNMVyFwMeoubp5wjnsMcPcg1FBcag==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz}
+    version: 0.7.1
 
   p-limit@2.3.0:
     resolution: {integrity: sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==}
@@ -5122,7 +5122,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz:
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz:
     dependencies:
       mediabunny: 1.66.8
       pixi.js: 8.24.0

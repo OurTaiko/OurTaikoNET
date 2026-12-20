@@ -27,7 +27,7 @@
     "cn": "^0.3.2",
     "i18next": "^26.4.2",
     "jschardet": "^3.1.4",
-    "otview": "https://github.com/OurTaiko/OTView/releases/download/v0.7.0/otview-0.7.0.tgz",
+    "otview": "https://github.com/OurTaiko/OTView/releases/download/v0.7.1/otview-0.7.1.tgz",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-i18next": "^17.0.15",
