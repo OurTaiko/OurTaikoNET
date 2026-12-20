@@ -68,8 +68,10 @@ export type MotionInfo = {
 // .otanim puchichara (otanimBpm) play as authored at it.
 export const donRestBpm = 100
 
-// YataiDON's Chara3D motion and face logic (the game's Chara3D SetAnim / Update / SetMirror /
-// SetFrozen / SetAnimProgress / ApplyFace), without the drawing. Times are in milliseconds.
+// YataiDON's Chara3D motion and face logic (the game's Chara3D SetAnim / Update / SetBeat /
+// SetMirror / SetFrozen / SetAnimProgress / ApplyFace), without the drawing. Times are in
+// milliseconds on whatever clock the caller has: the page's, or a chart player's, which starts
+// before zero, stands still (a pause), goes back (a seek) and runs at any speed.
 export class DonAnimator {
   readonly motions: MotionInfo
   readonly faceTimelines: Map<number, FaceTimeline>
@@ -82,7 +84,13 @@ export class DonAnimator {
   private prevAnimIndex: number = DonAnim.Normal
   private looping = true
   private frozen = false
-  private lastFrameMs = 0
+  // The time the running motion's frame is of; -Infinity: a motion just set, which steps at the
+  // next update. (The game says 0 for that, which a clock always far past its zero reads the same;
+  // a chart player's clock starts before zero.)
+  private lastFrameMs = -Infinity
+  // -Infinity: no beat yet, or forgotten, so that the next one counts as having moved on
+  private beat = -Infinity
+  private beatAdvanced = false
   private facePlayer: FacePlayer | null = null
 
   constructor(
@@ -146,7 +154,7 @@ export class DonAnimator {
       }
       this.animIndex = i
       this.animFrame = 0
-      this.lastFrameMs = 0
+      this.lastFrameMs = -Infinity
     }
     if (b === DonAnim.FukkatuLoop || b === DonAnim.FukkatuStart) {
       // the revive sequence holds one face instead of running a face animation
@@ -176,7 +184,7 @@ export class DonAnimator {
   setFrozen(value: boolean): void {
     if (this.frozen === value) return
     this.frozen = value
-    if (!value) this.lastFrameMs = 0
+    if (!value) this.lastFrameMs = -Infinity
   }
 
   // Holds the running motion at a point of its loop (0..1, wrapped).
@@ -188,31 +196,66 @@ export class DonAnimator {
     this.animFrame = Math.min(loopFrames - 1, Math.trunc(cycle * loopFrames))
   }
 
-  // YataiDON Chara3D::update: a motion's loop lasts one beat (DON_NORMAL three, DON_SABI six, the
-  // balloon loop half), stepped a keyframe at a time; a one-shot then goes back.
+  // The chart's beat at this update (the game's Chara3D.SetBeat, YataiDON set_beat): while it
+  // moves on, a looping motion follows the beat instead of the clock. Once before each update.
+  setBeat(chartBeat: number): void {
+    this.beatAdvanced = chartBeat > this.beat
+    this.beat = chartBeat
+  }
+
+  // The clock was set somewhere else (a seek): whatever beat comes next, a loop is put at its
+  // place in it, as if the play had been played up to there. (Not the game's, whose clock only
+  // runs on; without this a seek back would leave a loop at its first frame until the play runs.)
+  forgetBeat(): void {
+    this.beat = -Infinity
+  }
+
+  // The game's Chara3D.Update (YataiDON Chara3D::update, as the game has it now). A loop lasts a
+  // beat (DON_NORMAL four, DON_NORM_LOOP two, DON_SABI eight, the balloon loop half, the entry and
+  // select loops a little less). While the chart's beat moves on, a loop shows the frame of its
+  // place in the beat; otherwise frames are stepped by the clock, as many as the time since the
+  // last one holds, so the pace does not depend on how often this is called. A one-shot lasts a
+  // beat of the clock and then goes back.
   update(currentMs: number, now: number = currentMs): void {
-    if (!this.frozen && this.animIndex >= 0 && this.animIndex < this.count) {
+    // the clock went back (a seek): the motion goes on from the frame it is at
+    if (currentMs < this.lastFrameMs) this.lastFrameMs = currentMs
+    if (!this.frozen && this.animIndex >= 0 && this.animIndex < this.count && this.bpm > 0) {
       const kf = this.motions.frameCounts[this.animIndex]
-      if (this.bpm > 0 && kf > 0) {
+      if (kf > 0) {
         let msPerBeat = 60000 / this.bpm
         const b = baseAnim(this.animIndex)
-        if (b === DonAnim.Normal) msPerBeat *= 3
-        else if (b === DonAnim.Sabi) msPerBeat *= 6
+        if (b === DonAnim.Normal) msPerBeat *= 4
+        else if (b === DonAnim.NormLoop) msPerBeat *= 2
+        else if (b === DonAnim.Sabi) msPerBeat *= 8
+        if (b === DonAnim.EntryLoop || b === DonAnim.SelectLoop) msPerBeat /= 1.2
         if (b === DonAnim.BalloonLoop) msPerBeat /= 2
-        const msPerFrame = msPerBeat / kf
-        if (currentMs - this.lastFrameMs >= msPerFrame) {
-          const loopFrames = kf - 1
+        const loopFrames = kf - 1
+        if (loopFrames <= 0) {
+          if (currentMs - this.lastFrameMs >= msPerBeat && !this.looping) {
+            this.setAnim(this.prevAnimIndex, now)
+            this.looping = true
+          }
+        } else if (this.looping && this.beatAdvanced) {
+          const beatsPerLoop = (msPerBeat * this.bpm) / 60000
+          let phase = this.beat % beatsPerLoop
+          if (phase < 0) phase += beatsPerLoop
+          this.animFrame = Math.min(Math.trunc((phase / beatsPerLoop) * loopFrames), loopFrames - 1)
           this.lastFrameMs = currentMs
-          if (loopFrames <= 0) {
-            if (!this.looping) {
-              this.setAnim(this.prevAnimIndex, now)
-              this.looping = true
-            }
-          } else {
+        } else {
+          const msPerFrame = msPerBeat / loopFrames
+          let steps = Math.trunc((currentMs - this.lastFrameMs) / msPerFrame)
+          if (steps > loopFrames * 2) {
+            // a motion just started (or the clock jumped): one frame, not a burst
+            steps = 1
+            this.lastFrameMs = currentMs - msPerFrame
+          }
+          for (let i = 0; i < steps; i++) {
+            this.lastFrameMs += msPerFrame
             this.animFrame = (this.animFrame + 1) % loopFrames
             if (!this.looping && this.animFrame === loopFrames - 1) {
               this.setAnim(this.prevAnimIndex, now)
               this.looping = true
+              break
             }
           }
         }

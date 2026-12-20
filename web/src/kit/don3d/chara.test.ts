@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   baseAnim,
   DonAnim,
-  DonAnimator,
   donMotionNames,
   missMirror,
   miss6Mirror,
@@ -21,37 +20,6 @@ function motionNames(): string[] {
   const mirrored = snake.map((n) => n + '_mirror')
   ;[mirrored[14], mirrored[15]] = [mirrored[15], mirrored[14]]
   return [...snake, ...mirrored]
-}
-
-const frames = 11 // ten frames a loop
-const motions = { names: motionNames(), frameCounts: motionNames().map(() => frames) }
-const timelines = parseFaceTimelines([
-  {
-    id: 46,
-    type: 'texture_change',
-    duration: 1000,
-    loop: true,
-    textures: [
-      [0, 650, 4],
-      [650, 1000, 0],
-    ],
-  },
-  {
-    id: 17,
-    type: 'texture_change',
-    duration: 1000,
-    textures: [
-      [0, 200, 4],
-      [200, 1000, 7],
-    ],
-  },
-])
-
-// Steps the animator a keyframe at a time until it has run `count` of them.
-function run(animator: DonAnimator, start: number, count: number): number {
-  let t = start
-  for (let i = 0; i < count; i++) animator.update((t += 1000), t)
-  return t
 }
 
 describe('motion names', () => {
@@ -73,105 +41,7 @@ describe('baseAnim', () => {
   })
 })
 
-describe('DonAnimator', () => {
-  it('starts on DON_NORMAL with its face timeline', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    expect(a.animIndex).toBe(DonAnim.Normal)
-    expect(a.face).toBe(4)
-    a.update(700, 700)
-    expect(a.face).toBe(0)
-  })
-
-  it('returns a one-shot to the loop it interrupted', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setAnim(DonAnim.SelectLoop, 0)
-    a.setAnim(DonAnim.Combo, 0)
-    expect(a.animIndex).toBe(DonAnim.Combo)
-    const t = run(a, 0, frames - 3)
-    expect(a.animIndex).toBe(DonAnim.Combo)
-    expect(a.animFrame).toBe(frames - 3)
-    run(a, t, 1)
-    expect(a.animIndex).toBe(DonAnim.SelectLoop)
-    expect(a.animFrame).toBe(0)
-  })
-
-  it('does not return a chained one-shot to the one it cut off', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setAnim(DonAnim.Combo, 0)
-    a.setAnim(DonAnim.FullCombo, 0)
-    run(a, 0, frames - 2)
-    expect(a.animIndex).toBe(DonAnim.Normal)
-  })
-
-  it('loops a loop for ever', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    run(a, 0, frames * 3)
-    expect(a.animIndex).toBe(DonAnim.Normal)
-    expect(a.animFrame).toBe((frames * 3) % (frames - 1))
-  })
-
-  it('steps by the tempo: DON_NORMAL lasts three beats', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.bpm = 120
-    const msPerFrame = (500 * 3) / frames
-    a.update(msPerFrame, 0) // the first update steps (lastFrameMs starts at 0)
-    expect(a.animFrame).toBe(1)
-    a.update(msPerFrame * 1.5, 0)
-    expect(a.animFrame).toBe(1)
-    a.update(msPerFrame * 2.01, 0)
-    expect(a.animFrame).toBe(2)
-  })
-
-  it('plays the mirrored motions when turned round, miss at 41 and miss6 at 40', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setMirror(true, 0)
-    expect(a.animIndex).toBe(DonAnim.Normal + 26)
-    a.setAnim(DonAnim.Miss, 0)
-    expect(a.animIndex).toBe(41)
-    expect(a.animName(a.animIndex)).toBe('don_miss_mirror')
-    a.setAnim(DonAnim.Miss6, 0)
-    expect(a.animIndex).toBe(40)
-    expect(a.animName(a.animIndex)).toBe('don_miss6_mirror')
-    // turning round keeps miss6 miss6 (YataiDON's index % 26 made it miss)
-    a.setMirror(false, 0)
-    expect(a.animIndex).toBe(DonAnim.Miss6)
-    a.setMirror(true, 0)
-    expect(a.animIndex).toBe(40)
-  })
-
-  it('returns a mirrored one-shot to the mirrored loop', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setMirror(true, 0)
-    a.setAnim(DonAnim.Miss, 0)
-    run(a, 0, frames - 2)
-    expect(a.animIndex).toBe(DonAnim.Normal + 26)
-  })
-
-  it('keeps the frame when turned round', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    run(a, 0, 4)
-    a.setMirror(true, 0)
-    expect(a.animFrame).toBe(4)
-  })
-
-  it('holds a frozen motion at a point of its loop', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setFrozen(true)
-    a.setAnimProgress(0.25)
-    expect(a.animFrame).toBe(2)
-    run(a, 0, 5)
-    expect(a.animFrame).toBe(2)
-  })
-
-  it('holds the revive face through FUKKATU', () => {
-    const a = new DonAnimator(motions, timelines, 12, 0)
-    a.setAnim(DonAnim.FukkatuStart, 0)
-    expect(a.animIndex).toBe(DonAnim.FukkatuStart)
-    expect(a.face).toBe(8)
-    run(a, 0, 3)
-    expect(a.face).toBe(8)
-  })
-})
+// DonAnimator's cases are in animator.test.ts.
 
 describe('FacePlayer', () => {
   const [timeline] = parseFaceTimelines([

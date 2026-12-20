@@ -44,6 +44,8 @@ export class FacePlayer {
   }
 
   update(now: number): void {
+    // the clock went back (a chart player's seek): the timeline starts over from there
+    if (now < this.startMs) this.startMs = now
     if (this.timeline.loop && this.finished) {
       this.startMs = now
       this.finished = false

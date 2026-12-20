@@ -48,16 +48,17 @@ import {
   type DonRoot,
 } from './catalog'
 import {
+  baseAnim,
   DonAnim,
   DonAnimator,
+  type DonMotionName,
+  donMotionNames,
   donRestBpm,
+  mirrorOffset,
   modelMatrix,
   parseHexColor,
   recolorPixels,
-  donMotionNames,
-  mirrorOffset,
   scale720,
-  type DonMotionName,
 } from './chara'
 import { motionFrameRate } from './motions'
 import { drawStage, type DonPartData } from './part'
@@ -105,6 +106,11 @@ export type DonRendererOptions = {
   // Keeps the canvas's picture readable after it is shown (toBlob / toDataURL), at some cost.
   preserveDrawingBuffer?: boolean
   onStateChange?: (state: DonRendererState) => void
+  // The renderer does not run by itself: it has no animation loop and never reads the page's
+  // clock. It is drawn when `draw` is called, at the time `draw` is given, and that time is all
+  // the time it knows (a chart player's: it stops, jumps and runs at any speed, and the Don with
+  // it). The times of setMotion and setMirrored are then on that clock too.
+  externalClock?: boolean
   // A one-shot motion (Combo, FullCombo, Miss…) plays over and over instead of going back to the
   // loop it interrupted: a preview showing one state at a time.
   repeatMotion?: boolean
@@ -114,10 +120,28 @@ export type DonRenderer = {
   // Dresses the Don; the previous look stays until the new one has loaded. Resolves when it shows,
   // a later look replaced it, or it failed (state.error).
   setLook(look: DonLook): Promise<void>
-  // Starts a motion; a one-shot returns to the loop it interrupted.
-  setMotion(name: DonMotionName): void
-  setMirrored(mirrored: boolean): void
+  // Starts a motion; a one-shot returns to the loop it interrupted. `at`: when, on the clock
+  // `draw` is given (externalClock; left out, the time it was last given).
+  setMotion(name: DonMotionName, at?: number): void
+  setMirrored(mirrored: boolean, at?: number): void
+  // Beats a minute (of the clock `draw` is given, with externalClock).
   setBpm(bpm: number): void
+  // With externalClock: brings the motion, the face and the puchichara to `at` (milliseconds on
+  // the caller's clock, which may stop or go back) and `beat` (the chart's beat then: a looping
+  // motion follows it; left out, motions are stepped by the clock alone), and draws the canvas if
+  // that changed the picture. True if it drew. Without externalClock the renderer draws itself.
+  draw(at: number, beat?: number): boolean
+  // With externalClock: the clock was set somewhere else (a seek). The next `draw` puts a looping
+  // motion at its place in the beat it is given, whichever way the clock went.
+  jumped(): void
+  // The canvas it draws on (the one it was made with).
+  readonly canvas: HTMLCanvasElement
+  // The motion running now, by the name it is asked for by (the same whichever way the Don
+  // faces); null before the motions have loaded.
+  readonly running: DonMotionName | null
+  // Whether this Don has a motion of that name: a chart player asks for motions by name, and
+  // leaves the Don as it is for one that is not there.
+  has(name: string): name is DonMotionName
   // Holds the motion at a point of its loop (0..1), or lets it run again (null).
   freeze(progress: number | null): void
   // The size the canvas is shown at in CSS pixels (smaller than its layout box when it is scaled
@@ -136,7 +160,8 @@ const msaa = 4
 // The motions are keyframed at 60 a second and the puchichara's bob is smooth at that rate: a
 // faster screen gets a frame drawn every other refresh. A tick this early after the last drawing
 // waits (three quarters of the interval, so that a 60 Hz screen's uneven refreshes all draw).
-const minFrameMs = (0.75 * 1000) / motionFrameRate
+// Exported for whoever calls `draw` itself (externalClock).
+export const minFrameMs = (0.75 * 1000) / motionFrameRate
 const puchiFrameMs = 850
 // Puchichara and makeup textures kept by a renderer: the one worn and the last few tried on (a
 // dressing room goes through hundreds).
@@ -274,6 +299,8 @@ export function createDonRenderer(
   let shownFace = -1
   let raf = 0
   let drawnAt = -Infinity // the latest tick that went on to draw
+  // the clock's time the canvas was last composited at (a puchichara moves with it)
+  let compositedAt = NaN
   let disposed = false
   let lookToken = 0
   let pending = 0
@@ -285,7 +312,10 @@ export function createDonRenderer(
     options.onStateChange?.(state)
   }
 
-  const now = () => performance.now()
+  const external = options.externalClock === true
+  // The caller's clock as it was last given (externalClock).
+  let time = 0
+  const now = () => (external ? time : performance.now())
 
   // ---- loading ----
 
@@ -696,7 +726,8 @@ export function createDonRenderer(
       // YataiDON Chara3D::draw_puchi: 150 px square, 90 px to the Don's back side and 120 up, two
       // frames 850 ms each, bobbing 6 px over two frames.
       const s = layoutScale * frame.drawScale * ppu
-      const frameIndex = Math.floor(t / puchiFrameMs) % 2
+      // (a chart player's clock may be before its zero)
+      const frameIndex = Math.floor(t / puchiFrameMs) & 1
       const bob = Math.sin((t / (puchiFrameMs * 2)) * 2 * Math.PI) * 6 * s
       const half = (150 * s) / 2
       const px = x + (mirrored ? 90 : -90) * s
@@ -792,7 +823,15 @@ export function createDonRenderer(
     const t = now()
     if (t - drawnAt < minFrameMs) return
     drawnAt = t
+    drawAt(t)
+  }
+
+  // Brings the Don to the time `t` (and the chart's beat, when there is one) and draws what
+  // changed. True if the canvas was drawn.
+  function drawAt(t: number, beat?: number): boolean {
+    if (disposed || width <= 0 || height <= 0) return false
     if (animator && base) {
+      if (beat !== undefined) animator.setBeat(beat)
       animator.update(t, t)
       // the one-shot went back to its loop: again, when the preview shows one state
       if (options.repeatMotion && motionIsOneShot && frozenAt === null && animator.isLooping)
@@ -817,25 +856,33 @@ export function createDonRenderer(
     }
     const ss = ensureTarget()
     if (dirty) render3d(ss)
-    if (dirty || outfit?.puchi) composite(ss, t)
+    // a puchichara is somewhere else at another time; at the same time the picture is the same
+    const drawn = dirty || (outfit?.puchi != null && t !== compositedAt)
+    if (drawn) {
+      composite(ss, t)
+      compositedAt = t
+    }
     dirty = false
+    return drawn
   }
 
-  raf = requestAnimationFrame(tick)
+  if (!external) raf = requestAnimationFrame(tick)
 
   return {
     setLook,
-    setMotion(name) {
+    setMotion(name, at) {
       motion = name
+      if (at !== undefined) time = at
       if (animator) {
         animator.setAnim(DonAnim[name], now())
         motionIsOneShot = !animator.isLooping
         applyFrozen()
       }
     },
-    setMirrored(value) {
+    setMirrored(value, at) {
       if (mirrored === value) return
       mirrored = value
+      if (at !== undefined) time = at
       animator?.setMirror(value, now())
       applyFrozen()
       dirty = true
@@ -847,6 +894,20 @@ export function createDonRenderer(
     freeze(progress) {
       frozenAt = progress
       applyFrozen()
+    },
+    draw(at, beat) {
+      time = at
+      return drawAt(at, beat)
+    },
+    jumped() {
+      animator?.forgetBeat()
+    },
+    canvas,
+    get running() {
+      return animator ? (donMotionNames[baseAnim(animator.animIndex)] ?? null) : null
+    },
+    has(name): name is DonMotionName {
+      return Object.hasOwn(DonAnim, name)
     },
     resize(w, h, ratio) {
       if (w === cssWidth && h === cssHeight && ratio === pixelRatio) return
