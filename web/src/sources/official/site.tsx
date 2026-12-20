@@ -10,24 +10,22 @@ import { UploadPage } from './upload'
 
 const choice = (value: string | null) => (value === 'yes' || value === 'no' ? value : '')
 
-function NijiiroStat({ chart }: { chart: Chart }) {
-  const { t } = useTranslation()
-  return (
-    <div>
-      <dt>{t('messages.nijiiroId')}</dt>
-      <dd data-testid="detail-nijiiro">{chart.nijiiroId ?? '—'}</dd>
-    </div>
-  )
-}
-
 function IdentifierRecord({ chart }: { chart: Chart }) {
   const { t } = useTranslation()
   return (
     <>
-      <dt>{t('messages.nijiiroId')}</dt>
-      <dd className="tabular-nums">{chart.nijiiroId ?? t('db.none')}</dd>
-      <dt>{t('messages.officialId')}</dt>
-      <dd>{chart.officialId ?? t('db.none')}</dd>
+      {chart.nijiiroId != null && (
+        <div>
+          <dt>{t('messages.nijiiroId')}</dt>
+          <dd data-testid="detail-nijiiro">{chart.nijiiroId}</dd>
+        </div>
+      )}
+      {chart.officialId && (
+        <div>
+          <dt>{t('messages.officialId')}</dt>
+          <dd>{chart.officialId}</dd>
+        </div>
+      )}
     </>
   )
 }
@@ -56,6 +54,5 @@ export const site: Site = {
     <EditMetadata {...props} chart={chart as Chart} onSaved={onSaved} />
   ),
   UploadPage,
-  chartStats: (chart) => <NijiiroStat chart={chart as Chart} />,
   chartRecord: (chart) => <IdentifierRecord chart={chart as Chart} />,
 }

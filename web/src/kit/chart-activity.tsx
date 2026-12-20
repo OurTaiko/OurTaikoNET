@@ -12,7 +12,15 @@ import {
   ArrowCounterClockwiseIcon as RotateCcw,
 } from '@phosphor-icons/react'
 import type { ChartBase } from './api/types'
-import { baseCourse, slotKey, sideName, groupCourses, groupLevel, groupName } from './courses'
+import {
+  slotFromKey,
+  slotKey,
+  sideName,
+  groupCourses,
+  groupBlock,
+  groupLevel,
+  groupName,
+} from './courses'
 import { Notice } from './notifications'
 import { useChartTja } from './chart-tja'
 import { ChartLeaderboard } from './chart-leaderboard'
@@ -62,7 +70,8 @@ export function ChartActivity({
 }) {
   const { t } = useTranslation()
   const groups = groupCourses(chart.difficulties)
-  const group = groups.find((g) => g.base === baseCourse(course))
+  const block = slotFromKey(course)
+  const group = groups.find((g) => g.base === block.course)
   const { source, titled, error, reload } = useChartTja(chart)
   const status =
     'flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center text-sm text-muted-foreground'
@@ -111,13 +120,7 @@ export function ChartActivity({
             onValueChange={(value) => {
               const next = groups.find((g) => g.base === value)
               if (!next) return
-              // Keep the chosen side when the next course has it too.
-              const side = course.slice(baseCourse(course).length)
-              setCourse(
-                slotKey(
-                  next.sides.find((d) => slotKey(d) === `${next.base}${side}`) ?? next.sides[0],
-                ),
-              )
+              setCourse(slotKey(groupBlock(next, block.side)))
             }}
             className="shrink-0"
           >

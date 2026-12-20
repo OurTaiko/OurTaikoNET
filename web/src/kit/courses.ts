@@ -107,6 +107,10 @@ export function groupName(group: CourseGroup): string {
     ? t('messages.doubleCourse', { course: baseNames[group.base] })
     : baseNames[group.base]
 }
+/** Stay on the same player's part when possible, otherwise take the group's first block. */
+export function groupBlock(group: CourseGroup, side: Side): Difficulty {
+  return group.sides.find((d) => d.side === side) ?? group.sides[0]
+}
 // "3" when every side has the same level, otherwise "3/4" in single/P1/P2 order.
 export function groupLevel(group: CourseGroup): string {
   return [...new Set(group.sides.map((side) => side.level))].join('/')

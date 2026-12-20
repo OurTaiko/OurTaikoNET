@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { i18n } from './i18n'
-import { blockName, groupCourses, parseTjaCourse, slotFromKey, slotKey } from './courses'
+import {
+  blockName,
+  groupBlock,
+  groupCourses,
+  parseTjaCourse,
+  slotFromKey,
+  slotKey,
+} from './courses'
 
 it('names a block from the block or its slot key', async () => {
   await i18n.changeLanguage('en')
@@ -34,4 +41,13 @@ it('orders course groups from Easy to Ura', () => {
 it('reads a slot key back into its course and side', () => {
   for (const side of ['single', 'p1', 'p2'] as const)
     expect(slotFromKey(slotKey({ course: 'Edit', side }))).toEqual({ course: 'Edit', side })
+})
+
+it('keeps the chosen side across courses and falls back to the first available part', () => {
+  const single = { course: 'Oni', side: 'single' as const, level: 9, maker: '' }
+  const p1 = { ...single, side: 'p1' as const }
+  const p2 = { ...single, side: 'p2' as const }
+  expect(groupBlock(groupCourses([p2, single, p1])[0], 'p2')).toBe(p2)
+  expect(groupBlock(groupCourses([p2, single])[0], 'p1')).toBe(single)
+  expect(groupBlock(groupCourses([p2, p1])[0], 'single')).toBe(p1)
 })

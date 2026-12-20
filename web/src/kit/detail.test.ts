@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { site } from '@fanmade/site'
+import { site as official } from '@official/site'
+import type { Chart } from '@official/api/types'
 import { setArea } from './source'
 import { Detail } from './pages'
 import { NotificationProvider } from './notifications'
@@ -17,8 +19,14 @@ vi.mock('./comments', async (load) => ({
   CommentSection: () => null,
 }))
 
-function detail(description: string, rated: boolean, owner: boolean, status = 'published') {
-  setArea('fanmade')
+function detail(
+  description: string,
+  rated: boolean,
+  owner: boolean,
+  status = 'published',
+  song?: Partial<Chart>,
+) {
+  setArea(song ? 'official' : 'fanmade')
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
   const constants = rated
     ? [
@@ -47,12 +55,15 @@ function detail(description: string, rated: boolean, owner: boolean, status = 'p
     status,
     updateAt: '2026-12-01',
     categoryIds: [],
+    numberId: 1234,
+    playCount: 7,
     upvotes: 0,
     downvotes: 0,
     commentCount: 0,
     duration: 120,
     bpm: 150,
     difficulties: [{ course: 'Oni', side: 'single', level: 8, maker: 'Author', constants }],
+    ...song,
   })
   client.setQueryData(['session'], { user: owner ? { id: 'owner' } : null })
   const route = h(Route, { path: '/charts/:id', element: h(Detail) })
@@ -65,7 +76,7 @@ function detail(description: string, rated: boolean, owner: boolean, status = 'p
         { initialEntries: ['/charts/abc'] },
         h(
           SiteProvider,
-          { value: site },
+          { value: song ? official : site },
           h(NotificationProvider, { children: h(Routes, null, route) }),
         ),
       ),
@@ -125,6 +136,78 @@ it("puts the difficulties and constants before the chart's facts", () => {
   expect(at('>' + i18n.t('constants.title') + '</h2>')).toBeLessThan(
     at('id="chart-information-heading"'),
   )
+})
+
+it('groups playback and the most useful song facts with the title', () => {
+  const html = detail('Some notes', true, false)
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+  expect(header).toContain('id="chart-title"')
+  expect(header).toContain('150 BPM')
+  expect(header).toContain('2:00')
+  expect(header).toContain(i18n.t('interactions.playCount', { count: 7 }))
+  expect(header).toContain(i18n.t('messages.playInBrowser'))
+  expect(header).toContain(i18n.t('messages.downloadChartPackage'))
+  // One live selection and one set of notes across breakpoints.
+  expect(html.match(/data-testid="detail-difficulties"/g)).toHaveLength(1)
+  expect(html.match(/Some notes/g)).toHaveLength(1)
+})
+
+it('only lists assigned official identifiers, once each', () => {
+  const pending = detail('', true, false, 'published', { nijiiroId: null, officialId: null })
+  expect(pending).not.toContain('data-testid="detail-nijiiro"')
+  const assigned = detail('', true, false, 'published', { nijiiroId: 321, officialId: 'song-id' })
+  expect(assigned).toContain('data-testid="detail-nijiiro">321</dd>')
+  expect(assigned).toContain('song-id')
+  expect(assigned.split(i18n.t('messages.nijiiroId'))).toHaveLength(2)
+})
+
+it('keeps an entry without files free of empty difficulty lists and playback controls', () => {
+  const html = detail('', false, false, 'published', { hasFiles: false, difficulties: [] })
+  expect(html).not.toContain('data-testid="detail-difficulties"')
+  expect(html).not.toContain('id="chart-difficulties-heading"')
+  expect(html).not.toContain(i18n.t('messages.playInBrowser'))
+  expect(html).not.toContain(i18n.t('messages.downloadChartPackage'))
+  expect(html.split(i18n.t('messages.noFilesText'))).toHaveLength(2)
+  expect(html).not.toContain('data-testid="chart-activity"')
+  expect(html).toContain('id="chart-information-heading"')
+  const manager = detail('', false, true, 'published', { hasFiles: false, difficulties: [] })
+  expect(manager).toContain(i18n.t('messages.noFilesManagerText'))
+  expect(manager.match(/href="\/charts\/abc\/update"/g)).toHaveLength(1)
+})
+
+it('keeps both sides, their makers and branching visible when no constants are available', () => {
+  const html = detail('', false, false, 'published', {
+    difficulties: [
+      { course: 'Oni', level: 8, side: 'p1', maker: 'Left maker' },
+      { course: 'Oni', level: 9, side: 'p2', maker: 'Right maker', branching: true },
+    ],
+  })
+  const list = html.split('data-testid="detail-difficulties"')[1].split('</ul>')[0]
+  expect(list.match(/<li\b/g)).toHaveLength(1)
+  expect(list.match(/<button\b/g)).toHaveLength(2)
+  expect(list).toContain(i18n.t('messages.oni') + ' 1P ★8')
+  expect(list).toContain(i18n.t('messages.oni') + ' 2P ★9')
+  expect(list).toContain('Left maker')
+  expect(list).toContain('Right maker')
+  expect(list).toContain(i18n.t('messages.hasBranching'))
+  expect(list.match(/aria-pressed="true"/g)).toHaveLength(1)
+  expect(list).not.toContain(i18n.t('constants.main'))
+})
+
+it('offers one shortcut per course and a separate choice for every playable part', () => {
+  const difficulties = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit'].flatMap((course) =>
+    (['single', 'p1', 'p2'] as const).map((side) => ({ course, side, level: 8, maker: '' })),
+  )
+  const html = detail('', false, false, 'published', { difficulties })
+  const shortcuts = html
+    .split('aria-label="' + i18n.t('messages.selectDifficulty') + '"')[1]
+    .split('</ul>')[0]
+  const list = html.split('data-testid="detail-difficulties"')[1].split('</ul>')[0]
+  expect(shortcuts.match(/<button\b/g)).toHaveLength(5)
+  expect(shortcuts.match(/aria-current="true"/g)).toHaveLength(1)
+  expect(list.match(/<li\b/g)).toHaveLength(5)
+  expect(list.match(/<button\b/g)).toHaveLength(15)
+  expect(list.match(/aria-pressed="true"/g)).toHaveLength(1)
 })
 
 it('tells the owner of a chart not on show what it is, and what they may do with it', () => {

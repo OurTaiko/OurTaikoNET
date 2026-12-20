@@ -185,8 +185,8 @@ function AudioPlayerContent({
         </Button>
         <div className="min-w-0 flex-1 space-y-2">
           {compact && (
-            <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate font-medium text-foreground">{label}</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{label}</span>
               <span className="shrink-0 tabular-nums">
                 {time(position)} / {shownEnd}
               </span>

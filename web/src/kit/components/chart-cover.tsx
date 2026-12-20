@@ -1,6 +1,7 @@
 import { chartText } from '../chart-language'
 import { i18n } from '../i18n'
 import { useTranslation } from 'react-i18next'
+import { MusicNotesIcon } from '@phosphor-icons/react'
 import { endpoints } from '../api/endpoints'
 import { cn } from '../lib/utils'
 import { CoverUploadDialog } from './cover-dialog'
@@ -16,7 +17,7 @@ export function ChartCover({ chart, className }: { chart: ChartBase; className?:
   return (
     <div
       className={cn(
-        'flex aspect-square items-center justify-center overflow-hidden rounded-[28px] bg-muted shadow-elev-1',
+        'flex aspect-square items-center justify-center overflow-hidden rounded-[16px] bg-muted ring-1 ring-foreground/5 ring-inset sm:rounded-[20px]',
         className,
       )}
     >
@@ -30,21 +31,38 @@ export function ChartCover({ chart, className }: { chart: ChartBase; className?:
           onError={cover.onError}
         />
       ) : (
-        <div
-          className="@container relative flex size-full items-center justify-center"
-          style={{ background: categoryStripeColor(chart.categoryIds) }}
-        >
-          <span
-            aria-hidden="true"
-            className="aspect-square w-[44%] rounded-full border-[14px] border-white/75 opacity-45 shadow-[0_0_0_9px_rgb(255_255_255/0.3)] sm:border-[20px] sm:shadow-[0_0_0_13px_rgb(255_255_255/0.3)]"
-          />
-          {/* As SongCover draws a song without a picture, at this size. */}
-          <span
-            aria-hidden="true"
-            className="absolute inset-x-6 top-1/2 line-clamp-3 -translate-y-1/2 text-center text-[clamp(1.25rem,9cqw,2.75rem)] leading-tight font-extrabold wrap-anywhere text-black/75"
-          >
-            {chartText(chart, i18n.resolvedLanguage).title}
-          </span>
+        <div className="size-full" style={{ color: categoryStripeColor(chart.categoryIds) }}>
+          {/* The title is alongside the sleeve, so the drawn cover can be just the drum. */}
+          <svg viewBox="0 0 160 160" aria-hidden="true" className="size-full bg-current">
+            <path d="M0 0H160L0 160Z" fill="white" opacity=".12" />
+            {[70, 80, 90, 100].map((r) => (
+              <circle
+                key={r}
+                cx="80"
+                cy="80"
+                r={r}
+                fill="none"
+                stroke="white"
+                strokeOpacity=".22"
+                strokeWidth="2"
+              />
+            ))}
+            <circle cx="80" cy="85" r="58" fill="black" opacity=".16" />
+            <circle cx="80" cy="80" r="58" fill="white" fillOpacity=".95" />
+            <circle cx="80" cy="80" r="45" fill="currentColor" />
+            <circle cx="80" cy="80" r="45" fill="black" opacity=".1" />
+            {Array.from({ length: 16 }, (_, i) => (
+              <circle
+                key={i}
+                cx="80"
+                cy="28.5"
+                r="2"
+                fill="currentColor"
+                transform={`rotate(${i * 22.5} 80 80)`}
+              />
+            ))}
+            <MusicNotesIcon x="52" y="52" size={56} weight="fill" color="white" />
+          </svg>
           <span className="sr-only">
             {source ? t('messages.coverTemporarilyUnavailable') : t('messages.noCover')}
           </span>

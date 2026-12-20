@@ -78,9 +78,9 @@ choice, kept in this browser). A row (`src/kit/components/chart-row.tsx`) keeps 
 highest main constant, the tempo, the length and the upvotes in columns, for comparing; the list
 mode asks the chart list for `with=constants`, which the gallery does not need.
 
-A song without a picture gets a drawn cover: its category's colour, the drum's ring and its
-name (`SongCover`'s `title`, and the chart page's `ChartCover`), the same every time for the
-same song. Small covers, as in the rows, leave the name out.
+A song without a picture gets a drawn cover in its category's colour. Gallery covers include
+the title inside a drum ring (`SongCover`). Small covers in rows leave the name out. The chart
+page puts the title beside the cover, so `ChartCover` draws a drum with music notes there.
 
 The floating Don stays between the fixed navigation bars, including after a resize or when
 restoring a position saved on a different screen. Dragging it saves the new position.
@@ -90,9 +90,18 @@ back to its corner (`src/kit/shell/buddy-setting.ts`).
 Tempo labels in cards, details and upload previews show at most three decimal places.
 The original BPM is retained for editing and playback.
 
-On a chart page the difficulties and the constants of the one chosen come first, then the
-chart's facts beside its notes. Empty notes take no space, and a card without its pair takes
-the full row. Management actions keep their original access rules.
+The chart page groups the cover, title, tempo, duration, play count, audio preview and actions
+in one header. On desktop, each course gets one row beside the selected block's constants.
+Single, 1P and 2P are separate choices within the row. The choice also controls the chart
+image, player, leaderboard, personal record and similar charts. The chart's identifiers,
+owners and dates sit below the selector, beside its notes when present. For a short selector
+these facts share its column alongside the radar. Only assigned official IDs are shown.
+
+On smaller screens the About tab offers a shortcut for each course. It opens the Chart tab
+at that difficulty, keeping the current side if available. The full selector and constants
+are on Chart. Leaderboard has its own switch for the same selection. A song registered without
+files shows one notice in the header and an upload link for its managers. It has no chart or
+leaderboard tabs. Management actions keep their original access rules.
 
 The constants panel names the route's strongest skill: what the list's `focus` filter would
 match (`strongest` in `src/kit/discovery-filters.ts`). Under the page come up to six charts of

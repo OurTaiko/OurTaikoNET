@@ -134,10 +134,13 @@ export function ChartTags({ chart }: { chart: Pick<ChartBase, 'id'> }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {tags.length > 0 && (
-        <ul aria-label={t('tags.heading')} className="flex flex-wrap items-center gap-2">
+        <ul aria-label={t('tags.heading')} className="flex min-w-0 flex-wrap items-center gap-2">
           {tags.map((tag) => (
-            <li key={tag.id}>
-              <TagBadge tag={tag}>
+            <li key={tag.id} className="flex min-w-0">
+              <TagBadge
+                tag={tag}
+                className="h-auto min-h-5 max-w-full whitespace-normal [&>svg]:shrink-0"
+              >
                 <span
                   className="text-xs text-muted-foreground tabular-nums"
                   aria-label={t('tags.votes', { count: tag.count })}

@@ -1,27 +1,18 @@
 // The pages both sites share: the chart list, sign-in, a chart's page and the chart manager.
 // What a site still has its own of comes from its Site (site.tsx).
-import { PlayerLink } from './components/player-link'
-import { chartOwners } from './chart-owners'
 import { ChartManage, canManageChart, type ManagedChart } from './chart-manage'
-import {
-  ChartStatusBadge,
-  ChartStatusNotice,
-  myChartStatuses,
-  type MyChartStatus,
-} from './chart-status'
+import { ChartStatusNotice, myChartStatuses, type MyChartStatus } from './chart-status'
 import { AddToPlaylistDialog } from './playlist-dialogs'
-import { formatLocale, i18n } from './i18n'
+import { i18n } from './i18n'
 import { chartText } from './chart-language'
 import { buildChartPackage, packageFilename, saveBlob } from './chart-package'
 import { useTranslation } from 'react-i18next'
 import { endpoints } from './api/endpoints'
-import { ChartCover } from './components/chart-cover'
-import { ChartAudioPlayer } from './components/audio-player'
+import { ChartHeader, ChartInformation, ChartNotes } from './components/chart-overview'
+import { ChartDifficulties, DifficultyShortcuts } from './components/chart-difficulties'
 import { buttonVariants, Button } from './components/ui/button'
 import { ChartRow } from './components/chart-row'
-import { ChartVersions } from './components/chart-versions'
 import { LibraryChannels } from './components/library-channels'
-import { MyRecord } from './components/my-record'
 import { RandomChart } from './components/random-chart'
 import { SearchSources } from './components/search-sources'
 import { SimilarCharts } from './components/similar-charts'
@@ -29,8 +20,7 @@ import { readChartFilters } from './chart-filters'
 import { chooseLibraryView, useLibraryView } from './library-view'
 import { Skeleton } from './components/ui/skeleton'
 import { Card } from './components/ui/card'
-import { UserAvatar } from './components/user-avatar'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, type Updater } from '@tanstack/react-query'
 import { queryClient } from './query/client'
@@ -38,22 +28,18 @@ import { chartQueries, invalidateChartLists } from './queries/charts'
 import {
   DownloadSimpleIcon as Download,
   UploadSimpleIcon as Upload,
-  GitBranchIcon,
   ChatCircleIcon,
   ListBulletsIcon,
   SquaresFourIcon,
-  FileDashedIcon,
   PlaylistIcon,
-  PencilSimpleLineIcon,
   PlayIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import type { Vote, VoteResult } from './api/types'
-import { SiteChartCard, formatDuration } from './components/chart-card'
-import { formatBpm } from './components/song-cover'
-import { blockName, isSupportedCourse, sideName, slotKey, supportsChart } from './courses'
+import { SiteChartCard } from './components/chart-card'
+import { blockName, groupCourses, slotKey, supportsChart } from './courses'
 import { defaultDifficulty, hasConstants } from './chart-difficulty'
-import { DifficultyConstants, formatConstant } from './difficulty-constants'
+import { DifficultyConstants } from './difficulty-constants'
 import { useSession } from './session'
 import { useSite } from './site'
 import { scorePage } from './score-page'
@@ -61,9 +47,6 @@ import { ChartActivity } from './chart-activity'
 import type { ActivityTab } from './chart-activity'
 import { Notice } from './notifications'
 import { useNotification } from './notification-context'
-import { CategoryLabels } from './categories'
-import { ChartTags } from './tags'
-import { EventBadge } from './events'
 import { CommentSection, chartSubject } from './comments'
 import { VoteControl } from './components/vote-control'
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
@@ -71,8 +54,6 @@ import { cn } from './lib/utils'
 import { coverSource } from './cover'
 import { PageHero } from './components/page-hero'
 import { Pager } from './components/pager'
-import { SourceTag } from './components/source-tag'
-import { LevelBox } from './components/difficulty-badges'
 import { SOURCE } from './source'
 import { EmptyState } from './components/empty-state'
 import { ReadProblem } from './components/page-problem'
@@ -389,29 +370,12 @@ export function Auth({ register = false }: { register?: boolean }) {
     </div>
   )
 }
-const detailCardClassName = 'rounded-[28px] bg-card p-6 shadow-elev-1'
-
-/** The uploader's notes on a chart. The song page places it in one of two spots by width. */
-function ChartNotes({ description, className }: { description: string; className?: string }) {
-  const { t } = useTranslation()
-  const heading = useId()
-  return (
-    <section aria-labelledby={heading} className={cn(detailCardClassName, 'space-y-3', className)}>
-      <h2 id={heading} className="text-lg font-extrabold">
-        {t('messages.notes')}
-      </h2>
-      <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground wrap-anywhere">
-        {description}
-      </p>
-    </section>
-  )
-}
-// A list of facts, one to a row: the name at the left, what it is at the right.
-const rowsClassName =
-  '-mt-px grid grid-cols-[auto_minmax(0,1fr)] text-sm [&>dd]:border-t [&>dd]:py-2.5 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:wrap-anywhere [&>dt]:border-t [&>dt]:py-2.5 [&>dt]:pr-4 [&>dt]:text-muted-foreground'
 
 type DetailSection = 'info' | 'activity' | 'comments'
 type PageTab = 'info' | 'chart' | 'leaderboard' | 'comments'
+
+const chartActionClassName =
+  'h-auto min-h-11 min-w-0 flex-auto shrink px-2 py-1 text-sm leading-snug text-balance whitespace-normal sm:flex-none sm:px-4 sm:text-base'
 
 /** What a chart's page says of it to search engines and link cards. */
 function chartMeta(chart: Chart | null, missing: boolean, t: TFunction): PageMetaProps {
@@ -435,7 +399,6 @@ function chartMeta(chart: Chart | null, missing: boolean, t: TFunction): PageMet
 
 export function Detail() {
   const { t } = useTranslation()
-  const { chartStats, chartRecord } = useSite()
   const { notify } = useNotification()
   const { id, commentId } = useParams(),
     session = useSession(),
@@ -452,6 +415,15 @@ export function Detail() {
   // brings it on screen. Choosing a tab by hand is no such request.
   const [playRequest, setPlayRequest] = useState(0)
   const activity = useRef<HTMLDivElement>(null)
+  const chosenButton = useRef<HTMLButtonElement>(null)
+  const fromShortcut = useRef(false)
+  // A phone shortcut is removed when it opens the chart. Continue at its selected block.
+  useEffect(() => {
+    if (!fromShortcut.current || section !== 'activity') return
+    fromShortcut.current = false
+    chosenButton.current?.focus({ preventScroll: true })
+    chosenButton.current?.scrollIntoView({ block: 'start' })
+  }, [section])
   const [query] = useSearchParams()
   const replayParam = query.get('replay') ?? ''
   // /charts/{id}?by=number|nijiiro|id: links from other sites name a chart by what they know of
@@ -470,9 +442,25 @@ export function Detail() {
   useEffect(() => {
     if (replayParam) navigate(`${scorePage(replayParam)}?play=1`, { replace: true })
   }, [replayParam, navigate])
-  // ?board=<block>: the leaderboard of that block, as a play's page links to it.
-  const boardParam = query.get('board') ?? ''
   const [boardRequest, setBoardRequest] = useState(0)
+  // Reset before applying a deep link. A cached chart is available on the very first render.
+  useEffect(() => {
+    setCollecting(false)
+    setActivityTab('image')
+    setChosenCourse('')
+    setPlayRequest(0)
+    setBoardRequest(0)
+  }, [id, by])
+  const openComments =
+    chart?.status === 'published' && (!!commentId || location.hash === '#comments')
+  useEffect(() => {
+    setSection(openComments ? 'comments' : 'info')
+  }, [id, by, openComments])
+  // ?board=<block>: the leaderboard of that block, as a play's page links to it.
+  const boardParam =
+    !openComments && chart?.hasFiles !== false && chart?.status === 'published'
+      ? query.get('board')
+      : null
   useEffect(() => {
     if (!loadedId || !boardParam) return
     setChosenCourse(boardParam)
@@ -493,15 +481,6 @@ export function Detail() {
   useEffect(() => {
     if (playRequest || boardRequest) activity.current?.scrollIntoView({ block: 'start' })
   }, [playRequest, boardRequest])
-  useEffect(() => {
-    setCollecting(false)
-    setActivityTab('image')
-    setChosenCourse('')
-    setPlayRequest(0)
-  }, [id, by])
-  useEffect(() => {
-    setSection(commentId || location.hash === '#comments' ? 'comments' : 'info')
-  }, [id, commentId, location.hash])
   // The archive is built here from the stored files; leaving the page cancels it.
   const packageRequest = useRef<AbortController | null>(null)
   useEffect(() => () => packageRequest.current?.abort(), [id])
@@ -536,33 +515,27 @@ export function Detail() {
       </p>
     )
   if (!supportsChart(chart)) return <Notice>{t('messages.thisChartTypeIsNotSupported')}</Notice>
-  const text = chartText(chart, i18n.resolvedLanguage)
   const course = chart.difficulties.some((d) => slotKey(d) === chosenCourse)
     ? chosenCourse
     : defaultDifficulty(chart.difficulties)
   const chosenDifficulty = chart.difficulties.find((d) => slotKey(d) === course)
+  const groups = groupCourses(chart.difficulties)
   const showConstants = hasConstants(chart.difficulties)
   const hasNotes = !!chart.description.trim()
+  // With just one or two rows the facts fit under the selector, beside the radar.
+  const shortList = showConstants && groups.length <= 2
+  const pairFacts = !!chosenDifficulty && (!showConstants || shortList)
   // The API decides; this only hides controls that would be refused.
   const canManage = canManageChart(chart, session.user)
   const hasFiles = chart.hasFiles !== false
   // Only a published chart is played, voted on, commented, listed or tagged: one that is not is
   // its owners' and the managers' alone (chart-status.tsx).
   const onShow = chart.status === 'published'
-  // A chart without files has no leaderboard to open.
-  const pageTabs: [PageTab, string][] = [
-    ['info', t('messages.aboutTab')],
-    ['chart', t('messages.chartTab')],
-    ...(hasFiles && onShow
-      ? [['leaderboard', t('messages.leaderboardTab')] as [PageTab, string]]
-      : []),
-    ...(onShow ? [['comments', t('interactions.publicCommentCount')] as [PageTab, string]] : []),
-  ]
-  const date = (value: string) =>
-    new Date(value).toLocaleString(formatLocale(i18n.resolvedLanguage), {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
+  // A registered song without files has neither a chart nor a leaderboard to open.
+  const pageTabs: [PageTab, string][] = [['info', t('messages.aboutTab')]]
+  if (hasFiles) pageTabs.push(['chart', t('messages.chartTab')])
+  if (hasFiles && onShow) pageTabs.push(['leaderboard', t('messages.leaderboard')])
+  if (onShow) pageTabs.push(['comments', t('interactions.publicCommentCount')])
   const pageTab: PageTab =
     section === 'activity' ? (activityTab === 'leaderboard' ? 'leaderboard' : 'chart') : section
   const selectPageTab = (value: PageTab) => {
@@ -571,370 +544,187 @@ export function Detail() {
     if (value === 'leaderboard') setActivityTab('leaderboard')
     else if (activityTab === 'leaderboard') setActivityTab('image')
   }
-  // The difficulties: from lg in the about column, below lg at the head of the chart tab.
-  const difficultyCard = (headingId: string, className: string) => (
-    <section aria-labelledby={headingId} className={cn(detailCardClassName, className)}>
-      <h2 id={headingId} className="pb-2 text-lg font-extrabold">
-        {t('messages.chartDifficulty')}
-      </h2>
-      {/* Choosing one turns the constants, the chart image and the leaderboard to it. */}
-      <ul className="-mx-2 space-y-0.5" data-testid="detail-difficulties">
-        {chart.difficulties
-          .filter((d) => isSupportedCourse(d.course))
-          .map((d) => {
-            const rated = d.constants?.find((r) => r.route === 'master') ?? d.constants?.[0]
-            return (
-              <li key={slotKey(d)}>
-                <button
-                  type="button"
-                  aria-pressed={slotKey(d) === course}
-                  onClick={() => setChosenCourse(slotKey(d))}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-[14px] px-2 py-1 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
-                >
-                  {/* The emblem names the course, so only a pair's side is written ("1P"); the
-                      box reads out the whole block name. */}
-                  <LevelBox course={d.course} level={d.level} name={blockName(d)} />
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    {d.side !== 'single' && (
-                      <span aria-hidden="true" className="shrink-0 font-medium">
-                        {sideName(d.side)}
-                      </span>
-                    )}
-                    {/* Who designed this block's notes: NOTESDESIGNERn, else MAKER. */}
-                    {d.maker && (
-                      <span className="inline-flex min-w-0 items-center gap-1 self-center text-xs opacity-75">
-                        <PencilSimpleLineIcon
-                          className="size-3.5 shrink-0"
-                          aria-label={t('messages.chartCreator')}
-                        />
-                        <span className="truncate">{d.maker}</span>
-                      </span>
-                    )}
-                  </span>
-                  {d.branching && (
-                    <GitBranchIcon
-                      className="size-3.5 shrink-0"
-                      aria-label={t('messages.hasBranching')}
-                    />
-                  )}
-                  {rated && rated.mainConstant > 0 && (
-                    <span className="shrink-0 text-xs tabular-nums opacity-80">
-                      {t('constants.main')} {formatConstant(rated.mainConstant)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-      </ul>
-      {hasFiles && onShow && <MyRecord difficulty={chosenDifficulty} />}
-    </section>
-  )
   return (
-    <div className="flex flex-col gap-6">
-      <header className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SourceTag source={SOURCE} />
-          {chartStats && (
-            <dl className="contents [&>div]:inline-flex [&>div]:h-[1.375rem] [&>div]:items-center [&>div]:gap-1.5 [&>div]:rounded-[7px] [&>div]:border [&>div]:px-2 [&>div]:text-xs [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-muted-foreground">
-              {chartStats(chart)}
-            </dl>
-          )}
-          <CategoryLabels ids={chart.categoryIds} />
-          {chart.eventId && <EventBadge id={chart.eventId} />}
-        </div>
-        {onShow && <ChartTags chart={chart} />}
-        <h1
-          id="chart-title"
-          className="text-3xl leading-[1.18] font-extrabold tracking-tight wrap-anywhere sm:text-4xl"
-        >
-          {text.title}
-          <ChartStatusBadge status={chart.status} className="ml-3 align-middle" />
-        </h1>
-        {text.subtitle && (
-          <p className="text-muted-foreground wrap-anywhere sm:text-lg">{text.subtitle}</p>
-        )}
-        {chart.title !== text.title && (
-          <p className="text-sm text-muted-foreground wrap-anywhere">{chart.title}</p>
-        )}
-      </header>
-      <ChartStatusNotice chart={chart} onSaved={(saved) => setChart(saved)} />
-      {/* Named, so both columns can tell when the right one (all but 24rem and the gap) is 48rem wide.
-          With notes under the cover, the second row takes whatever the taller right column adds:
-          shared between both rows, it would push the notes away from the cover. */}
-      <div
-        className={cn(
-          '@container/detail grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]',
-          hasNotes && 'lg:grid-rows-[auto_1fr]',
-        )}
-      >
-        {/* The cover with what one does with the song: listen, take it, keep it, rate it. */}
-        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-          {/* Below lg the cover is kept small, so what one does with the song is on screen. */}
-          <ChartCover chart={chart} className="max-lg:w-48 sm:max-lg:w-64" />
+    <div className="@container/detail flex min-w-0 flex-col gap-4 sm:gap-5">
+      <ChartHeader chart={chart} canManage={canManage}>
+        <div className="flex min-w-0 items-stretch gap-2 empty:hidden max-sm:w-full">
           {hasFiles ? (
-            <ChartAudioPlayer
-              compact
-              className="rounded-[20px] border-0 bg-card px-4 py-3 shadow-elev-1"
-              label={t('messages.audioPreview')}
-              chartId={chart.id}
-              version={chart.audioHash}
-              startAt={chart.demoStart}
-              knownDuration={chart.duration}
-            />
-          ) : (
-            <p
-              role="status"
-              className="flex items-center gap-2 rounded-[20px] bg-muted px-4 py-3 text-sm text-muted-foreground"
-            >
-              <FileDashedIcon size={18} aria-hidden="true" />
-              {t('messages.noFilesText')}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {hasFiles ? (
-              <>
-                {/* Playing it here comes first: it needs nothing installed. */}
-                <Button size="lg" className="h-11 flex-1 px-5 sm:flex-none" onClick={play}>
-                  <PlayIcon size={18} weight="fill" aria-hidden="true" />
-                  {t('messages.playInBrowser')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  className="h-11 flex-1 px-5 sm:flex-none"
-                  disabled={packaging}
-                  onClick={downloadPackage}
-                >
-                  <Download size={18} aria-hidden="true" />
-                  {t(packaging ? 'messages.packagingChart' : 'messages.downloadChartPackage')}
-                </Button>
-              </>
-            ) : canManage ? (
-              <Link
-                className={cn(buttonVariants({ size: 'lg' }), 'h-11 flex-1 px-5 sm:flex-none')}
-                to={`/charts/${chart.id}/update`}
-              >
-                <Upload size={18} aria-hidden="true" />
-                {t('messages.uploadChartFiles')}
-              </Link>
-            ) : null}
-            {session.user && onShow && (
+            <>
+              {/* Playing it here comes first: it needs nothing installed. */}
+              <Button size="lg" className={chartActionClassName} onClick={play}>
+                <PlayIcon size={18} weight="fill" aria-hidden="true" />
+                {t('messages.playInBrowser')}
+              </Button>
               <Button
                 variant="secondary"
                 size="lg"
-                className="h-11"
-                aria-label={t('playlists.addToPlaylist')}
-                onClick={() => setCollecting(true)}
+                className={chartActionClassName}
+                disabled={packaging}
+                onClick={downloadPackage}
               >
-                <PlaylistIcon size={17} aria-hidden="true" />
-                <span className="max-sm:hidden">{t('playlists.addToPlaylist')}</span>
+                <Download size={18} aria-hidden="true" />
+                {t(packaging ? 'messages.packagingChart' : 'messages.downloadChartPackage')}
               </Button>
-            )}
-            {onShow && (
-              <>
-                <VoteControl
-                  size="lg"
-                  className="rounded-full bg-muted"
-                  upvotes={chart.upvotes}
-                  downvotes={chart.downvotes}
-                  myVote={chart.myVote}
-                  label={t('interactions.voteOnChart')}
-                  onVote={(value: Vote) =>
-                    api<VoteResult>(
-                      endpoints.chartVote(chart.id),
-                      jsonRequest('PUT', { value }, session.csrfToken),
-                    )
-                  }
-                  onResult={(result) =>
-                    setChart((current) =>
-                      current?.id === chart.id ? { ...current, ...result } : current,
-                    )
-                  }
-                />
-                <a
-                  href="#comments"
-                  onClick={() => setSection('comments')}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground max-sm:hidden"
-                >
-                  <ChatCircleIcon size={18} aria-hidden="true" />
-                  {t('interactions.commentCount', { count: chart.commentCount })}
-                </a>
-              </>
-            )}
-            {/* Last, so that the buttons everyone has stay where they are for those who manage. */}
-            <ChartManage key={chart.id} chart={chart} setChart={setChart} className="size-11" />
-          </div>
-        </div>
-        <Tabs
-          value={pageTab}
-          onValueChange={(value) => selectPageTab(value as PageTab)}
-          className="lg:hidden"
-        >
-          {/* Short labels, each tab as wide as its label needs; one that still does not fit is cut short. */}
-          <TabsList
-            aria-label={t('messages.chartSections')}
-            className="flex h-auto w-full gap-0.5 rounded-[16px] bg-muted p-1"
-          >
-            {pageTabs.map(([value, label]) => (
-              <TabsTrigger
-                key={value}
-                value={value}
-                className="h-9 min-w-0 flex-auto px-1.5 text-sm text-muted-foreground after:hidden"
-              >
-                <span className="truncate">{label}</span>
-                {value === 'comments' && chart.commentCount > 0 && (
-                  <span className="text-xs tabular-nums">{chart.commentCount}</span>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div
-          className={cn(
-            'flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1',
-            hasNotes && 'lg:row-span-2',
-            section !== 'info' && 'max-lg:hidden',
-          )}
-        >
-          {/* What a player came for is first: the difficulties beside the constants of the one
-              chosen, then the chart's facts beside its notes. A card without its pair takes the
-              full row. On narrower desktops the notes move under the cover; on phones the
-              difficulties and constants head the chart tab and the notes follow the facts. */}
-          <div className="grid gap-5 @min-[73.25rem]/detail:grid-cols-2">
-            {difficultyCard(
-              'chart-difficulties-heading',
-              cn('max-lg:hidden', !showConstants && '@min-[73.25rem]/detail:col-span-2'),
-            )}
-            {showConstants && (
-              <DifficultyConstants
-                key={course}
-                difficulty={chosenDifficulty}
-                className="max-lg:hidden"
-              />
-            )}
-            <section
-              aria-labelledby="chart-information-heading"
-              className={cn(detailCardClassName, !hasNotes && '@min-[73.25rem]/detail:col-span-2')}
+            </>
+          ) : canManage ? (
+            <Link
+              className={cn(buttonVariants({ size: 'lg' }), chartActionClassName)}
+              to={`/charts/${chart.id}/update`}
             >
-              <h2 id="chart-information-heading" className="pb-2 text-lg font-extrabold">
-                {t('messages.chartInformation')}
-              </h2>
-              <div className="overflow-hidden">
-                <dl className={rowsClassName}>
-                  <dt>{t('messages.chartNumber')}</dt>
-                  <dd className="tabular-nums">{chart.numberId}</dd>
-                  <dt>BPM</dt>
-                  <dd className="tabular-nums">{formatBpm(chart.bpm) ?? '—'}</dd>
-                  <dt>{t('messages.duration')}</dt>
-                  <dd className="tabular-nums">
-                    {hasFiles ? formatDuration(chart.duration) : '—'}
-                  </dd>
-                  {chart.scenePreset && (
-                    <>
-                      <dt>{t('messages.scenePreset')}</dt>
-                      <dd className="wrap-anywhere">{chart.scenePreset}</dd>
-                    </>
-                  )}
-                  {chartOwners(chart).length > 0 && (
-                    <>
-                      {/* Centred inside, so its rule still runs along the top of the row. */}
-                      <dt className="flex items-center">{t('collaboration.owners')}</dt>
-                      <dd className="flex flex-wrap justify-end gap-3">
-                        {chartOwners(chart).map((owner) => (
-                          <PlayerLink
-                            key={owner.id}
-                            className="inline-flex max-w-full items-center gap-2 align-middle text-link hover:underline"
-                            id={owner.id}
-                          >
-                            <UserAvatar
-                              nickname={owner.nickname}
-                              avatarPath={owner.avatarPath}
-                              className="size-6"
-                              fallbackClassName="text-xs"
-                            />
-                            <span className="min-w-0 wrap-anywhere">{owner.nickname}</span>
-                          </PlayerLink>
-                        ))}
-                      </dd>
-                    </>
-                  )}
-                  {chartRecord?.(chart)}
-                  <dt>{t('messages.createdAt')}</dt>
-                  <dd>
-                    <time dateTime={chart.createdAt}>{date(chart.createdAt)}</time>
-                  </dd>
-                  <dt>{t('messages.lastChanged')}</dt>
-                  <dd>
-                    <time dateTime={chart.updateAt}>{date(chart.updateAt)}</time>
-                  </dd>
-                </dl>
-                <ChartVersions id={chart.id} />
-              </div>
-            </section>
-            {hasNotes && (
-              <ChartNotes
-                description={chart.description}
-                className="hidden max-lg:block @min-[73.25rem]/detail:block"
-              />
-            )}
-          </div>
+              <Upload size={18} aria-hidden="true" />
+              {t('messages.uploadChartFiles')}
+            </Link>
+          ) : null}
         </div>
-        {/* On narrower desktops the notes go under the cover, where the other column leaves room. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden max-sm:w-full">
+          {session.user && onShow && (
+            <Button
+              variant="secondary"
+              size="lg"
+              className="h-11 px-3 text-sm"
+              aria-label={t('playlists.addToPlaylist')}
+              onClick={() => setCollecting(true)}
+            >
+              <PlaylistIcon size={17} aria-hidden="true" />
+              <span className="max-sm:hidden">{t('playlists.addToPlaylist')}</span>
+            </Button>
+          )}
+          {onShow && (
+            <>
+              <VoteControl
+                size="lg"
+                className="rounded-full bg-muted"
+                upvotes={chart.upvotes}
+                downvotes={chart.downvotes}
+                myVote={chart.myVote}
+                label={t('interactions.voteOnChart')}
+                onVote={(value: Vote) =>
+                  api<VoteResult>(
+                    endpoints.chartVote(chart.id),
+                    jsonRequest('PUT', { value }, session.csrfToken),
+                  )
+                }
+                onResult={(result) =>
+                  setChart((current) =>
+                    current?.id === chart.id ? { ...current, ...result } : current,
+                  )
+                }
+              />
+              <a
+                href="#comments"
+                onClick={() => setSection('comments')}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring max-sm:ml-auto"
+              >
+                <ChatCircleIcon size={18} aria-hidden="true" />
+                {t('interactions.commentCount', { count: chart.commentCount })}
+              </a>
+            </>
+          )}
+          {/* Last, so that the buttons everyone has stay where they are for those who manage. */}
+          <ChartManage key={chart.id} chart={chart} setChart={setChart} className="size-11" />
+        </div>
+      </ChartHeader>
+      <ChartStatusNotice chart={chart} onSaved={(saved) => setChart(saved)} />
+      <Tabs
+        value={pageTab}
+        onValueChange={(value) => selectPageTab(value as PageTab)}
+        className={pageTabs.length > 1 ? 'lg:hidden' : 'hidden'}
+      >
+        <TabsList
+          aria-label={t('messages.chartSections')}
+          className="flex h-auto w-full gap-0.5 rounded-[16px] bg-muted p-1"
+        >
+          {pageTabs.map(([value, label]) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              className="h-9 min-w-0 flex-auto gap-1 px-1 text-xs text-muted-foreground after:hidden min-[360px]:text-sm"
+            >
+              <span className="truncate">{label}</span>
+              {value === 'comments' && chart.commentCount > 0 && (
+                <span className="text-xs tabular-nums">{chart.commentCount}</span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {chosenDifficulty && pageTab === 'info' && (
+        <DifficultyShortcuts
+          groups={groups}
+          chosen={chosenDifficulty}
+          onChoose={(key) => {
+            fromShortcut.current = true
+            setChosenCourse(key)
+            setSection('activity')
+            chooseActivityTab('image')
+          }}
+        />
+      )}
+      {/* Desktop keeps the cards together. Below lg each card belongs to one tab.
+          The leaderboard has its own difficulty switch. */}
+      <div
+        className={cn(
+          'grid min-w-0 gap-4 sm:gap-5 @min-[43rem]/detail:grid-cols-[minmax(15.5rem,34%)_minmax(0,1fr)]',
+          pairFacts && 'has-[details[open]]:items-start',
+          pageTab !== 'info' && pageTab !== 'chart' && 'max-lg:hidden',
+        )}
+      >
+        {chosenDifficulty && (
+          <ChartDifficulties
+            groups={groups}
+            selectedRef={chosenButton}
+            onChoose={setChosenCourse}
+            chosen={chosenDifficulty}
+            rated={showConstants}
+            showRecord={hasFiles && onShow}
+            className={cn(
+              pageTab !== 'chart' && 'max-lg:hidden',
+              !showConstants && 'max-lg:col-span-full',
+            )}
+          />
+        )}
+        {showConstants && (
+          <DifficultyConstants
+            key={course}
+            difficulty={chosenDifficulty}
+            className={cn(pageTab !== 'chart' && 'max-lg:hidden', shortList && 'lg:row-span-2')}
+          />
+        )}
+        <ChartInformation
+          chart={chart}
+          className={cn(
+            pageTab !== 'info' && 'max-lg:hidden',
+            pairFacts ? 'max-lg:col-span-full' : hasNotes ? 'peer self-start' : 'col-span-full',
+          )}
+        />
         {hasNotes && (
           <ChartNotes
             description={chart.description}
-            className="min-w-0 max-lg:hidden lg:col-start-1 lg:row-start-2 @min-[73.25rem]/detail:hidden"
+            className={cn(
+              'peer-has-[details[open]]:self-start',
+              pageTab !== 'info' && 'max-lg:hidden',
+              pairFacts && 'col-span-full',
+            )}
           />
         )}
       </div>
-      <div className={cn('flex min-w-0 flex-col gap-5', section !== 'activity' && 'max-lg:hidden')}>
-        {/* Below lg the difficulties and their constants head the chart tab (not the leaderboard);
-            from lg they are in the other column. */}
-        {activityTab !== 'leaderboard' &&
-          difficultyCard('chart-difficulties-heading-chart', 'lg:hidden')}
-        {showConstants && (
-          <DifficultyConstants key={course} difficulty={chosenDifficulty} className="lg:hidden" />
-        )}
-        {hasFiles ? (
-          // Clear of the top bar when the play button brings it on screen.
-          <div ref={activity} className="min-w-0 scroll-mt-24">
-            <ChartActivity
-              key={`${chart.id}:${chart.difficulties.map((d) => d.chartHash ?? '').join(',')}:${chart.audioHash}`}
-              chart={chart}
-              tab={activityTab}
-              onTabChange={chooseActivityTab}
-              course={course}
-              onCourseChange={setChosenCourse}
-              playRequest={playRequest}
-              leaderboard={onShow}
-            />
-          </div>
-        ) : (
-          <section
-            className={cn(
-              detailCardClassName,
-              'flex flex-col items-center gap-3 py-12 text-center',
-            )}
-            aria-label={t('messages.chartImage')}
-          >
-            <FileDashedIcon size={32} className="text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-lg font-extrabold">{t('messages.noFiles')}</h2>
-            <p className="max-w-md text-sm text-muted-foreground">
-              {canManage ? t('messages.noFilesManagerText') : t('messages.noFilesText')}
-            </p>
-            {canManage && (
-              <Link
-                className={buttonVariants({ variant: 'outline' })}
-                to={`/charts/${chart.id}/update`}
-              >
-                <Upload size={16} aria-hidden="true" />
-                {t('messages.uploadChartFiles')}
-              </Link>
-            )}
-          </section>
-        )}
-      </div>
+      {hasFiles && (
+        <div
+          ref={activity}
+          className={cn('min-w-0 scroll-mt-24', section !== 'activity' && 'max-lg:hidden')}
+        >
+          <ChartActivity
+            key={`${chart.id}:${chart.difficulties.map((d) => d.chartHash ?? '').join(',')}:${chart.audioHash}`}
+            chart={chart}
+            tab={activityTab}
+            onTabChange={chooseActivityTab}
+            course={course}
+            onCourseChange={setChosenCourse}
+            playRequest={playRequest}
+            leaderboard={onShow}
+          />
+        </div>
+      )}
       <div className={cn('min-w-0', (section !== 'comments' || !onShow) && 'max-lg:hidden')}>
         {onShow && (
           <CommentSection

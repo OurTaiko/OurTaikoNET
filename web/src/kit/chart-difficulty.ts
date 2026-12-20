@@ -15,3 +15,9 @@ export function defaultDifficulty(difficulties: Difficulty[]): string {
 export function hasConstants(difficulties: Difficulty[]): boolean {
   return difficulties.some((d) => (d.constants?.length ?? 0) > 0)
 }
+
+/** The route used for comparing blocks, and the one shown when a block opens. */
+export function defaultConstants(difficulty: Difficulty | undefined) {
+  const routes = difficulty?.constants
+  return routes?.find((r) => r.route === 'master') ?? routes?.[0]
+}

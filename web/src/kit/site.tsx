@@ -36,9 +36,7 @@ export type Site = {
   }>
   /** The upload form of the chart manager. */
   UploadPage: ComponentType<{ embedded?: boolean }>
-  /** Facts in the chart page's header before BPM, each a <div><dt/><dd/></div>. */
-  chartStats?: (chart: ChartBase) => ReactNode
-  /** Rows of the chart information after the owners, as <dt/><dd/> pairs. */
+  /** Source-specific chart information, one <div><dt/><dd/></div> per fact. */
   chartRecord?: (chart: ChartBase) => ReactNode
 }
 
