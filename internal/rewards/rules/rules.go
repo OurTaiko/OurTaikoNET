@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -63,8 +64,40 @@ const Service = "rule"
 // pass, with full combo, with all good.
 const DanClearMax = 6
 
-// Courses from the lowest: a rule's course is the lowest that counts.
+// Courses from the lowest. A chart or category rule names the ones that count (Rule.Courses);
+// the table keeps them as a set (course_flags): bit n is Courses[n].
 var Courses = []string{"Easy", "Normal", "Hard", "Oni", "Edit"}
+
+// everyCourse is the set of all of Courses: what a rule that names none goes by.
+var everyCourse = 1<<len(Courses) - 1
+
+// coursesOf lists the courses of a set, from the lowest.
+func coursesOf(flags int) []string {
+	out := []string{}
+	for i, c := range Courses {
+		if flags>>i&1 == 1 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CanonicalCourses is the courses named as a rule keeps them: each once, from the lowest, and
+// none when they are all of them, which is any course. False when one is not a course.
+func CanonicalCourses(names []string) ([]string, bool) {
+	flags := 0
+	for _, name := range names {
+		i := slices.Index(Courses, name)
+		if i < 0 {
+			return nil, false
+		}
+		flags |= 1 << i
+	}
+	if flags == everyCourse {
+		flags = 0
+	}
+	return coursesOf(flags), true
+}
 
 // Rule is one row of net.reward_rules. Which fields a kind has is the table's reward_rules_shape,
 // which fields an item has its reward_rules_item.
@@ -75,15 +108,17 @@ type Rule struct {
 	TitleID *string `json:"titleId" nullable:"true"`
 	DonPart *string "json:\"donPart\" nullable:\"true\" doc:\"The Don part's kind: `cos`, `head`, `body`, `puchi`, `paint` or `background`.\""
 	DonItem *int    `json:"donItem" nullable:"true" doc:"The Don part's number."`
-	Kind    string  "json:\"kind\" enum:\"chart_clear,category_clear,dan_clear,site_login,game_login,charts_uploaded,battle_boss\" doc:\"`chart_clear`: clear `chartId` of `source` on `course` or higher with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.\""
+	Kind    string  "json:\"kind\" enum:\"chart_clear,category_clear,dan_clear,site_login,game_login,charts_uploaded,battle_boss\" doc:\"`chart_clear`: clear `chartId` of `source` on one of `courses` with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.\""
 	Source  *string "json:\"source\" nullable:\"true\" doc:\"The source's ID (`fanmade`, `official`).\""
 	ChartID *string `json:"chartId" nullable:"true"`
 	// DanID is a DanClear rule's 段位 course in Source.
 	DanID        *string `json:"danId" nullable:"true"`
 	CategoryFlag *int    `json:"-"`
-	Course       *string "json:\"course\" nullable:\"true\" doc:\"The lowest course that counts: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`; null for any.\""
-	Clear        *int    "json:\"clear\" nullable:\"true\" doc:\"For chart and category rules 1–3 (cleared, full combo, all good); for `dan_clear` the verdict 1–6.\""
-	Count        *int    `json:"count" nullable:"true" doc:"How many charts (1–100000)."`
+	// Courses are the courses that count for a chart or category rule, each once and from the
+	// lowest; none is any course (and all of them are never named: CanonicalCourses).
+	Courses []string "json:\"courses\" doc:\"The courses that count for a chart or category rule, of `Easy`, `Normal`, `Hard`, `Oni` and `Edit`, from the lowest; empty for any course.\""
+	Clear   *int     "json:\"clear\" nullable:\"true\" doc:\"For chart and category rules 1–3 (cleared, full combo, all good); for `dan_clear` the verdict 1–6.\""
+	Count   *int     `json:"count" nullable:"true" doc:"How many charts (1–100000)."`
 	// Series and Stage are a BattleBoss rule's: the 演奏バトル series (as package battle names it)
 	// and the stage whose boss is to be beaten.
 	Series *string `json:"series" nullable:"true"`
@@ -91,12 +126,17 @@ type Rule struct {
 }
 
 // Columns are a rule's columns as Scan reads them, of a table named r.
-const Columns = `r.id,r.item,r.title_id,r.don_part,r.don_item,r.kind,r.source,r.chart_id,r.dan_id,r.category_flag,r.course,r.clear,r.count,r.series,r.stage`
+const Columns = `r.id,r.item,r.title_id,r.don_part,r.don_item,r.kind,r.source,r.chart_id,r.dan_id,r.category_flag,r.course_flags,r.clear,r.count,r.series,r.stage`
 
 // Scan reads a rule selected by Columns; more receives what was selected after them.
 func Scan(row interface{ Scan(...any) error }, more ...any) (Rule, error) {
 	var r Rule
-	err := row.Scan(append([]any{&r.ID, &r.Item, &r.TitleID, &r.DonPart, &r.DonItem, &r.Kind, &r.Source, &r.ChartID, &r.DanID, &r.CategoryFlag, &r.Course, &r.Clear, &r.Count, &r.Series, &r.Stage}, more...)...)
+	var courses *int
+	err := row.Scan(append([]any{&r.ID, &r.Item, &r.TitleID, &r.DonPart, &r.DonItem, &r.Kind, &r.Source, &r.ChartID, &r.DanID, &r.CategoryFlag, &courses, &r.Clear, &r.Count, &r.Series, &r.Stage}, more...)...)
+	if courses == nil {
+		courses = new(int)
+	}
+	r.Courses = coursesOf(*courses)
 	return r, err
 }
 
@@ -178,10 +218,8 @@ func (r Rule) conditionsValid() bool {
 			return false
 		}
 	}
-	course := r.Course == nil
-	for _, c := range Courses {
-		course = course || *r.Course == c
-	}
+	_, course := r.courseFlags()
+	anyCourse := len(r.Courses) == 0
 	clear := r.Clear != nil && *r.Clear >= 1 && *r.Clear <= 3
 	count := r.Count != nil && *r.Count >= 1 && *r.Count <= 100000
 	flag := r.CategoryFlag != nil && *r.CategoryFlag > 0 && *r.CategoryFlag&(*r.CategoryFlag-1) == 0
@@ -198,33 +236,53 @@ func (r Rule) conditionsValid() bool {
 		return source && r.ChartID == nil && flag && course && clear && (r.Count == nil || count)
 	case DanClear:
 		verdict := r.Clear != nil && *r.Clear >= 1 && *r.Clear <= DanClearMax
-		return source && r.DanID != nil && *r.DanID != "" && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && verdict && r.Count == nil
+		return source && r.DanID != nil && *r.DanID != "" && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && verdict && r.Count == nil
 	case ChartsUploaded:
-		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && count
+		return !source && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && r.Clear == nil && count
 	case SiteLogin, GameLogin:
-		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && r.Count == nil
+		return !source && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && r.Clear == nil && r.Count == nil
 	case BattleBoss:
 		stage := r.Stage != nil && *r.Stage >= 1 && *r.Stage <= battle.MaxStage
 		series := r.Series != nil && battle.Series.MatchString(*r.Series)
-		return !source && r.ChartID == nil && r.CategoryFlag == nil && r.Course == nil && r.Clear == nil && r.Count == nil && series && stage
+		return !source && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && r.Clear == nil && r.Count == nil && series && stage
 	}
 	return false
 }
 
-// courseRank is SQL for a course's place in Courses, from 1.
-func courseRank(column string) string {
-	return `array_position(ARRAY['Easy','Normal','Hard','Oni','Edit'],` + column + `)`
+// courseFlags is r's courses as the table keeps them (course_flags), nil when it names none, or
+// false when they are not ones a rule keeps: not courses, not each once from the lowest, or all
+// of them (CanonicalCourses makes them so).
+func (r Rule) courseFlags() (*int, bool) {
+	if len(r.Courses) == 0 {
+		return nil, true
+	}
+	flags, next := 0, 0
+	for _, name := range r.Courses {
+		i := slices.Index(Courses[next:], name)
+		if i < 0 {
+			return nil, false
+		}
+		next += i + 1
+		flags |= 1 << (next - 1)
+	}
+	if flags == everyCourse {
+		return nil, false
+	}
+	return &flags, true
 }
 
-func (r Rule) lowestCourse() int {
-	if r.Course != nil {
-		for i, c := range Courses {
-			if c == *r.Course {
-				return i + 1
-			}
-		}
+// courseSet is the set of courses that count for r: its own, or every one when it names none.
+func (r Rule) courseSet() int {
+	if flags, _ := r.courseFlags(); flags != nil {
+		return *flags
 	}
-	return 1
+	return everyCourse
+}
+
+// courseCounts is SQL for whether the course in column is of the set of courses that is
+// argument n.
+func courseCounts(column string, n int) string {
+	return fmt.Sprintf(`(($%d::int>>(array_position(ARRAY['Easy','Normal','Hard','Oni','Edit'],%s)-1))&1)=1`, n, column)
 }
 
 // met is a query for the players who meet r, one column user_id: all of them when $1 is ”,
@@ -260,17 +318,17 @@ func (r Rule) met() (string, []any, error) {
 			append(args, *r.Clear, *r.DanID), nil
 	}
 	plays := ` FROM ` + s + `.scores sc JOIN ` + s + `.chart_difficulties d ON d.id=sc.difficulty_id JOIN ` + s + `.charts c ON c.id=d.chart_id
- WHERE c.status='published' AND c.tja_file IS NOT NULL AND sc.is_latest AND ($1='' OR sc.user_id=$1) AND sc.clear_status>=$2 AND ` + courseRank("d.course") + `>=$3`
+ WHERE c.status='published' AND c.tja_file IS NOT NULL AND sc.is_latest AND ($1='' OR sc.user_id=$1) AND sc.clear_status>=$2 AND ` + courseCounts("d.course", 3)
 	if r.Kind == ChartClear {
-		return `SELECT DISTINCT sc.user_id` + plays + ` AND c.id=$4`, append(args, *r.Clear, r.lowestCourse(), *r.ChartID), nil
+		return `SELECT DISTINCT sc.user_id` + plays + ` AND c.id=$4`, append(args, *r.Clear, r.courseSet(), *r.ChartID), nil
 	}
-	// CategoryClear. Without a count it is every chart of the category that has a course high
-	// enough, as many as there are now (and at least one).
+	// CategoryClear. Without a count it is every chart of the category that has a course that
+	// counts, as many as there are now (and at least one).
 	return `SELECT sc.user_id` + plays + ` AND (c.category_flags & $4)<>0 GROUP BY sc.user_id
  HAVING count(DISTINCT c.id)>=COALESCE($5::int,(SELECT GREATEST(count(*),1) FROM ` + s + `.charts c2
   WHERE c2.status='published' AND c2.tja_file IS NOT NULL AND (c2.category_flags & $4)<>0
-  AND EXISTS(SELECT 1 FROM ` + s + `.chart_difficulties d2 WHERE d2.chart_id=c2.id AND ` + courseRank("d2.course") + `>=$3)))`,
-		append(args, *r.Clear, r.lowestCourse(), *r.CategoryFlag, r.Count), nil
+  AND EXISTS(SELECT 1 FROM ` + s + `.chart_difficulties d2 WHERE d2.chart_id=c2.id AND ` + courseCounts("d2.course", 3) + `)))`,
+		append(args, *r.Clear, r.courseSet(), *r.CategoryFlag, r.Count), nil
 }
 
 // give gives r's item to the players the query set selects (one column user_id, its arguments

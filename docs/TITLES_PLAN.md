@@ -13,7 +13,7 @@ Every title given is a row of `net.user_titles` pointing at the row of `net.awar
 
 Decisions the rules were built on, all open to change:
 
-- A rule says for itself what "cleared" is: the lowest crown (cleared, full combo, all good) and the lowest course.
+- A rule says for itself what "cleared" is: the lowest crown (cleared, full combo, all good) and the courses that count (since `0053_rule_courses`; before, the lowest course).
 - "Every chart of a category" is as many as there are when the player is judged. A title given stays given.
 - A new rule gives its title at once to everyone who meets it already.
 - Only public titles take rules, and only TITLE_MANAGER makes them.

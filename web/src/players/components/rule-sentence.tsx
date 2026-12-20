@@ -1,5 +1,5 @@
 // A rule's conditions written as one sentence with its choices in it ("当玩家 通关 了 Fanmade
-// 曲源的《…》，难度 鬼及以上，就得到 …"), and the form behind it. The sentence is a translation with
+// 曲源的《…》，难度 魔王或里魔王，就得到 …"), and the form behind it. The sentence is a translation with
 // the choices as [marks], so each language keeps its own word order. The song and the 段位 course
 // are found by name; an address or an ID pasted is taken as it is.
 import { Fragment, useState, type ReactNode } from 'react'
@@ -13,6 +13,7 @@ import {
   battleStageOf,
   categoryName,
   chartIdOf,
+  courseNames,
   danVerdicts,
   defaultBattleSeries,
   isBattleSeries,
@@ -24,6 +25,14 @@ import type { ChartBase, ChartList, Dan } from '@sitekit/api/types'
 import { chartText } from '@sitekit/chart-language'
 import { SearchInput } from '@sitekit/components/search-input'
 import { danTitle } from '@sitekit/dan-title'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@sitekit/components/ui/dropdown-menu'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 
@@ -38,8 +47,8 @@ export type RuleForm = {
   dan: { id: string; name: string } | null
   /** '': the source's first category. */
   category: string
-  /** '': any course. */
-  course: string
+  /** The courses that count, from the lowest. None, or all of them: any course. */
+  courses: string[]
   clear: string
   count: string
   /** A battle_boss rule's 演奏バトル series and stage, as typed. */
@@ -53,7 +62,7 @@ export const blankRule: RuleForm = {
   chart: null,
   dan: null,
   category: '',
-  course: '',
+  courses: [],
   clear: '1',
   count: '',
   series: defaultBattleSeries,
@@ -74,7 +83,7 @@ export const ruleFormOf = (rule: RewardRule, language: string): RuleForm => ({
     ? { id: rule.danId, name: (rule.dan && danTitle(rule.dan.title, language)) || rule.danId }
     : null,
   category: rule.category ?? '',
-  course: rule.course ?? '',
+  courses: rule.courses,
   clear: String(rule.clear ?? 1),
   count: rule.count === null ? '' : String(rule.count),
   series: rule.series ?? defaultBattleSeries,
@@ -92,7 +101,7 @@ export const ruleFormOfCondition = (condition: RuleCondition): RuleForm => ({
   chart: condition.chartId ? { id: condition.chartId, name: condition.chartId } : null,
   dan: condition.danId ? { id: condition.danId, name: condition.danId } : null,
   category: condition.category ?? '',
-  course: condition.course ?? '',
+  courses: ruleCourses.filter((course) => condition.courses?.includes(course)),
   clear: String(condition.clear ?? 1),
   count: condition.count === undefined ? '' : String(condition.count),
   series: condition.series ?? blankRule.series,
@@ -135,7 +144,7 @@ export function conditionOf(
   if (plays) {
     // A crown, 1–3: what a 段位 verdict left in the form counts as a clear.
     condition.clear = Math.min(Math.max(Number(form.clear) || 1, 1), 3)
-    if (form.course) condition.course = form.course
+    if (!anyCourse(form.courses)) condition.courses = form.courses
   }
   const count = Number(form.count)
   const counted = form.count.trim() !== ''
@@ -148,6 +157,10 @@ export function conditionOf(
   if (form.kind === 'category_clear' && counted) condition.count = count
   return { condition, missing: null }
 }
+
+/** Whether courses chosen are any course: none of them, or every one. */
+const anyCourse = (courses: readonly string[]) =>
+  courses.length === 0 || ruleCourses.every((course) => courses.includes(course))
 
 const slot =
   'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl bg-secondary px-3.5 align-middle font-bold text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -181,6 +194,52 @@ function Choice({
         ))}
       </select>
     </span>
+  )
+}
+
+/** The courses that count, in the sentence: the ones chosen, which open the five to tick. */
+function CourseChoice({
+  value,
+  onChange,
+}: {
+  value: string[]
+  onChange: (courses: string[]) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const words = anyCourse(value)
+    ? t('rules.anyCourse')
+    : courseNames(value, t, i18n.resolvedLanguage ?? 'zh-Hans')
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`${t('rules.course')}: ${words}`}
+            className={cn(slot, 'pr-2')}
+          />
+        }
+      >
+        <span className="truncate">{words}</span>
+        <CaretDownIcon aria-hidden="true" weight="bold" className="size-4 shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-auto min-w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('rules.coursesHint')}</DropdownMenuLabel>
+          {ruleCourses.map((course) => (
+            <DropdownMenuCheckboxItem
+              key={course}
+              checked={value.includes(course)}
+              onCheckedChange={(checked) =>
+                onChange(ruleCourses.filter((c) => (c === course ? checked : value.includes(c))))
+              }
+            >
+              {t(`courses.${course}`)}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -510,20 +569,7 @@ export function RuleSentence({
         options={danVerdicts.map((v) => ({ value: v, label: t(`rules.verdicts.${v}`) }))}
       />
     ),
-    course: (
-      <Choice
-        label={t('rules.course')}
-        value={form.course || 'any'}
-        onChange={(course) => set({ course: course === 'any' ? '' : course })}
-        options={[
-          { value: 'any', label: t('rules.anyCourse') },
-          ...ruleCourses.map((course) => ({
-            value: course,
-            label: t('rules.courseUp', { course: t(`courses.${course}`) }),
-          })),
-        ]}
-      />
-    ),
+    course: <CourseChoice value={form.courses} onChange={(courses) => set({ courses })} />,
     category: (
       <Choice
         label={t('rules.category')}

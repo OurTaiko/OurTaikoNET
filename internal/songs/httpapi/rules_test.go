@@ -37,9 +37,9 @@ func TestRulesGiveTitles(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) SELECT id,id,'wood','public' FROM unnest(ARRAY['song','genre','genre-oni','site','game','uploader','mine']) id;
  UPDATE net.titles SET owner_id='`+owner+`',visibility='private' WHERE id='mine';
  INSERT INTO net.reward_rules(item,title_id,kind) VALUES('title','site','site_login'),('title','game','game_login');
- INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,course,clear) VALUES('title','song','chart_clear','fanmade','`+a+`','Oni',2);
+ INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,course_flags,clear) VALUES('title','song','chart_clear','fanmade','`+a+`',24,2);
  INSERT INTO net.reward_rules(item,title_id,kind,source,category_flag,clear,count) VALUES('title','genre','category_clear','fanmade',1,1,NULL),('title','genre-oni','category_clear','fanmade',1,1,1);
- UPDATE net.reward_rules SET course='Oni' WHERE title_id='genre-oni'`); err != nil {
+ UPDATE net.reward_rules SET course_flags=24 WHERE title_id='genre-oni'`); err != nil {
 		t.Fatal(err)
 	}
 	holds := func(user string) []string {

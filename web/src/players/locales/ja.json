@@ -513,7 +513,7 @@
     "source": "曲ソース",
     "chart": "曲 ID または曲ページのアドレス",
     "category": "ジャンル",
-    "course": "最低難易度",
+    "course": "難易度",
     "anyCourse": "難易度不問",
     "clear": "必要な結果",
     "count": "曲数",
@@ -536,7 +536,7 @@
       "2": "フルコンボ",
       "3": "全良"
     },
-    "atLeast": "（{{course}}以上）",
+    "onCourses": "（{{courses}}）",
     "text": {
       "site_login": "サイトにログイン",
       "game_login": "ゲームにログイン",
@@ -619,7 +619,7 @@
         "game_login": "ゲームからログインしたことのあるプレイヤー"
       }
     },
-    "courseUp": "{{course}}以上",
+    "coursesHint": "複数選択できます。選ばなければ難易度不問",
     "countEvery": "全曲",
     "countAsk": "数",
     "series": "シリーズ ID",

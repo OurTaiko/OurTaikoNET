@@ -513,7 +513,7 @@
     "source": "Source",
     "chart": "Song ID or the address of its page",
     "category": "Category",
-    "course": "Lowest course",
+    "course": "Courses",
     "anyCourse": "Any course",
     "clear": "Needs",
     "count": "How many",
@@ -536,7 +536,7 @@
       "2": "Full combo",
       "3": "All good"
     },
-    "atLeast": ", {{course}} or harder",
+    "onCourses": ", {{courses}}",
     "text": {
       "site_login": "Sign in on the website",
       "game_login": "Sign in in the game",
@@ -619,7 +619,7 @@
         "game_login": "Players who have signed in from the game"
       }
     },
-    "courseUp": "{{course}} or higher",
+    "coursesHint": "Tick the courses that count; none means any course",
     "countEvery": "all",
     "countAsk": "how many",
     "series": "Series ID",

@@ -513,7 +513,7 @@
     "source": "曲源",
     "chart": "歌曲 ID 或歌曲页地址",
     "category": "分类",
-    "course": "最低难度",
+    "course": "难度",
     "anyCourse": "不限难度",
     "clear": "要求",
     "count": "数量",
@@ -536,7 +536,7 @@
       "2": "全连",
       "3": "全良"
     },
-    "atLeast": "（{{course}}及以上）",
+    "onCourses": "（{{courses}}）",
     "text": {
       "site_login": "登录网站",
       "game_login": "登录游戏",
@@ -619,7 +619,7 @@
         "game_login": "用游戏登录过的玩家"
       }
     },
-    "courseUp": "{{course}}及以上",
+    "coursesHint": "可多选；都不选就是不限难度",
     "countEvery": "全部",
     "countAsk": "数量",
     "series": "系列 ID",

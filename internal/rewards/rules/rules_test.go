@@ -206,11 +206,13 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 	conditions := []Rule{
 		{Kind: SiteLogin}, {Kind: GameLogin}, {Kind: SiteLogin, Count: num(1)}, {Kind: GameLogin, Source: str("fanmade")},
 		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(1)},
-		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(3), Course: str("Oni")},
+		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(3), Courses: []string{"Oni"}},
+		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(1), Courses: []string{"Easy", "Normal", "Hard", "Oni"}},
+		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(1), Courses: []string{"Easy", "Normal", "Hard", "Oni", "Edit"}},
 		{Kind: ChartClear, Source: str("fanmade"), Clear: num(1)},
 		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), Clear: num(1), Count: num(2)},
 		{Kind: CategoryClear, Source: str("official"), CategoryFlag: num(4), Clear: num(2)},
-		{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(1), Clear: num(1), Count: num(3), Course: str("Edit")},
+		{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(1), Clear: num(1), Count: num(3), Courses: []string{"Easy", "Edit"}},
 		{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(3), Clear: num(1)},
 		{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(1)},
 		{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(1), Clear: num(4)},
@@ -224,7 +226,7 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32))},
 		{Kind: DanClear, Source: str("fanmade"), Clear: num(1)},
 		{Kind: DanClear, DanID: str(strings.Repeat("d", 32)), Clear: num(1)},
-		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32)), Clear: num(1), Course: str("Oni")},
+		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32)), Clear: num(1), Courses: []string{"Oni"}},
 		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32)), Clear: num(1), Count: num(1)},
 		{Kind: DanClear, Source: str("fanmade"), DanID: str(strings.Repeat("d", 32)), ChartID: str(strings.Repeat("1", 32)), Clear: num(1)},
 		{Kind: ChartClear, Source: str("fanmade"), ChartID: str(strings.Repeat("1", 32)), DanID: str(strings.Repeat("d", 32)), Clear: num(1)},
@@ -242,7 +244,9 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Source: str("fanmade")},
 		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Clear: num(1)},
 		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Count: num(1)},
-		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Course: str("Oni")},
+		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), Courses: []string{"Oni"}},
+		{Kind: ChartsUploaded, Count: num(1), Courses: []string{"Hard"}},
+		{Kind: SiteLogin, Courses: []string{"Easy"}},
 		{Kind: BattleBoss, Series: str("enso_battle"), Stage: num(1), DanID: str(strings.Repeat("d", 32))},
 		{Kind: SiteLogin, Series: str("enso_battle")},
 		{Kind: GameLogin, Stage: num(1)},
@@ -257,13 +261,21 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 	for i, item := range items {
 		for j, c := range conditions {
 			r := c
+			// The set as it is named, whether or not a rule keeps one like it.
+			var courses *int
+			for _, name := range r.Courses {
+				if courses == nil {
+					courses = new(int)
+				}
+				*courses |= 1 << slices.Index(Courses, name)
+			}
 			r.Item, r.TitleID, r.DonPart, r.DonItem = item.Item, item.TitleID, item.DonPart, item.DonItem
 			tx, err := pool.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course,clear,count,series,stage)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, r.Item, r.TitleID, r.DonPart, r.DonItem, r.Kind, r.Source, r.ChartID, r.DanID, r.CategoryFlag, r.Course, r.Clear, r.Count, r.Series, r.Stage)
+			_, err = tx.Exec(ctx, `INSERT INTO net.reward_rules(item,title_id,don_part,don_item,kind,source,chart_id,dan_id,category_flag,course_flags,clear,count,series,stage)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, r.Item, r.TitleID, r.DonPart, r.DonItem, r.Kind, r.Source, r.ChartID, r.DanID, r.CategoryFlag, courses, r.Clear, r.Count, r.Series, r.Stage)
 			tx.Rollback(ctx)
 			if taken := err == nil; taken != r.Valid() {
 				t.Errorf("item %d, conditions %d: table takes it %v, Valid %v (%v)", i, j, taken, r.Valid(), err)
@@ -272,12 +284,119 @@ func TestValidIsWhatTheTableTakes(t *testing.T) {
 	}
 }
 
+// A rule names its courses each once and from the lowest, and never all of them: that is any
+// course, and is kept as none. So the same courses are always the same rule.
+func TestARuleKeepsItsCoursesOneWay(t *testing.T) {
+	for _, c := range []struct {
+		named, kept []string
+		known       bool
+	}{
+		{nil, []string{}, true},
+		{[]string{"Oni"}, []string{"Oni"}, true},
+		{[]string{"Edit", "Oni", "Edit"}, []string{"Oni", "Edit"}, true},
+		{[]string{"Edit", "Hard", "Easy", "Oni", "Normal"}, []string{}, true},
+		{[]string{"Oni", "Ura"}, nil, false},
+		{[]string{"oni"}, nil, false},
+	} {
+		kept, known := CanonicalCourses(c.named)
+		if known != c.known || (known && !slices.Equal(kept, c.kept)) || (known && kept == nil) {
+			t.Errorf("%v is kept as %v (%v), want %v (%v)", c.named, kept, known, c.kept, c.known)
+		}
+	}
+	for _, c := range []struct {
+		courses []string
+		flags   int
+		valid   bool
+	}{
+		{nil, 0, true}, {[]string{}, 0, true},
+		{[]string{"Easy"}, 1, true}, {[]string{"Oni"}, 8, true}, {[]string{"Oni", "Edit"}, 24, true}, {[]string{"Easy", "Hard", "Edit"}, 21, true},
+		{[]string{"Edit", "Oni"}, 0, false}, {[]string{"Oni", "Oni"}, 0, false}, {[]string{"Ura"}, 0, false},
+		{[]string{"Easy", "Normal", "Hard", "Oni", "Edit"}, 0, false},
+	} {
+		flags, valid := Rule{Courses: c.courses}.courseFlags()
+		if valid != c.valid || (flags == nil) != (c.flags == 0) || (flags != nil && *flags != c.flags) {
+			t.Errorf("%v: flags %v, valid %v", c.courses, flags, valid)
+		}
+	}
+}
+
+// A rule counts the scores on the courses it names and no others: one for Oni is not met on
+// Edit, though Edit is the higher. One that names none counts any course. A category rule
+// without a count asks for every chart that has one of its courses.
+func TestARuleCountsOnlyItsCourses(t *testing.T) {
+	pool, add := world(t)
+	ctx := context.Background()
+	both, plain := strings.Repeat("1", 32), strings.Repeat("2", 32)
+	oni := add(both, 1, bob)
+	plainOni := add(plain, 1, bob)
+	var edit int64
+	if err := pool.QueryRow(ctx, `INSERT INTO fanmade.chart_difficulties(chart_id,course,side,level,content_hash,good_points,ok_points,long_hit_points,kiwami_threshold,scoring_version)
+ VALUES($1,'Edit','single',10,'v2:'||repeat('e',64),1000,500,100,1000000,1) RETURNING id`, both).Scan(&edit); err != nil {
+		t.Fatal(err)
+	}
+	// Alice cleared the first chart on Edit alone; bob both charts on Oni.
+	clear(t, pool, alice, edit)
+	clear(t, pool, bob, oni)
+	clear(t, pool, bob, plainOni)
+	str := func(s string) *string { return &s }
+	num := func(n int) *int { return &n }
+	chart := func(courses ...string) Rule {
+		return Rule{Kind: ChartClear, Source: str("fanmade"), ChartID: &both, Clear: num(1), Courses: courses}
+	}
+	category := func(count *int, courses ...string) Rule {
+		return Rule{Kind: CategoryClear, Source: str("fanmade"), CategoryFlag: num(1), Clear: num(1), Count: count, Courses: courses}
+	}
+	for _, c := range []struct {
+		name string
+		rule Rule
+		want []string
+	}{
+		{"any course", chart(), []string{alice, bob}},
+		{"Oni alone", chart("Oni"), []string{bob}},
+		{"Edit alone", chart("Edit"), []string{alice}},
+		{"Oni or Edit", chart("Oni", "Edit"), []string{alice, bob}},
+		{"a course the chart has not", chart("Easy", "Hard"), []string{}},
+		{"one chart of the category on Edit", category(num(1), "Edit"), []string{alice}},
+		{"two charts of the category on Oni", category(num(2), "Oni"), []string{bob}},
+		{"two charts of the category on any course", category(num(2)), []string{bob}},
+		// Every chart that has the course: one has Edit, both have Oni.
+		{"every chart of the category that has Edit", category(nil, "Edit"), []string{alice}},
+		{"every chart of the category that has Oni", category(nil, "Oni"), []string{bob}},
+		// No chart has it: nobody has cleared at least one.
+		{"every chart of the category that has Easy", category(nil, "Easy"), []string{}},
+	} {
+		got, err := Meeting(ctx, pool, c.rule)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%s: met by %v, want %v (%v)", c.name, got, c.want, err)
+		}
+	}
+	// A score judges the rule as it is kept: the title for Oni alone is not alice's.
+	rule(t, pool, `kind,source,chart_id,clear,course_flags`, `'chart_clear','fanmade','`+both+`',1,8`)
+	if got, err := Played(ctx, pool, "fanmade", alice, both); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	if got, err := Played(ctx, pool, "fanmade", bob, both); err != nil || !slices.Equal(got, []string{"title:t"}) {
+		t.Fatal(got, err)
+	}
+	expect(t, pool, bob)
+}
+
 // The same rule twice is refused by the table.
 func TestARuleIsMadeOnce(t *testing.T) {
 	pool, _ := world(t)
 	rule(t, pool, `kind,source,category_flag,clear`, `'category_clear','fanmade',1,1`)
 	_, err := pool.Exec(context.Background(), `INSERT INTO net.reward_rules(item,title_id,kind,source,category_flag,clear) VALUES('title','t','category_clear','fanmade',1,1)`)
 	if err == nil || !strings.Contains(fmt.Sprint(err), "reward_rules_once") {
+		t.Fatal(err)
+	}
+	// The same conditions for other courses are another rule.
+	courses := `INSERT INTO net.reward_rules(item,title_id,kind,source,category_flag,clear,course_flags) VALUES('title','t','category_clear','fanmade',1,1,$1)`
+	for _, flags := range []int{8, 24} {
+		if _, err = pool.Exec(context.Background(), courses, flags); err != nil {
+			t.Fatal(flags, err)
+		}
+	}
+	if _, err = pool.Exec(context.Background(), courses, 8); err == nil || !strings.Contains(fmt.Sprint(err), "reward_rules_once") {
 		t.Fatal(err)
 	}
 	// A boss rule is the same rule only with the same series and stage.

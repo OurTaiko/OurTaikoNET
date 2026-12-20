@@ -41,6 +41,12 @@ export const categoryName = (t: TFunction, source: string, category: string): st
     defaultValue: category,
   })
 
+/** Courses in words, as a rule counts them, any one of them: "Oni or Ura Oni". */
+export const courseNames = (courses: readonly string[], t: TFunction, language: string): string =>
+  new Intl.ListFormat(language, { type: 'disjunction' }).format(
+    courses.map((course) => t(`courses.${course}` as 'courses.Oni')),
+  )
+
 export type RuleClear = 1 | 2 | 3
 const clearOf = (clear: number | null): RuleClear => (clear === 2 || clear === 3 ? clear : 1)
 
@@ -65,7 +71,9 @@ export function ruleText(rule: RewardRule, t: TFunction, language: string): stri
   const words = {
     source,
     clear: t(`rules.clears.${clearOf(rule.clear)}`),
-    course: rule.course ? t('rules.atLeast', { course: t(`courses.${rule.course}`) }) : '',
+    course: rule.courses.length
+      ? t('rules.onCourses', { courses: courseNames(rule.courses, t, language) })
+      : '',
   }
   if (rule.kind === 'chart_clear') {
     const chart = rule.chart

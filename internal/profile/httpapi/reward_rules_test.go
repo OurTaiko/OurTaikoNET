@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"ourtaiko.dev/net/internal/apidoc"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestAdministratorsKeepTheRulesOfTitles(t *testing.T) {
 		`{"kind":"chart_clear","source":"elsewhere","chartId":"x","clear":1}`,
 		`{"kind":"category_clear","source":"fanmade","clear":1}`,
 		`{"kind":"category_clear","source":"fanmade","category":"namco","clear":1}`,
-		`{"kind":"category_clear","source":"fanmade","category":"game","clear":1,"course":"Ura"}`,
+		`{"kind":"category_clear","source":"fanmade","category":"game","clear":1,"courses":["Ura"]}`,
 		`{"kind":"category_clear","source":"fanmade","category":"game","clear":1,"count":0}`,
 		`{"kind":"charts_uploaded"}`,
 		`{"kind":"charts_uploaded","count":3,"clear":1}`,
@@ -74,8 +75,8 @@ func TestAdministratorsKeepTheRulesOfTitles(t *testing.T) {
  SELECT $1,ARRAY[$2::text],'さいたま2000','{"en":"Saitama 2000"}',120,10,(SELECT id FROM fanmade.chart_resources WHERE storage_key='k1'),(SELECT id FROM fanmade.chart_resources WHERE storage_key='k2')`, chart, player); err != nil {
 		t.Fatal(err)
 	}
-	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"chart_clear","source":"fanmade","chartId":%q,"course":"Oni","clear":2}`, chart), 201, &made)
-	if made.Granted != 0 || made.Rule.Chart == nil || made.Rule.Chart.Title != "さいたま2000" || made.Rule.Chart.Gone || *made.Rule.Course != "Oni" || *made.Rule.Clear != 2 {
+	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"chart_clear","source":"fanmade","chartId":%q,"courses":["Edit","Oni","Oni"],"clear":2}`, chart), 201, &made)
+	if made.Granted != 0 || made.Rule.Chart == nil || made.Rule.Chart.Title != "さいたま2000" || made.Rule.Chart.Gone || !slices.Equal(made.Rule.Courses, []string{"Oni", "Edit"}) || *made.Rule.Clear != 2 {
 		t.Fatal(made)
 	}
 	c.json("POST", "/api/admin/titles/first/rules", `{"kind":"category_clear","source":"fanmade","category":"pop","clear":1,"count":10}`, 201, &made)
@@ -194,7 +195,7 @@ func TestARuleNamesAFixedDanCourse(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.json("POST", "/api/admin/titles/first/rules", danRule(7), 422, nil)
-	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"dan_clear","source":"fanmade","danId":%q,"clear":4,"course":"Oni"}`, dan), 422, nil)
+	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"dan_clear","source":"fanmade","danId":%q,"clear":4,"courses":["Oni"]}`, dan), 422, nil)
 	c.json("POST", "/api/admin/titles/first/rules", danRule(6), 201, &made)
 	if made.Rule.Dan == nil || made.Rule.Dan.Code != "DAN001" || !made.Rule.Dan.Fixed || made.Rule.Dan.Gone || !strings.Contains(string(made.Rule.Dan.Title), "十段") || *made.Rule.Clear != 6 {
 		t.Fatal(made)

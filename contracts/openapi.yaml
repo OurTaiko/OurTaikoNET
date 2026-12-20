@@ -3197,11 +3197,11 @@ components:
           type:
             - integer
             - "null"
-        course:
-          description: 'The lowest course that counts: `Easy`, `Normal`, `Hard`, `Oni` or `Edit`; null for any.'
-          type:
-            - string
-            - "null"
+        courses:
+          description: The courses that count for a chart or category rule, of `Easy`, `Normal`, `Hard`, `Oni` and `Edit`, from the lowest; empty for any course.
+          items:
+            type: string
+          type: array
         dan:
           description: A `dan_clear` rule's course by name; null otherwise.
           oneOf:
@@ -3232,7 +3232,7 @@ components:
             - don_item
           type: string
         kind:
-          description: '`chart_clear`: clear `chartId` of `source` on `course` or higher with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.'
+          description: '`chart_clear`: clear `chartId` of `source` on one of `courses` with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.'
           enum:
             - chart_clear
             - category_clear
@@ -3274,7 +3274,7 @@ components:
         - source
         - chartId
         - danId
-        - course
+        - courses
         - clear
         - count
         - series

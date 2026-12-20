@@ -29,7 +29,7 @@ const rule = (fields: Partial<RewardRule>): RewardRule => ({
   danId: null,
   dan: null,
   category: null,
-  course: null,
+  courses: [],
   clear: null,
   count: null,
   series: null,
@@ -54,13 +54,28 @@ describe('reward rules in words', () => {
             titleTranslations: { zh: '埼玉2000' },
             gone: false,
           },
-          course: 'Oni',
+          courses: ['Oni'],
           clear: 2,
         }),
         t,
         'zh-Hans',
       ),
-    ).toBe('全连官方曲源的《埼玉2000》（魔王及以上）')
+    ).toBe('全连官方曲源的《埼玉2000》（魔王）')
+    // The courses it names, any one of them; none is any course and is not said.
+    expect(
+      ruleText(
+        rule({
+          kind: 'category_clear',
+          source: 'official',
+          category: 'namco',
+          clear: 1,
+          count: 3,
+          courses: ['Hard', 'Oni', 'Edit'],
+        }),
+        t,
+        'zh-Hans',
+      ),
+    ).toBe('通关官方曲源「南梦宫原创」分类的 3 首歌曲（困难、魔王或里魔王）')
     expect(
       ruleText(
         rule({ kind: 'category_clear', source: 'official', category: 'namco', clear: 1 }),

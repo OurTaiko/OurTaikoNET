@@ -257,7 +257,8 @@ export type RewardRule = {
     gone: boolean
   } | null
   category: string | null
-  course: Course | null
+  /** The courses that count for a chart or category rule, from the lowest; none: any course. */
+  courses: Course[]
   // The lowest crown that counts: 1 cleared, 2 full combo, 3 all good. For dan_clear, the lowest
   // verdict: 1–3 red, 4–6 gold, each a pass, with full combo, with all good.
   clear: number | null
@@ -347,7 +348,8 @@ export type RuleCondition = {
   chartId?: string
   danId?: string
   category?: string
-  course?: string
+  /** The courses that count; left out, none or all five: any course. */
+  courses?: string[] | null
   clear?: number
   count?: number
   series?: string

@@ -204,6 +204,11 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE net.users DROP COLUMN nickname, DROP COLUMN avatar_url, DROP COLUMN profile_checked_at`); err != nil {
 		t.Fatal(err)
 	}
+	// A database that far behind still has the rules' lowest course, which the changes before
+	// 0053 name and 0053 takes away.
+	if _, err := pool.Exec(ctx, `ALTER TABLE net.reward_rules ADD COLUMN course text`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>1`); err != nil {
 		t.Fatal(err)
 	}
@@ -221,6 +226,9 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	}
 	if version != SchemaVersion || SchemaVersion < 2 || columns != 3 {
 		t.Fatal(version, SchemaVersion, columns)
+	}
+	if !ruleCourseIsGone(t, pool) {
+		t.Fatal("the rules' lowest course is still there")
 	}
 }
 
@@ -253,12 +261,81 @@ func TestViewsOfExcludedNetworksAreDeleted(t *testing.T) {
 	}
 }
 
+// 0053 keeps the courses that count for a rule one by one, where a rule named the lowest: the
+// rules made before mean what they did (a course and every higher one; from Easy, any course),
+// two that now say the same are one, and the conditions earlier grants keep follow.
+func TestRulesOfALowestCourseKeepTheirMeaning(t *testing.T) {
+	ctx := context.Background()
+	pool, url := netdbtest.NewURL(t, "fanmade")
+	// The table as it was.
+	if _, err := pool.Exec(ctx, `DROP INDEX net.reward_rules_once;
+ALTER TABLE net.reward_rules DROP CONSTRAINT reward_rules_shape, DROP COLUMN course_flags,
+ ADD COLUMN course text CHECK (course IN ('Easy','Normal','Hard','Oni','Edit'));
+CREATE UNIQUE INDEX reward_rules_once ON net.reward_rules
+ (item, title_id, don_part, don_item, kind, source, chart_id, dan_id, category_flag, course, clear, count, series, stage) NULLS NOT DISTINCT;
+DELETE FROM net.schema_migrations WHERE version>=53;
+INSERT INTO net.titles(id,name,style,visibility) VALUES('t','T','wood','public');
+INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,category_flag,course,clear,count) VALUES
+ ('title','t','chart_clear','fanmade','c',NULL,NULL,1,NULL),
+ ('title','t','chart_clear','fanmade','c',NULL,'Easy',1,NULL),
+ ('title','t','chart_clear','fanmade','c',NULL,'Oni',1,NULL),
+ ('title','t','chart_clear','fanmade','c',NULL,'Edit',1,NULL),
+ ('title','t','category_clear','official',NULL,1,'Normal',2,5),
+ ('title','t','category_clear','official',NULL,1,'Easy',2,5),
+ ('title','t','site_login',NULL,NULL,NULL,NULL,NULL,NULL);
+INSERT INTO net.reward_grants(created_by,audience,audience_detail,items,given,players) VALUES
+ ('m','condition','{"condition":{"kind":"chart_clear","source":"fanmade","chartId":"c","course":"Hard","clear":1,"count":null}}','[{"kind":"title","titleId":"t"}]','[0]',0),
+ ('m','condition','{"condition":{"kind":"chart_clear","source":"fanmade","chartId":"c","course":"Easy","clear":1}}','[{"kind":"title","titleId":"t"}]','[0]',0),
+ ('m','condition','{"condition":{"kind":"site_login","course":null}}','[{"kind":"title","titleId":"t"}]','[0]',0),
+ ('m','holders','{"item":{"kind":"title","titleId":"t"}}','[{"kind":"title","titleId":"t"}]','[0]',0),
+ ('m','everyone','{}','[{"kind":"title","titleId":"t"}]','[0]',0)`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	var rules, grants string
+	if err := pool.QueryRow(ctx, `SELECT (SELECT string_agg(kind || '=' || COALESCE(course_flags::text, 'any'), ' ' ORDER BY id) FROM net.reward_rules),
+ (SELECT string_agg(audience_detail::text, ' ' ORDER BY id) FROM net.reward_grants)`).Scan(&rules, &grants); err != nil {
+		t.Fatal(err)
+	}
+	// Oni or higher is Oni and Edit (8+16), Normal or higher all but Easy (30).
+	if rules != "chart_clear=any chart_clear=24 chart_clear=16 category_clear=30 category_clear=any site_login=any" || !ruleCourseIsGone(t, pool) {
+		t.Fatalf("rules %q, the lowest course gone %v", rules, ruleCourseIsGone(t, pool))
+	}
+	if want := `{"condition": {"kind": "chart_clear", "clear": 1, "count": null, "source": "fanmade", "chartId": "c", "courses": ["Hard", "Oni", "Edit"]}}` +
+		` {"condition": {"kind": "chart_clear", "clear": 1, "source": "fanmade", "chartId": "c", "courses": []}}` +
+		` {"condition": {"kind": "site_login", "courses": []}}` +
+		` {"item": {"kind": "title", "titleId": "t"}} {}`; grants != want {
+		t.Fatalf("grants %s", grants)
+	}
+	// The same rule is still made once, by its courses.
+	if _, err := pool.Exec(ctx, `INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,clear,course_flags) VALUES('title','t','chart_clear','fanmade','c',1,24)`); err == nil || !strings.Contains(err.Error(), "reward_rules_once") {
+		t.Fatal(err)
+	}
+}
+
+// ruleCourseIsGone says whether net.reward_rules is without the lowest course 0053 took away.
+func ruleCourseIsGone(t *testing.T, pool *pgxpool.Pool) bool {
+	t.Helper()
+	var there bool
+	if err := pool.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM information_schema.columns
+ WHERE table_schema='net' AND table_name='reward_rules' AND column_name='course')`).Scan(&there); err != nil {
+		t.Fatal(err)
+	}
+	return !there
+}
+
 // 0018 keeps which of the site's addresses a view was seen at: the views made before the second
 // address opened were all seen at net.ourtaiko.org; of the later ones it is not known.
 func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
 	ctx := context.Background()
 	pool, url := netdbtest.NewURL(t, "fanmade")
-	if _, err := pool.Exec(ctx, `ALTER TABLE net.visit_views DROP COLUMN site`); err != nil {
+	// As it was then: no site on a view yet, and the rules' lowest course still there (the
+	// changes before 0053 name it, and 0053 takes it away).
+	if _, err := pool.Exec(ctx, `ALTER TABLE net.visit_views DROP COLUMN site; ALTER TABLE net.reward_rules ADD COLUMN course text`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>=18`); err != nil {
