@@ -16,6 +16,7 @@ import {
   loadSet,
   plateSpecs,
   plateState,
+  plateTextRow,
   rankPicture,
   textLift,
   titleRoom,
@@ -25,7 +26,12 @@ import {
   type PlateRow,
   type TitleLayers,
 } from '../nameplate-layers'
-import { usePlateCanvas, type DrawLayer, type PlateFrame } from '../nameplate-renderer'
+import {
+  readDrawLayers,
+  usePlateCanvas,
+  type DrawLayer,
+  type PlateFrame,
+} from '../nameplate-renderer'
 
 type ArtKey =
   | 'shadow'
@@ -215,21 +221,7 @@ function useLayers(set: NameplateSet | null, parts: LayerSpec[][]): DrawLayer[][
     if (!set) return
     let current = true
     const wanted = JSON.parse(key) as LayerSpec[][]
-    const read = (part: LayerSpec[]) =>
-      Promise.all(
-        part.map((spec) =>
-          loadItem(set, spec.id).then(
-            (item): DrawLayer | null => {
-              const clip =
-                item.file.clips.find((c) => c.name === (spec.clip ?? 'idle')) ??
-                (spec.clip ? undefined : item.file.clips[0])
-              return clip ? { ...item, clip, mask: spec.mask, cut: spec.cut } : null
-            },
-            (): DrawLayer | null => null,
-          ),
-        ),
-      ).then((got) => got.filter((l): l is DrawLayer => l !== null))
-    void Promise.all(wanted.map(read)).then((got) => {
+    void Promise.all(wanted.map((part) => readDrawLayers(set, part))).then((got) => {
       if (current) setLayers({ key, layers: got })
     })
     return () => {
@@ -357,9 +349,6 @@ export function TitleBandArt({
 
 // The part of the 408x96 canvas the plate covers (x 42..371, y 10..91).
 const VIEW = { x: 42, y: 10, w: 329, h: 81 }
-/** Where NameplateArt's box is in the game's 408x96 plate canvas, for whoever lays it into one. */
-export const plateView = VIEW
-export const plateCanvas = { w: 408, h: 96 }
 const place = (x: number, y: number, w: number, h: number): CSSProperties => ({
   left: `${((x - VIEW.x) / VIEW.w) * 100}%`,
   top: `${((y - VIEW.y) / VIEW.h) * 100}%`,
@@ -368,6 +357,8 @@ const place = (x: number, y: number, w: number, h: number): CSSProperties => ({
 })
 // The canvases of a whole plate: the plate and the room above and below it.
 const PLATE_FRAME: PlateFrame = [0, -OVER, 408, 96 + OVER]
+/** What of the game's 408x96 plate canvas a whole plate's pictures cover, room around it included. */
+export const plateFrame: Readonly<PlateFrame> = PLATE_FRAME
 const plateStyle = place(0, -OVER, 408, 96 + 2 * OVER)
 // Font sizes in canvas pixels, scaled with the plate (its width is VIEW.w canvas pixels).
 const px = (n: number) => `${(n / VIEW.w) * 100}cqw`
@@ -400,13 +391,7 @@ export function NameplateArt({ name, title, dan, side = 1, className }: Nameplat
   }, [set, rows, look, side, dan])
   const drawn = useLayers(set, specs)
   // Before the catalog is read the text still goes where the plate puts it.
-  const text = (role: 'text_title' | 'text_name') =>
-    rows?.find((row) => row.role === role) ??
-    (role === 'text_title'
-      ? { role, x: 226.5, y: 34.5, width: 215, size: 22, stroke: 0 }
-      : !title && !dan
-        ? { role, x: 226, y: 53, width: 190, size: 30, stroke: 3 }
-        : { role, x: dan ? 261 : 226, y: 67.5, width: 190, size: 24, stroke: 3 })
+  const text = (role: 'text_title' | 'text_name') => plateTextRow(rows, role, !!title, !!dan)
   const box = (row: PlateRow): CSSProperties => {
     const size = row.size ?? 24
     const y = (row.y ?? 0) - textLift(size)

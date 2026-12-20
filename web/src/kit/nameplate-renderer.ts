@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, type RefObject } from 'react'
+import { useEffect, type RefObject } from 'react'
 import { otanimMesh, type OtanimClip } from './don3d/otanim'
-import type { LayerItem } from './nameplate-layers'
+import { loadItem, type LayerItem, type LayerSpec, type NameplateSet } from './nameplate-layers'
 
 // Every layered nameplate on a page is drawn by one WebGL context (a page may hold many plates,
 // and a browser allows only a few contexts) into its own 2D canvas, on one animation clock: a
 // plate out of sight is not drawn, and a still one is drawn once. The game draws the same files
-// the same way (OtanimView): premultiplied, additive parts added, back to front.
+// the same way (OtanimView): premultiplied, additive parts added, back to front. The plate on the
+// chart player's lane (lane-plate.ts) is drawn by the same context, when the player says.
 
 /** One picture of a plate, back to front. */
 export type DrawLayer = LayerItem & {
@@ -16,12 +17,6 @@ export type DrawLayer = LayerItem & {
   // Cut to the shape the last mask wrote.
   cut?: boolean
 }
-
-/**
- * Somebody else's clock for the plates under it, in seconds, in place of the page's own time: the
- * plate on the chart player's lane goes by the chart's, and stands still while the player does.
- */
-export const PlateClock = createContext<(() => number) | null>(null)
 
 /** What a canvas shows of the plate: [x0, y0, x1, y1] in plate pixels from its top left. */
 export type PlateFrame = [number, number, number, number]
@@ -199,6 +194,42 @@ class PlateRenderer {
   }
 }
 
+/**
+ * The pictures of `part` read, each with the clip it plays; one that cannot be read, or has no
+ * such clip, is left out.
+ */
+export function readDrawLayers(set: NameplateSet, part: LayerSpec[]): Promise<DrawLayer[]> {
+  return Promise.all(
+    part.map((spec) =>
+      loadItem(set, spec.id).then(
+        (item): DrawLayer | null => {
+          const clip =
+            item.file.clips.find((c) => c.name === (spec.clip ?? 'idle')) ??
+            (spec.clip ? undefined : item.file.clips[0])
+          return clip ? { ...item, clip, mask: spec.mask, cut: spec.cut } : null
+        },
+        (): DrawLayer | null => null,
+      ),
+    ),
+  ).then((got) => got.filter((l): l is DrawLayer => l !== null))
+}
+
+/**
+ * Draws `layers` as they are `seconds` into their clips into `target` (a 2D canvas, cleared
+ * first), which shows `frame` of the plate. False where there is no WebGL 2 to draw them with.
+ */
+export function drawPlateLayers(
+  target: HTMLCanvasElement,
+  layers: DrawLayer[],
+  seconds: number,
+  frame: PlateFrame,
+): boolean {
+  const draw = sharedRenderer()
+  if (!draw) return false
+  draw.draw(target, layers, seconds, frame)
+  return true
+}
+
 let renderer: PlateRenderer | null | undefined
 function sharedRenderer(): PlateRenderer | null {
   if (renderer === undefined) {
@@ -219,17 +250,16 @@ type Entry = {
   since: number
   visible: boolean
   drawn: boolean
-  // The clock the plate goes by instead of the page's, and the time it was last drawn at.
-  clock: (() => number) | null
-  at: number
 }
 
 const entries = new Set<Entry>()
 let request = 0
 
-// Whether a list of layers moves at all: a still plate is drawn once.
-const animated = (layers: DrawLayer[]) => layers.some((layer) => layer.clip.frames.length > 1)
-const still = () =>
+/** Whether a list of layers moves at all: a still plate is drawn once. */
+export const animated = (layers: DrawLayer[]) =>
+  layers.some((layer) => layer.clip.frames.length > 1)
+/** The visitor would rather nothing moved: plates are drawn as at their start. */
+export const still = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function tick(now: number) {
@@ -241,16 +271,6 @@ function tick(now: number) {
     if (!entry.visible || entry.canvas.width === 0 || entry.canvas.height === 0) continue
     const moves = animated(entry.layers) && !still()
     if (entry.drawn && !moves) continue
-    if (entry.clock && moves) {
-      // Asked every frame, drawn only when its clock has moved.
-      again = true
-      const at = entry.clock()
-      if (entry.drawn && at === entry.at) continue
-      draw.draw(entry.canvas, entry.layers, at, entry.frame)
-      entry.at = at
-      entry.drawn = true
-      continue
-    }
     draw.draw(entry.canvas, entry.layers, moves ? (now - entry.since) / 1000 : 0, entry.frame)
     entry.drawn = true
     again ||= moves
@@ -283,8 +303,7 @@ function watch(entry: Entry) {
 
 /**
  * Draws `layers` (null while they load) into the canvas, its size following the element's, on
- * the shared clock: each plate's clips start together when its layers are first shown. Under a
- * PlateClock they go by that clock instead.
+ * the shared clock: each plate's clips start together when its layers are first shown.
  */
 export function usePlateCanvas(
   canvas: RefObject<HTMLCanvasElement | null>,
@@ -292,7 +311,6 @@ export function usePlateCanvas(
   frame: PlateFrame,
 ) {
   const [x0, y0, x1, y1] = frame
-  const clock = useContext(PlateClock)
   useEffect(() => {
     const element = canvas.current
     if (!element || !layers) return
@@ -308,8 +326,6 @@ export function usePlateCanvas(
       since: performance.now(),
       visible: false,
       drawn: false,
-      clock,
-      at: 0,
     }
     const fit = () => {
       const ratio = Math.min(globalThis.devicePixelRatio || 1, 2)
@@ -332,5 +348,5 @@ export function usePlateCanvas(
       observer?.unobserve(element)
       entries.delete(entry)
     }
-  }, [canvas, layers, x0, y0, x1, y1, clock])
+  }, [canvas, layers, x0, y0, x1, y1])
 }

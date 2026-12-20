@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Controls, Player, donFrame, wordsFor } from 'otview'
@@ -7,7 +6,7 @@ import 'otview/style.css'
 import type { ChartBase, ScoreReplay } from './api/types'
 import { Button } from './components/ui/button'
 import { playerAssets, playerFonts, playerStageRoots } from './chart-player-assets'
-import { LanePlate } from './chart-player-plate'
+import { useLanePlate } from './chart-player-plate'
 import { slotFromKey } from './courses'
 import type { DonLook } from './don3d/catalog'
 import { readDonCatalog } from './don3d/catalog-request'
@@ -26,7 +25,9 @@ import { useSession } from './session'
 // The player has no Don of its own: this page makes one with the site's renderer and hands it
 // over. It wears what the player of a recording chose, else what the visitor did, else nothing
 // chosen; the player says what it does, in time with the chart. The nameplate on the lane is the
-// site's too, of the same person: a recording's player, else the visitor; nobody, no plate.
+// site's too, of the same person: a recording's player, else the visitor; nobody, no plate. Both
+// are drawn into canvases the player shows in its picture, so a video the player makes of the
+// play (its controls' settings) has them.
 
 // The Don of somebody who has chosen nothing (the game's DonLook.Default).
 const plainLook: DonLook = {
@@ -79,6 +80,8 @@ export default function ChartPlayer({
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<PlayerReplayResult | null>(null)
+  // The site's type, as the page around the player is written in: the lane's words and the plate's.
+  const [family, setFamily] = useState('')
   const chartId = chart.id
   const replayData = replay ? JSON.stringify(replay.replay) : ''
 
@@ -93,10 +96,10 @@ export default function ChartPlayer({
     let gone = false
     let player: Player | null = null
     setError('')
+    const fonts = playerFonts(parent)
+    setFamily(fonts.title)
     void playerStageRoots()
-      .then((stageRoot) =>
-        Player.create(host, { assets: playerAssets(), stageRoot, fonts: playerFonts(parent) }),
-      )
+      .then((stageRoot) => Player.create(host, { assets: playerAssets(), stageRoot, fonts }))
       .then((created) => {
         if (gone) return created.destroy()
         player = created
@@ -203,24 +206,18 @@ export default function ChartPlayer({
     }
   }, [player, catalog, lookKey])
 
-  // The nameplate, in an element of this page's that the player lays on its lane.
+  // The nameplate, drawn by this page into a canvas that the player shows on its lane.
   const plateOwner = replay
     ? { id: replay.score.userId, name: replay.nickname }
     : user
       ? { id: user.id, name: user.nickname }
       : null
-  const plateId = plateOwner?.id ?? ''
-  const [plateHost] = useState(() => document.createElement('div'))
+  const plate = useLanePlate(plateOwner?.id ?? '', plateOwner?.name ?? '', family)
   useEffect(() => {
-    if (!player || !plateId) return
-    player.setNameplate(plateHost)
+    if (!player || !plate) return
+    player.setNameplate(plate)
     return () => player.setNameplate(null)
-  }, [player, plateHost, plateId])
-  // Seconds of the chart played, for what moves on the plate.
-  const plateClock = useCallback(
-    () => (player ? Math.max(0, player.time - player.begin) : 0),
-    [player],
-  )
+  }, [player, plate])
 
   return (
     <section className="space-y-4" aria-label={t('messages.chartPreview')}>
@@ -247,11 +244,6 @@ export default function ChartPlayer({
         className="relative aspect-video w-full overflow-hidden rounded-xl border bg-black"
         data-testid="chart-player"
       />
-      {plateOwner?.id &&
-        createPortal(
-          <LanePlate userId={plateOwner.id} name={plateOwner.name} clock={plateClock} />,
-          plateHost,
-        )}
       {replay && result && <ReplaySummary replay={replay} result={result} locale={locale} />}
     </section>
   )

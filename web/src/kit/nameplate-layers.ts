@@ -251,6 +251,26 @@ export function textLift(size: number): number {
   return size === 22 ? 2.5 : size === 24 ? 3 : size === 30 ? 7 : 0
 }
 
+/**
+ * Where a plate's title or name is written: the layout's text box, or before the set is read
+ * (`rows` null) where the plate puts it.
+ */
+export function plateTextRow(
+  rows: PlateRow[] | null,
+  role: 'text_title' | 'text_name',
+  hasTitle: boolean,
+  hasDan: boolean,
+): PlateRow {
+  return (
+    rows?.find((row) => row.role === role) ??
+    (role === 'text_title'
+      ? { role, x: 226.5, y: 34.5, width: 215, size: 22, stroke: 0 }
+      : !hasTitle && !hasDan
+        ? { role, x: 226, y: 53, width: 190, size: 30, stroke: 3 }
+        : { role, x: hasDan ? 261 : 226, y: 67.5, width: 190, size: 24, stroke: 3 })
+  )
+}
+
 /** A picture of a plate before it is read: an item of the set and the clip of it to play. */
 export type LayerSpec = { id: string; clip?: string; mask?: boolean; cut?: boolean }
 
