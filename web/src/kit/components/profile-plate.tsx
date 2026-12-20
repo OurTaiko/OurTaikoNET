@@ -45,7 +45,8 @@ async function flush() {
   }
 }
 
-function plateOf(id: string): Promise<Plate | null> {
+/** What a player wears, asked for together with the other plates on the page; null for none. */
+export function plateOf(id: string): Promise<Plate | null> {
   let plate = plates.get(id)
   if (!plate) {
     plate = new Promise((resolve) => {

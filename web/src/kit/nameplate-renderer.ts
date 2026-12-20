@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { createContext, useContext, useEffect, type RefObject } from 'react'
 import { otanimMesh, type OtanimClip } from './don3d/otanim'
 import type { LayerItem } from './nameplate-layers'
 
@@ -16,6 +16,12 @@ export type DrawLayer = LayerItem & {
   // Cut to the shape the last mask wrote.
   cut?: boolean
 }
+
+/**
+ * Somebody else's clock for the plates under it, in seconds, in place of the page's own time: the
+ * plate on the chart player's lane goes by the chart's, and stands still while the player does.
+ */
+export const PlateClock = createContext<(() => number) | null>(null)
 
 /** What a canvas shows of the plate: [x0, y0, x1, y1] in plate pixels from its top left. */
 export type PlateFrame = [number, number, number, number]
@@ -213,6 +219,9 @@ type Entry = {
   since: number
   visible: boolean
   drawn: boolean
+  // The clock the plate goes by instead of the page's, and the time it was last drawn at.
+  clock: (() => number) | null
+  at: number
 }
 
 const entries = new Set<Entry>()
@@ -232,6 +241,16 @@ function tick(now: number) {
     if (!entry.visible || entry.canvas.width === 0 || entry.canvas.height === 0) continue
     const moves = animated(entry.layers) && !still()
     if (entry.drawn && !moves) continue
+    if (entry.clock && moves) {
+      // Asked every frame, drawn only when its clock has moved.
+      again = true
+      const at = entry.clock()
+      if (entry.drawn && at === entry.at) continue
+      draw.draw(entry.canvas, entry.layers, at, entry.frame)
+      entry.at = at
+      entry.drawn = true
+      continue
+    }
     draw.draw(entry.canvas, entry.layers, moves ? (now - entry.since) / 1000 : 0, entry.frame)
     entry.drawn = true
     again ||= moves
@@ -264,7 +283,8 @@ function watch(entry: Entry) {
 
 /**
  * Draws `layers` (null while they load) into the canvas, its size following the element's, on
- * the shared clock: each plate's clips start together when its layers are first shown.
+ * the shared clock: each plate's clips start together when its layers are first shown. Under a
+ * PlateClock they go by that clock instead.
  */
 export function usePlateCanvas(
   canvas: RefObject<HTMLCanvasElement | null>,
@@ -272,6 +292,7 @@ export function usePlateCanvas(
   frame: PlateFrame,
 ) {
   const [x0, y0, x1, y1] = frame
+  const clock = useContext(PlateClock)
   useEffect(() => {
     const element = canvas.current
     if (!element || !layers) return
@@ -287,6 +308,8 @@ export function usePlateCanvas(
       since: performance.now(),
       visible: false,
       drawn: false,
+      clock,
+      at: 0,
     }
     const fit = () => {
       const ratio = Math.min(globalThis.devicePixelRatio || 1, 2)
@@ -309,5 +332,5 @@ export function usePlateCanvas(
       observer?.unobserve(element)
       entries.delete(entry)
     }
-  }, [canvas, layers, x0, y0, x1, y1])
+  }, [canvas, layers, x0, y0, x1, y1, clock])
 }

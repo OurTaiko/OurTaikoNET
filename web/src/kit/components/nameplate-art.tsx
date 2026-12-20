@@ -357,6 +357,9 @@ export function TitleBandArt({
 
 // The part of the 408x96 canvas the plate covers (x 42..371, y 10..91).
 const VIEW = { x: 42, y: 10, w: 329, h: 81 }
+/** Where NameplateArt's box is in the game's 408x96 plate canvas, for whoever lays it into one. */
+export const plateView = VIEW
+export const plateCanvas = { w: 408, h: 96 }
 const place = (x: number, y: number, w: number, h: number): CSSProperties => ({
   left: `${((x - VIEW.x) / VIEW.w) * 100}%`,
   top: `${((y - VIEW.y) / VIEW.h) * 100}%`,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Controls, Player, donFrame, wordsFor } from 'otview'
@@ -6,6 +7,7 @@ import 'otview/style.css'
 import type { ChartBase, ScoreReplay } from './api/types'
 import { Button } from './components/ui/button'
 import { playerAssets, playerFonts, playerStageRoots } from './chart-player-assets'
+import { LanePlate } from './chart-player-plate'
 import { slotFromKey } from './courses'
 import type { DonLook } from './don3d/catalog'
 import { readDonCatalog } from './don3d/catalog-request'
@@ -23,7 +25,8 @@ import { useSession } from './session'
 //
 // The player has no Don of its own: this page makes one with the site's renderer and hands it
 // over. It wears what the player of a recording chose, else what the visitor did, else nothing
-// chosen; the player says what it does, in time with the chart.
+// chosen; the player says what it does, in time with the chart. The nameplate on the lane is the
+// site's too, of the same person: a recording's player, else the visitor; nobody, no plate.
 
 // The Don of somebody who has chosen nothing (the game's DonLook.Default).
 const plainLook: DonLook = {
@@ -200,6 +203,25 @@ export default function ChartPlayer({
     }
   }, [player, catalog, lookKey])
 
+  // The nameplate, in an element of this page's that the player lays on its lane.
+  const plateOwner = replay
+    ? { id: replay.score.userId, name: replay.nickname }
+    : user
+      ? { id: user.id, name: user.nickname }
+      : null
+  const plateId = plateOwner?.id ?? ''
+  const [plateHost] = useState(() => document.createElement('div'))
+  useEffect(() => {
+    if (!player || !plateId) return
+    player.setNameplate(plateHost)
+    return () => player.setNameplate(null)
+  }, [player, plateHost, plateId])
+  // Seconds of the chart played, for what moves on the plate.
+  const plateClock = useCallback(
+    () => (player ? Math.max(0, player.time - player.begin) : 0),
+    [player],
+  )
+
   return (
     <section className="space-y-4" aria-label={t('messages.chartPreview')}>
       {replay && (
@@ -225,6 +247,11 @@ export default function ChartPlayer({
         className="relative aspect-video w-full overflow-hidden rounded-xl border bg-black"
         data-testid="chart-player"
       />
+      {plateOwner?.id &&
+        createPortal(
+          <LanePlate userId={plateOwner.id} name={plateOwner.name} clock={plateClock} />,
+          plateHost,
+        )}
       {replay && result && <ReplaySummary replay={replay} result={result} locale={locale} />}
     </section>
   )
