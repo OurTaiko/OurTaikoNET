@@ -5,12 +5,8 @@ import { askSource, type FileRoot } from './distribution'
 // Its skin comes with the package as files, which this site serves itself under
 // assets/otview/<version>/ (vite.config.ts copies them into a build and names the folder).
 //
-// The stage behind the lane is the game's, already published for it and for pages like this one
-// under the distribution root (the game's Tools/stage-publish): an index.json and the .otanim
-// files it names.
-//
-// Its fonts are the page's: what is written over the lane is written in the site's own font.
-export const stageFilesPath = 'stage/otanim/'
+// OTView resolves its own files relative to the visitor's distribution roots.
+// Fonts come from the page.
 
 /** Where the player fetches its skin from; ends with a slash. */
 export function playerAssets(): string {
@@ -21,16 +17,14 @@ export function playerAssets(): string {
   return new URL(import.meta.env.BASE_URL + path, location.href).href
 }
 
-/** The stage's folders, this visitor's root first and the canonical one behind it. */
-export function stageRootsOf(source: FileRoot): string[] {
-  return [...new Set([source.baseUrl, source.canonicalBaseUrl])].map(
-    (root) => root + stageFilesPath,
-  )
+/** This visitor's distribution root first, then the canonical one. */
+export function distributionRootsOf(source: FileRoot): string[] {
+  return [...new Set([source.baseUrl, source.canonicalBaseUrl])]
 }
 
 /** Where the player reads the stage from: a mirror that lacks a file is passed over. */
-export async function playerStageRoots(): Promise<string[]> {
-  return stageRootsOf(await askSource())
+export async function playerDistributionRoots(): Promise<string[]> {
+  return distributionRootsOf(await askSource())
 }
 
 /** The site's font, as the element is written in it, for the song's name and the numbers. */

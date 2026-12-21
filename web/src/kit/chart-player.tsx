@@ -5,7 +5,7 @@ import { Controls, Player, donFrame, wordsFor } from 'otview'
 import 'otview/style.css'
 import type { ChartBase, ScoreReplay } from './api/types'
 import { Button } from './components/ui/button'
-import { playerAssets, playerFonts, playerStageRoots } from './chart-player-assets'
+import { playerAssets, playerFonts, playerDistributionRoots } from './chart-player-assets'
 import { useLanePlate } from './chart-player-plate'
 import { slotFromKey } from './courses'
 import type { DonLook } from './don3d/catalog'
@@ -98,8 +98,10 @@ export default function ChartPlayer({
     setError('')
     const fonts = playerFonts(parent)
     setFamily(fonts.title)
-    void playerStageRoots()
-      .then((stageRoot) => Player.create(host, { assets: playerAssets(), stageRoot, fonts }))
+    void playerDistributionRoots()
+      .then((distributionRoot) =>
+        Player.create(host, { assets: playerAssets(), distributionRoot, fonts }),
+      )
       .then((created) => {
         if (gone) return created.destroy()
         player = created
