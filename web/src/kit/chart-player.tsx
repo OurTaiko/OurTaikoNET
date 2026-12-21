@@ -100,7 +100,13 @@ export default function ChartPlayer({
     setFamily(fonts.title)
     void playerDistributionRoots()
       .then((distributionRoot) =>
-        Player.create(host, { assets: playerAssets(), distributionRoot, fonts }),
+        Player.create(host, {
+          assets: playerAssets(),
+          distributionRoot,
+          fonts,
+          // The person who strikes a recorded play: fetched when a recording first shows them.
+          hands: async () => (await import('otview/hands')).createHands({ assets: playerAssets() }),
+        }),
       )
       .then((created) => {
         if (gone) return created.destroy()

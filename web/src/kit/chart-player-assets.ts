@@ -2,13 +2,13 @@ import { askSource, type FileRoot } from './distribution'
 
 // The chart player (the `otview` package) draws with three things it is given.
 //
-// Its skin comes with the package as files, which this site serves itself under
+// Its skin and its virtual hands come with the package as files, which this site serves itself under
 // assets/otview/<version>/ (vite.config.ts copies them into a build and names the folder).
 //
 // OTView resolves its own files relative to the visitor's distribution roots.
 // Fonts come from the page.
 
-/** Where the player fetches its skin from; ends with a slash. */
+/** Where the player fetches its skin and its virtual hands from; ends with a slash. */
 export function playerAssets(): string {
   // A developer's own copy, from somewhere else (an OTView checkout's dev server has /assets/).
   const own = import.meta.env.VITE_OTVIEW_ASSETS as string | undefined
