@@ -5,9 +5,7 @@
 *.log
 deploy
 web
-# Kept for the test stage: internal/site's tests check its copies of the website's words.
+# Kept for the test stage: Go tests check the server's copies of the website's words
+# (internal/site, internal/songs/httpapi).
 !web/index.html
-!web/src/kit/locales/zh-Hans.json
-!web/src/sources/fanmade/locales/zh-Hans.json
-!web/src/sources/official/locales/zh-Hans.json
-!web/src/players/locales/zh-Hans.json
+!web/src/**/locales/*.json
