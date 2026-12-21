@@ -143,8 +143,8 @@ importers:
         specifier: ^3.1.4
         version: 3.1.4
       otview:
-        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.8.0/otview-0.8.0.tgz
-        version: https://github.com/OurTaiko/OTView/releases/download/v0.8.0/otview-0.8.0.tgz
+        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.9.0/otview-0.9.0.tgz
+        version: https://github.com/OurTaiko/OTView/releases/download/v0.9.0/otview-0.9.0.tgz(three@0.186.1)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -2344,9 +2344,14 @@ packages:
     resolution: {integrity: sha512-weP+BZ8MVNnlCm8c0Qdc1WSWq4Qn7I+9CJGm7Qali6g44e/PUzbjNqJX5NJ9ljlNMosfJvg1fKEGILklK9cwnw==}
     engines: {node: '>=18'}
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.8.0/otview-0.8.0.tgz:
-    resolution: {integrity: sha512-94yQWKxejG3DLyOl+FdvIvfpVEZYxgnnwpdimyW0FlThjp8+6CTB3Evh+1+3pfcH3W+VnG4R3SU1kb9NS3BcAA==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.8.0/otview-0.8.0.tgz}
-    version: 0.8.0
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.9.0/otview-0.9.0.tgz:
+    resolution: {integrity: sha512-55KRSsrlynOf/qK0HCmxlkZWps0t0p2JzJk1xz/CYukdz0FOYWbTBuSZJDDw1zkEYHa0rYC7JOdHbfiSJUdbtw==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.9.0/otview-0.9.0.tgz}
+    version: 0.9.0
+    peerDependencies:
+      three: '>=0.186.0'
+    peerDependenciesMeta:
+      three:
+        optional: true
 
   p-limit@2.3.0:
     resolution: {integrity: sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==}
@@ -5122,10 +5127,12 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.8.0/otview-0.8.0.tgz:
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.9.0/otview-0.9.0.tgz(three@0.186.1):
     dependencies:
       mediabunny: 1.66.8
       pixi.js: 8.24.0
+    optionalDependencies:
+      three: 0.186.1
 
   p-limit@2.3.0:
     dependencies:
