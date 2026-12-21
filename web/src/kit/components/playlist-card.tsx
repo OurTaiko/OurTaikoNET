@@ -9,7 +9,7 @@ import { Skeleton } from './ui/skeleton'
 import { UserAvatar } from './user-avatar'
 import { useCardCover } from './card-cover'
 
-const systemIds = ['liked', 'popular', 'acclaimed', 'daily'] as const
+const systemIds = ['liked', 'following', 'popular', 'acclaimed', 'daily'] as const
 export const emptyStateClassName =
   'flex flex-col items-center justify-center gap-4 rounded-[28px] bg-muted px-6 py-16 text-center [&>p]:max-w-lg [&>p]:text-muted-foreground'
 // The server names system playlists in English; show them in the page language.

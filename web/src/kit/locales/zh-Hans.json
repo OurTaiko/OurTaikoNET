@@ -736,6 +736,10 @@
         "name": "我赞过的",
         "description": "你点过赞的歌曲，最近的排在前面。"
       },
+      "following": {
+        "name": "关注谱师的新作",
+        "description": "你关注的谱师最近发布的 20 首歌曲。"
+      },
       "acclaimed": {
         "name": "近期好评",
         "description": "最近 30 天上传的歌曲中获赞最多的 20 首。"

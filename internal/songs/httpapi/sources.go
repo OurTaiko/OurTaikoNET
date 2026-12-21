@@ -24,7 +24,7 @@ var Fanmade = &Source{
 		{16384, Category{ID: "kids", Title: "Kids", Genre: "CHILDREN"}},
 	},
 	CategoryIDsSorted:  true,
-	PlaylistCategories: map[string]string{"liked": "pop", "popular": "game", "acclaimed": "classics", "daily": "variety"},
+	PlaylistCategories: map[string]string{"liked": "pop", "following": "vocaloid", "popular": "game", "acclaimed": "classics", "daily": "variety"},
 	// Deep blue.
 	GenreFrame: 10,
 }
@@ -47,7 +47,7 @@ var Official = &Source{
 		{0x40, Category{ID: "kids", Title: "Kids", Genre: "どうよう"}},
 		{0x80, Category{ID: "classics", Title: "Classics", Genre: "クラシック"}},
 	},
-	PlaylistCategories: map[string]string{"liked": "pop", "popular": "game", "acclaimed": "classics", "daily": "variety"},
+	PlaylistCategories: map[string]string{"liked": "pop", "following": "vocaloid", "popular": "game", "acclaimed": "classics", "daily": "variety"},
 	// Orange.
 	GenreFrame: 4,
 }

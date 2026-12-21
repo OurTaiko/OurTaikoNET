@@ -78,6 +78,8 @@ var headWords = map[string]string{
 	"playlists.system.daily.description":     "每天随机抽取的 10 首歌曲。",
 	"playlists.system.liked.name":            "我赞过的",
 	"playlists.system.liked.description":     "你点过赞的歌曲，最近的排在前面。",
+	"playlists.system.following.name":        "关注谱师的新作",
+	"playlists.system.following.description": "你关注的谱师最近发布的 20 首歌曲。",
 	"playlists.system.acclaimed.name":        "近期好评",
 	"playlists.system.acclaimed.description": "最近 30 天上传的歌曲中获赞最多的 20 首。",
 }

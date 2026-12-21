@@ -386,7 +386,7 @@ func (s *Server) playlistOperations(api huma.API) {
 		Path:        "/playlists/system",
 		Tags:        []string{"Playlists"},
 		Summary:     "List system playlists",
-		Description: "Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted). Their songs come from `GET /sources/{source}/playlists/{id}`.",
+		Description: "Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted) and `following` (the 20 newest songs by the makers they follow). Their songs come from `GET /sources/{source}/playlists/{id}`.",
 		Security:    operations.MaybeSession,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The system playlists, without songs."},
@@ -409,11 +409,11 @@ func (s *Server) playlistOperations(api huma.API) {
 		Path:        "/playlists/{id}",
 		Tags:        []string{"Playlists"},
 		Summary:     "Get a playlist with its songs",
-		Description: "Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlist `liked` only a signed-in caller. The answer carries the playlist's published charts in playlist order.",
+		Description: "Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlists `liked` and `following` only a signed-in caller. The answer carries the playlist's published charts in playlist order.",
 		Security:    operations.MaybeSession,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The playlist with `charts` (left out when it has none)."},
-			"401": operations.Problem("`UNAUTHORIZED` the system playlist `liked` asked for without a session"),
+			"401": operations.Problem("`UNAUTHORIZED` the system playlist `liked` or `following` asked for without a session"),
 			"404": operations.Problem("`PLAYLIST_NOT_FOUND` no such playlist, or a private one of someone else"),
 		},
 	}, s.playlistDetail)

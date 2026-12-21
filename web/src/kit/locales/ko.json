@@ -736,6 +736,10 @@
         "name": "내가 추천한 곡",
         "description": "추천한 곡을 최신순으로 보여 줍니다."
       },
+      "following": {
+        "name": "팔로우한 제작자의 곡",
+        "description": "팔로우한 제작자가 최근 공개한 20곡."
+      },
       "acclaimed": {
         "name": "최근 호평",
         "description": "최근 30일 동안 업로드된 곡 중 추천이 많은 20곡."
