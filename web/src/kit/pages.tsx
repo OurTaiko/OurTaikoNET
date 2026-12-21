@@ -43,8 +43,7 @@ import { DifficultyConstants } from './difficulty-constants'
 import { useSession } from './session'
 import { useSite } from './site'
 import { scorePage } from './score-page'
-import { ChartActivity } from './chart-activity'
-import type { ActivityTab } from './chart-activity'
+import { ChartActivity, defaultActivityTab, type ActivityTab } from './chart-activity'
 import { Notice } from './notifications'
 import { useNotification } from './notification-context'
 import { CommentSection, chartSubject } from './comments'
@@ -408,12 +407,12 @@ export function Detail() {
   const [collecting, setCollecting] = useState(false)
   // Below lg the page shows one section at a time; wider screens show them all.
   const [section, setSection] = useState<DetailSection>('info')
-  const [activityTab, setActivityTab] = useState<ActivityTab>('image')
+  const [activityTab, setActivityTab] = useState<ActivityTab>(defaultActivityTab)
   // The block the chart area shows (slot key); empty for the default one.
   const [chosenCourse, setChosenCourse] = useState('')
-  // The play button beside the cover, counted by press: each opens the player on practice and
-  // brings it on screen. Choosing a tab by hand is no such request.
-  const [playRequest, setPlayRequest] = useState(0)
+  // The preview button beside the cover, counted by press: each opens the chart playing itself
+  // and brings it on screen.
+  const [previewRequest, setPreviewRequest] = useState(0)
   const activity = useRef<HTMLDivElement>(null)
   const chosenButton = useRef<HTMLButtonElement>(null)
   const fromShortcut = useRef(false)
@@ -446,9 +445,9 @@ export function Detail() {
   // Reset before applying a deep link. A cached chart is available on the very first render.
   useEffect(() => {
     setCollecting(false)
-    setActivityTab('image')
+    setActivityTab(defaultActivityTab)
     setChosenCourse('')
-    setPlayRequest(0)
+    setPreviewRequest(0)
     setBoardRequest(0)
   }, [id, by])
   const openComments =
@@ -468,19 +467,15 @@ export function Detail() {
     setActivityTab('leaderboard')
     setBoardRequest((n) => n + 1)
   }, [loadedId, boardParam])
-  const play = () => {
+  const preview = () => {
     setSection('activity')
     setActivityTab('preview')
-    setPlayRequest((n) => n + 1)
-  }
-  const chooseActivityTab = (tab: ActivityTab) => {
-    setPlayRequest(0)
-    setActivityTab(tab)
+    setPreviewRequest((n) => n + 1)
   }
   // After the render that put the player's section on show (below lg it was hidden).
   useEffect(() => {
-    if (playRequest || boardRequest) activity.current?.scrollIntoView({ block: 'start' })
-  }, [playRequest, boardRequest])
+    if (previewRequest || boardRequest) activity.current?.scrollIntoView({ block: 'start' })
+  }, [previewRequest, boardRequest])
   // The archive is built here from the stored files; leaving the page cancels it.
   const packageRequest = useRef<AbortController | null>(null)
   useEffect(() => () => packageRequest.current?.abort(), [id])
@@ -542,7 +537,7 @@ export function Detail() {
     if (value === 'info' || value === 'comments') return setSection(value)
     setSection('activity')
     if (value === 'leaderboard') setActivityTab('leaderboard')
-    else if (activityTab === 'leaderboard') setActivityTab('image')
+    else if (activityTab === 'leaderboard') setActivityTab(defaultActivityTab)
   }
   return (
     <div className="@container/detail flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -550,10 +545,10 @@ export function Detail() {
         <div className="flex min-w-0 items-stretch gap-2 empty:hidden max-sm:w-full">
           {hasFiles ? (
             <>
-              {/* Playing it here comes first: it needs nothing installed. */}
-              <Button size="lg" className={chartActionClassName} onClick={play}>
+              {/* Watching it here comes first: it needs nothing installed. */}
+              <Button size="lg" className={chartActionClassName} onClick={preview}>
                 <PlayIcon size={18} weight="fill" aria-hidden="true" />
-                {t('messages.playInBrowser')}
+                {t('messages.previewChart')}
               </Button>
               <Button
                 variant="secondary"
@@ -656,7 +651,7 @@ export function Detail() {
             fromShortcut.current = true
             setChosenCourse(key)
             setSection('activity')
-            chooseActivityTab('image')
+            setActivityTab(defaultActivityTab)
           }}
         />
       )}
@@ -717,10 +712,9 @@ export function Detail() {
             key={`${chart.id}:${chart.difficulties.map((d) => d.chartHash ?? '').join(',')}:${chart.audioHash}`}
             chart={chart}
             tab={activityTab}
-            onTabChange={chooseActivityTab}
+            onTabChange={setActivityTab}
             course={course}
             onCourseChange={setChosenCourse}
-            playRequest={playRequest}
             leaderboard={onShow}
           />
         </div>

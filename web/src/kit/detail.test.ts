@@ -145,7 +145,7 @@ it('groups playback and the most useful song facts with the title', () => {
   expect(header).toContain('150 BPM')
   expect(header).toContain('2:00')
   expect(header).toContain(i18n.t('interactions.playCount', { count: 7 }))
-  expect(header).toContain(i18n.t('messages.playInBrowser'))
+  expect(header).toContain(i18n.t('messages.previewChart'))
   expect(header).toContain(i18n.t('messages.downloadChartPackage'))
   // One live selection and one set of notes across breakpoints.
   expect(html.match(/data-testid="detail-difficulties"/g)).toHaveLength(1)
@@ -161,11 +161,25 @@ it('only lists assigned official identifiers, once each', () => {
   expect(assigned.split(i18n.t('messages.nijiiroId'))).toHaveLength(2)
 })
 
+it('opens the chart area on the preview, with the image and playing it on tabs of their own', () => {
+  const html = detail('', false, false)
+  const area = html.slice(html.indexOf('data-testid="chart-activity"'))
+  const tabs = area.match(/<button[^>]*role="tab"[^>]*>.*?<\/button>/gs) ?? []
+  const chosen = (label: string) => {
+    const named = tabs.filter((tab) => tab.endsWith(`>${label}</span></button>`))
+    expect(named, label).toHaveLength(1)
+    return named[0].includes('aria-selected="true"')
+  }
+  expect(chosen(i18n.t('messages.chartPreview'))).toBe(true)
+  expect(chosen(i18n.t('messages.chartImage'))).toBe(false)
+  expect(chosen(i18n.t('messages.playerTab'))).toBe(false)
+})
+
 it('keeps an entry without files free of empty difficulty lists and playback controls', () => {
   const html = detail('', false, false, 'published', { hasFiles: false, difficulties: [] })
   expect(html).not.toContain('data-testid="detail-difficulties"')
   expect(html).not.toContain('id="chart-difficulties-heading"')
-  expect(html).not.toContain(i18n.t('messages.playInBrowser'))
+  expect(html).not.toContain(i18n.t('messages.previewChart'))
   expect(html).not.toContain(i18n.t('messages.downloadChartPackage'))
   expect(html.split(i18n.t('messages.noFilesText'))).toHaveLength(2)
   expect(html).not.toContain('data-testid="chart-activity"')

@@ -2,9 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { cn } from './lib/utils'
 import { Button } from './components/ui/button'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useRef, type ReactNode } from 'react'
 import {
   FileAudioIcon as FileMusic,
+  GameControllerIcon,
   GitBranchIcon,
   PlayIcon,
   TrophyIcon,
@@ -24,8 +25,15 @@ import {
 import { Notice } from './notifications'
 import { useChartTja } from './chart-tja'
 import { ChartLeaderboard } from './chart-leaderboard'
+import { useDisplayed } from './use-displayed'
 
-export type ActivityTab = 'image' | 'preview' | 'leaderboard'
+// What the chart area shows of one block: the chart playing itself like a video (the light
+// player), its picture, the chart for the visitor to play (practice, the Unity player), or its
+// leaderboard.
+export type ActivityTab = 'preview' | 'image' | 'play' | 'leaderboard'
+
+/** The tab a chart opens on. */
+export const defaultActivityTab: ActivityTab = 'preview'
 
 const ChartPreview = lazy(() => import('./chart-preview'))
 const ChartPlayer = lazy(() => import('./chart-player'))
@@ -43,50 +51,13 @@ const tabButtonGroupClassName =
   'shrink-0 gap-0 overflow-hidden rounded-[14px] border border-border bg-card p-0'
 const tabButtonClassName =
   'h-full rounded-none px-3 text-muted-foreground shadow-none not-first:border-l! not-first:border-l-border! hover:bg-muted/50 focus-visible:z-10 focus-visible:-ring-offset-2 data-active:bg-muted data-active:text-foreground dark:hover:bg-muted/50 dark:data-active:bg-muted after:hidden'
+// As wide as its name, and no wider than its share when the list has to fit a narrow card.
+const contentTabClassName = cn(tabButtonClassName, 'min-w-0 flex-auto')
 const difficultyTabClassName =
   'bg-transparent font-bold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring data-active:bg-[var(--difficulty-bg)] data-active:text-white data-active:hover:bg-[var(--difficulty-bg)] data-active:hover:text-white'
 
-// The chart of one block playing: by itself, like a video (the light player), or for the visitor
-// to play (practice, the Unity player, which is asked for: it is some 40 MB).
-function Playback({
-  chart,
-  source,
-  course,
-  playRequest = 0,
-}: {
-  chart: ChartBase
-  source: string
-  course: string
-  // Counts the presses of the page's own play button: each opens practice.
-  playRequest?: number
-}) {
-  const { t } = useTranslation()
-  const [practice, setPractice] = useState(false)
-  useEffect(() => {
-    if (playRequest) setPractice(true)
-  }, [playRequest])
-  if (practice)
-    return (
-      <EmbeddedPlayer
-        chart={chart}
-        source={source}
-        course={course}
-        onClose={() => setPractice(false)}
-      />
-    )
-  return (
-    <div className="space-y-4">
-      <ChartPlayer chart={chart} source={source} course={course} />
-      <Button variant="outline" disabled={!source} onClick={() => setPractice(true)}>
-        {t('messages.playerPractice')}
-      </Button>
-    </div>
-  )
-}
-
-// The chart image of one block, a player playing it, or its leaderboard. A course
-// may have a single, a 1P and a 2P chart: one tab per course, then a side
-// switch. `course` is the block's key.
+// One block of the chart, as its tab shows it. A course may have a single, a 1P and a 2P
+// chart: one tab per course, then a side switch. `course` is the block's key.
 // The chosen block is the page's (Detail), so the difficulty constants beside follow it.
 export function ChartActivity({
   chart,
@@ -94,7 +65,6 @@ export function ChartActivity({
   onTabChange: setTab,
   course,
   onCourseChange: setCourse,
-  playRequest,
   leaderboard = true,
 }: {
   chart: ChartBase
@@ -102,8 +72,6 @@ export function ChartActivity({
   onTabChange: (tab: ActivityTab) => void
   course: string
   onCourseChange: (course: string) => void
-  // The page's play button, counted by press: the player opens practice on each.
-  playRequest?: number
   /** Whether it has a leaderboard: a chart that is not published has none. */
   leaderboard?: boolean
 }) {
@@ -114,6 +82,26 @@ export function ChartActivity({
   const { source, titled, error, reload } = useChartTja(chart)
   const status =
     'flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center text-sm text-muted-foreground'
+  // Below lg the page puts this whole area away while another of its sections is on show.
+  const panes = useRef<HTMLDivElement>(null)
+  const displayed = useDisplayed(panes)
+  // Only the tab on show is made, and only while it can be seen: each of the three fetches a
+  // good deal, and two of them play sound.
+  const pane = (value: ActivityTab, content: ReactNode) => (
+    <TabsContent value={value}>
+      {tab === value && displayed && (
+        <Suspense
+          fallback={
+            <p className={status} role="status">
+              {t('messages.loadingChartPreview')}
+            </p>
+          }
+        >
+          {content}
+        </Suspense>
+      )}
+    </TabsContent>
+  )
   return (
     <Tabs
       value={tab}
@@ -128,15 +116,25 @@ export function ChartActivity({
       >
         <TabsList
           aria-label={t('messages.songDetails')}
-          className={cn(tabButtonGroupClassName, tab === 'leaderboard' && 'max-lg:hidden')}
+          // On a phone the three share the card's width: no icons, and a long name is cut short.
+          className={cn(
+            tabButtonGroupClassName,
+            'max-w-full',
+            tab === 'leaderboard' && 'max-lg:hidden',
+          )}
         >
-          <TabsTrigger value="image" className={tabButtonClassName}>
-            <FileMusic size={18} aria-hidden="true" />
-            {t('messages.chartImage')}
+          <TabsTrigger value="preview" className={contentTabClassName}>
+            <PlayIcon size={18} className="max-sm:hidden" aria-hidden="true" />
+            <span className="truncate">{t('messages.chartPreview')}</span>
           </TabsTrigger>
-          <TabsTrigger value="preview" className={tabButtonClassName}>
-            <PlayIcon size={18} aria-hidden="true" />
-            {t('messages.playerTab')}
+          <TabsTrigger value="image" className={contentTabClassName}>
+            <FileMusic size={18} className="max-sm:hidden" aria-hidden="true" />
+            <span className="truncate">{t('messages.chartImage')}</span>
+          </TabsTrigger>
+          {/* Opening it fetches the Unity player, some 40 MB: only when asked for. */}
+          <TabsTrigger value="play" className={contentTabClassName}>
+            <GameControllerIcon size={18} className="max-sm:hidden" aria-hidden="true" />
+            <span className="truncate">{t('messages.playerTab')}</span>
           </TabsTrigger>
           {/* Below lg the page tabs open the leaderboard. */}
           {leaderboard && (
@@ -218,7 +216,7 @@ export function ChartActivity({
           )}
         </div>
       </section>
-      <div className="min-w-0">
+      <div ref={panes} className="min-w-0">
         {/* The leaderboard does not need the TJA. */}
         {tab === 'leaderboard' ? (
           <TabsContent value="leaderboard">
@@ -238,37 +236,21 @@ export function ChartActivity({
           </p>
         ) : (
           <>
-            <TabsContent value="image">
-              {tab === 'image' && (
-                <Suspense
-                  fallback={
-                    <p className={status} role="status">
-                      {t('messages.loadingChartPreview')}
-                    </p>
-                  }
-                >
-                  <ChartPreview key={course} chart={chart} source={titled} course={course} />
-                </Suspense>
-              )}
-            </TabsContent>
-            <TabsContent value="preview">
-              {tab === 'preview' && (
-                <Suspense
-                  fallback={
-                    <p className={status} role="status">
-                      {t('messages.loadingChartPreview')}
-                    </p>
-                  }
-                >
-                  <Playback
-                    chart={chart}
-                    source={titled}
-                    course={course}
-                    playRequest={playRequest}
-                  />
-                </Suspense>
-              )}
-            </TabsContent>
+            {pane('preview', <ChartPlayer chart={chart} source={titled} course={course} />)}
+            {pane(
+              'image',
+              <ChartPreview key={course} chart={chart} source={titled} course={course} />,
+            )}
+            {pane(
+              'play',
+              // Closed, here or inside it: back to the chart playing itself.
+              <EmbeddedPlayer
+                chart={chart}
+                source={titled}
+                course={course}
+                onClose={() => setTab(defaultActivityTab)}
+              />,
+            )}
           </>
         )}
       </div>
