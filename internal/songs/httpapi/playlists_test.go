@@ -241,6 +241,12 @@ func TestPlaylistLifecycle(t *testing.T) {
 	if got := kinds(alice); !strings.HasPrefix(got, "favorite:Mine:GAME:song+other system:Liked Songs:J-POP:other ") || alice[0].Owner == "" {
 		t.Fatal("alice folders", got)
 	}
+	// Only a system playlist's name has translations.
+	for _, p := range alice {
+		if (len(p.TitleTranslations) > 0) != (p.Kind == "system") {
+			t.Fatalf("translations of %s %s: %v", p.Kind, p.Title, p.TitleTranslations)
+		}
+	}
 	guest := kinds(game(""))
 	if strings.Contains(guest, "Mine") || strings.Contains(guest, "Liked") || !strings.Contains(guest, "system:Daily Challenge:VARIETY:") || !strings.Contains(guest, "system:Recently Acclaimed:CLASSICAL:other") {
 		t.Fatal("guest folders", guest)

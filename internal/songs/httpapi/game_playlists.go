@@ -11,8 +11,10 @@ import (
 // favorite playlists and the system ones, as IDs of songs in the catalog.
 type GamePlaylist struct {
 	ID    string `json:"id" doc:"The playlist's ID, or a system playlist's name."`
-	Title string `json:"title"`
-	Genre string `json:"genre" doc:"The game genre the folder is shown as (from the category it is filed under)."`
+	Title string `json:"title" doc:"The folder's name; a system playlist's is English."`
+	// Only a system playlist has them; the game shows the one of its language, else Title.
+	TitleTranslations map[string]string "json:\"titleTranslations,omitempty\" doc:\"A system playlist's name by language (`en`, `ja`, `zh`, `ko`); absent for a player's playlist, whose name is theirs.\""
+	Genre             string            `json:"genre" doc:"The game genre the folder is shown as (from the category it is filed under)."`
 	// The play backdrop for songs opened from the folder (Playlist.ScenePreset); empty for none.
 	ScenePreset string `json:"scenePreset" doc:"The play backdrop for songs opened from the folder; empty for none."`
 	// "owned", "favorite" or "system".
@@ -78,7 +80,7 @@ func (s *Server) gamePlaylists(ctx context.Context, tx pgx.Tx, user *User) ([]Ga
 			return nil, e
 		}
 		if len(ids) > 0 {
-			items = append(items, GamePlaylist{ID: p.id, Title: p.name, Genre: s.source().playlistCategory(p.id).Genre, Kind: "system", ChartIDs: ids})
+			items = append(items, GamePlaylist{ID: p.id, Title: p.name(), TitleTranslations: p.names, Genre: s.source().playlistCategory(p.id).Genre, Kind: "system", ChartIDs: ids})
 		}
 	}
 	return items, nil

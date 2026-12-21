@@ -2,7 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -165,7 +168,7 @@ func TestFollowingPlaylist(t *testing.T) {
 			t.Fatal(err)
 		}
 		own := personalGamePlaylists(folders)
-		if len(own) != 1 || own[0].ID != "following" || own[0].Title != "By Makers You Follow" || own[0].Kind != "system" || own[0].Genre == "" {
+		if len(own) != 1 || own[0].ID != "following" || own[0].Title != "By Makers You Follow" || own[0].TitleTranslations["zh"] != "关注谱师的新作" || own[0].Kind != "system" || own[0].Genre == "" {
 			t.Fatalf("alice's folders: %+v", own)
 		}
 
@@ -196,4 +199,37 @@ func TestFollowingPlaylist(t *testing.T) {
 		exec(`DELETE FROM net.follows WHERE follower_id=$1`, alice)
 		expect("alice stopped following", songs("alice"))
 	})
+}
+
+// The game and the website call a system playlist the same in every language of the website.
+func TestSystemPlaylistNamesAreTheWebsites(t *testing.T) {
+	website := map[string]map[string]string{}
+	for language, file := range map[string]string{"en": "en", "ja": "ja", "ko": "ko", "zh": "zh-Hans"} {
+		data, err := os.ReadFile("../../../web/src/kit/locales/" + file + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var words struct {
+			Playlists struct {
+				System map[string]struct{ Name string }
+			}
+		}
+		if err = json.Unmarshal(data, &words); err != nil {
+			t.Fatal(err)
+		}
+		for id, playlist := range words.Playlists.System {
+			if website[id] == nil {
+				website[id] = map[string]string{}
+			}
+			website[id][language] = playlist.Name
+		}
+	}
+	if len(website) != len(systemPlaylists) {
+		t.Errorf("the website names %d system playlists, the server has %d", len(website), len(systemPlaylists))
+	}
+	for _, p := range systemPlaylists {
+		if !maps.Equal(p.names, website[p.id]) {
+			t.Errorf("%s: %v, the website's %v", p.id, p.names, website[p.id])
+		}
+	}
 }
