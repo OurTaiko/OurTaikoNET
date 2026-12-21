@@ -747,6 +747,10 @@
         "name": "Liked Songs",
         "description": "Songs you upvoted, newest first."
       },
+      "following": {
+        "name": "By Makers You Follow",
+        "description": "The 20 newest songs by the makers you follow."
+      },
       "acclaimed": {
         "name": "Recently Acclaimed",
         "description": "The 20 most upvoted songs uploaded in the last 30 days."

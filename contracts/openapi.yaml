@@ -4009,9 +4009,15 @@ components:
         title:
           description: English display name.
           type: string
+        titleTranslations:
+          additionalProperties:
+            type: string
+          description: The display name by language (`en`, `ja`, `zh`, `ko`).
+          type: object
       required:
         - id
         - title
+        - titleTranslations
         - genre
         - scenePreset
         - chartCount
@@ -5347,7 +5353,13 @@ components:
           format: int64
           type: integer
         title:
+          description: The folder's name; a system playlist's is English.
           type: string
+        titleTranslations:
+          additionalProperties:
+            type: string
+          description: A system playlist's name by language (`en`, `ja`, `zh`, `ko`); absent for a player's playlist, whose name is theirs.
+          type: object
       required:
         - id
         - title
@@ -14153,7 +14165,7 @@ paths:
         - Playlists
   /sources/{source}/playlists/system:
     get:
-      description: 'Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted). Their songs come from `GET /sources/{source}/playlists/{id}`.'
+      description: 'Anyone may call it. The playlists the server computes that currently have songs: `popular`, `acclaimed`, `daily`, and for a signed-in caller `liked` (the songs they upvoted) and `following` (the 20 newest songs by the makers they follow). Their songs come from `GET /sources/{source}/playlists/{id}`.'
       operationId: listSystemPlaylists
       responses:
         "200":
@@ -14211,7 +14223,7 @@ paths:
       tags:
         - Playlists
     get:
-      description: Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlist `liked` only a signed-in caller. The answer carries the playlist's published charts in playlist order.
+      description: Anyone may read a public playlist or a system playlist (`popular`, `acclaimed`, `daily`); a private playlist only its owner, and the system playlists `liked` and `following` only a signed-in caller. The answer carries the playlist's published charts in playlist order.
       operationId: getPlaylist
       parameters:
         - $ref: '#/components/parameters/Source'
@@ -14234,7 +14246,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`UNAUTHORIZED` the system playlist `liked` asked for without a session'
+          description: '`UNAUTHORIZED` the system playlist `liked` or `following` asked for without a session'
         "404":
           content:
             application/json:

@@ -5,7 +5,7 @@ import { api } from '../api/client'
 import { endpoints } from '../api/endpoints'
 import type { MyPlaylists, Playlist, PlaylistPage } from '../api/types'
 import { queryClient } from '../query/client'
-import { SOURCE, type SourceId } from '../source'
+import { SOURCE, sources, type SourceId } from '../source'
 
 export type PlaylistQuery = { q: string; sort: string; page: number; owner?: string }
 
@@ -16,7 +16,7 @@ export const playlistKeys = {
   all: (source: SourceId = SOURCE) => [source, 'playlists'] as const,
   list: (query: PlaylistQuery, source?: SourceId) =>
     [...playlistKeys.all(source), 'list', query] as const,
-  system: () => [...playlistKeys.all(), 'system'] as const,
+  system: (source?: SourceId) => [...playlistKeys.all(source), 'system'] as const,
   /** The viewer's playlists, each saying whether it holds `chart` when one is named. */
   mine: (chart = '') => [...playlistKeys.all(), 'mine', chart] as const,
   /** The public ones of the playlists named, without their songs. */
@@ -64,6 +64,19 @@ export const invalidatePlaylistLists = () =>
     queryKey: playlistKeys.all(),
     predicate: ({ queryKey }) => queryKey[2] !== 'detail',
   })
+
+/**
+ * After the viewer followed or stopped following someone: the system playlist of the makers they
+ * follow has other songs now, on each source, and may have come or gone.
+ */
+export const invalidateFollowingPlaylist = () =>
+  Promise.all(
+    sources.flatMap(({ id }) =>
+      [playlistKeys.system(id), playlistKeys.detail('following', id)].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    ),
+  )
 
 /** After a playlist's songs changed: its own page is out of date as well as the lists. */
 export const invalidatePlaylists = () =>

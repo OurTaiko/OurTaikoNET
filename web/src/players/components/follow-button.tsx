@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CheckIcon, PlusIcon } from '@phosphor-icons/react'
 import { Button } from '@sitekit/components/ui/button'
 import { useNotification } from '@sitekit/notification-context'
+import { invalidateFollowingPlaylist } from '@sitekit/queries/playlists'
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type { Follows, PublicProfile } from '@players/api/types'
@@ -28,12 +29,13 @@ export function FollowButton({ userId, follows }: { userId: string; follows?: Fo
       endpoints.userFollow(userId),
       jsonRequest(follows.followed ? 'DELETE' : 'PUT', undefined, csrfToken),
     )
-      .then((next) =>
+      .then((next) => {
         client.setQueryData<PublicProfile>(
           playerKeys.profile(userId),
           (profile) => profile && { ...profile, follows: next },
-        ),
-      )
+        )
+        void invalidateFollowingPlaylist()
+      })
       .catch((e) => notify((e as Error).message, 'error'))
       .finally(() => setBusy(false))
   }
