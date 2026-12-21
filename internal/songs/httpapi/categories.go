@@ -15,7 +15,10 @@ import (
 type Category struct {
 	ID    string "json:\"id\" doc:\"The category's ID, as used in `categoryIds` and the `category` filter.\""
 	Title string `json:"title" doc:"English display name."`
-	Genre string "json:\"genre\" doc:\"The game's genre name for the category (box.def `#GENRE`).\""
+	// The game shows the one of its language. They are the website's own (categories in
+	// web/src/sources/*/locales), but for the English, which is Title.
+	TitleTranslations map[string]string "json:\"titleTranslations\" doc:\"The display name by language (`en`, `ja`, `zh`, `ko`).\""
+	Genre             string            "json:\"genre\" doc:\"The game's genre name for the category (box.def `#GENRE`).\""
 	// ScenePreset is the play backdrop the game uses for songs opened from the category (a stage
 	// preset's name); empty for none, as every category's is until the source names one.
 	ScenePreset string `json:"scenePreset" doc:"The stage preset the game uses for songs opened from the category; empty for none."`

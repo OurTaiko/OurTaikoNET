@@ -201,22 +201,28 @@ func TestFollowingPlaylist(t *testing.T) {
 	})
 }
 
+// websiteWords reads a language file of the website, by its path in web/src.
+func websiteWords(t *testing.T, path string, words any) {
+	t.Helper()
+	data, err := os.ReadFile("../../../web/src/" + path)
+	if err == nil {
+		err = json.Unmarshal(data, words)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The game and the website call a system playlist the same in every language of the website.
 func TestSystemPlaylistNamesAreTheWebsites(t *testing.T) {
 	website := map[string]map[string]string{}
 	for language, file := range map[string]string{"en": "en", "ja": "ja", "ko": "ko", "zh": "zh-Hans"} {
-		data, err := os.ReadFile("../../../web/src/kit/locales/" + file + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
 		var words struct {
 			Playlists struct {
 				System map[string]struct{ Name string }
 			}
 		}
-		if err = json.Unmarshal(data, &words); err != nil {
-			t.Fatal(err)
-		}
+		websiteWords(t, "kit/locales/"+file+".json", &words)
 		for id, playlist := range words.Playlists.System {
 			if website[id] == nil {
 				website[id] = map[string]string{}

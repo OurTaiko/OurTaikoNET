@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -92,6 +93,13 @@ func TestCategoriesFlow(t *testing.T) {
 		{ID: "pop", Title: "Pop", Genre: "J-POP"}, {ID: "classics", Title: "Classics", Genre: "CLASSICAL"},
 		{ID: "variety", Title: "Variety", Genre: "VARIETY"}, {ID: "anime", Title: "Anime", Genre: "ANIME"},
 		{ID: "rhythm-game", Title: "Rhythm Game", Genre: "NAMCO"}, {ID: "kids", Title: "Kids", Genre: "CHILDREN"},
+	}
+	// The names in other languages are TestCategoryNamesAreTheWebsites'.
+	for i, category := range catalog.Items {
+		if category.TitleTranslations["zh"] == "" {
+			t.Fatal("no Chinese name", category)
+		}
+		catalog.Items[i].TitleTranslations = nil
 	}
 	// No chart is published yet: every count is 0.
 	if !reflect.DeepEqual(catalog.Items, wantCatalog) {
@@ -326,6 +334,32 @@ func TestCategoriesFlow(t *testing.T) {
 	for _, category := range summary.Categories {
 		if category.ChartCount != len(categoryCharts(category.ID)) {
 			t.Fatal("count differs from refreshed list", category)
+		}
+	}
+}
+
+// The game and the website call a category the same in the website's languages; in English the
+// game keeps the title it always had.
+func TestCategoryNamesAreTheWebsites(t *testing.T) {
+	for folder, src := range map[string]*Source{"fanmade": Fanmade, "official": Official} {
+		want := map[string]map[string]string{}
+		for _, category := range src.Categories {
+			want[category.ID] = map[string]string{"en": category.Title}
+		}
+		for language, file := range map[string]string{"ja": "ja", "ko": "ko", "zh": "zh-Hans"} {
+			var words struct{ Categories map[string]string }
+			websiteWords(t, "sources/"+folder+"/locales/"+file+".json", &words)
+			for id, name := range words.Categories {
+				if want[id] == nil {
+					t.Fatalf("%s: the website names %s, which is no category", folder, id)
+				}
+				want[id][language] = name
+			}
+		}
+		for _, category := range src.Categories {
+			if !maps.Equal(category.TitleTranslations, want[category.ID]) {
+				t.Errorf("%s %s: %v, the website's %v", folder, category.ID, category.TitleTranslations, want[category.ID])
+			}
 		}
 	}
 }

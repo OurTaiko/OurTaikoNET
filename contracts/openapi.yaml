@@ -4009,9 +4009,15 @@ components:
         title:
           description: English display name.
           type: string
+        titleTranslations:
+          additionalProperties:
+            type: string
+          description: The display name by language (`en`, `ja`, `zh`, `ko`).
+          type: object
       required:
         - id
         - title
+        - titleTranslations
         - genre
         - scenePreset
         - chartCount
