@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Controls, Player, donFrame, wordsFor } from 'otview'
+import type { ChartFiles, RemoteFile } from 'otview'
 import 'otview/style.css'
+import { endpoints } from './api/endpoints'
 import type { ChartBase, ScoreReplay } from './api/types'
 import { Button } from './components/ui/button'
 import { playerAssets, playerFonts, playerDistributionRoots } from './chart-player-assets'
@@ -14,8 +16,9 @@ import { donLookQuery } from './don3d/look-query'
 import type { DonRenderer } from './don3d/renderer'
 import type { PlayerReplayResult } from './embedded-player-protocol'
 import { formatLocale } from './i18n'
+import { chartKeys } from './queries/charts'
 import { ReplaySummary } from './replay-summary'
-import { pathResource, readChartResources, verifiedResource } from './resource-download'
+import { readChartResources, type ChartFileKind } from './resource-download'
 import { useSession } from './session'
 
 // The chart playing itself, or a recorded play of it: OTView (the `otview` package), a player
@@ -41,6 +44,8 @@ const plainLook: DonLook = {
   colors: null,
 }
 
+const noFiles: ChartFiles = {}
+
 const plainDonQuery = {
   queryKey: ['don', 'look', ''] as const,
   queryFn: async () => ({ catalog: await readDonCatalog(), look: plainLook }),
@@ -48,15 +53,32 @@ const plainDonQuery = {
   retry: false,
 }
 
-// The song's audio from its path in the chart's manifest, so a mainland visitor takes it from
-// the mirror (the canonical root once that fails). Null when the chart has none to give.
-async function audioOf(chartId: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
-  const resources = await readChartResources(chartId, signal)
-  if (!resources?.audio) return null
-  return verifiedResource(await pathResource(resources.audio.path), signal)
+// The files the chart comes with, by where they are, for the player to fetch: on the visitor's
+// root, so a mainland visitor takes them from the mirror, then on the canonical one.
+async function filesOf(chartId: string, address: string, signal: AbortSignal): Promise<ChartFiles> {
+  const resources = (await readChartResources(chartId, signal, address)) ?? {}
+  const roots = await playerDistributionRoots()
+  const file = (kind: ChartFileKind): RemoteFile | null => {
+    const resource = resources[kind]
+    if (!resource) return null
+    const { path, size, sha256 } = resource
+    return { urls: roots.map((root) => root + path), size, sha256 }
+  }
+  const lyrics = file('lyrics')
+  return {
+    music: file('audio'),
+    movie: file('movie'),
+    picture: file('bgimage'),
+    lyrics: lyrics && [{ ...lyrics, name: `lyrics.${resources.lyrics?.format ?? 'lrc'}` }],
+  }
 }
 
-type Made = { player: Player; controls: Controls }
+type Made = {
+  player: Player
+  controls: Controls
+  // What was opened last, but for the course of it.
+  opened: string
+}
 
 export default function ChartPlayer({
   chart,
@@ -83,7 +105,24 @@ export default function ChartPlayer({
   // The site's type, as the page around the player is written in: the lane's words and the plate's.
   const [family, setFamily] = useState('')
   const chartId = chart.id
+  const scenePreset = chart.scenePreset
   const replayData = replay ? JSON.stringify(replay.replay) : ''
+
+  // Asked while the player is being made. A list that cannot be read: the chart without its files.
+  const address = endpoints.resources(chartId)
+  const { audioHash, movieHash, bgimageHash, lyricsHash } = chart
+  const listed = useQuery({
+    queryKey: [
+      ...chartKeys.all(),
+      'player-files',
+      chartId,
+      [audioHash, movieHash, bgimageHash, lyricsHash],
+    ],
+    queryFn: ({ signal }) => filesOf(chartId, address, signal),
+    staleTime: Infinity,
+    retry: false,
+  })
+  const files = listed.isError ? noFiles : listed.data
 
   // The player and its controls, in an element of their own that leaves the page with them.
   useEffect(() => {
@@ -105,14 +144,15 @@ export default function ChartPlayer({
           distributionRoot,
           fonts,
           // The person who strikes a recorded play: fetched when a recording first shows them.
-          hands: async () => (await import('otview/hands')).createHands({ assets: playerAssets() }),
+          hands: async (download) =>
+            (await import('otview/hands')).createHands({ assets: playerAssets(), download }),
         }),
       )
       .then((created) => {
         if (gone) return created.destroy()
         player = created
         controls.attach(created)
-        setMade({ player: created, controls })
+        setMade({ player: created, controls, opened: '' })
       })
       .catch((reason: unknown) => {
         if (!gone) setError(reason instanceof Error ? reason.message : String(reason))
@@ -126,20 +166,38 @@ export default function ChartPlayer({
     }
   }, [language, attempt])
 
-  // The chart, then its song: the chart is on screen while the audio is still coming.
+  // The chart and its files. The player fetches all of it at once and shows how far it has come;
+  // the chart is on screen while the song and what else is large are still coming.
   useEffect(() => {
-    if (!made || !source) return
+    if (!made || !source || !files) return
     const { player, controls } = made
-    const words = wordsFor(language)
     const { course: name, side } = slotFromKey(course)
-    const abort = new AbortController()
     let stale = false
     setResult(null)
     setError('')
     controls.setLoading(true)
-    controls.setNote(words.loading)
+    const chosen = {
+      text: source,
+      course: name,
+      side,
+      replay: replayData || null,
+      // The stage the chart names, as the game plays it on; none, or one the stage's catalog
+      // does not have, is a random one.
+      scene: scenePreset,
+      files,
+    }
+    // Another course of what is there: its song, its stage and the rest of its files stay.
+    const what = JSON.stringify([chartId, scenePreset, replayData, files])
     void (async () => {
-      await player.open({ text: source, course: name, side, replay: replayData || null })
+      // (A video being made of it is given up for the other course, which only `open` does.)
+      if (made.opened === what && !player.state.exporting) {
+        await player.replace(chosen)
+        player.seek(player.begin)
+      } else {
+        made.opened = ''
+        await player.open(chosen)
+        made.opened = what
+      }
       if (stale) return
       controls.opened()
       const whole = player.state.result
@@ -157,12 +215,6 @@ export default function ChartPlayer({
           meanMs: whole.meanMs,
           deviationMs: whole.deviationMs,
         })
-      if (!player.audible) return
-      controls.setNote(words.loadingAudio)
-      const bytes = await audioOf(chartId, abort.signal).catch(() => null)
-      if (stale) return
-      const heard = bytes ? await player.setMusic(bytes) : false
-      if (!stale) controls.setNote(heard ? '' : words.noAudio)
     })().catch((reason: unknown) => {
       if (stale) return
       controls.setLoading(false)
@@ -171,10 +223,9 @@ export default function ChartPlayer({
     })
     return () => {
       stale = true
-      abort.abort()
       player.pause()
     }
-  }, [made, source, course, chartId, replayData, language])
+  }, [made, source, course, chartId, scenePreset, replayData, files])
 
   // The Don: a recording's player's, else the visitor's own, else the plain one.
   const { user } = useSession()
