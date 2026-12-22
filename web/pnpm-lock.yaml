@@ -143,8 +143,8 @@ importers:
         specifier: ^3.1.4
         version: 3.1.4
       otview:
-        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.10.0/otview-0.10.0.tgz
-        version: https://github.com/OurTaiko/OTView/releases/download/v0.10.0/otview-0.10.0.tgz(three@0.186.1)
+        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.11.0/otview-0.11.0.tgz
+        version: https://github.com/OurTaiko/OTView/releases/download/v0.11.0/otview-0.11.0.tgz(three@0.186.1)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -579,6 +579,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@eshaz/web-worker@1.2.2':
+    resolution: {integrity: sha512-WxXiHFmD9u/owrzempiDlBB1ZYqiLnm9s6aPc8AlFQalq2tKmqdmMr9GXOupDgzXtqnBipj8Un0gkIm7Sjf8mw==}
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1332,6 +1335,12 @@ packages:
   '@vitest/utils@4.1.12':
     resolution: {integrity: sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==}
 
+  '@wasm-audio-decoders/common@9.0.7':
+    resolution: {integrity: sha512-WRaUuWSKV7pkttBygml/a6dIEpatq2nnZGFIoPTc5yPLkxL6Wk4YaslPM98OPQvWacvNZ+Py9xROGDtrFBDzag==}
+
+  '@wasm-audio-decoders/ogg-vorbis@0.1.20':
+    resolution: {integrity: sha512-zaQPasU5usRjUDXtXOHYED5tfkR4QMXd+EH3Nrz1+4+M5pCsdD+s9YxJqb0oqnTyRu/KUujOmu5Z/m/NT47vwg==}
+
   '@webgpu/types@0.1.74':
     resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
 
@@ -1475,6 +1484,9 @@ packages:
 
   code-block-writer@13.0.3:
     resolution: {integrity: sha512-Oofo0pq3IKnsFtuHqSF7TqBfr71aeyZDVJ0HpmqB7FBM2qEigL0iPONSCZSO9pE9dZTAxANe5XHG9Uy0YMv8cg==}
+
+  codec-parser@2.5.0:
+    resolution: {integrity: sha512-Ru9t80fV8B0ZiixQl8xhMTLru+dzuis/KQld32/x5T/+3LwZb0/YvQdSKytX9JqCnRdiupvAvyYJINKrXieziQ==}
 
   colord@2.14.1:
     resolution: {integrity: sha512-oAnRdUZtIoONz9y5JZEM/Ogg4m/eYIvpCvzFZIFOPfraLqVYTmevf61yeIhcLq/9EXztGOwF4O36pCu143BqGw==}
@@ -2344,9 +2356,9 @@ packages:
     resolution: {integrity: sha512-weP+BZ8MVNnlCm8c0Qdc1WSWq4Qn7I+9CJGm7Qali6g44e/PUzbjNqJX5NJ9ljlNMosfJvg1fKEGILklK9cwnw==}
     engines: {node: '>=18'}
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.10.0/otview-0.10.0.tgz:
-    resolution: {integrity: sha512-TyEvIUPS5OIsnkNjhW/P/XPiRbyvSxbexaTZKjsgR0Vi8l1Q5GyRLnd+igZYJmWAF5ZrAd42Htn/awW0hDrJCg==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.10.0/otview-0.10.0.tgz}
-    version: 0.10.0
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.11.0/otview-0.11.0.tgz:
+    resolution: {integrity: sha512-AtVYsicWPAH7xwlCPXtWQSMwlqdvX4lxIU48uZVb6sXeDtjk+CD36ApV3t6PsoXfsN551fGJbHNe9MKy6M39zQ==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.11.0/otview-0.11.0.tgz}
+    version: 0.11.0
     peerDependencies:
       three: '>=0.186.0'
     peerDependenciesMeta:
@@ -2610,6 +2622,9 @@ packages:
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
+
+  simple-yenc@1.0.4:
+    resolution: {integrity: sha512-5gvxpSd79e9a3V4QDYUqnqxeD4HGlhCakVpb6gMnDD7lexJggSBJRBO5h52y/iJrdXRilX9UCuDaIJhSWm5OWw==}
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
@@ -3299,6 +3314,8 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@eshaz/web-worker@1.2.2': {}
+
   '@eslint-community/eslint-utils@4.10.1(eslint@10.14.0(jiti@2.7.0))':
     dependencies:
       eslint: 10.14.0(jiti@2.7.0)
@@ -3976,6 +3993,16 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
+  '@wasm-audio-decoders/common@9.0.7':
+    dependencies:
+      '@eshaz/web-worker': 1.2.2
+      simple-yenc: 1.0.4
+
+  '@wasm-audio-decoders/ogg-vorbis@0.1.20':
+    dependencies:
+      '@wasm-audio-decoders/common': 9.0.7
+      codec-parser: 2.5.0
+
   '@webgpu/types@0.1.74': {}
 
   '@xmldom/xmldom@0.8.15': {}
@@ -4087,6 +4114,8 @@ snapshots:
   cn@0.3.3: {}
 
   code-block-writer@13.0.3: {}
+
+  codec-parser@2.5.0: {}
 
   colord@2.14.1: {}
 
@@ -5127,8 +5156,9 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.10.0/otview-0.10.0.tgz(three@0.186.1):
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.11.0/otview-0.11.0.tgz(three@0.186.1):
     dependencies:
+      '@wasm-audio-decoders/ogg-vorbis': 0.1.20
       mediabunny: 1.66.8
       pixi.js: 8.24.0
     optionalDependencies:
@@ -5475,6 +5505,8 @@ snapshots:
   signal-exit@3.0.7: {}
 
   signal-exit@4.1.0: {}
+
+  simple-yenc@1.0.4: {}
 
   sisteransi@1.0.5: {}
 
