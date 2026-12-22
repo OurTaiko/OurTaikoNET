@@ -1,6 +1,7 @@
 import re
 
-PATH = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*")
+# Parentheses occur in Unity's localization bundle names ("chinese(simplified)") and need no URL escaping.
+PATH = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.()-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.()-]*)*")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 
 
