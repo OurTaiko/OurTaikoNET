@@ -12,8 +12,8 @@ it('asks for a kind of play only when one was chosen', async () => {
   })
   const filter: ScoreFilter = { view: 'best', sort: 'level', source: 'all', page: 1 }
   const client = new QueryClient()
-  for (const twoPlayer of [undefined, true, false])
-    await client.fetchQuery(playerQueries.scores('a', { ...filter, twoPlayer }))
+  for (const together of ['all', 'two', 'solo'] as const)
+    await client.fetchQuery(playerQueries.scores('a', { ...filter, together }))
   client.clear()
   const address = '/api/v2/users/a/scores?view=best&sort=level&source=all&page=1'
   expect(asked).toEqual([address, address + '&twoPlayer=true', address + '&twoPlayer=false'])

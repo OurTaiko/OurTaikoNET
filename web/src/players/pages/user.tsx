@@ -35,7 +35,7 @@ import {
   TableRow,
 } from '@sitekit/components/ui/table'
 import { Notice } from '@players/notice'
-import { playerQueries } from '@players/queries'
+import { playerQueries, type Together } from '@players/queries'
 import { useSession } from '@players/session'
 import { myTitlesPage } from './titles'
 import { danName, offeredDans, titleName, verdictKey } from '@players/dan'
@@ -187,10 +187,7 @@ function TabCount({ value }: { value: number }) {
 
 const courses: Course[] = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit']
 
-/** The plays the score table shows: all, those played alone, or those played by two together. */
-type Together = 'all' | 'solo' | 'two'
-
-function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
+export function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
   const { t, i18n } = useTranslation()
   const [view, setView] = useState<ScoreView>('best')
   const [sort, setSort] = useState<ScoreSort>('level')
@@ -204,7 +201,7 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
       sort,
       source,
       course,
-      twoPlayer: together === 'all' ? undefined : together === 'two',
+      together,
       page,
     }),
   )
