@@ -7,6 +7,7 @@ import 'otview/style.css'
 import { endpoints } from './api/endpoints'
 import type { ChartBase, ScoreReplay, Seat } from './api/types'
 import { Button } from './components/ui/button'
+import { openChart, type MadePlayer } from './chart-opening'
 import { playerAssets, playerFonts, playerDistributionRoots } from './chart-player-assets'
 import { slotFromKey, slotKey } from './courses'
 import type { PlayerReplayResult } from './embedded-player-protocol'
@@ -95,12 +96,7 @@ function useLanePlace(player: Player | undefined, seat: Seat): LaneFiguresPlace 
   )
 }
 
-type Made = {
-  player: Player
-  controls: Controls
-  // What was opened last, but for the course of it.
-  opened: string
-}
+type Made = MadePlayer & { player: Player; controls: Controls }
 
 export default function ChartPlayer({
   chart,
@@ -175,7 +171,7 @@ export default function ChartPlayer({
     parent.append(host)
     const controls = new Controls(host, wordsFor(language), { keys: 'player' })
     let gone = false
-    let player: Player | null = null
+    let created: Made | null = null
     setError('')
     const fonts = playerFonts(parent)
     setFamily(fonts.title)
@@ -194,11 +190,11 @@ export default function ChartPlayer({
             }),
         }),
       )
-      .then((created) => {
-        if (gone) return created.destroy()
-        player = created
-        controls.attach(created)
-        setMade({ player: created, controls, opened: '' })
+      .then((player) => {
+        if (gone) return player.destroy()
+        controls.attach(player)
+        created = { player, controls, opened: '', gone: false }
+        setMade(created)
       })
       .catch((reason: unknown) => {
         if (!gone) setError(reason instanceof Error ? reason.message : String(reason))
@@ -206,8 +202,9 @@ export default function ChartPlayer({
     return () => {
       gone = true
       setMade(null)
+      if (created) created.gone = true
       controls.destroy()
-      player?.destroy()
+      created?.player.destroy()
       host.remove()
     }
   }, [language, attempt])
@@ -226,51 +223,28 @@ export default function ChartPlayer({
   // the chart is on screen while the song and what else is large are still coming.
   useEffect(() => {
     if (!made || !source || !files || !strikersKnown) return
-    const { player, controls } = made
-    let stale = false
     setResults([])
     setError('')
-    controls.setLoading(true)
-    const chosen = {
-      text: source,
-      ...slotFromKey(course),
-      replay: replayData || null,
-      ...(secondData && { second: { ...slotFromKey(secondCourse), replay: secondData } }),
-      // The stage the chart names, as the game plays it on; none, or one the stage's catalog
-      // does not have, is a random one.
-      scene: scenePreset,
-      files,
-    }
-    // From here on whoever watches says whose hands are seen, until something else is opened.
-    player.setHandsSeat(seat)
-    // Another course of what is there: its song, its stage and the rest of its files stay.
-    const what = JSON.stringify([chartId, scenePreset, replayData, secondCourse, secondData, files])
-    void (async () => {
-      // (A video being made of it is given up for the other course, which only `open` does.)
-      if (made.opened === what && !player.state.exporting) {
-        await player.replace(chosen)
-        player.seek(player.begin)
-      } else {
-        made.opened = ''
-        await player.open(chosen)
-        made.opened = what
-      }
-      if (stale) return
-      controls.opened()
-      const { result, second: below } = player.state
-      if (replayData && result)
-        setResults([result, ...(below?.result ? [below.result] : [])].map(judgedAgain))
-    })().catch((reason: unknown) => {
-      if (stale) return
-      if (secondData && secondFailed.current) return secondFailed.current()
-      controls.setLoading(false)
-      controls.setNote('')
-      setError(reason instanceof Error ? reason.message : String(reason))
-    })
-    return () => {
-      stale = true
-      player.pause()
-    }
+    return openChart(
+      made,
+      {
+        text: source,
+        ...slotFromKey(course),
+        replay: replayData || null,
+        ...(secondData && { second: { ...slotFromKey(secondCourse), replay: secondData } }),
+        // The stage the chart names, as the game plays it on; none, or one the stage's catalog
+        // does not have, is a random one.
+        scene: scenePreset,
+        files,
+      },
+      JSON.stringify([chartId, scenePreset, replayData, secondCourse, secondData, files]),
+      seat,
+      {
+        onOpened: (judged) => setResults(judged.map(judgedAgain)),
+        onSecondFailed: secondFailed.current,
+        onFailed: (reason) => setError(reason instanceof Error ? reason.message : String(reason)),
+      },
+    )
   }, [
     made,
     source,
