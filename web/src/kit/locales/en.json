@@ -1196,7 +1196,8 @@
     "eventAdmin": "Events admin",
     "goTo": "Go straight to",
     "danCode": "Code {{code}}",
-    "tryInstead": "Try searching"
+    "tryInstead": "Try searching",
+    "playerModels": "Player models"
   },
   "chat": {
     "title": "Messages",
@@ -1330,7 +1331,14 @@
     "reply": "Reply: ",
     "toReviews": "Review it",
     "toMine": "See my titles",
-    "readOnly": "Title Center is read-only: you cannot reply here."
+    "readOnly": "Title Center is read-only: you cannot reply here.",
+    "model": {
+      "requested": "{{user}} asks to make the player model “{{model}}” public",
+      "approved": "Your player model “{{model}}” passed review and is now public",
+      "returned": "Your request to make the player model “{{model}}” public was returned",
+      "removed": "A manager deleted your player model “{{model}}”",
+      "toMine": "See my models"
+    }
   },
   "tags": {
     "heading": "Tags",

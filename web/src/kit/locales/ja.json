@@ -1184,7 +1184,8 @@
     "eventAdmin": "イベント管理",
     "goTo": "直接移動",
     "danCode": "段位コード {{code}}",
-    "tryInstead": "こちらで検索"
+    "tryInstead": "こちらで検索",
+    "playerModels": "人物モデル"
   },
   "chat": {
     "title": "メッセージ",
@@ -1317,7 +1318,14 @@
     "reply": "管理者のメッセージ：",
     "toReviews": "審査する",
     "toMine": "マイ称号を見る",
-    "readOnly": "称号センターは閲覧専用で、返信はできません。"
+    "readOnly": "称号センターは閲覧専用で、返信はできません。",
+    "model": {
+      "requested": "{{user}} さんが人物モデル「{{model}}」の公開を申請しました",
+      "approved": "あなたの人物モデル「{{model}}」が審査を通過し、公開されました",
+      "returned": "あなたの人物モデル「{{model}}」の公開申請は差し戻されました",
+      "removed": "あなたの人物モデル「{{model}}」は管理者によって削除されました",
+      "toMine": "マイモデルを見る"
+    }
   },
   "tags": {
     "heading": "タグ",

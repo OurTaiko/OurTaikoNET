@@ -68,6 +68,9 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 
 	FanmadeObjects, OfficialObjects objectstore.Store
+	// PlayerModels keeps the files of the players' models (profile.Config.Models). Nil: none can
+	// be uploaded.
+	PlayerModels objectstore.Store
 	// SSO is the site's client of the account center, used by every part. Nil when there is
 	// none: sign-in is then unavailable.
 	SSO *account.Client
@@ -219,7 +222,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.v1 = apiv1.Config{Router: distribution.FromDonCatalog(cfg.DonMirrorCatalogURL, cfg.IPCountry, cfg.TrustedProxies), FilesOnDisk: !bucket, Origin: cfg.Origin}
 	a.Players = profile.New(shared, profile.Config{
 		Origin: cfg.Origin, CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies, Country: cfg.IPCountry,
-		SessionCookie: SessionCookie, Groups: true,
+		SessionCookie: SessionCookie, Groups: true, Models: cfg.PlayerModels,
 		Sources: []profile.Source{
 			{ID: "fanmade", Name: "OurTaiko Fanmade", Site: fanmadeSite, Categories: songs.Fanmade.CategoryBits()},
 			{ID: "official", Name: "OurTaiko Database", Site: officialSite, Categories: songs.Official.CategoryBits()},
@@ -297,6 +300,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.v2 = apiv2.Config{Router: a.v1.Router, Origin: cfg.Origin}
 	if !bucket {
 		a.v2.OnDisk = map[string]objectstore.Store{songs.Fanmade.Folder: a.Fanmade.Config.Objects, songs.Official.Folder: a.Official.Config.Objects}
+		if cfg.PlayerModels != nil {
+			a.v2.OnDisk[profile.PlayerModelFolder] = cfg.PlayerModels
+		}
 	}
 	return a, nil
 }

@@ -1,5 +1,6 @@
 import type { TitleLayers } from '@sitekit/nameplate-layers'
 import type { PlayerTotals, TitleTexts } from '@sitekit/api/types'
+import type { PlayerModel } from '@sitekit/player-model'
 
 export type { PlayerTotals }
 
@@ -99,6 +100,24 @@ export type MyTitles = { titles: OwnTitle[]; limit: number; used: number }
 /** A review as the title managers see it: who asked, who decided, and the title as it is now. */
 export type QueuedReview = Review & { userName: string; reviewerName: string; title: Title }
 export type ReviewPage = { items: QueuedReview[]; total: number; page: number; pageSize: number }
+/** A player's request that the title managers make their private model public. */
+export type ModelReview = Pick<
+  Review,
+  'id' | 'userId' | 'request' | 'status' | 'reply' | 'createdAt' | 'decidedAt'
+> & { modelHash: string }
+export type OwnModel = PlayerModel & { review: ModelReview | null }
+/** The models the player uploaded, and the one they use (null: the one who comes with the player). */
+export type MyModels = {
+  models: OwnModel[]
+  used: number
+  limit: number
+  chosen: PlayerModel | null
+}
+export type QueuedModelReview = ModelReview & {
+  userName: string
+  reviewerName: string
+  model: PlayerModel
+}
 // gold colours the emblem's text (verdict 4–6); combo picks its ring like a song's crown:
 // 0 silver, 1 gold (full combo), 2 rainbow (all good).
 export type DanBadge = {

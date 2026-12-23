@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/chat"
+	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
@@ -50,6 +51,10 @@ type Config struct {
 	DonClient *http.Client
 	// Override the canonical nameplate catalog in tests or a separate distribution.
 	NameplateCatalogURL string
+	// Models keeps the files of the players' models (player_models.go), <hash>.glb each, which
+	// clients read at PlayerModelFolder under the distribution root. Nil: none can be uploaded or
+	// removed here.
+	Models objectstore.Store
 	// Now is the clock of the visit count (visits.go); nil: time.Now. Tests move it.
 	Now func() time.Time
 }
@@ -136,6 +141,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/title-reviews/{id}", s.decideReview)
 	mux.HandleFunc("PUT /api/admin/titles/{id}", s.saveTitle)
 	mux.HandleFunc("DELETE /api/admin/titles/{id}", s.deleteTitle)
+	mux.HandleFunc("POST /api/me/player-models", s.uploadModel)
+	mux.HandleFunc("GET /api/admin/player-models", s.adminModels)
+	mux.HandleFunc("PUT /api/admin/player-models/{hash}", s.saveModel)
+	mux.HandleFunc("DELETE /api/admin/player-models/{hash}", s.deleteModel)
+	mux.HandleFunc("GET /api/admin/player-model-reviews", s.listModelReviews)
+	mux.HandleFunc("POST /api/admin/player-model-reviews/{id}", s.decideModelReview)
 	mux.HandleFunc("POST /api/admin/don/items", s.addDonItem)
 	mux.HandleFunc("PUT /api/admin/don/locks/{part}/{id}", s.lockDonItem)
 	mux.HandleFunc("POST /api/admin/don/grants", s.grantDonItem)

@@ -56,6 +56,7 @@ func (s *Server) Operations(api huma.API) {
 	s.titleOperations(api)
 	s.myTitleOperations(api)
 	s.donOperations(api)
+	s.modelOperations(api)
 	s.playOperations(api)
 	s.chatOperations(api)
 	s.commentOperations(api)

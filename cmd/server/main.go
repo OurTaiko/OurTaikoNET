@@ -50,14 +50,15 @@ func validUserID(id string) bool {
 	return err == nil && len(b) == 16 && strings.ToLower(id) == id
 }
 
-// objects is one source's file store: a folder of STORAGE_DIR, its own prefix of the shared
+// objects is the file store of one source, or of the players' models (player-models): a folder of STORAGE_DIR, its own prefix of the shared
 // bucket, or (public) that prefix read over its public address and never written: what a
 // preview running beside the site that owns the files is given.
 func objects(source, storage string) (objectstore.Store, error) {
-	prefix := strings.ToUpper(source)
+	prefix := strings.ReplaceAll(strings.ToUpper(source), "-", "_")
 	switch os.Getenv("STORAGE_BACKEND") {
 	case "", "local":
-		return objectstore.Local{Root: filepath.Join(storage, source)}, nil
+		root := filepath.Join(storage, source)
+		return objectstore.Local{Root: root}, os.MkdirAll(root, 0o700)
 	case "s3":
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -179,6 +180,15 @@ func main() {
 	}
 	if cfg.OfficialObjects, err = objects("official", storage); err != nil {
 		log.Fatal(err)
+	}
+	// The players' models have a prefix of their own in the bucket. A server not given one yet
+	// runs without: models can be chosen, none uploaded.
+	if backend := os.Getenv("STORAGE_BACKEND"); backend == "" || backend == "local" || os.Getenv("PLAYER_MODELS_S3_PREFIX") != "" {
+		if cfg.PlayerModels, err = objects("player-models", storage); err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		log.Print("no PLAYER_MODELS_S3_PREFIX: players cannot upload models")
 	}
 	// TJAParser reads chart bodies for every upload; a missing or broken tool is a deployment
 	// error, found now rather than at the first upload.

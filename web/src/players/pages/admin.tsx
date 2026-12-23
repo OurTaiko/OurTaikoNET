@@ -6,6 +6,7 @@ import { PencilSimpleIcon, PlusIcon, TrashIcon, UsersIcon } from '@phosphor-icon
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type { ListedTitle } from '@players/api/types'
+import { ModelAdmin } from '@players/components/model-admin'
 import { ChoiceSelect } from '@players/components/choice-select'
 import { TitleBand } from '@players/components/nameplate'
 import { NoteField, TitleFields, VisibilityMark } from '@players/components/title-form'
@@ -29,12 +30,12 @@ import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
 
-const tabs = ['reviews', 'titles'] as const
+const tabs = ['reviews', 'titles', 'models'] as const
 const titleId = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /**
- * /manage/titles, for the title managers: the requests for review that players sent, and every
- * title there is. Giving titles (by hand and by rule) is the reward centre's (/manage/rewards).
+ * /manage/titles, for the title managers: the requests for review that players sent, every
+ * title there is, and the players' models with theirs. Giving titles (by hand and by rule) is the reward centre's (/manage/rewards).
  */
 export function AdminPage() {
   const { t } = useTranslation()
@@ -45,9 +46,14 @@ export function AdminPage() {
     ...playerQueries.reviews('pending', 1),
     enabled: !!session.user?.isAdmin,
   })
+  const models = useQuery({
+    ...playerQueries.modelReviews('pending', 1),
+    enabled: !!session.user?.isAdmin,
+  })
   if (session.loading) return null
   if (!session.user?.isAdmin) return <Navigate to="/" replace />
   const count = waiting.data?.total ?? 0
+  const modelCount = models.data?.total ?? 0
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -74,6 +80,14 @@ export function AdminPage() {
               )}
             </TabsTrigger>
             <TabsTrigger value="titles">{t('admin.tabs.titles')}</TabsTrigger>
+            <TabsTrigger value="models">
+              {t('admin.tabs.models')}
+              {modelCount > 0 && (
+                <span className="rounded-full bg-primary px-1.5 text-[11px] leading-5 font-semibold text-primary-foreground tabular-nums">
+                  {modelCount}
+                </span>
+              )}
+            </TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="reviews">
@@ -81,6 +95,9 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="titles">
           <AllTitles />
+        </TabsContent>
+        <TabsContent value="models">
+          <ModelAdmin />
         </TabsContent>
       </Tabs>
     </div>
