@@ -7,6 +7,9 @@ import { endpoints } from '../api/endpoints'
 import type { ScoreDetail, ScoreReplay, UserScores } from '../api/types'
 import { chartKeys } from './charts'
 
+// How long a recording waits for the one made together with it before it is shown alone.
+const PARTNER_REPLAY_MS = 5000
+
 export const scoreKeys = {
   all: () => [...chartKeys.all(), 'score'] as const,
   detail: (id: string) => [...scoreKeys.all(), id] as const,
@@ -34,6 +37,24 @@ export const scoreQueries = {
       queryKey: scoreKeys.replay(id),
       queryFn: ({ signal }) => api<ScoreReplay>(address, { signal }),
       staleTime: Infinity,
+    })
+  },
+  /**
+   * The recording made together with the one being watched, which waits for it: asked once and
+   * not for long, and not again later, which would open what is playing anew.
+   */
+  partnerReplay: (id: string) => {
+    const address = endpoints.scoreReplay(id)
+    return queryOptions({
+      queryKey: scoreKeys.replay(id),
+      queryFn: ({ signal }) =>
+        api<ScoreReplay>(address, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(PARTNER_REPLAY_MS)]),
+        }),
+      staleTime: Infinity,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
     })
   },
   /** Every play of one player on one block, newest first (the first 50). */

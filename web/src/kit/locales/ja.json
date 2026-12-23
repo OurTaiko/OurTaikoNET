@@ -1282,7 +1282,8 @@
     "playedColumn": "日時",
     "twoPlayer": "2人プレイ",
     "together": "いっしょにプレイ",
-    "partnerAbsent": "もう1人のスコアはまだ届いていないか、削除されています。"
+    "partnerAbsent": "もう1人のスコアはまだ届いていないか、削除されています。",
+    "partnerReplayUnavailable": "もう1人のリプレイは利用できません。"
   },
   "rewards": {
     "heading": "新しいごほうび",

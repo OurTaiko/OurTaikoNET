@@ -1282,7 +1282,8 @@
     "playedColumn": "시간",
     "twoPlayer": "2인 플레이",
     "together": "함께 플레이",
-    "partnerAbsent": "다른 플레이어의 점수가 아직 도착하지 않았거나 삭제되었습니다."
+    "partnerAbsent": "다른 플레이어의 점수가 아직 도착하지 않았거나 삭제되었습니다.",
+    "partnerReplayUnavailable": "다른 플레이어의 리플레이를 사용할 수 없습니다."
   },
   "rewards": {
     "heading": "새 보상을 받았습니다",

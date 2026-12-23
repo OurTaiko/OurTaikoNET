@@ -21,7 +21,14 @@ import {
   XIcon,
 } from '@phosphor-icons/react'
 import { isMissing } from './api/missing'
-import type { ChartBase, LeaderboardEntry, PlayOptions, Score, ScoreDetail } from './api/types'
+import type {
+  ChartBase,
+  LeaderboardEntry,
+  PlayOptions,
+  Score,
+  ScoreDetail,
+  ScoreReplay,
+} from './api/types'
 import { chartText } from './chart-language'
 import { useChartTja } from './chart-tja'
 import { RelativeTime } from './comments'
@@ -358,7 +365,7 @@ function ScoreView({ data }: { data: ScoreDetail }) {
 
       <Judgements score={score} percent={percent} options={data.options} locale={locale} />
 
-      {watching && <Replay scoreId={score.id} chart={chart} course={slotKey(score)} />}
+      {watching && <Replay data={data} chart={chart} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Standing data={data} locale={locale} />
@@ -494,18 +501,32 @@ function Judgements({
   )
 }
 
-// The recording, played over the chart it was made on. `chart` is null until it has been read.
-function Replay({
-  scoreId,
-  chart,
-  course,
-}: {
-  scoreId: string
-  chart: ChartBase | null
-  course: string
-}) {
+/** What the player shows of a play: its recording, and with the partner's beside it 1P's first. */
+export function lanes(own: ScoreReplay, theirs: ScoreReplay | null, seat: ScoreDetail['seat']) {
+  const [replay, second] = theirs && seat === 2 ? [theirs, own] : [own, theirs]
+  return { course: slotKey(replay.score), replay, second }
+}
+
+/** The partner of a play whose recording can be shown beside this one's: it fits the same files. */
+const watchablePartner = ({ partner }: ScoreDetail) =>
+  partner?.score.hasReplay && partner.score.isLatest ? partner : null
+
+// The recording, played over the chart it was made on; with the partner's, on two lanes, for a
+// play by two, the same whichever of the two it was opened from. `chart` is null until it has
+// been read.
+function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null }) {
   const { t } = useTranslation()
-  const recording = useQuery(scoreQueries.replay(scoreId))
+  const { score } = data
+  const recording = useQuery(scoreQueries.replay(score.id))
+  const partner = watchablePartner(data)
+  const beside = useQuery({
+    ...scoreQueries.partnerReplay(partner?.score.id ?? ''),
+    enabled: partner !== null,
+  })
+  // The player could not show the two together.
+  const [unplayable, setUnplayable] = useState(false)
+  const theirs = (partner && !unplayable && beside.data) || null
+  const waiting = partner !== null && beside.isPending
   const tja = useChartTja(chart)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -521,6 +542,11 @@ function Replay({
       aria-label={t('messages.replay')}
       data-testid="score-replay"
     >
+      {score.twoPlayer && !theirs && !waiting && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          {t('plays.partnerReplayUnavailable')}
+        </p>
+      )}
       {error ? (
         <div className={status}>
           <p role="alert">{error}</p>
@@ -535,7 +561,7 @@ function Replay({
             {t('messages.reload')}
           </Button>
         </div>
-      ) : !chart || !tja.titled || !recording.data ? (
+      ) : !chart || !tja.titled || !recording.data || waiting ? (
         <p className={status} role="status">
           {t('messages.loadingChartPreview')}
         </p>
@@ -547,7 +573,13 @@ function Replay({
             </p>
           }
         >
-          <ChartPlayer chart={chart} source={tja.titled} course={course} replay={recording.data} />
+          <ChartPlayer
+            chart={chart}
+            source={tja.titled}
+            seat={data.seat ?? 1}
+            onSecondFailed={() => setUnplayable(true)}
+            {...lanes(recording.data, theirs, data.seat)}
+          />
         </Suspense>
       )}
     </section>
