@@ -14,7 +14,7 @@ import type {
 } from '@players/api/types'
 import { Nameplate, TitleBand } from '@players/components/nameplate'
 import { VisibilityMark } from '@players/components/title-form'
-import { Crown } from '@sitekit/components/score-marks'
+import { Crown, TwoPlayerMark } from '@sitekit/components/score-marks'
 import { ChoiceSelect } from '@players/components/choice-select'
 import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { UserAvatar } from '@sitekit/components/user-avatar'
@@ -35,7 +35,7 @@ import {
   TableRow,
 } from '@sitekit/components/ui/table'
 import { Notice } from '@players/notice'
-import { playerQueries } from '@players/queries'
+import { playerQueries, type Together } from '@players/queries'
 import { useSession } from '@players/session'
 import { myTitlesPage } from './titles'
 import { danName, offeredDans, titleName, verdictKey } from '@players/dan'
@@ -187,14 +187,24 @@ function TabCount({ value }: { value: number }) {
 
 const courses: Course[] = ['Easy', 'Normal', 'Hard', 'Oni', 'Edit']
 
-function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
+export function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
   const { t, i18n } = useTranslation()
   const [view, setView] = useState<ScoreView>('best')
   const [sort, setSort] = useState<ScoreSort>('level')
   const [source, setSource] = useState('all')
   const [course, setCourse] = useState('')
+  const [together, setTogether] = useState<Together>('all')
   const [page, setPage] = useState(1)
-  const scores = useQuery(playerQueries.scores(id, { view, sort, source, course, page }))
+  const scores = useQuery(
+    playerQueries.scores(id, {
+      view,
+      sort,
+      source,
+      course,
+      together,
+      page,
+    }),
+  )
   const result = scores.data
   // What was read before stays on show when reading it again fails.
   const error = result ? '' : (scores.error?.message ?? '')
@@ -246,6 +256,19 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
             items={[
               { value: 'all', label: t('scores.allCourses') },
               ...courses.map((c) => ({ value: c, label: t(`courses.${c}`) })),
+            ]}
+          />
+          <ChoiceSelect
+            label={t('scores.together')}
+            value={together}
+            onValueChange={(value) => {
+              setTogether(value as Together)
+              setPage(1)
+            }}
+            items={[
+              { value: 'all', label: t('scores.soloAndTwo') },
+              { value: 'solo', label: t('scores.solo') },
+              { value: 'two', label: t('plays.twoPlayer') },
             ]}
           />
           <ChoiceSelect
@@ -306,6 +329,7 @@ function ScoresTab({ id, profile }: { id: string; profile: PublicProfile }) {
                       </div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <Badge variant="outline">{sourceName(row.source)}</Badge>
+                        <TwoPlayerMark play={row} />
                         {!row.isLatest && (
                           <Badge variant="secondary">{t('scores.oldVersion')}</Badge>
                         )}

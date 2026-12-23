@@ -159,6 +159,9 @@
     "allSources": "All servers",
     "course": "Course",
     "allCourses": "All courses",
+    "together": "Players",
+    "soloAndTwo": "Solo and two players",
+    "solo": "Solo",
     "sort": "Sort",
     "sorts": {
       "level": "Level",

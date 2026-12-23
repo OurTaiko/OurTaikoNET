@@ -855,7 +855,7 @@ components:
             type: integer
     ScoreSubmission:
       type: object
-      description: One play of one block, as the game reports it. No other field may be sent.
+      description: One play of one block, as the game reports it.
       required:
         - difficultyId
         - good
@@ -930,6 +930,37 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ScoreReplay"
             - type: "null"
+    GameScoreSubmission:
+      description: A score as the game's score route takes it, one play with the two-player play it is of. No
+        other field may be sent.
+      allOf:
+        - $ref: "#/components/schemas/ScoreSubmission"
+        - type: object
+          properties:
+            match:
+              description: The play by two players on one machine the score is of; optional, and only for a server
+                whose catalog has `scoreMatchVersion`. One that is not valid, or that the score does not fit, is
+                dropped without refusing the score.
+              oneOf:
+                - $ref: "#/components/schemas/ScoreMatch"
+                - type: "null"
+    ScoreMatch:
+      type: object
+      description: One play by two players on one machine, as each player's score names it. No answer gives `id`.
+      required:
+        - id
+        - seat
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+          description: Made up by the game at random for each play, the same on both players' scores.
+        seat:
+          type: integer
+          enum:
+            - 1
+            - 2
+          description: The player's seat, 1 (1P) or 2 (2P).
     SourceAnswer:
       type: object
       required:

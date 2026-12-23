@@ -45,11 +45,16 @@ import type { DonLook } from '@sitekit/don3d'
 /** One page of a list of a player's things. */
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
 
+/** Which plays: all, those played alone, or those played by two together. */
+export type Together = 'all' | 'solo' | 'two'
+
 export type ScoreFilter = {
   view: ScoreView
   sort: ScoreSort
   source: string
   course?: string
+  /** All of them when left out. */
+  together?: Together
   page: number
 }
 
@@ -60,8 +65,12 @@ export const playerKeys = {
   user: (id: string) => [...playerKeys.all(), 'user', id] as const,
   profile: (id: string) => [...playerKeys.user(id), 'profile'] as const,
   scores: (id: string, filter: ScoreFilter) =>
-    // No course and an empty one are the same list.
-    [...playerKeys.user(id), 'scores', { ...filter, course: filter.course || '' }] as const,
+    // What was not chosen is the same list as the choice of everything.
+    [
+      ...playerKeys.user(id),
+      'scores',
+      { ...filter, course: filter.course || '', together: filter.together ?? 'all' },
+    ] as const,
   stats: (id: string) => [...playerKeys.user(id), 'stats'] as const,
   report: (id: string, period: string) => [...playerKeys.user(id), 'report', period] as const,
   heldTitles: (id: string) => [...playerKeys.user(id), 'titles'] as const,
@@ -128,9 +137,10 @@ export const playerQueries = {
     }),
   /** A page of a player's scores; the page before stays on show until the next one comes. */
   scores: (id: string, filter: ScoreFilter) => {
-    const { view, sort, source, course, page } = filter
+    const { view, sort, source, course, together = 'all', page } = filter
     const query = new URLSearchParams({ view, sort, source, page: String(page) })
     if (course) query.set('course', course)
+    if (together !== 'all') query.set('twoPlayer', String(together === 'two'))
     const address = endpoints.userScores(id, query)
     return queryOptions({
       queryKey: playerKeys.scores(id, filter),

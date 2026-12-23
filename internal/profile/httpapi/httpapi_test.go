@@ -736,7 +736,25 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	if ids(merged) != "official:d1" || merged.Items[0].BestClearStatus == nil || *merged.Items[0].BestClearStatus != 3 || *merged.Items[0].PlayCount != 2 {
 		t.Fatalf("best of a block: %s %+v", ids(merged), merged.Items)
 	}
-	for _, query := range []string{"?view=x", "?sort=x", "?course=Ura", "?source=nope", "?page=0"} {
+	// Two-player plays, and the others: the best of a block is the best of the plays asked for.
+	if _, err := pool.Exec(ctx, `UPDATE net.scores SET match_id=repeat('e',32),match_seat=1 WHERE id IN ('d2','f1')`); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]string{
+		"?source=official&twoPlayer=true": "official:d2", "?source=official&twoPlayer=false": "official:d1", "?source=official": "official:d1",
+		"?view=all&twoPlayer=true": "official:d2,fanmade:f1", "?view=all&twoPlayer=true&course=Easy": "", "?view=all&twoPlayer=true&course=Oni": "official:d2,fanmade:f1",
+	} {
+		c.json("GET", "/api/users/"+player+"/scores"+query, "", 200, &merged)
+		if ids(merged) != want {
+			t.Fatalf("%s: %s, want %s", query, ids(merged), want)
+		}
+		for _, item := range merged.Items {
+			if item.TwoPlayer != (item.ID == "d2" || item.ID == "f1") {
+				t.Fatalf("%s: %+v", query, item)
+			}
+		}
+	}
+	for _, query := range []string{"?view=x", "?sort=x", "?course=Ura", "?source=nope", "?page=0", "?twoPlayer=yes"} {
 		c.json("GET", "/api/users/"+player+"/scores"+query, "", 400, nil)
 	}
 	// The same plays summed up: d1's block is played twice and its best clear is all good; f3 is

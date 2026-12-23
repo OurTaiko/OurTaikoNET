@@ -1279,7 +1279,10 @@
     "historyMore": "最新の {{count}} 回を表示しています。",
     "open": "{{player}} のこのスコアを見る",
     "crownColumn": "王冠",
-    "playedColumn": "日時"
+    "playedColumn": "日時",
+    "twoPlayer": "2人プレイ",
+    "together": "いっしょにプレイ",
+    "partnerAbsent": "もう1人のスコアはまだ届いていないか、削除されています。"
   },
   "rewards": {
     "heading": "新しいごほうび",

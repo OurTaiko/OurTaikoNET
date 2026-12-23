@@ -159,6 +159,9 @@
     "allSources": "全部服务器",
     "course": "难度",
     "allCourses": "全部难度",
+    "together": "游玩人数",
+    "soloAndTwo": "单人和双人",
+    "solo": "单人",
     "sort": "排序",
     "sorts": {
       "level": "星级",

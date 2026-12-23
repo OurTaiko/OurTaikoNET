@@ -334,6 +334,8 @@ export type Score = {
   submittedAt: string
   /** The play's recording is kept and can be watched. */
   hasReplay: boolean
+  /** The play was one of two made together on one machine. */
+  twoPlayer: boolean
   /**
    * The rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a play
    * the site did not work out.
@@ -360,10 +362,21 @@ export type PlayOptions = {
   /** 0 off, 1 きまぐれ, 2 でたらめ. */
   random: number
 }
+type ScorePlayer = { id: string; nickname: string; avatarPath: string }
 /** A play with where it stands (GET /scores/{id}): what the play's own page shows. */
 export type ScoreDetail = {
   score: Score
-  player: { id: string; nickname: string; avatarPath: string }
+  player: ScorePlayer
+  /**
+   * Which player a play by two was: 1 on the upper lane, 2 on the lower; null for any other.
+   * Absent, as `partner` is, from a backend that does not know plays by two.
+   */
+  seat?: 1 | 2 | null
+  /**
+   * The play made together with this one, `level` its own block's. Null for a play by one, and
+   * while the other player's score is not there: it has not come in, or was deleted.
+   */
+  partner?: { seat: 1 | 2; score: Score; level: number; player: ScorePlayer } | null
   /** The song, as much as names it; `level` is the played block's. */
   chart: Pick<
     ChartBase,

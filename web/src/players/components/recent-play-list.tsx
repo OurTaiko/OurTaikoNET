@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { chartText } from '@sitekit/chart-language'
 import { RelativeTime } from '@sitekit/comments'
 import { LevelBox } from '@sitekit/components/difficulty-badges'
-import { Crown } from '@sitekit/components/score-marks'
+import { Crown, TwoPlayerMark } from '@sitekit/components/score-marks'
 import type { SourceId } from '@sitekit/source'
 import type { ScoreRow } from '@players/api/types'
 import { formatLocale } from '@players/i18n'
@@ -61,6 +61,7 @@ export function RecentPlayList({ rows, most }: { rows: ScoreRow[]; most?: number
                       {course}
                       {row.side !== 'single' && ` · ${row.side.toUpperCase()}`}
                     </span>
+                    <TwoPlayerMark play={row} />
                     {!row.isLatest && <span>{t('scores.oldVersion')}</span>}
                     <RelativeTime value={row.submittedAt} />
                   </div>
@@ -82,12 +83,12 @@ export function RecentPlayList({ rows, most }: { rows: ScoreRow[]; most?: number
                           href={play.scoreUrl}
                           className="flex items-center gap-2 @lg:gap-3 py-2 rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <time
-                            className="flex-1 min-w-0 text-muted-foreground text-xs"
-                            dateTime={play.submittedAt}
-                          >
-                            {date.format(new Date(play.submittedAt))}
-                          </time>
+                          <span className="flex flex-wrap flex-1 items-center gap-x-1.5 gap-y-0.5 min-w-0 text-muted-foreground text-xs">
+                            <time dateTime={play.submittedAt}>
+                              {date.format(new Date(play.submittedAt))}
+                            </time>
+                            <TwoPlayerMark play={play} />
+                          </span>
                           <Result play={play} locale={locale} />
                         </a>
                       </li>

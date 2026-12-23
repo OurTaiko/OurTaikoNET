@@ -15,6 +15,8 @@ import {
   PlayIcon,
   TargetIcon,
   TrophyIcon,
+  UserIcon,
+  UsersIcon,
   WarningIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -352,6 +354,8 @@ function ScoreView({ data }: { data: ScoreDetail }) {
         </div>
       </section>
 
+      {data.seat && <Together data={data} seat={data.seat} locale={locale} />}
+
       <Judgements score={score} percent={percent} options={data.options} locale={locale} />
 
       {watching && <Replay scoreId={score.id} chart={chart} course={slotKey(score)} />}
@@ -551,30 +555,88 @@ function Replay({
 }
 
 // A row of plays on this page: who or when on the left, the score on the right, the whole row a
-// link to that play's own page.
-function PlayRow({
-  to,
-  current,
-  label,
-  children,
-}: {
-  to: string
-  current: boolean
-  label: string
-  children: ReactNode
-}) {
+// link to that play's own page, named by all it shows.
+function PlayRow({ to, current, children }: { to: string; current: boolean; children: ReactNode }) {
   return (
     <li>
       <Link
         to={to}
         aria-current={current ? 'page' : undefined}
-        aria-label={label}
         className="flex min-h-11 items-center gap-3 rounded-[14px] px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring aria-[current]:bg-secondary aria-[current]:text-secondary-foreground"
       >
         {children}
       </Link>
     </li>
   )
+}
+
+// The two who played this together, 1P first, each with their own play. The other player's score
+// is uploaded by itself, so it may come later than this one, and may be deleted by itself: without
+// it their seat is kept empty. A card too narrow for a readable name in one line (a 320px screen)
+// leaves the avatars out and puts the crown above the score.
+function Together({ data, seat, locale }: { data: ScoreDetail; seat: 1 | 2; locale: string }) {
+  const { t } = useTranslation()
+  const { score, player, chart, partner } = data
+  const own = { seat, score, level: chart.level, player }
+  return (
+    <section
+      className={cn(card, '@container')}
+      aria-labelledby="score-together"
+      data-testid="score-together"
+    >
+      <h2 id="score-together" className={heading}>
+        <UsersIcon className="size-5" aria-hidden="true" />
+        {t('plays.together')}
+      </h2>
+      <ol className="-mx-3 grid grid-cols-1 gap-x-3 gap-y-0.5 @3xl:grid-cols-2">
+        {([1, 2] as const).map((number) => {
+          const play = number === seat ? own : partner
+          if (!play)
+            return (
+              <li
+                key={number}
+                className="flex min-h-14 items-center gap-3 px-3 py-1.5 text-sm text-muted-foreground"
+              >
+                <SeatLabel seat={number} />
+                <span className="hidden size-9 shrink-0 place-items-center rounded-full border border-dashed border-input @[19rem]:grid">
+                  <UserIcon className="size-4" aria-hidden="true" />
+                </span>
+                {t('plays.partnerAbsent')}
+              </li>
+            )
+          return (
+            <PlayRow key={number} to={scorePage(play.score.id)} current={number === seat}>
+              <SeatLabel seat={number} />
+              <UserAvatar
+                nickname={play.player.nickname}
+                avatarPath={play.player.avatarPath}
+                className="hidden size-9 @[19rem]:flex"
+              />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate font-bold">{play.player.nickname}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {blockName(play.score)}
+                </span>
+              </span>
+              <LevelBox course={play.score.course} level={play.level} name={null} />
+              <span className="flex shrink-0 flex-col items-end @[19rem]:flex-row @[19rem]:items-center @[19rem]:gap-3">
+                <span className="grid size-5 shrink-0 place-items-center">
+                  {play.score.ClearStatus > 0 && <Crown status={play.score.ClearStatus} />}
+                </span>
+                <span className="min-w-16 shrink-0 text-right font-semibold tabular-nums">
+                  {play.score.score.toLocaleString(locale)}
+                </span>
+              </span>
+            </PlayRow>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+function SeatLabel({ seat }: { seat: 1 | 2 }) {
+  return <span className="w-5 shrink-0 font-extrabold tabular-nums">{seat}P</span>
 }
 
 function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {
@@ -597,12 +659,7 @@ function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {
       ) : (
         <ol className="-mx-3 space-y-0.5" data-testid="score-neighbors">
           {data.neighbors.map((entry: LeaderboardEntry) => (
-            <PlayRow
-              key={entry.id}
-              to={scorePage(entry.id)}
-              current={entry.id === data.score.id}
-              label={t('plays.open', { player: entry.nickname })}
-            >
+            <PlayRow key={entry.id} to={scorePage(entry.id)} current={entry.id === data.score.id}>
               <span className="w-10 shrink-0 font-semibold tabular-nums">#{entry.rank}</span>
               <UserAvatar
                 nickname={entry.nickname}
@@ -697,12 +754,7 @@ function History({ data, locale }: { data: ScoreDetail; locale: string }) {
           )}
           <ol className="-mx-3 space-y-0.5" data-testid="score-history-list">
             {rows.map((item) => (
-              <PlayRow
-                key={item.id}
-                to={scorePage(item.id)}
-                current={item.id === score.id}
-                label={t('plays.open', { player: player.nickname })}
-              >
+              <PlayRow key={item.id} to={scorePage(item.id)} current={item.id === score.id}>
                 <time
                   dateTime={item.submittedAt}
                   className="shrink-0 text-muted-foreground tabular-nums"

@@ -128,6 +128,21 @@ func TestCatalogs(t *testing.T) {
 	}
 }
 
+// Version 1's scores and catalog are as they were before two-player plays.
+func TestTwoPlayerPlaysAreVersion2s(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"scoreReplayVersion":1,"scoreMatchVersion":1}`:                                          `{"scoreReplayVersion":1}`,
+		`{"sources":[{"id":"fanmade","catalog":{"danVersion":1,"scoreMatchVersion":1}}]}`:         `{"sources":[{"catalog":{"danVersion":1},"id":"fanmade"}]}`,
+		`{"items":[{"id":"a","twoPlayer":true},{"id":"b","twoPlayer":false}]}`:                    `{"items":[{"id":"a"},{"id":"b"}]}`,
+		`{"score":{"id":"a","twoPlayer":true},"seat":1,"partner":{"seat":2},"personalBest":true}`: `{"personalBest":true,"score":{"id":"a"}}`,
+		`{"score":{"id":"a","twoPlayer":false},"seat":null,"partner":null,"personalBest":false}`:  `{"personalBest":false,"score":{"id":"a"}}`,
+	} {
+		if _, answer := serve(t, Config{}, "/api/v1/sources/fanmade/x", "203.0.113.2", body); asJSON(answer) != want {
+			t.Fatalf("%s\n%s\nwant\n%s", body, asJSON(answer), want)
+		}
+	}
+}
+
 // An answer with nothing of version 1's to change is sent as the API wrote it, byte for byte.
 func TestUnchangedAnswers(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -28,6 +28,7 @@ function play(id: string, fields: Partial<ScoreRow> = {}): ScoreRow {
     submittedAt: '2026-12-12T12:00:00Z',
     isLatest: true,
     hasReplay: true,
+    twoPlayer: false,
     scoreUrl: '/official/scores/' + id,
     chartUrl: '/official/charts/song',
     ...fields,
@@ -87,6 +88,20 @@ describe('recent plays on the overview', () => {
     ])
     expect(groupRecentPlays([])).toEqual([])
   })
+})
+
+it('marks the plays made by two together, each by itself', async () => {
+  setAreaCatalogues(catalogues)
+  await i18n.changeLanguage('zh-Hans')
+  const marks = (rows: ScoreRow[]) =>
+    renderToStaticMarkup(createElement(RecentPlayList, { rows })).split('双人').length - 1
+  expect(marks([play('a'), play('b')])).toBe(0)
+  expect(marks([play('a', { twoPlayer: true }), play('b')])).toBe(1)
+  // Under "earlier plays" of the same chart as well.
+  const html = renderToStaticMarkup(
+    createElement(RecentPlayList, { rows: [play('a'), play('b', { twoPlayer: true })] }),
+  )
+  expect(html.indexOf('双人')).toBeGreaterThan(html.indexOf('<details'))
 })
 
 it('links each play once and labels the actual recent window rather than a lifetime best', async () => {
