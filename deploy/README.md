@@ -358,13 +358,14 @@ Players upload models (`.glb`, at most 8 MB) of who strikes the drum in their re
 and never changes; a model that is deleted takes its file with it. Before uploads can be turned
 on, in this order:
 
-1. a key that may read, write and delete under that prefix and nothing else
-   (`PLAYER_MODELS_AWS_ACCESS_KEY_ID`, `PLAYER_MODELS_AWS_SECRET_ACCESS_KEY`; without them the
-   shared `AWS_*` pair is used);
+1. a key that may read, write and delete under that prefix. On the production server that is
+   the shared `AWS_*` pair, which may write the whole bucket (since 2026-12-23); a key for this
+   prefix alone goes in `PLAYER_MODELS_AWS_ACCESS_KEY_ID` and
+   `PLAYER_MODELS_AWS_SECRET_ACCESS_KEY`;
 2. the prefix readable by anyone at `PLAYER_MODELS_S3_PUBLIC_BASE_URL`, with a CORS answer that
    lets the website read it: the browser fetches the file, for whoever watches the play, so a
    private model can be read by whoever has its address;
-3. the four settings in `storage.env`, and the container started again.
+3. the settings in `storage.env`, and the container started again.
 
 Until then the server runs as before, and an upload answers 503 `FILES_READ_ONLY`.
 
@@ -468,8 +469,9 @@ Still there, on purpose:
   every released game before 2026-11-14 asks the old addresses.
 - The roles `ourtaiko_viewer` and `ourtaiko_database_editor`: the console's accounts, in use.
 - `/usr/local/libexec/ourtaiko-fanmade-backup`: the account center's daily backup runs it.
-- The two IAM users of the old Fanmade and Database sites: this server signs with their keys
-  (`FANMADE_AWS_*`, `OFFICIAL_AWS_*` in `storage.env`, now the only copy on the server).
+- The IAM user `ourtaiko-public` (the old Fanmade site's, renamed): this server signs everything with
+  its key (`AWS_*` in `storage.env`, the only copy on the server), which may write the whole
+  bucket since 2026-12-23. The old Database site's user is not used any more.
 - The old sites' backups under `/var/backups/ourtaiko-*`, the last dumps among them.
 
 Also removed on 2026-11-14: the old settings `/etc/ourtaiko-{fanmade,database,profile}`

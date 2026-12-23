@@ -291,7 +291,7 @@ Who strikes the drum in the virtual hands of a player's recorded plays (migratio
 - **Private and public.** An uploaded model is private: its creator alone can choose it, and has at most 3. A public one can be chosen by all and takes none of the 3. Its creator asks for a review (`net.player_model_reviews`), which the title managers decide at `/manage/titles?tab=models`; they can also remove any model. Notices go to the 称号中心 (`model_review_requested`, `model_review_approved`, `model_review_returned`, `model_removed`).
 - **What is checked.** `internal/playermodel` reads the `.glb` before it is stored: at most 8 MB and 150,000 triangles, nothing outside the file, every bone the chart player moves, under its exact name, once, in the skin and not turned or scaled at rest; which way it faces and how tall it is. The answer (`PLAYER_MODEL_UNUSABLE`) says what is wrong. What a model has to have is in OTView's `hands/README.md`; the two change together.
 - **Files are not secret.** Whoever watches a play fetches its player's model, so a private model can be read by whoever has its address.
-- **Storage.** A prefix and a key of its own (`PLAYER_MODELS_*`, [deploy/README.md](deploy/README.md) "Players' models"). A server without them runs as before and answers an upload with 503.
+- **Storage.** A prefix of its own, and a key of its own if it is given one (`PLAYER_MODELS_*`, [deploy/README.md](deploy/README.md) "Players' models"). A server without them runs as before and answers an upload with 503.
 
 ## Titles by rule
 
