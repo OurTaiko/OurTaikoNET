@@ -27,6 +27,15 @@ class CatalogTests(unittest.TestCase):
             with self.subTest(path=bad), self.assertRaises(ValueError):
                 player_objects({**manifest, 'files': {**manifest['files'], bad: 'a' * 64}})
 
+    def test_player_accepts_unity_locale_bundle_names(self):
+        # Unity names localization bundles after the locale, e.g. "chinese(simplified)".
+        name = 'StreamingAssets/aa/WebGL/localization-string-tables-chinese(simplified)_assets_all_dd1b9b9b8db16f7ac6a34e1a66894055.bundle'
+        manifest = {'path': '/player/0123456789abcdef/index.html', 'files': {'index.html': 'a' * 64, name: 'b' * 64}}
+        self.assertIn('player/0123456789abcdef/' + name, player_objects(manifest))
+        for bad in ['(a)/../../secret', '../(a)', 'a(b)/', '(a)', 'a (b)', 'a%28b', 'a(b)?c', 'a(b)#c', 'a\\(b)']:
+            with self.subTest(path=bad), self.assertRaises(ValueError):
+                player_objects({**manifest, 'files': {**manifest['files'], bad: 'a' * 64}})
+
 
     def test_edit_build_lives_under_its_own_root(self):
         manifest = {'path': '/edit/0123456789abcdef/index.html', 'version': '0.1.0-49', 'commit': 'c' * 40,
