@@ -1184,7 +1184,8 @@
     "eventAdmin": "活动管理",
     "goTo": "直接前往",
     "danCode": "段位码 {{code}}",
-    "tryInstead": "试试搜索"
+    "tryInstead": "试试搜索",
+    "playerModels": "人物模型"
   },
   "chat": {
     "title": "消息",
@@ -1317,7 +1318,14 @@
     "reply": "管理员留言：",
     "toReviews": "去审核",
     "toMine": "查看我的称号",
-    "readOnly": "称号中心只能查看，不能回复。"
+    "readOnly": "称号中心只能查看，不能回复。",
+    "model": {
+      "requested": "{{user}} 申请公开人物模型「{{model}}」",
+      "approved": "你的人物模型「{{model}}」通过了审核，现在是公开模型",
+      "returned": "你的人物模型「{{model}}」的公开申请被退回",
+      "removed": "你上传的人物模型「{{model}}」已被管理员删除",
+      "toMine": "查看我的模型"
+    }
   },
   "tags": {
     "heading": "标签",

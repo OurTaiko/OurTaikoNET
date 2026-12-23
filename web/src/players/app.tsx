@@ -29,6 +29,7 @@ import { EventsAdminPage } from './pages/events-admin'
 import { FeaturedPage } from './pages/featured'
 import { ManagePage } from './pages/manage'
 import { MyTitlesPage } from './pages/my-titles'
+import { PlayerModelsPage } from './pages/player-models'
 import { GameSettingsPage } from './pages/game-settings'
 import { VisitsPage } from './pages/visits'
 import { DanChangesPage } from './pages/dan-changes'
@@ -100,6 +101,19 @@ function App() {
                   <>
                     <PageMeta title={t('shell.titles')} description={t('meta.titles')} />
                     <TitlesPage />
+                  </>
+                }
+              />
+              <Route
+                path="player-models"
+                element={
+                  <>
+                    <PageMeta
+                      title={t('shell.playerModels')}
+                      description={t('models.about')}
+                      noindex
+                    />
+                    <PlayerModelsPage />
                   </>
                 }
               />

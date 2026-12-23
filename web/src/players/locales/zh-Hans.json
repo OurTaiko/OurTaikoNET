@@ -312,7 +312,8 @@
     "newTitle": "新建称号",
     "tabs": {
       "reviews": "审核",
-      "titles": "称号"
+      "titles": "称号",
+      "models": "人物模型"
     },
     "searchPlaceholder": "名称、ID 或创作者",
     "show": {
@@ -356,7 +357,18 @@
     "REVIEW_INVALID": "申请内容无效：说明、留言和获取方式各不超过 500 字。",
     "REVIEW_NOT_FOUND": "没有这份申请。",
     "REVIEW_DECIDED": "这份申请已经处理过了。",
-    "RULE_TITLE_PRIVATE": "私有称号不能设置发放条件。"
+    "RULE_TITLE_PRIVATE": "私有称号不能设置发放条件。",
+    "FILE_TOO_LARGE": "文件不能超过 8 MB。",
+    "FILES_READ_ONLY": "现在不能保存模型文件，请稍后再试。",
+    "PLAYER_MODEL_NOT_FOUND": "模型不存在。",
+    "PLAYER_MODEL_INVALID": "名称需要 1–40 字，说明至多 500 字。",
+    "PLAYER_MODEL_UNUSABLE": "这个文件不能用：{{message}}",
+    "PLAYER_MODEL_EXISTS": "这个模型文件已经有人上传过了。",
+    "PLAYER_MODEL_PUBLIC": "这是公开模型：可以直接选用，只有管理员可以修改或删除。",
+    "PLAYER_MODEL_PRIVATE": "私有模型只有它的创建者可以修改。",
+    "PLAYER_MODEL_LIMIT_REACHED": "私有模型最多 3 个。",
+    "PLAYER_MODEL_REVIEW_PENDING": "模型正在审核，撤回申请后才能修改。",
+    "PLAYER_MODEL_UNAVAILABLE": "这个模型不存在或没有公开。"
   },
   "visits": {
     "heading": "访问统计",
@@ -1007,6 +1019,57 @@
       "18": "气泡膜",
       "19": "电吉他",
       "20": "鱼"
+    }
+  },
+  "models": {
+    "heading": "人物模型",
+    "about": "在成绩回放的「虚拟手元」里打鼓的人。选一个公开的模型，或上传自己的；别人看你的回放时看到的就是它。",
+    "mine": "我的模型",
+    "quota": "私有模型 {{used}} / {{limit}}",
+    "using": "正在使用：",
+    "builtIn": "自带人物",
+    "useBuiltIn": "换回自带人物",
+    "mineHint": "上传的模型是私有的，只有你能选用。审核通过后变为公开，其他玩家也能用，并且不再占用名额。私有模型在你的回放里仍会被别人看到。",
+    "limitReached": "私有模型已达 {{limit}} 个上限。删除一个，或等其中一个审核公开后再上传。",
+    "signIn": "登录后可以选用模型或上传自己的。",
+    "upload": "上传模型",
+    "file": "模型文件（.glb）",
+    "rules": "需要一个 glTF 2.0 的 .glb：不超过 8 MB、15 万个三角形，贴图都在文件里；播放器要用到的骨骼必须齐全、名字一致，静止时没有旋转或缩放；单位是米，脚底在 y = 0，面朝 −Z。不符合时会告诉你是哪一条。",
+    "guide": "查看模型要求和骨骼名单",
+    "name": "名称",
+    "description": "说明",
+    "descriptionHint": "例如模型的作者、来源和使用条款。",
+    "mayShare": "我有权使用这个模型，也可以把它放到网站上供人下载观看。",
+    "send": "上传",
+    "sending": "正在上传……",
+    "editing": "修改模型信息",
+    "publish": "申请公开「{{name}}」",
+    "publishHint": "模型会按现在的样子送审，审核期间不能修改。公开后所有玩家都能选用，你不能再自行修改或删除。",
+    "request": "申请说明",
+    "requestHint": "写给管理员：模型是谁做的、来自哪里、条款是否允许别人使用。",
+    "public": "公开模型",
+    "all": "全部模型",
+    "search": "搜索模型",
+    "searchPlaceholder": "名称或创建者",
+    "none": "还没有公开的模型。",
+    "noneAtAll": "还没有模型。",
+    "noMatch": "没有符合条件的模型。",
+    "users": "{{count}} 人使用",
+    "preview": "预览",
+    "use": "使用",
+    "stop": "不再使用",
+    "close": "关闭",
+    "loading": "正在载入……",
+    "unusable": "播放器用不了这个模型文件。",
+    "confirmDelete": "删除模型「{{name}}」？此操作不能撤销。",
+    "confirmRemove": "删除模型「{{name}}」？有 {{count}} 人在用，他们会换回自带人物。此操作不能撤销。",
+    "reviewHint": "通过后所有玩家都能选用。请确认模型来源允许转发，内容适合公开。",
+    "view": {
+      "label": "视角",
+      "shoulder": "身后",
+      "side": "侧面",
+      "cabinet": "机台",
+      "player": "玩家视角"
     }
   }
 }

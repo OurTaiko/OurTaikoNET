@@ -312,7 +312,8 @@
     "newTitle": "New title",
     "tabs": {
       "reviews": "Reviews",
-      "titles": "Titles"
+      "titles": "Titles",
+      "models": "Player models"
     },
     "searchPlaceholder": "Name, ID or maker",
     "show": {
@@ -356,7 +357,18 @@
     "REVIEW_INVALID": "The request is not valid: each text may be at most 500 characters.",
     "REVIEW_NOT_FOUND": "No such request.",
     "REVIEW_DECIDED": "This request has already been decided.",
-    "RULE_TITLE_PRIVATE": "A private title cannot be given by a rule."
+    "RULE_TITLE_PRIVATE": "A private title cannot be given by a rule.",
+    "FILE_TOO_LARGE": "The file can be at most 8 MB.",
+    "FILES_READ_ONLY": "Model files can't be stored right now. Please try again later.",
+    "PLAYER_MODEL_NOT_FOUND": "This model does not exist.",
+    "PLAYER_MODEL_INVALID": "A name needs 1 to 40 characters, a description at most 500.",
+    "PLAYER_MODEL_UNUSABLE": "This file can't be used: {{message}}",
+    "PLAYER_MODEL_EXISTS": "Someone has already uploaded this model file.",
+    "PLAYER_MODEL_PUBLIC": "This model is public: choose it as it is. Only a manager can change or delete it.",
+    "PLAYER_MODEL_PRIVATE": "Only its creator can change a private model.",
+    "PLAYER_MODEL_LIMIT_REACHED": "You can keep at most 3 private models.",
+    "PLAYER_MODEL_REVIEW_PENDING": "This model is being reviewed. Withdraw the request to change it.",
+    "PLAYER_MODEL_UNAVAILABLE": "This model does not exist or is not public."
   },
   "visits": {
     "heading": "Visits",
@@ -1009,6 +1021,57 @@
       "18": "Bubble Wrap",
       "19": "Electric Guitar",
       "20": "Fish"
+    }
+  },
+  "models": {
+    "heading": "Player models",
+    "about": "Who plays the drum in the virtual hands of a score's replay. Choose a public model or upload your own: it is what others see when they watch your replays.",
+    "mine": "My models",
+    "quota": "Private models {{used}} / {{limit}}",
+    "using": "In use: ",
+    "builtIn": "Built-in person",
+    "useBuiltIn": "Use the built-in person",
+    "mineHint": "A model you upload is private: only you can choose it. Once a review makes it public, others can use it too and it no longer takes one of your places. Others still see a private model in your replays.",
+    "limitReached": "You have reached the limit of {{limit}} private models. Delete one, or wait until one is made public.",
+    "signIn": "Sign in to choose a model or upload your own.",
+    "upload": "Upload a model",
+    "file": "Model file (.glb)",
+    "rules": "A glTF 2.0 .glb of at most 8 MB and 150,000 triangles, with its textures inside. Every bone the player moves must be there under its exact name, without rotation or scale at rest. Units are metres, feet at y = 0, facing −Z. If something does not fit, you are told what.",
+    "guide": "Model requirements and the list of bones",
+    "name": "Name",
+    "description": "Description",
+    "descriptionHint": "For example who made the model, where it is from and its terms of use.",
+    "mayShare": "I have the right to use this model and to put it on this website, where viewers download it.",
+    "send": "Upload",
+    "sending": "Uploading…",
+    "editing": "Edit model details",
+    "publish": "Make “{{name}}” public",
+    "publishHint": "The model is reviewed as it is now and can't be changed meanwhile. Once public, every player can use it and you can no longer change or delete it yourself.",
+    "request": "About this model",
+    "requestHint": "For the managers: who made it, where it is from, and whether its terms let others use it.",
+    "public": "Public models",
+    "all": "All models",
+    "search": "Search models",
+    "searchPlaceholder": "Name or creator",
+    "none": "There are no public models yet.",
+    "noneAtAll": "There are no models yet.",
+    "noMatch": "No models match.",
+    "users": "Used by {{count}}",
+    "preview": "Preview",
+    "use": "Use",
+    "stop": "Stop using",
+    "close": "Close",
+    "loading": "Loading…",
+    "unusable": "The player can't use this model file.",
+    "confirmDelete": "Delete the model “{{name}}”? This cannot be undone.",
+    "confirmRemove": "Delete the model “{{name}}”? {{count}} players use it and will go back to the built-in person. This cannot be undone.",
+    "reviewHint": "Once approved, every player can use the model. Make sure its source allows sharing and that it is suitable for everyone.",
+    "view": {
+      "label": "View",
+      "shoulder": "Behind",
+      "side": "Side",
+      "cabinet": "Cabinet",
+      "player": "Player's eyes"
     }
   }
 }

@@ -46,6 +46,16 @@ export const endpoints = {
   myTitle: (id: string) => `${API_ROOT}/me/titles/${encodeURIComponent(id)}`,
   myTitleReviews: (id: string) => `${API_ROOT}/me/titles/${encodeURIComponent(id)}/reviews`,
   myTitleReview: (id: string) => `${API_ROOT}/me/title-reviews/${encodeURIComponent(id)}`,
+  // The people who strike in the virtual hands of recorded plays: the public ones, the player's
+  // own (GET, POST a file; PUT or DELETE one), which one they use (PUT), and the requests to make
+  // one public: ask (POST), take back (DELETE).
+  playerModels: (page: number, q: string) =>
+    `${API_ROOT}/player-models?${new URLSearchParams({ page: String(page), ...(q && { q }) })}`,
+  myPlayerModels: `${API_ROOT}/me/player-models`,
+  myPlayerModel: (hash: string) => `${API_ROOT}/me/player-models/${hash}`,
+  myPlayerModelReviews: (hash: string) => `${API_ROOT}/me/player-models/${hash}/reviews`,
+  myPlayerModelReview: (id: string) => `${API_ROOT}/me/player-model-reviews/${id}`,
+  chosenPlayerModel: `${API_ROOT}/me/player-model`,
   user: (id: string) => `${API_ROOT}/users/${id}`,
   userScores: (id: string, query: URLSearchParams) => `${API_ROOT}/users/${id}/scores?${query}`,
   userStats: (id: string) => `${API_ROOT}/users/${id}/stats`,
@@ -62,6 +72,13 @@ export const endpoints = {
   adminTitleReviews: (status: 'pending' | 'decided', page: number) =>
     `${API_ROOT}/admin/title-reviews?status=${status}&page=${page}`,
   adminTitleReview: (id: string) => `${API_ROOT}/admin/title-reviews/${encodeURIComponent(id)}`,
+  // The same for the players' models.
+  adminPlayerModels: (page: number, q: string) =>
+    `${API_ROOT}/admin/player-models?${new URLSearchParams({ page: String(page), ...(q && { q }) })}`,
+  adminPlayerModel: (hash: string) => `${API_ROOT}/admin/player-models/${hash}`,
+  adminPlayerModelReviews: (status: 'pending' | 'decided', page: number) =>
+    `${API_ROOT}/admin/player-model-reviews?status=${status}&page=${page}`,
+  adminPlayerModelReview: (id: string) => `${API_ROOT}/admin/player-model-reviews/${id}`,
   adminGrants: `${API_ROOT}/admin/grants`,
   // The rules that give a title by themselves.
   adminTitleRules: (id: string) => `${API_ROOT}/admin/titles/${encodeURIComponent(id)}/rules`,

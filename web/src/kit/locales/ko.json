@@ -1184,7 +1184,8 @@
     "eventAdmin": "이벤트 관리",
     "goTo": "바로 가기",
     "danCode": "단위 코드 {{code}}",
-    "tryInstead": "이렇게 검색해 보세요"
+    "tryInstead": "이렇게 검색해 보세요",
+    "playerModels": "인물 모델"
   },
   "chat": {
     "title": "메시지",
@@ -1317,7 +1318,14 @@
     "reply": "관리자 메시지: ",
     "toReviews": "심사하러 가기",
     "toMine": "내 칭호 보기",
-    "readOnly": "칭호 센터는 보기 전용이며 답장할 수 없습니다."
+    "readOnly": "칭호 센터는 보기 전용이며 답장할 수 없습니다.",
+    "model": {
+      "requested": "{{user}} 님이 인물 모델 「{{model}}」의 공개를 신청했습니다",
+      "approved": "내 인물 모델 「{{model}}」이(가) 심사를 통과해 공개되었습니다",
+      "returned": "내 인물 모델 「{{model}}」의 공개 신청이 반려되었습니다",
+      "removed": "내 인물 모델 「{{model}}」이(가) 관리자에 의해 삭제되었습니다",
+      "toMine": "내 모델 보기"
+    }
   },
   "tags": {
     "heading": "태그",

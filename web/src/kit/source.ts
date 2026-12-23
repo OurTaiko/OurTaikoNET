@@ -52,6 +52,7 @@ export const sitePages = [
   'notifications',
   'me',
   'manage',
+  'player-models',
   'edit',
 ]
 /** The area an address is in; null when it is no page of this site as it is now. */

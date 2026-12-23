@@ -11,6 +11,7 @@ import { playerAssets, playerFonts, playerDistributionRoots } from './chart-play
 import { slotFromKey } from './courses'
 import type { PlayerReplayResult } from './embedded-player-protocol'
 import { formatLocale } from './i18n'
+import { modelFile, playerModelQuery } from './player-model'
 import { useLaneFigures, type LaneFiguresPlace } from './lane-figures'
 import { chartKeys } from './queries/charts'
 import { ReplaySummary } from './replay-summary'
@@ -98,6 +99,22 @@ export default function ChartPlayer({
   })
   const files = listed.isError ? noFiles : listed.data
 
+  // Who strikes a recording: the model its player chose. One that cannot be asked for is the
+  // person who comes with the player (null); undefined while it is being asked.
+  const striker = replay?.score.userId ?? ''
+  const model = useQuery({ ...playerModelQuery(striker), enabled: !!striker })
+  const roots = useQuery({
+    queryKey: ['player-distribution-roots'],
+    queryFn: playerDistributionRoots,
+    staleTime: Infinity,
+  })
+  const strikerModel = !striker || model.isError ? null : model.data
+  const rootList = roots.data
+  const striking = useMemo(
+    () => strikerModel && (rootList ? modelFile(strikerModel, rootList) : undefined),
+    [strikerModel, rootList],
+  )
+
   // The player and its controls, in an element of their own that leaves the page with them.
   useEffect(() => {
     const parent = box.current
@@ -118,8 +135,12 @@ export default function ChartPlayer({
           distributionRoot,
           fonts,
           // The person who strikes a recorded play: fetched when a recording first shows them.
-          hands: async (download) =>
-            (await import('otview/hands')).createHands({ assets: playerAssets(), download }),
+          hands: async (download, person) =>
+            (await import('otview/hands')).createHands({
+              assets: playerAssets(),
+              download,
+              person,
+            }),
         }),
       )
       .then((created) => {
@@ -140,10 +161,17 @@ export default function ChartPlayer({
     }
   }, [language, attempt])
 
+  // Set before the recording is opened, which waits until it is known who strikes: else the
+  // person who comes with the player would be fetched first, only to be replaced.
+  const strikerKnown = striking !== undefined
+  useEffect(() => {
+    if (striking !== undefined) made?.player.setPerson(striking)
+  }, [made, striking])
+
   // The chart and its files. The player fetches all of it at once and shows how far it has come;
   // the chart is on screen while the song and what else is large are still coming.
   useEffect(() => {
-    if (!made || !source || !files) return
+    if (!made || !source || !files || !strikerKnown) return
     const { player, controls } = made
     const { course: name, side } = slotFromKey(course)
     let stale = false
@@ -199,7 +227,7 @@ export default function ChartPlayer({
       stale = true
       player.pause()
     }
-  }, [made, source, course, chartId, scenePreset, replayData, files])
+  }, [made, source, course, chartId, scenePreset, replayData, files, strikerKnown])
 
   // The Don and the nameplate: a recording's player's, else the visitor's own.
   const { user } = useSession()

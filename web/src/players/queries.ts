@@ -8,6 +8,7 @@ import { supportsChart } from '@sitekit/courses'
 import { playlistKeys } from '@sitekit/queries/playlists'
 import { queryClient } from '@sitekit/query/client'
 import { titleCatalogKey, titleCatalogQuery } from '@sitekit/search/catalogs'
+import type { PlayerModel } from '@sitekit/player-model'
 import type { SourceId } from '@sitekit/source'
 import { api } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
@@ -20,10 +21,12 @@ import type {
   GroupMember,
   HeldTitle,
   ListedTitle,
+  MyModels,
   MyTitles,
   PlayerReport,
   PlayerStats,
   PublicProfile,
+  QueuedModelReview,
   ScorePage,
   ScoreSort,
   ScoreView,
@@ -73,6 +76,11 @@ export const playerKeys = {
   adminTitles: () => [...playerKeys.all(), 'admin-titles'] as const,
   reviews: (status: 'pending' | 'decided', page: number) =>
     [...playerKeys.all(), 'title-reviews', status, page] as const,
+  models: (page: number, q: string) => [...playerKeys.all(), 'models', page, q] as const,
+  myModels: () => [...playerKeys.all(), 'my-models'] as const,
+  adminModels: (page: number, q: string) => [...playerKeys.all(), 'admin-models', page, q] as const,
+  modelReviews: (status: 'pending' | 'decided', page: number) =>
+    [...playerKeys.all(), 'model-reviews', status, page] as const,
   activity: () => [...playerKeys.all(), 'activity'] as const,
   featured: () => [...playerKeys.all(), 'featured'] as const,
   announcements: () => [...playerKeys.all(), 'announcements'] as const,
@@ -193,6 +201,34 @@ export const playerQueries = {
       queryKey: playerKeys.reviews(status, page),
       queryFn: ({ signal }) =>
         api<ReviewPage>(endpoints.adminTitleReviews(status, page), { signal }),
+      placeholderData: keepPreviousData,
+    }),
+  /** The models anyone may use, the most used first. */
+  models: (page: number, q: string) =>
+    queryOptions({
+      queryKey: playerKeys.models(page, q),
+      queryFn: ({ signal }) => api<Page<PlayerModel>>(endpoints.playerModels(page, q), { signal }),
+      placeholderData: keepPreviousData,
+    }),
+  /** The models the signed-in player uploaded, and the one they use. */
+  myModels: () =>
+    queryOptions({
+      queryKey: playerKeys.myModels(),
+      queryFn: ({ signal }) => api<MyModels>(endpoints.myPlayerModels, { signal }),
+    }),
+  /** Every model there is, private ones too, for the title managers. */
+  adminModels: (page: number, q: string) =>
+    queryOptions({
+      queryKey: playerKeys.adminModels(page, q),
+      queryFn: ({ signal }) =>
+        api<Page<PlayerModel>>(endpoints.adminPlayerModels(page, q), { signal }),
+      placeholderData: keepPreviousData,
+    }),
+  modelReviews: (status: 'pending' | 'decided', page: number) =>
+    queryOptions({
+      queryKey: playerKeys.modelReviews(status, page),
+      queryFn: ({ signal }) =>
+        api<Page<QueuedModelReview>>(endpoints.adminPlayerModelReviews(status, page), { signal }),
       placeholderData: keepPreviousData,
     }),
   activity: () =>

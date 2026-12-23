@@ -148,6 +148,8 @@ tags:
     description: The plate that shows a player's name, title and dan.
   - name: Don
     description: The 3D Don a player dresses.
+  - name: Player models
+    description: The people who strike the drum in the virtual hands of recorded plays, which players upload and choose.
   - name: Chats
     description: Private messages between players.
   - name: Announcements
@@ -2626,6 +2628,88 @@ paths:
         "503":
           description: "`UPLOAD_BUSY` other uploads are being processed; retry later, `FILES_READ_ONLY` this
             server does not store files"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /me/player-models:
+    post:
+      operationId: createMyPlayerModel
+      tags:
+        - Player models
+      summary: Upload a player model
+      description: The signed-in player adds a person who strikes the drum in the virtual hands of
+        recorded plays. It is private, theirs alone to use, until a review makes it public. A
+        player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb`
+        with the skeleton the chart player moves (the person's model in OTView's
+        `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a
+        side. Its SHA-256 is the model's ID, so a file someone has uploaded is not uploaded again.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+                - name
+              properties:
+                model:
+                  type: string
+                  format: binary
+                  description: The .glb file.
+                name:
+                  type: string
+                  maxLength: 40
+                  description: Trimmed; 1 to 40 characters.
+                description:
+                  type: string
+                  maxLength: 500
+      responses:
+        "201":
+          description: The model added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerModel"
+        "400":
+          description: "`REQUEST_INVALID` (not multipart, or not exactly one `model` file)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "`PLAYER_MODEL_PUBLIC` (this file is a public model: choose it), `PLAYER_MODEL_EXISTS` (this file is a private model already), `PLAYER_MODEL_LIMIT_REACHED` (already three private models)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: "`FILE_TOO_LARGE` (over 8 MiB)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "`PLAYER_MODEL_INVALID` (name or description invalid), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: "`FILES_READ_ONLY` (this server cannot store the models' files)"
           content:
             application/json:
               schema:

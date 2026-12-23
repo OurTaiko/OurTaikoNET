@@ -351,6 +351,23 @@ try.
 4. Check as in steps 1 and 4 above, then release something of the site alone and see that a
    room stays open through it.
 
+## Players' models
+
+Players upload models (`.glb`, at most 8 MB) of who strikes the drum in their recorded plays
+(`net.player_models`). Each is stored once, as `<SHA-256>.glb` under `PLAYER_MODELS_S3_PREFIX`,
+and never changes; a model that is deleted takes its file with it. Before uploads can be turned
+on, in this order:
+
+1. a key that may read, write and delete under that prefix and nothing else
+   (`PLAYER_MODELS_AWS_ACCESS_KEY_ID`, `PLAYER_MODELS_AWS_SECRET_ACCESS_KEY`; without them the
+   shared `AWS_*` pair is used);
+2. the prefix readable by anyone at `PLAYER_MODELS_S3_PUBLIC_BASE_URL`, with a CORS answer that
+   lets the website read it: the browser fetches the file, for whoever watches the play, so a
+   private model can be read by whoever has its address;
+3. the four settings in `storage.env`, and the container started again.
+
+Until then the server runs as before, and an upload answers 503 `FILES_READ_ONLY`.
+
 ## Files before the switch
 
 Until the switch the database here is a copy of the old ones, refreshed by the import, while

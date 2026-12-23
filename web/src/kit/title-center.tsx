@@ -27,7 +27,8 @@ import { useSession } from './session'
 // 称号中心: what a player is told about titles, shown as a chat among their chats like the
 // site's notices (./notification-center), but kept by the site itself and about titles alone: a
 // request for review that waits for the title managers, a request of one's own approved or
-// returned with the manager's reply, a title of one's own that a manager removed.
+// returned with the manager's reply, a title of one's own that a manager removed; and the same of
+// the models players upload (./player-model), whose reviews the same managers decide.
 
 /** The id of 称号中心 among the chats. */
 export const titleCenter = 'titles'
@@ -40,11 +41,17 @@ type NoticeTitle = {
   style?: string
   layers?: TitleLayers
 }
-type NoticeReview = { id: string; kind: 'publish' | 'change'; request: string; reply: string }
+type NoticeReview = { id: string; kind?: 'publish' | 'change'; request: string; reply: string }
 export type TitleNotice = {
   id: number
   kind: string
-  data: { title?: NoticeTitle; review?: NoticeReview; userId?: string; userName?: string }
+  data: {
+    title?: NoticeTitle
+    model?: { hash: string; name: string }
+    review?: NoticeReview
+    userId?: string
+    userName?: string
+  }
   read: boolean
   createdAt: string
 }
@@ -112,7 +119,16 @@ const listQuery = (depth: number) =>
     placeholderData: keepPreviousData,
   })
 
-const kinds = ['review_requested', 'review_approved', 'review_returned', 'title_removed'] as const
+const kinds = [
+  'review_requested',
+  'review_approved',
+  'review_returned',
+  'title_removed',
+  'model_review_requested',
+  'model_review_approved',
+  'model_review_returned',
+  'model_removed',
+] as const
 type Kind = (typeof kinds)[number]
 const known = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind)
 
@@ -125,6 +141,7 @@ function useNoticeText() {
     const name =
       title?.nameTranslations?.[normalizeLanguage(i18n.resolvedLanguage)] || title?.name || ''
     const kind = n.data.review?.kind ?? 'publish'
+    const model = n.data.model?.name ?? ''
     switch (n.kind) {
       case 'review_requested':
         return t(`titleCenter.requested.${kind}`, {
@@ -137,6 +154,17 @@ function useNoticeText() {
         return t(`titleCenter.returned.${kind}`, { title: name })
       case 'title_removed':
         return t('titleCenter.removed', { title: name })
+      case 'model_review_requested':
+        return t('titleCenter.model.requested', {
+          user: n.data.userName || t('messages.unknownMember'),
+          model,
+        })
+      case 'model_review_approved':
+        return t('titleCenter.model.approved', { model })
+      case 'model_review_returned':
+        return t('titleCenter.model.returned', { model })
+      case 'model_removed':
+        return t('titleCenter.model.removed', { model })
     }
   }
 }
@@ -151,6 +179,10 @@ const icons: Record<Kind, ReactNode> = {
   review_approved: <SealCheckIcon weight="fill" />,
   review_returned: <ArrowUUpLeftIcon weight="bold" />,
   title_removed: <TrashIcon weight="fill" />,
+  model_review_requested: <PaperPlaneTiltIcon weight="fill" />,
+  model_review_approved: <SealCheckIcon weight="fill" />,
+  model_review_returned: <ArrowUUpLeftIcon weight="bold" />,
+  model_removed: <TrashIcon weight="fill" />,
 }
 
 /** The round mark of 称号中心, as an avatar among the chats. */
@@ -167,13 +199,16 @@ export function TitleCenterAvatar({ className }: { className?: string }) {
   )
 }
 
-/** Where a notice leads: the managers' queue, or the player's own titles. */
-const target = (n: TitleNotice) =>
-  n.kind === 'review_requested'
-    ? '/manage/titles'
-    : n.kind.startsWith('review_')
-      ? '/me/titles'
-      : ''
+type Lead = { to: string; label: 'toReviews' | 'toMine' | 'model.toMine' }
+/** Where a notice leads: the managers' queue, or the player's own titles or models. */
+const leads: Partial<Record<string, Lead>> = {
+  review_requested: { to: '/manage/titles', label: 'toReviews' },
+  review_approved: { to: '/me/titles', label: 'toMine' },
+  review_returned: { to: '/me/titles', label: 'toMine' },
+  model_review_requested: { to: '/manage/titles?tab=models', label: 'toReviews' },
+  model_review_approved: { to: '/player-models', label: 'model.toMine' },
+  model_review_returned: { to: '/player-models', label: 'model.toMine' },
+}
 
 /**
  * 称号中心, shown as a chat: oldest at the top, the newest at the bottom. Opening it reads
@@ -253,7 +288,8 @@ export function TitleCenter({ header }: { header: ReactNode }) {
           <ul className="space-y-3">
             {items.map((n) => {
               const isNew = fresh.has(n.id)
-              const to = target(n)
+              const lead = leads[n.kind]
+              const asked = n.kind.endsWith('review_requested')
               const title = n.data.title
               const review = n.data.review
               return (
@@ -284,12 +320,12 @@ export function TitleCenter({ header }: { header: ReactNode }) {
                         />
                       </div>
                     )}
-                    {n.kind === 'review_requested' && review?.request && (
+                    {asked && review?.request && (
                       <p className="whitespace-pre-line rounded-xl bg-card/70 px-3 py-2 text-sm">
                         {review.request}
                       </p>
                     )}
-                    {n.kind !== 'review_requested' && review?.reply && (
+                    {!asked && review?.reply && (
                       <p className="whitespace-pre-line rounded-xl bg-card/70 px-3 py-2 text-sm">
                         <span className="text-xs font-semibold text-muted-foreground">
                           {t('titleCenter.reply')}{' '}
@@ -297,18 +333,14 @@ export function TitleCenter({ header }: { header: ReactNode }) {
                         {review.reply}
                       </p>
                     )}
-                    {to && (
+                    {lead && (
                       <Button
                         size="sm"
                         variant="outline"
                         className="self-start"
-                        onClick={() => visit(to)}
+                        onClick={() => visit(lead.to)}
                       >
-                        {t(
-                          n.kind === 'review_requested'
-                            ? 'titleCenter.toReviews'
-                            : 'titleCenter.toMine',
-                        )}
+                        {t(`titleCenter.${lead.label}`)}
                       </Button>
                     )}
                     {isNew && (
