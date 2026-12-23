@@ -1,16 +1,32 @@
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeAll, expect, it } from 'vitest'
-import type { Score, ScoreDetail, ScoreReplay } from './api/types'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { ChartBase, Score, ScoreDetail, ScoreReplay } from './api/types'
 import { i18n } from './i18n'
 import { NotificationProvider } from './notifications'
-import { scoreKeys } from './queries/scores'
+import { chartKeys } from './queries/charts'
+import { scoreKeys, scoreQueries } from './queries/scores'
 import { lanes, ScorePage } from './score-page'
 import { setArea } from './source'
 
+// The chart player as the page gives it what to show; it needs a browser.
+const player = vi.hoisted(() => ({ given: null as Record<string, unknown> | null }))
+vi.mock('./chart-player', () => ({
+  default: (props: Record<string, unknown>) => {
+    player.given = props
+    return null
+  },
+}))
+vi.mock('./chart-tja', () => ({
+  useChartTja: () => ({ source: 'TJA', titled: 'TJA', error: '', reload: () => {} }),
+}))
+
 beforeAll(() => i18n.changeLanguage('zh-Hans'))
+// Offline nothing is asked for: the page shows what it has been given.
+beforeEach(() => onlineManager.setOnline(false))
+afterEach(() => onlineManager.setOnline(true))
 
 const score = (id: string, fields: Partial<Score> = {}): Score => ({
   id,
@@ -76,6 +92,10 @@ function page(fields: Partial<ScoreDetail>, search = '', recordings: ScoreReplay
     ...fields,
   }
   client.setQueryData(scoreKeys.detail('second'), data)
+  client.setQueryData(chartKeys.detail('song', 'id'), {
+    id: 'song',
+    difficulties: [],
+  } as unknown as ChartBase)
   for (const one of recordings) client.setQueryData(scoreKeys.replay(one.score.id), one)
   const html = renderToStaticMarkup(
     h(
@@ -95,6 +115,16 @@ function page(fields: Partial<ScoreDetail>, search = '', recordings: ScoreReplay
   client.clear()
   expect(html).toContain('data-testid="score-page"')
   return html
+}
+
+/** What the page of that play, its recording open, gives the player; null while it has no player. */
+async function watched(fields: Partial<ScoreDetail>, recordings: ScoreReplay[]) {
+  // The player's code comes after the page: it is there the second time.
+  page(fields, '?play=1', recordings)
+  await vi.dynamicImportSettled()
+  player.given = null
+  page(fields, '?play=1', recordings)
+  return player.given as Record<string, unknown> | null
 }
 
 /** The card of the two who played, or ''. */
@@ -155,13 +185,15 @@ it('has no such card for a play by one', () => {
   ).toBe('')
 })
 
-it('has no such card where the server says nothing of plays by two', () => {
+it('has no such card where the server says nothing of plays by two', async () => {
   // A server rolled back to before they were linked, under this page.
   const older: Partial<Score> = score('second')
   delete older.twoPlayer
   expect(together({ seat: undefined, partner: undefined, score: older as Score })).toBe('')
-  const watched = page({ seat: undefined, partner: undefined, score: older as Score }, '?play=1')
-  expect(watched).not.toContain(i18n.t('plays.partnerReplayUnavailable'))
+  const given = await watched({ seat: undefined, partner: undefined, score: older as Score }, [
+    recording('second', 'Oni'),
+  ])
+  expect(given).toMatchObject({ seat: 1, second: null, note: undefined })
 })
 
 it('puts the two recordings on their seats, from whichever play they were opened', () => {
@@ -172,19 +204,41 @@ it('puts the two recordings on their seats, from whichever play they were opened
   expect(lanes(hard, null, 2)).toEqual({ course: 'Hard', replay: hard, second: null })
 })
 
-it("says when the partner's recording cannot be shown beside this one", () => {
-  const unavailable = i18n.t('plays.partnerReplayUnavailable')
-  const [own, theirs] = [recording('second', 'Oni'), recording('first', 'Hard')]
+const [own, theirs] = [recording('second', 'Oni'), recording('first', 'Hard')]
+
+it("plays the two recordings together, the hands this play's", async () => {
+  expect(await watched({}, [own, theirs])).toMatchObject({
+    course: 'Hard',
+    replay: theirs,
+    second: own,
+    seat: 2,
+    note: undefined,
+  })
+})
+
+it("plays this one alone, and says so, where the partner's recording cannot be shown", async () => {
   const beside = (fields: Partial<Score>) => ({
     partner: { ...partner!, score: score('first', fields) },
   })
-  expect(page({ partner: null }, '?play=1', [own])).toContain(unavailable)
-  expect(page(beside({ hasReplay: false }), '?play=1', [own])).toContain(unavailable)
-  expect(page(beside({ isLatest: false }), '?play=1', [own, theirs])).toContain(unavailable)
-  // Not while it is being asked for, nor when it is there, nor unless the recording is open.
-  expect(page({}, '?play=1', [own])).not.toContain(unavailable)
-  expect(page({}, '?play=1', [own, theirs])).not.toContain(unavailable)
-  expect(page({ partner: null })).not.toContain(unavailable)
-  const alone = { seat: null, partner: null, score: score('second', { twoPlayer: false }) }
-  expect(page(alone, '?play=1', [own])).not.toContain(unavailable)
+  const note = i18n.t('plays.partnerReplayUnavailable')
+  const alone = { course: 'Oni', replay: own, second: null, note }
+  expect(await watched({ partner: null }, [own])).toMatchObject(alone)
+  expect(await watched(beside({ hasReplay: false }), [own])).toMatchObject(alone)
+  expect(await watched(beside({ isLatest: false }), [own, theirs])).toMatchObject(alone)
+  // A play by one has nobody missing.
+  const single = { seat: null, partner: null, score: score('second', { twoPlayer: false }) }
+  expect(await watched(single, [own])).toMatchObject({ ...alone, note: undefined })
+})
+
+it('waits for the recording of the partner, and to know who that is now', async () => {
+  expect(await watched({}, [own])).toBeNull()
+  // Shown from an earlier visit while it is read again: the partner's play may have come or gone.
+  onlineManager.setOnline(true)
+  expect(await watched({ partner: null }, [own])).toBeNull()
+})
+
+it("reads a recording once, whether it is the play's own or the partner's", () => {
+  expect(scoreQueries.partnerReplay('first').queryKey).toEqual(
+    scoreQueries.replay('first').queryKey,
+  )
 })

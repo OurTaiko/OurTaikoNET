@@ -115,10 +115,11 @@ export function ScorePage() {
         {t('plays.loading')}
       </p>
     )
-  return <ScoreView key={data.score.id} data={data} />
+  return <ScoreView key={data.score.id} data={data} reading={read.isFetching} />
 }
 
-function ScoreView({ data }: { data: ScoreDetail }) {
+// `reading`: what is shown is being read again.
+function ScoreView({ data, reading }: { data: ScoreDetail; reading: boolean }) {
   const { t, i18n } = useTranslation()
   const { notify } = useNotification()
   const locale = formatLocale(i18n.resolvedLanguage)
@@ -365,7 +366,7 @@ function ScoreView({ data }: { data: ScoreDetail }) {
 
       <Judgements score={score} percent={percent} options={data.options} locale={locale} />
 
-      {watching && <Replay data={data} chart={chart} />}
+      {watching && <Replay data={data} reading={reading} chart={chart} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Standing data={data} locale={locale} />
@@ -514,11 +515,23 @@ const watchablePartner = ({ partner }: ScoreDetail) =>
 // The recording, played over the chart it was made on; with the partner's, on two lanes, for a
 // play by two, the same whichever of the two it was opened from. `chart` is null until it has
 // been read.
-function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null }) {
+function Replay({
+  data,
+  reading,
+  chart,
+}: {
+  data: ScoreDetail
+  reading: boolean
+  chart: ChartBase | null
+}) {
   const { t } = useTranslation()
-  const { score } = data
-  const recording = useQuery(scoreQueries.replay(score.id))
-  const partner = watchablePartner(data)
+  const recording = useQuery(scoreQueries.replay(data.score.id))
+  // Whom it is shown with is settled as it is opened, once the page is not showing what an earlier
+  // visit read: a partner's play that arrives or is deleted while this one is being watched would
+  // otherwise start it anew.
+  const [opened, setOpened] = useState(reading ? null : data)
+  if (!opened && !reading) setOpened(data)
+  const partner = opened && watchablePartner(opened)
   const beside = useQuery({
     ...scoreQueries.partnerReplay(partner?.score.id ?? ''),
     enabled: partner !== null,
@@ -526,7 +539,7 @@ function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null })
   // The player could not show the two together.
   const [unplayable, setUnplayable] = useState(false)
   const theirs = (partner && !unplayable && beside.data) || null
-  const waiting = partner !== null && beside.isPending
+  const waiting = !opened || (partner !== null && beside.isPending)
   const tja = useChartTja(chart)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -535,6 +548,14 @@ function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null })
   const status =
     'flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center text-sm text-muted-foreground'
   const error = tja.error || (recording.data ? '' : (recording.error?.message ?? ''))
+  // Whatever failed is asked for again, the two together first: what kept them apart may have
+  // been what kept the one from playing too.
+  const reload = () => {
+    setUnplayable(false)
+    if (tja.error) tja.reload()
+    if (recording.error) void recording.refetch()
+    if (beside.error) void beside.refetch()
+  }
   return (
     <section
       ref={section}
@@ -542,21 +563,10 @@ function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null })
       aria-label={t('messages.replay')}
       data-testid="score-replay"
     >
-      {score.twoPlayer && !theirs && !waiting && (
-        <p role="status" className="mb-4 text-sm text-muted-foreground">
-          {t('plays.partnerReplayUnavailable')}
-        </p>
-      )}
       {error ? (
         <div className={status}>
           <p role="alert">{error}</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (tja.error) tja.reload()
-              if (recording.error) void recording.refetch()
-            }}
-          >
+          <Button variant="outline" onClick={reload}>
             <ArrowCounterClockwiseIcon aria-hidden="true" />
             {t('messages.reload')}
           </Button>
@@ -576,9 +586,13 @@ function Replay({ data, chart }: { data: ScoreDetail; chart: ChartBase | null })
           <ChartPlayer
             chart={chart}
             source={tja.titled}
-            seat={data.seat ?? 1}
+            seat={opened.seat ?? 1}
+            note={
+              opened.score.twoPlayer && !theirs ? t('plays.partnerReplayUnavailable') : undefined
+            }
             onSecondFailed={() => setUnplayable(true)}
-            {...lanes(recording.data, theirs, data.seat)}
+            onReload={reload}
+            {...lanes(recording.data, theirs, opened.seat)}
           />
         </Suspense>
       )}

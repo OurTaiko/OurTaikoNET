@@ -105,7 +105,9 @@ export default function ChartPlayer({
   replay,
   second,
   seat = 1,
+  note,
   onSecondFailed,
+  onReload,
 }: {
   chart: ChartBase
   // The chart's TJA text.
@@ -119,8 +121,12 @@ export default function ChartPlayer({
   second?: ScoreReplay | null
   // Of a play by two, whom the virtual hands show at first.
   seat?: Seat
+  // Said of the recording above it, once it is shown.
+  note?: string
   // The two could not be shown together; `replay` alone may be.
   onSecondFailed?: () => void
+  // The visitor asked for all of it again after an error.
+  onReload?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
@@ -161,6 +167,10 @@ export default function ChartPlayer({
   useEffect(() => {
     secondFailed.current = onSecondFailed
   })
+  const reload = () => {
+    setAttempt((n) => n + 1)
+    onReload?.()
+  }
 
   // The player and its controls, in an element of their own that leaves the page with them.
   useEffect(() => {
@@ -274,9 +284,15 @@ export default function ChartPlayer({
     2,
   )
   const shown = [replay, second].filter((one) => !!one)
+  const judged = results.length === shown.length
 
   return (
     <section className="space-y-4" aria-label={t('messages.chartPreview')}>
+      {note && judged && !error && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {note}
+        </p>
+      )}
       {shown.map((one) => (
         <p
           key={one.score.id}
@@ -294,7 +310,7 @@ export default function ChartPlayer({
           <span>
             {t('messages.playerFailed')} ({error})
           </span>
-          <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="outline" onClick={reload}>
             {t('messages.reload')}
           </Button>
         </div>
@@ -304,7 +320,7 @@ export default function ChartPlayer({
         className="relative aspect-video w-full overflow-hidden rounded-xl border bg-black"
         data-testid="chart-player"
       />
-      {results.length === shown.length &&
+      {judged &&
         shown.map((one, i) => (
           <ReplaySummary
             key={one.score.id}
