@@ -7,10 +7,13 @@ import type { TFunction } from 'i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowCounterClockwiseIcon,
+  CaretRightIcon,
   ClockCounterClockwiseIcon,
   ImageIcon,
   LinkSimpleIcon,
+  MusicNotesIcon,
   PlayIcon,
+  TargetIcon,
   TrophyIcon,
   WarningIcon,
   XIcon,
@@ -25,9 +28,9 @@ import { LevelBox } from './components/difficulty-badges'
 import { ReadProblem } from './components/page-problem'
 import { PlayerLink } from './components/player-link'
 import { ProfilePlate } from './components/profile-plate'
-import { accuracy, Crown, ScoreRankBadge, trend, useCrownName } from './components/score-marks'
+import { accuracy, Crown, ScoreRankIcon, trend, useCrownName } from './components/score-marks'
 import { SourceTag } from './components/source-tag'
-import { Button, buttonVariants } from './components/ui/button'
+import { Button } from './components/ui/button'
 import { UserAvatar } from './components/user-avatar'
 import { blockName, slotKey } from './courses'
 import { coverSource } from './cover'
@@ -176,22 +179,24 @@ function ScoreView({ data }: { data: ScoreDetail }) {
         <div className="flex min-w-0 items-center gap-4">
           <Link
             to={`/charts/${encodeURIComponent(song.id)}`}
-            className="size-20 shrink-0 overflow-hidden rounded-[20px] bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring sm:size-24"
+            className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-[20px] bg-muted text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
             aria-label={text.title}
           >
-            {cover.source && (
+            {cover.source ? (
               <img
                 src={cover.source}
                 alt=""
                 className="size-full object-cover"
                 onError={cover.onError}
               />
+            ) : (
+              <MusicNotesIcon weight="fill" className="size-8" aria-hidden="true" />
             )}
           </Link>
           <div className="min-w-0 flex-1 space-y-1.5">
             <h1
               id="score-title"
-              className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere sm:text-3xl"
+              className="text-xl leading-tight font-extrabold tracking-tight wrap-anywhere sm:text-2xl"
             >
               <Link to={`/charts/${encodeURIComponent(song.id)}`} className="hover:underline">
                 {text.title}
@@ -217,9 +222,9 @@ function ScoreView({ data }: { data: ScoreDetail }) {
         </div>
         {/* How it went, and who played it. */}
         <div className="flex flex-wrap items-center gap-x-8 gap-y-5 border-t pt-6">
-          <div className="flex min-w-0 flex-1 items-center gap-5">
-            <ScoreRankBadge rank={score.scoreRank} form="medal" />
-            <div className="min-w-0 space-y-2">
+          <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
+            <ScoreRankIcon rank={score.scoreRank} className="size-24 sm:size-36" />
+            <div className="min-w-0 space-y-3">
               <p
                 className="text-4xl leading-none font-extrabold tracking-tight tabular-nums sm:text-6xl"
                 data-testid="score-value"
@@ -227,6 +232,11 @@ function ScoreView({ data }: { data: ScoreDetail }) {
                 {score.score.toLocaleString(locale)}
               </p>
               <ul className="flex flex-wrap gap-2">
+                {!score.scoreRank && (
+                  <li className={cn(chip, 'bg-muted text-muted-foreground')}>
+                    {t('plays.noRank')}
+                  </li>
+                )}
                 {crown && (
                   <li className={cn(chip, 'bg-muted')}>
                     <Crown status={score.ClearStatus} className="size-4" />
@@ -336,13 +346,6 @@ function ScoreView({ data }: { data: ScoreDetail }) {
             <ImageIcon aria-hidden="true" />
             {t('plays.savePicture')}
           </Button>
-          <Link
-            to={leaderboardPage(song.id, score)}
-            className={buttonVariants({ variant: 'outline' })}
-          >
-            <TrophyIcon aria-hidden="true" />
-            {t('plays.fullLeaderboard')}
-          </Link>
           {!score.hasReplay && (
             <span className="text-sm text-muted-foreground">{t('plays.noReplay')}</span>
           )}
@@ -378,19 +381,21 @@ function Judgements({
   const { t } = useTranslation()
   const notes = score.good + score.ok + score.bad
   const number = (n: number) => n.toLocaleString(locale)
+  const share = (n: number) => (notes > 0 ? (n / notes) * 100 : 0)
   const [adlibGood, adlibOk] = score.adlib
-  const tiles: [string, ReactNode, string?][] = [
-    [t('messages.good'), number(score.good), judgementColors.good],
-    [t('messages.ok'), number(score.ok), judgementColors.ok],
-    [t('messages.bad'), number(score.bad), judgementColors.bad],
-    [t('plays.accuracy'), percent === null ? '—' : `${percent.toFixed(2)}%`],
+  const kinds = [
+    { kind: 'good', name: t('messages.good') },
+    { kind: 'ok', name: t('messages.ok') },
+    { kind: 'bad', name: t('messages.bad') },
+  ] as const
+  const counts: [string, string][] = [
     [t('plays.maxCombo'), number(score.max_combo)],
     [t('messages.drumroll'), number(score.drumroll)],
     // What only some charts have, shown when the play hit any.
     ...(adlibGood + adlibOk > 0
-      ? [[t('plays.adlib'), `${number(adlibGood)} / ${number(adlibOk)}`] as [string, ReactNode]]
+      ? [[t('plays.adlib'), `${number(adlibGood)} / ${number(adlibOk)}`] as [string, string]]
       : []),
-    ...(score.mines > 0 ? [[t('plays.mines'), number(score.mines)] as [string, ReactNode]] : []),
+    ...(score.mines > 0 ? [[t('plays.mines'), number(score.mines)] as [string, string]] : []),
   ]
   const chosen = options
     ? [
@@ -405,51 +410,82 @@ function Judgements({
     : []
   return (
     <section className={card} aria-labelledby="score-judgements">
-      <h2 id="score-judgements" className="sr-only">
+      <h2 id="score-judgements" className={heading}>
+        <TargetIcon className="size-5" aria-hidden="true" />
         {t('plays.judgements')}
       </h2>
-      {notes > 0 && (
-        <div className="mb-4 flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          {(['good', 'ok', 'bad'] as const).map((kind) => (
-            <span
-              key={kind}
-              style={{
-                width: `${(score[kind] / notes) * 100}%`,
-                background: judgementColors[kind],
-              }}
-            />
-          ))}
-        </div>
-      )}
-      <dl className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
-        {tiles.map(([label, value, color]) => (
-          <div key={label} className="min-w-0 rounded-[20px] bg-surface-low px-4 py-3">
-            <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              {color && (
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: color }}
-                  aria-hidden="true"
-                />
+      <div className="flex flex-col gap-x-12 gap-y-5 md:flex-row md:items-center">
+        <dl className="shrink-0">
+          <dt className="text-sm text-muted-foreground">{t('plays.accuracy')}</dt>
+          <dd className="text-4xl font-extrabold tracking-tight tabular-nums">
+            {percent === null ? '—' : `${percent.toFixed(2)}%`}
+          </dd>
+        </dl>
+        <div className="min-w-0 flex-1">
+          {notes > 0 && (
+            <div
+              className="mb-3 flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted"
+              aria-hidden="true"
+            >
+              {kinds.map(
+                ({ kind }) =>
+                  score[kind] > 0 && (
+                    <span
+                      key={kind}
+                      // One 不可 among a thousand notes still shows.
+                      className="min-w-1"
+                      style={{
+                        flexGrow: score[kind],
+                        flexBasis: 0,
+                        background: judgementColors[kind],
+                      }}
+                    />
+                  ),
               )}
-              {label}
-            </dt>
-            <dd className="truncate text-2xl font-extrabold tabular-nums">{value}</dd>
+            </div>
+          )}
+          <dl className="grid grid-cols-3 gap-3">
+            {kinds.map(({ kind, name }) => (
+              <div key={kind} className="min-w-0">
+                <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ background: judgementColors[kind] }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{name}</span>
+                </dt>
+                <dd className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+                  <span className="text-2xl font-extrabold">{number(score[kind])}</span>
+                  {notes > 0 && (
+                    <span className="text-sm text-muted-foreground">
+                      {share(score[kind]).toFixed(1)}%
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+      <dl className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-3 border-t pt-4 text-sm">
+        {counts.map(([label, value]) => (
+          <div key={label} className="flex items-baseline gap-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-lg font-extrabold tabular-nums">{value}</dd>
           </div>
         ))}
-      </dl>
-      {chosen.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{t('plays.options')}</span>
-          <ul className="contents">
+        {chosen.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <dt className="text-muted-foreground">{t('plays.options')}</dt>
             {chosen.map((name) => (
-              <li key={name} className="rounded-full border px-3 py-0.5 font-semibold">
+              <dd key={name} className="rounded-full border px-3 py-0.5 font-semibold">
                 {name}
-              </li>
+              </dd>
             ))}
-          </ul>
-        </div>
-      )}
+          </div>
+        )}
+      </dl>
     </section>
   )
 }
@@ -546,8 +582,15 @@ function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {
   return (
     <section className={card} aria-labelledby="score-standing">
       <h2 id="score-standing" className={heading}>
-        <TrophyIcon className="size-5" aria-hidden="true" />
-        {t('plays.position')}
+        <TrophyIcon className="size-5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1">{t('plays.position')}</span>
+        <Link
+          to={leaderboardPage(data.chart.id, data.score)}
+          className="inline-flex shrink-0 items-center gap-0.5 rounded-md text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+        >
+          {t('plays.fullLeaderboard')}
+          <CaretRightIcon className="size-4" aria-hidden="true" />
+        </Link>
       </h2>
       {data.neighbors.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">{t('plays.notRanked')}</p>
@@ -568,9 +611,17 @@ function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {
                 fallbackClassName="text-xs"
               />
               <span className="min-w-0 flex-1 truncate">{entry.nickname}</span>
-              <ScoreRankBadge rank={entry.scoreRank} />
-              <span className="font-semibold tabular-nums">
-                {entry.score.toLocaleString(locale)}
+              <ScoreRankIcon rank={entry.scoreRank} />
+              <span className="min-w-20 shrink-0 text-right leading-tight tabular-nums">
+                <span className="block font-semibold">{entry.score.toLocaleString(locale)}</span>
+                {/* How far ahead of or behind this page's play. */}
+                {entry.score !== data.score.score && (
+                  <span className="block text-xs text-muted-foreground">
+                    {(entry.score - data.score.score).toLocaleString(locale, {
+                      signDisplay: 'always',
+                    })}
+                  </span>
+                )}
               </span>
             </PlayRow>
           ))}
@@ -580,18 +631,27 @@ function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {
   )
 }
 
+// How many of the player's plays are listed before the rest is asked for.
+const historyRows = 8
+
 function History({ data, locale }: { data: ScoreDetail; locale: string }) {
   const { t } = useTranslation()
   const { score, player } = data
   const plays = useQuery(scoreQueries.ofBlock(player.id, score.difficultyId))
   const items = plays.data?.items ?? []
-  const line = trend(items.map((item) => item.score).reverse(), 320, 56)
+  const current = items.findIndex((item) => item.id === score.id)
+  const [expanded, setExpanded] = useState(false)
+  // The page's own play is always among the rows shown.
+  const rows = expanded || current >= historyRows ? items : items.slice(0, historyRows)
+  // In percent of the box, oldest first: the newest play is the last point.
+  const line = trend(items.map((item) => item.score).reverse(), 100, 100, 6)
+  const here = current < 0 ? undefined : line[line.length - 1 - current]
   return (
     <section className={card} aria-labelledby="score-history">
       <h2 id="score-history" className={heading}>
-        <ClockCounterClockwiseIcon className="size-5" aria-hidden="true" />
+        <ClockCounterClockwiseIcon className="size-5 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">{t('plays.history')}</span>
-        <span className="text-sm font-semibold text-muted-foreground">
+        <span className="shrink-0 text-sm font-semibold text-muted-foreground">
           {t('plays.playCount', { count: data.playCount })}
         </span>
       </h2>
@@ -609,26 +669,34 @@ function History({ data, locale }: { data: ScoreDetail; locale: string }) {
         </p>
       ) : (
         <>
-          {line && (
-            <svg
-              viewBox="0 0 320 56"
-              className="mb-2 h-14 w-full text-primary"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <polyline
-                points={line}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+          {line.length > 0 && (
+            <div className="relative mb-3 h-16 rounded-[14px] bg-surface-low" aria-hidden="true">
+              <svg
+                viewBox="0 0 100 100"
+                className="size-full text-primary"
+                preserveAspectRatio="none"
+              >
+                <polyline
+                  points={line.map((point) => point.join(',')).join(' ')}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {/* This page's play on the line; outside the drawing, which is stretched. */}
+              {here && (
+                <span
+                  className="absolute size-3 -translate-1/2 rounded-full border-2 border-card bg-primary"
+                  style={{ left: `${here[0]}%`, top: `${here[1]}%` }}
+                />
+              )}
+            </div>
           )}
           <ol className="-mx-3 space-y-0.5" data-testid="score-history-list">
-            {items.map((item) => (
+            {rows.map((item) => (
               <PlayRow
                 key={item.id}
                 to={scorePage(item.id)}
@@ -646,8 +714,18 @@ function History({ data, locale }: { data: ScoreDetail; locale: string }) {
                   })}
                 </time>
                 <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <Crown status={item.ClearStatus} className="size-4" />
-                  <ScoreRankBadge rank={item.scoreRank} />
+                  {/* Each mark keeps its place, so rows without one stay in line. */}
+                  <span className="grid size-8 shrink-0 place-items-center">
+                    <ScoreRankIcon rank={item.scoreRank} />
+                  </span>
+                  <span className="grid size-4 shrink-0 place-items-center">
+                    {item.ClearStatus > 0 && <Crown status={item.ClearStatus} className="size-4" />}
+                  </span>
+                  {item.id === data.bestScoreId && data.playCount > 1 && (
+                    <span className="truncate text-xs font-semibold">
+                      {t('plays.personalBest')}
+                    </span>
+                  )}
                   {!item.isLatest && (
                     <span className="truncate text-xs text-muted-foreground">
                       {t('plays.oldVersion')}
@@ -660,7 +738,12 @@ function History({ data, locale }: { data: ScoreDetail; locale: string }) {
               </PlayRow>
             ))}
           </ol>
-          {plays.data.total > items.length && (
+          {rows.length < items.length && (
+            <Button variant="outline" className="mt-3 w-full" onClick={() => setExpanded(true)}>
+              {t('plays.historyAll', { count: items.length })}
+            </Button>
+          )}
+          {rows.length === items.length && plays.data.total > items.length && (
             <p className="pt-3 text-center text-xs text-muted-foreground">
               {t('plays.historyMore', { count: items.length })}
             </p>

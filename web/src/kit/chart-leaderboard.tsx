@@ -11,7 +11,7 @@ import { formatLocale } from './i18n'
 import { cn } from './lib/utils'
 import { chartKeys } from './queries/charts'
 import { Button, buttonVariants } from './components/ui/button'
-import { accuracy, Crown, ScoreRankBadge } from './components/score-marks'
+import { accuracy, Crown, ScoreRankIcon } from './components/score-marks'
 import { scorePage } from './score-page'
 import { UserAvatar } from './components/user-avatar'
 import { ProfilePlate } from './components/profile-plate'
@@ -158,7 +158,7 @@ export function ChartLeaderboard({ chart, course }: { chart: ChartBase; course: 
                       )}
                     </TableHead>
                     <TableCell>
-                      <ScoreRankBadge rank={entry.scoreRank} />
+                      <ScoreRankIcon rank={entry.scoreRank} />
                     </TableCell>
                     {/* The play's own page has the rest: its judgements, its recording. */}
                     <TableCell className="font-semibold tabular-nums">
