@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { Player } from 'otview'
+import type { Don, Nameplate } from 'otview'
+import type { Seat } from './api/types'
 import { useLanePlate } from './chart-player-plate'
 import type { DonLook } from './don3d/catalog'
 import { readDonCatalog } from './don3d/catalog-request'
@@ -12,8 +13,10 @@ import type { DonFrame, DonRenderer } from './don3d/renderer'
 // picture, so a video made of the play has them too. The places are those of the site's own player
 // (chart-player.tsx) or of the one in the chart editor (editor-frame.tsx).
 
-/** Where they go: a player's own two setters, or the editor's. */
-export type LaneFiguresPlace = Pick<Player, 'setDon' | 'setNameplate'> & {
+/** Where they go: one lane of a player, or the editor's. */
+export type LaneFiguresPlace = {
+  setDon(don: Don | null): void
+  setNameplate(plate: Nameplate | null): void
   /** How the player lays out the Don's picture (otview's donFrame). */
   frame: DonFrame
 }
@@ -41,11 +44,13 @@ const plainDonQuery = {
  * Puts the Don and the nameplate of `person` there: the Don as they dressed it, the plain one for
  * nobody, who has no plate either. `place` stays the same object while it is the same place; null:
  * there is none yet. `family`: the font-family the plate is written in; empty: not known yet.
+ * `seat`: whose lane it is, which the plate's badge says, and the colours of a Don without its own.
  */
 export function useLaneFigures(
   place: LaneFiguresPlace | null,
   person: { id: string; name: string } | null,
   family: string,
+  seat: Seat = 1,
 ): void {
   const wearer = person?.id ?? ''
   const wanted = place !== null
@@ -76,7 +81,8 @@ export function useLaneFigures(
       } catch {
         return // no WebGL for a second canvas: the lane without a Don
       }
-      void renderer.setLook(JSON.parse(lookKey) as DonLook)
+      const look = JSON.parse(lookKey) as DonLook
+      void renderer.setLook({ ...look, colors: look.colors ?? catalog.defaultColors[`p${seat}`] })
       place.setDon(renderer)
     })
     return () => {
@@ -84,9 +90,9 @@ export function useLaneFigures(
       place.setDon(null)
       renderer?.dispose()
     }
-  }, [place, catalog, lookKey])
+  }, [place, catalog, lookKey, seat])
 
-  const plate = useLanePlate(wanted ? wearer : '', person?.name ?? '', family)
+  const plate = useLanePlate(wanted ? wearer : '', person?.name ?? '', family, seat)
   useEffect(() => {
     if (!place || !plate) return
     place.setNameplate(plate)

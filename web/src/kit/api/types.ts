@@ -362,21 +362,20 @@ export type PlayOptions = {
   /** 0 off, 1 きまぐれ, 2 でたらめ. */
   random: number
 }
+/** A player's place in a play by two: 1 (1P) on the upper lane, 2 (2P) on the lower. */
+export type Seat = 1 | 2
 type ScorePlayer = { id: string; nickname: string; avatarPath: string }
 /** A play with where it stands (GET /scores/{id}): what the play's own page shows. */
 export type ScoreDetail = {
   score: Score
   player: ScorePlayer
-  /**
-   * Which player a play by two was: 1 on the upper lane, 2 on the lower; null for any other.
-   * Absent, as `partner` is, from a backend that does not know plays by two.
-   */
-  seat?: 1 | 2 | null
+  /** Null for a play by one; absent, as `partner` is, from a backend that does not know plays by two. */
+  seat?: Seat | null
   /**
    * The play made together with this one, `level` its own block's. Null for a play by one, and
    * while the other player's score is not there: it has not come in, or was deleted.
    */
-  partner?: { seat: 1 | 2; score: Score; level: number; player: ScorePlayer } | null
+  partner?: { seat: Seat; score: Score; level: number; player: ScorePlayer } | null
   /** The song, as much as names it; `level` is the played block's. */
   chart: Pick<
     ChartBase,

@@ -1,4 +1,5 @@
 import type { Nameplate } from 'otview'
+import type { Seat } from './api/types'
 import { plateFrame } from './components/nameplate-art'
 import {
   itemIconLeft,
@@ -52,10 +53,14 @@ export class LanePlate implements Nameplate {
   private changed = true
   private gone = false
 
-  /** `family`: the site's font-family, as the page around the player is written in. */
+  /**
+   * `family`: the site's font-family, as the page around the player is written in. `seat`: whose
+   * lane it is on, which its badge says.
+   */
   constructor(
     private readonly look: LanePlateLook,
     private readonly family: string,
+    private readonly seat: Seat = 1,
   ) {
     void this.load()
   }
@@ -103,15 +108,15 @@ export class LanePlate implements Nameplate {
   }
 
   private async load(): Promise<void> {
-    const { look } = this
+    const { look, seat } = this
     const hasTitle = !!look.title
     const hasDan = !!look.dan
     const set = await loadSet().catch(() => null)
-    const rows = set?.layout.states[plateState(hasTitle, hasDan, 1)] ?? null
+    const rows = set?.layout.states[plateState(hasTitle, hasDan, seat)] ?? null
     let iconLeft: number | null = null
     if (set && rows) {
       const rank = look.dan ? rankPicture(look.dan.index, look.dan.gold, look.dan.combo) : null
-      const { under, over } = plateSpecs(rows, look.title?.layers ?? null, '1p', rank)
+      const { under, over } = plateSpecs(rows, look.title?.layers ?? null, `${seat}p`, rank)
       const icon = look.title?.layers.icon
       const [below, above, left] = await Promise.all([
         readDrawLayers(set, under),

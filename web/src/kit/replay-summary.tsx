@@ -9,10 +9,13 @@ export function ReplaySummary({
   replay,
   result,
   locale,
+  named = false,
 }: {
   replay: ScoreReplay
   result: PlayerReplayResult
   locale: string
+  /** Say whose result it is, where there are two. */
+  named?: boolean
 }) {
   const { t } = useTranslation()
   const stored = replay.score
@@ -35,6 +38,9 @@ export function ReplaySummary({
       : t('messages.replayMilliseconds', {
           value: value.toLocaleString(locale, { maximumFractionDigits: 1 }),
         })
+  const title = named
+    ? `${t('messages.replaySummary')} · ${replay.nickname}`
+    : t('messages.replaySummary')
   const rows: [string, string][] = [
     [t('messages.score'), result.score.toLocaleString(locale)],
     [t('messages.good'), result.good.toLocaleString(locale)],
@@ -50,10 +56,10 @@ export function ReplaySummary({
   return (
     <section
       className="space-y-3 rounded-xl border p-4 text-sm"
-      aria-label={t('messages.replaySummary')}
+      aria-label={title}
       data-testid="replay-summary"
     >
-      <h3 className="font-extrabold">{t('messages.replaySummary')}</h3>
+      <h3 className="font-extrabold wrap-anywhere">{title}</h3>
       {differs && <p role="alert">{t('messages.replayDiffers')}</p>}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-5">
         {rows.map(([label, value]) => (

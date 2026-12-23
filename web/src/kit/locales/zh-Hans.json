@@ -1282,7 +1282,8 @@
     "playedColumn": "时间",
     "twoPlayer": "双人",
     "together": "一起游玩",
-    "partnerAbsent": "同伴的成绩还没有传到，或已被删除。"
+    "partnerAbsent": "同伴的成绩还没有传到，或已被删除。",
+    "partnerReplayUnavailable": "同伴的回放不可用。"
   },
   "rewards": {
     "heading": "获得了新奖励",

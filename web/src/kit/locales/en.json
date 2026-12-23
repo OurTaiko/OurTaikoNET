@@ -1296,7 +1296,8 @@
     "playedColumn": "Played",
     "twoPlayer": "Two players",
     "together": "Played together",
-    "partnerAbsent": "The other player's score has not arrived yet, or was deleted."
+    "partnerAbsent": "The other player's score has not arrived yet, or was deleted.",
+    "partnerReplayUnavailable": "The other player's replay is not available."
   },
   "rewards": {
     "heading": "You got something new",
