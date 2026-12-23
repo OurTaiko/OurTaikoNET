@@ -588,12 +588,16 @@ function Together({ data, seat, locale }: { data: ScoreDetail; seat: 1 | 2; loca
   const { score, player, chart, partner } = data
   const own = { seat, score, level: chart.level, player }
   return (
-    <section className={card} aria-labelledby="score-together" data-testid="score-together">
+    <section
+      className={cn(card, '@container')}
+      aria-labelledby="score-together"
+      data-testid="score-together"
+    >
       <h2 id="score-together" className={heading}>
         <UsersIcon className="size-5" aria-hidden="true" />
         {t('plays.together')}
       </h2>
-      <ol className="-mx-3 grid gap-x-3 gap-y-0.5 md:grid-cols-2">
+      <ol className="-mx-3 grid grid-cols-1 gap-x-3 gap-y-0.5 @3xl:grid-cols-2">
         {([1, 2] as const).map((number) => {
           const play = number === seat ? own : partner
           if (!play)
