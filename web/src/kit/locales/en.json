@@ -1197,7 +1197,7 @@
     "goTo": "Go straight to",
     "danCode": "Code {{code}}",
     "tryInstead": "Try searching",
-    "playerModels": "Player models"
+    "models": "Player models"
   },
   "chat": {
     "title": "Messages",

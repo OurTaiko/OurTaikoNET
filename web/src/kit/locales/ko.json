@@ -1185,7 +1185,7 @@
     "goTo": "바로 가기",
     "danCode": "단위 코드 {{code}}",
     "tryInstead": "이렇게 검색해 보세요",
-    "playerModels": "인물 모델"
+    "models": "인물 모델"
   },
   "chat": {
     "title": "메시지",

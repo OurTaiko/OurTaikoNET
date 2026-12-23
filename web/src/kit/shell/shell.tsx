@@ -32,6 +32,7 @@ import {
   MegaphoneIcon,
   LockSimpleIcon,
   PencilRulerIcon,
+  PersonIcon,
   PlaylistIcon,
   ShieldStarIcon,
   StarIcon,
@@ -79,6 +80,8 @@ type Item = {
   /** Lit only at exactly its address. */
   exact?: boolean
   external?: boolean
+  /** Listed nowhere but on its own page for now: that is being tried out, and has only its address. */
+  hidden?: boolean
 }
 
 type GroupId = 'songs' | 'players' | 'you' | 'manage' | 'more'
@@ -210,6 +213,7 @@ export function Frame({ children }: { children: ReactNode }) {
       except: user ? `/players/${user.id}` : undefined,
     },
     { key: 'titles', href: '/titles', label: t('shell.titles'), icon: TagIcon },
+    { key: 'models', href: '/models', label: t('shell.models'), icon: PersonIcon, hidden: true },
     { key: 'events', href: '/events', label: t('shell.events'), icon: ConfettiIcon },
   ]
   const you: Item[] = user
@@ -518,7 +522,11 @@ export function Frame({ children }: { children: ReactNode }) {
             </>,
           )}
           {/* Players, titles and events: what the people here do besides the songs. */}
-          {group('players', t('shell.community'), players.map(entry))}
+          {group(
+            'players',
+            t('shell.community'),
+            players.filter((item) => !item.hidden).map(entry),
+          )}
           {you.length > 0 && group('you', t('shell.you'), you.map(entry))}
           {manage.length > 0 && group('manage', t('shell.manageGroup'), manage.map(entry))}
           {group('more', t('shell.more'), more.map(entry))}
@@ -573,7 +581,9 @@ export function Frame({ children }: { children: ReactNode }) {
           <Crumb
             label={t('shell.page')}
             value={page.key}
-            options={section.items.map(({ key, label, href }) => ({ key, label, href }))}
+            options={section.items
+              .filter((item) => !item.hidden || item === page)
+              .map(({ key, label, href }) => ({ key, label, href }))}
           />
         </>
       )}

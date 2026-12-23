@@ -7,8 +7,6 @@ describe('areaOf', () => {
     expect(areaOf('/fanmade/charts/1')).toBe('fanmade')
     expect(areaOf('/official/')).toBe('official')
     expect(areaOf('/players/1')).toBe('')
-    // (No menu leads to this one yet.)
-    expect(areaOf('/player-models')).toBe('')
     expect(areaOf('/charts/1')).toBeNull()
   })
   // An address it does not know is taken for an old one of a source, and turned to there.

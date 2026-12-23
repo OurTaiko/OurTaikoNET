@@ -1185,7 +1185,7 @@
     "goTo": "直接前往",
     "danCode": "段位码 {{code}}",
     "tryInstead": "试试搜索",
-    "playerModels": "人物模型"
+    "models": "人物模型"
   },
   "chat": {
     "title": "消息",

@@ -312,8 +312,7 @@
     "newTitle": "New title",
     "tabs": {
       "reviews": "Reviews",
-      "titles": "Titles",
-      "models": "Player models"
+      "titles": "Titles"
     },
     "searchPlaceholder": "Name, ID or maker",
     "show": {
@@ -1026,10 +1025,18 @@
   "models": {
     "heading": "Player models",
     "about": "Who plays the drum in the virtual hands of a score's replay. Choose a public model or upload your own: it is what others see when they watch your replays.",
+    "total": "{{total}} public",
+    "makeYourOwn": "Upload a model of your own; once a review makes it public, others can use it too.",
+    "catalogLink": "See every model",
+    "manage": "Manage models",
     "mine": "My models",
+    "uploaded": "Models I uploaded",
+    "noneMine": "You haven't uploaded a model yet.",
     "quota": "Private models {{used}} / {{limit}}",
     "using": "In use: ",
     "builtIn": "Built-in person",
+    "builtInHint": "Comes with the player and plays the drum when no model is chosen.",
+    "inUse": "In use",
     "useBuiltIn": "Use the built-in person",
     "mineHint": "A model you upload is private: only you can choose it. Once a review makes it public, others can use it too and it no longer takes one of your places. Others still see a private model in your replays.",
     "limitReached": "You have reached the limit of {{limit}} private models. Delete one, or wait until one is made public.",
@@ -1049,11 +1056,9 @@
     "publishHint": "The model is reviewed as it is now and can't be changed meanwhile. Once public, every player can use it and you can no longer change or delete it yourself.",
     "request": "About this model",
     "requestHint": "For the managers: who made it, where it is from, and whether its terms let others use it.",
-    "public": "Public models",
     "all": "All models",
     "search": "Search models",
     "searchPlaceholder": "Name or creator",
-    "none": "There are no public models yet.",
     "noneAtAll": "There are no models yet.",
     "noMatch": "No models match.",
     "users": "Used by {{count}}",

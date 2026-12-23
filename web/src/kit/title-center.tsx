@@ -205,9 +205,9 @@ const leads: Partial<Record<string, Lead>> = {
   review_requested: { to: '/manage/titles', label: 'toReviews' },
   review_approved: { to: '/me/titles', label: 'toMine' },
   review_returned: { to: '/me/titles', label: 'toMine' },
-  model_review_requested: { to: '/manage/titles?tab=models', label: 'toReviews' },
-  model_review_approved: { to: '/player-models', label: 'model.toMine' },
-  model_review_returned: { to: '/player-models', label: 'model.toMine' },
+  model_review_requested: { to: '/manage/models', label: 'toReviews' },
+  model_review_approved: { to: '/me/models', label: 'model.toMine' },
+  model_review_returned: { to: '/me/models', label: 'model.toMine' },
 }
 
 /**

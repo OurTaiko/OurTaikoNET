@@ -312,8 +312,7 @@
     "newTitle": "新建称号",
     "tabs": {
       "reviews": "审核",
-      "titles": "称号",
-      "models": "人物模型"
+      "titles": "称号"
     },
     "searchPlaceholder": "名称、ID 或创作者",
     "show": {
@@ -1024,10 +1023,18 @@
   "models": {
     "heading": "人物模型",
     "about": "在成绩回放的「虚拟手元」里打鼓的人。选一个公开的模型，或上传自己的；别人看你的回放时看到的就是它。",
+    "total": "共 {{total}} 个公开模型",
+    "makeYourOwn": "可以上传自己的模型，申请公开后其他玩家也能用。",
+    "catalogLink": "查看全部模型",
+    "manage": "管理模型",
     "mine": "我的模型",
+    "uploaded": "我上传的模型",
+    "noneMine": "还没有上传过模型。",
     "quota": "私有模型 {{used}} / {{limit}}",
     "using": "正在使用：",
     "builtIn": "自带人物",
+    "builtInHint": "播放器自带，没有选模型时由它来打鼓。",
+    "inUse": "使用中",
     "useBuiltIn": "换回自带人物",
     "mineHint": "上传的模型是私有的，只有你能选用。审核通过后变为公开，其他玩家也能用，并且不再占用名额。私有模型在你的回放里仍会被别人看到。",
     "limitReached": "私有模型已达 {{limit}} 个上限。删除一个，或等其中一个审核公开后再上传。",
@@ -1047,11 +1054,9 @@
     "publishHint": "模型会按现在的样子送审，审核期间不能修改。公开后所有玩家都能选用，你不能再自行修改或删除。",
     "request": "申请说明",
     "requestHint": "写给管理员：模型是谁做的、来自哪里、条款是否允许别人使用。",
-    "public": "公开模型",
     "all": "全部模型",
     "search": "搜索模型",
     "searchPlaceholder": "名称或创建者",
-    "none": "还没有公开的模型。",
     "noneAtAll": "还没有模型。",
     "noMatch": "没有符合条件的模型。",
     "users": "{{count}} 人使用",

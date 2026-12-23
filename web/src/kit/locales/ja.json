@@ -1185,7 +1185,7 @@
     "goTo": "直接移動",
     "danCode": "段位コード {{code}}",
     "tryInstead": "こちらで検索",
-    "playerModels": "人物モデル"
+    "models": "人物モデル"
   },
   "chat": {
     "title": "メッセージ",

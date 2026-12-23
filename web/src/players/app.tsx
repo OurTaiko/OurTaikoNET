@@ -29,7 +29,9 @@ import { EventsAdminPage } from './pages/events-admin'
 import { FeaturedPage } from './pages/featured'
 import { ManagePage } from './pages/manage'
 import { MyTitlesPage } from './pages/my-titles'
-import { PlayerModelsPage } from './pages/player-models'
+import { ModelsPage } from './pages/models'
+import { ModelsAdminPage } from './pages/models-admin'
+import { MyModelsPage } from './pages/my-models'
 import { GameSettingsPage } from './pages/game-settings'
 import { VisitsPage } from './pages/visits'
 import { DanChangesPage } from './pages/dan-changes'
@@ -105,15 +107,12 @@ function App() {
                 }
               />
               <Route
-                path="player-models"
+                path="models"
                 element={
                   <>
-                    <PageMeta
-                      title={t('shell.playerModels')}
-                      description={t('models.about')}
-                      noindex
-                    />
-                    <PlayerModelsPage />
+                    {/* Being tried out: no menu leads here yet, only the address. */}
+                    <PageMeta title={t('shell.models')} description={t('models.about')} noindex />
+                    <ModelsPage />
                   </>
                 }
               />
@@ -122,6 +121,14 @@ function App() {
                 element={
                   <Private title={t('shell.myTitles')}>
                     <MyTitlesPage />
+                  </Private>
+                }
+              />
+              <Route
+                path="me/models"
+                element={
+                  <Private title={t('models.mine')}>
+                    <MyModelsPage />
                   </Private>
                 }
               />
@@ -183,6 +190,14 @@ function App() {
                   element={
                     <Private title={t('shell.titleAdmin')}>
                       <AdminPage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="models"
+                  element={
+                    <Private title={t('models.manage')}>
+                      <ModelsAdminPage />
                     </Private>
                   }
                 />
