@@ -50,6 +50,8 @@ export type ScoreFilter = {
   sort: ScoreSort
   source: string
   course?: string
+  /** Only plays by two together (true) or the others (false); left out, both. */
+  twoPlayer?: boolean
   page: number
 }
 
@@ -128,9 +130,10 @@ export const playerQueries = {
     }),
   /** A page of a player's scores; the page before stays on show until the next one comes. */
   scores: (id: string, filter: ScoreFilter) => {
-    const { view, sort, source, course, page } = filter
+    const { view, sort, source, course, twoPlayer, page } = filter
     const query = new URLSearchParams({ view, sort, source, page: String(page) })
     if (course) query.set('course', course)
+    if (twoPlayer !== undefined) query.set('twoPlayer', String(twoPlayer))
     const address = endpoints.userScores(id, query)
     return queryOptions({
       queryKey: playerKeys.scores(id, filter),

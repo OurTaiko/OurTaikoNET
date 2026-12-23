@@ -1,6 +1,6 @@
 // What marks a play wherever plays are shown: its crown, its rank, how accurate it was.
 import { useTranslation } from 'react-i18next'
-import { CrownSimpleIcon } from '@phosphor-icons/react'
+import { CrownSimpleIcon, UsersIcon } from '@phosphor-icons/react'
 import whiteIcon from 'otview/skin/Graphics/game/rank_result_anim/s74.png'
 import bronzeIcon from 'otview/skin/Graphics/game/rank_result_anim/s76.png'
 import silverIcon from 'otview/skin/Graphics/game/rank_result_anim/s78.png'
@@ -9,6 +9,7 @@ import pinkIcon from 'otview/skin/Graphics/game/rank_result_anim/s82.png'
 import purpleIcon from 'otview/skin/Graphics/game/rank_result_anim/s84.png'
 import kiwamiIcon from 'otview/skin/Graphics/game/rank_result_anim/s86.png'
 import { cn } from '../lib/utils'
+import { Badge } from './ui/badge'
 
 const crownKeys = ['plays.crown.clear', 'plays.crown.fullCombo', 'plays.crown.allGood'] as const
 // The crown's colours, as in the game: silver, gold, rainbow.
@@ -28,6 +29,18 @@ export function Crown({ status, className }: { status: number; className?: strin
     <span title={label} aria-label={label} className="inline-flex">
       <CrownSimpleIcon weight="fill" className={cn('size-5', crownColors[status - 1], className)} />
     </span>
+  )
+}
+
+/** The mark of a play made by two together, in a list of plays; nothing for any other play. */
+export function TwoPlayerMark({ play }: { play: { twoPlayer: boolean } }) {
+  const { t } = useTranslation()
+  if (!play.twoPlayer) return null
+  return (
+    <Badge variant="outline">
+      <UsersIcon weight="fill" aria-hidden="true" />
+      {t('plays.twoPlayer')}
+    </Badge>
   )
 }
 

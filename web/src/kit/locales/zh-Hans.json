@@ -1279,7 +1279,10 @@
     "historyMore": "只显示最近 {{count}} 次。",
     "open": "查看 {{player}} 的这条成绩",
     "crownColumn": "皇冠",
-    "playedColumn": "时间"
+    "playedColumn": "时间",
+    "twoPlayer": "双人",
+    "together": "一起游玩",
+    "partnerPending": "同伴的成绩还没有传到。"
   },
   "rewards": {
     "heading": "获得了新奖励",

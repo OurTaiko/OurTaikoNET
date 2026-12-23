@@ -15,6 +15,8 @@ import {
   PlayIcon,
   TargetIcon,
   TrophyIcon,
+  UserIcon,
+  UsersIcon,
   WarningIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -352,6 +354,8 @@ function ScoreView({ data }: { data: ScoreDetail }) {
         </div>
       </section>
 
+      {data.seat !== null && <Together data={data} seat={data.seat} locale={locale} />}
+
       <Judgements score={score} percent={percent} options={data.options} locale={locale} />
 
       {watching && <Replay scoreId={score.id} chart={chart} course={slotKey(score)} />}
@@ -575,6 +579,72 @@ function PlayRow({
       </Link>
     </li>
   )
+}
+
+// The two who played this together, 1P first, each with their own play. The other player's score
+// is uploaded by itself and may come later than this one: until then their seat is kept empty.
+function Together({ data, seat, locale }: { data: ScoreDetail; seat: 1 | 2; locale: string }) {
+  const { t } = useTranslation()
+  const { score, player, chart, partner } = data
+  const own = { seat, score, level: chart.level, player }
+  return (
+    <section className={card} aria-labelledby="score-together" data-testid="score-together">
+      <h2 id="score-together" className={heading}>
+        <UsersIcon className="size-5" aria-hidden="true" />
+        {t('plays.together')}
+      </h2>
+      <ol className="-mx-3 grid gap-x-3 gap-y-0.5 md:grid-cols-2">
+        {([1, 2] as const).map((number) => {
+          const play = number === seat ? own : partner
+          if (!play)
+            return (
+              <li
+                key={number}
+                className="flex min-h-14 items-center gap-3 px-3 py-1.5 text-sm text-muted-foreground"
+              >
+                <SeatLabel seat={number} />
+                <span className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-input">
+                  <UserIcon className="size-4" aria-hidden="true" />
+                </span>
+                {t('plays.partnerPending')}
+              </li>
+            )
+          return (
+            <PlayRow
+              key={number}
+              to={scorePage(play.score.id)}
+              current={number === seat}
+              label={t('plays.open', { player: play.player.nickname })}
+            >
+              <SeatLabel seat={number} />
+              <UserAvatar
+                nickname={play.player.nickname}
+                avatarPath={play.player.avatarPath}
+                className="size-9"
+              />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate font-bold">{play.player.nickname}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {blockName(play.score)}
+                </span>
+              </span>
+              <LevelBox course={play.score.course} level={play.level} name={null} />
+              <span className="grid size-5 shrink-0 place-items-center">
+                {play.score.ClearStatus > 0 && <Crown status={play.score.ClearStatus} />}
+              </span>
+              <span className="min-w-16 shrink-0 text-right font-semibold tabular-nums">
+                {play.score.score.toLocaleString(locale)}
+              </span>
+            </PlayRow>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+function SeatLabel({ seat }: { seat: 1 | 2 }) {
+  return <span className="w-5 shrink-0 font-extrabold tabular-nums">{seat}P</span>
 }
 
 function Standing({ data, locale }: { data: ScoreDetail; locale: string }) {

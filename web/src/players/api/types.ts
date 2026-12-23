@@ -211,6 +211,8 @@ export type ScoreRow = {
   scoreUrl: string
   /** The play's recording is kept; it fits the chart only while `isLatest`. */
   hasReplay: boolean
+  /** The play was one of two made together on one machine. */
+  twoPlayer: boolean
 }
 /** Something a player just did: a play they cleared, or a chart they uploaded. */
 export type Activity = {

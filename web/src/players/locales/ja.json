@@ -159,6 +159,9 @@
     "allSources": "すべてのサーバー",
     "course": "難易度",
     "allCourses": "すべての難易度",
+    "together": "プレイ人数",
+    "soloAndTwo": "1人・2人プレイ",
+    "solo": "1人プレイ",
     "sort": "並び替え",
     "sorts": {
       "level": "★",

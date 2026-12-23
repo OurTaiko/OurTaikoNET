@@ -1293,7 +1293,10 @@
     "historyMore": "Showing the latest {{count}}.",
     "open": "Open this score by {{player}}",
     "crownColumn": "Crown",
-    "playedColumn": "Played"
+    "playedColumn": "Played",
+    "twoPlayer": "Two players",
+    "together": "Played together",
+    "partnerPending": "The other player's score has not arrived yet."
   },
   "rewards": {
     "heading": "You got something new",

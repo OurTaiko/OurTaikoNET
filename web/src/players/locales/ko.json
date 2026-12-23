@@ -159,6 +159,9 @@
     "allSources": "모든 서버",
     "course": "난이도",
     "allCourses": "모든 난이도",
+    "together": "플레이 인원",
+    "soloAndTwo": "1인·2인 플레이",
+    "solo": "1인 플레이",
     "sort": "정렬",
     "sorts": {
       "level": "레벨",
