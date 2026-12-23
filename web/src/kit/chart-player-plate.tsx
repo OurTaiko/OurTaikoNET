@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import type { Seat } from './api/types'
 import { plateOf } from './components/profile-plate'
 import { LanePlate } from './lane-plate'
 import { layersOf } from './nameplate-layers'
@@ -11,7 +12,12 @@ import { layersOf } from './nameplate-layers'
 // before it is known what they wear, nor for nobody (`userId` empty).
 
 /** The plate of `userId` named `name`, for the player's setNameplate; null until it is known. */
-export function useLanePlate(userId: string, name: string, family: string): LanePlate | null {
+export function useLanePlate(
+  userId: string,
+  name: string,
+  family: string,
+  seat: Seat = 1,
+): LanePlate | null {
   const { i18n } = useTranslation()
   const worn = useQuery({
     queryKey: ['nameplate', userId],
@@ -35,12 +41,12 @@ export function useLanePlate(userId: string, name: string, family: string): Lane
   const [plate, setPlate] = useState<LanePlate | null>(null)
   useEffect(() => {
     if (!look || !family) return
-    const made = new LanePlate(JSON.parse(look), family)
+    const made = new LanePlate(JSON.parse(look), family, seat)
     setPlate(made)
     return () => {
       made.dispose()
       setPlate(null)
     }
-  }, [look, family])
+  }, [look, family, seat])
   return plate
 }
