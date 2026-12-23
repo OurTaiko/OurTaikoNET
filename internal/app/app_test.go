@@ -429,6 +429,20 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		}
 	}
 
+	// What two-player plays added is version 2's: version 1 and the old hosts answer as before.
+	for path, field := range map[string]string{"/users/" + player + "/scores": `"twoPlayer":false`, "/sources/fanmade/users/" + player + "/scores": `"twoPlayer":false`,
+		"/sources/fanmade/scores/" + strings.Repeat("1", 32): `"partner":null`, "/sources/fanmade/game/catalog": `"scoreMatchVersion":1`, "/game/sources": `"scoreMatchVersion":1`} {
+		if w := get("GET", "net.ourtaiko.org", "/api/v2"+path); w.Code != 200 || !strings.Contains(w.Body.String(), field) {
+			t.Errorf("version 2 of %s: %d %s", path, w.Code, w.Body.String())
+		}
+		w := get("GET", "net.ourtaiko.org", "/api/v1"+path)
+		for _, name := range []string{"twoPlayer", "partner", `"seat"`, "scoreMatchVersion"} {
+			if w.Code != 200 || strings.Contains(w.Body.String(), name) {
+				t.Errorf("version 1 of %s: %d %s", path, w.Code, w.Body.String())
+			}
+		}
+	}
+
 	// What a dan attempt earns is recorded in the transaction the source saves the attempt in,
 	// under the source's name: kept when that transaction commits, gone when it does not.
 	official1, err := netdb.Open(ctx, url, "official")

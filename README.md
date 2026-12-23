@@ -187,6 +187,16 @@ Each play has a page of its own on its source, `/<source>/scores/<score id>` (`w
 
 The page is not indexed (very many alike), but a link to it draws its card: `internal/site/head.go` writes the tags as the page does.
 
+### Two players on one machine
+
+When two signed-in players play a song together on one machine, each score is still sent under its own account and nothing about scoring, leaderboards or rewards differs; the game only says which two scores are of one play (`internal/songs/httpapi/score_match.go`, migration `0055_score_matches`: `match_id` and `match_seat` of `net.scores`, both NULL otherwise). Online rooms (Multi-Enso) say nothing of the kind.
+
+- **Sending.** A catalog with `scoreMatchVersion: 1` takes `"match": {"id": "<32 lowercase hex digits>", "seat": 1}` in `POST …/game/scores`: `id` is random, made up for each play and the same in both, `seat` is 1 (1P) or 2 (2P). The two may be of different blocks of the song. As with a recording, a match never refuses a score: one that is not valid, or that the score does not fit (another song, the same player, a seat that is taken, so also a third score), is dropped and the score kept. `dan-results` takes no `match`.
+- **Retries.** The match is not in the digest a retry is compared by, so a request is the same with and without it. A retry that names a match links a score that was kept without one, by the same rules; a match once kept is neither changed nor removed.
+- **Reading.** Every score has `twoPlayer`. `GET …/scores/{id}` adds `seat` and `partner` (`seat`, `score`, `level` of the block, `player`), `null` for a play alone; `partner` is `null` too while the other score has not arrived or is gone. Both lists of a player's scores take `twoPlayer=true|false`, which narrows the plays before the best of each block is taken, as `course` does.
+- **The ID is never given out**, in an answer or a log: whoever knows it could put a score of theirs beside that player's.
+- Version 2 only: `internal/api/v1` takes these fields out of version 1's answers.
+
 ## Chart lyrics
 
 A chart may carry one lyric file, which the game shows during play (`0044_chart_lyrics`, column `lyric_file` of each source's `charts`). Its TJA names it with `LYRICS:` (or OpenTaiko's `LYRICFILE:`; the game reads the first of them that names a file), and the upload or file replacement sends it as the file field `lyrics`: a `.lrc`, `.srt`, `.vtt`, `.ass` or `.ssa` of at most 1 MiB, named as the header gives it, as with BGIMAGE. A TJA sent with a lyric file must name that file alone (422 `TJA_LYRICS_MULTIPLE`; `TJA_LYRICS_MISMATCH` for another name; 400 `UPLOAD_FILES_INVALID` when it names none), and the file must be UTF-8 text (422 `LYRICS_INVALID`): the website converts Shift-JIS and UTF-16 with a BOM, as the game reads them beside a local chart, before it sends one (`web/src/kit/lyrics.ts`). It is stored as sent, without a BOM, under `sha256.extension`; the stored TJA's `LYRICS` names it so and a `LYRICFILE` is emptied. Declared without a file, a new chart is published without lyrics and a replacement keeps the chart's own; a replacement whose TJA names no lyrics drops them.

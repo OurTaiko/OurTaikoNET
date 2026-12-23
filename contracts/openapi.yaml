@@ -800,7 +800,7 @@ components:
             type: integer
     ScoreSubmission:
       type: object
-      description: One play of one block, as the game reports it. No other field may be sent.
+      description: One play of one block, as the game reports it.
       required:
         - difficultyId
         - good
@@ -873,6 +873,34 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ScoreReplay"
             - type: "null"
+    GameScoreSubmission:
+      description: A score as the game's score route takes it, one play with the two-player play it is of. No other field may be sent.
+      allOf:
+        - $ref: "#/components/schemas/ScoreSubmission"
+        - type: object
+          properties:
+            match:
+              description: The play by two players on one machine the score is of; optional, and only for a server whose catalog has `scoreMatchVersion`. One that is not valid, or that the score does not fit, is dropped without refusing the score.
+              oneOf:
+                - $ref: "#/components/schemas/ScoreMatch"
+                - type: "null"
+    ScoreMatch:
+      type: object
+      description: One play by two players on one machine, as each player's score names it. No answer gives `id`.
+      required:
+        - id
+        - seat
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+          description: Made up by the game at random for each play, the same on both players' scores.
+        seat:
+          type: integer
+          enum:
+            - 1
+            - 2
+          description: The player's seat, 1 (1P) or 2 (2P).
     SourceAnswer:
       type: object
       required:
@@ -3717,6 +3745,9 @@ components:
           additionalProperties: true
           description: The song's title in other languages, as the chart stores it.
           type: object
+        twoPlayer:
+          description: Whether the play is one of a two-player play on one machine.
+          type: boolean
       required:
         - id
         - songId
@@ -3739,6 +3770,7 @@ components:
         - chartUrl
         - scoreUrl
         - hasReplay
+        - twoPlayer
       type: object
     SourceStats:
       additionalProperties: false
@@ -5546,6 +5578,11 @@ components:
           description: Version of the resource manifest format.
           format: int64
           type: integer
+        scoreMatchVersion:
+          const: 1
+          description: Says scores take the two-player play they are of (`match`); a server without it refuses the field.
+          format: int64
+          type: integer
         scoreReplayVersion:
           const: 1
           description: Says scores take an input recording (`replay_data`).
@@ -5568,6 +5605,7 @@ components:
         - chartSlotVersion
         - resourceDownloadVersion
         - scoreReplayVersion
+        - scoreMatchVersion
         - danVersion
         - danResultsVersion
         - genreFrame
@@ -5760,6 +5798,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ReplayOptions'
             - type: "null"
+        partner:
+          description: The other player's score of a two-player play; null for any other play, and while that score has not arrived or is gone.
+          oneOf:
+            - $ref: '#/components/schemas/ScorePartner'
+            - type: "null"
         personalBest:
           description: This is the play the leaderboard shows of the player.
           type: boolean
@@ -5781,10 +5824,20 @@ components:
             - "null"
         score:
           $ref: '#/components/schemas/Score'
+        seat:
+          description: The player's seat in a two-player play on one machine, 1 (1P) or 2 (2P); null for any other play.
+          format: int64
+          maximum: 2
+          minimum: 1
+          type:
+            - integer
+            - "null"
       required:
         - score
         - player
         - chart
+        - seat
+        - partner
         - options
         - rank
         - players
@@ -5989,6 +6042,9 @@ components:
         submittedAt:
           format: date-time
           type: string
+        twoPlayer:
+          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          type: boolean
         userId:
           description: The player.
           type: string
@@ -6015,6 +6071,7 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+        - twoPlayer
       type: object
     LeaveChartResponse:
       additionalProperties: false
@@ -6859,6 +6916,9 @@ components:
           additionalProperties: true
           description: The title's translations, an object keyed by language.
           type: object
+        twoPlayer:
+          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          type: boolean
         userId:
           description: The player.
           type: string
@@ -6888,6 +6948,7 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+        - twoPlayer
       type: object
     ReportChartTagInputBody:
       additionalProperties: false
@@ -7083,6 +7144,9 @@ components:
         submittedAt:
           format: date-time
           type: string
+        twoPlayer:
+          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          type: boolean
         userId:
           description: The player.
           type: string
@@ -7106,6 +7170,7 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+        - twoPlayer
       type: object
     ScoreChart:
       additionalProperties: false
@@ -7139,6 +7204,30 @@ components:
         - titleTranslations
         - subtitleTranslations
         - level
+      type: object
+    ScorePartner:
+      additionalProperties: false
+      description: The other player's score of a two-player play on one machine.
+      properties:
+        level:
+          description: The level of the block the other player played.
+          format: int64
+          type: integer
+        player:
+          $ref: '#/components/schemas/ScorePlayer'
+        score:
+          $ref: '#/components/schemas/Score'
+        seat:
+          description: 'The other player''s seat: 1 (1P) or 2 (2P).'
+          format: int64
+          maximum: 2
+          minimum: 1
+          type: integer
+      required:
+        - seat
+        - score
+        - level
+        - player
       type: object
     ScorePlayer:
       additionalProperties: false
@@ -7423,6 +7512,9 @@ components:
           additionalProperties: true
           description: The title's translations, an object keyed by language.
           type: object
+        twoPlayer:
+          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          type: boolean
         userId:
           description: The player.
           type: string
@@ -7449,6 +7541,7 @@ components:
         - submittedAt
         - hasReplay
         - scoreRank
+        - twoPlayer
       type: object
     VoteChartTagInputBody:
       additionalProperties: false
@@ -11320,6 +11413,16 @@ paths:
               - Oni
               - Edit
             type: string
+        - description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+          explode: false
+          in: query
+          name: twoPlayer
+          schema:
+            description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+            enum:
+              - "true"
+              - "false"
+            type: string
         - description: A source's ID (`fanmade`, `official`), or `all`.
           explode: false
           in: query
@@ -13916,11 +14019,19 @@ paths:
         over 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never
         refuses a score.
 
+        **Two players.** `match` is optional: the two scores of one play by two players on one
+        machine, each sent under its own account, carry the same `id` and a `seat` each. The second
+        to arrive is linked to the first. A match that is not valid, or that the score does not fit
+        (another song, the same player, a seat that is taken), is dropped and the score is still
+        kept (`twoPlayer` false).
+
         **Retries.** With an `Idempotency-Key`, sending the same score again under the same key
         answers 200 with the score first kept instead of making another; a different score under
         a used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's
         files were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up
         before the block is, so a retry of a kept score succeeds even if the chart has gone since.
+        `match` is no part of what is compared: a retry with one links a score kept without; a match
+        once kept is neither changed nor removed.
         Without the header every request makes a new score.
 
         Must be sent without an `Origin` header.
@@ -13938,7 +14049,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ScoreSubmission'
+              $ref: '#/components/schemas/GameScoreSubmission'
         required: true
       responses:
         "200":
@@ -15774,6 +15885,16 @@ paths:
             format: int64
             minimum: 1
             type: integer
+        - description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+          explode: false
+          in: query
+          name: twoPlayer
+          schema:
+            description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+            enum:
+              - "true"
+              - "false"
+            type: string
         - description: The page, from 1.
           explode: false
           in: query

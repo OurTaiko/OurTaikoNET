@@ -62,6 +62,9 @@ type Score struct {
 	// ScoreRank is the rank against the block's kiwami line (net.score_rank): 0 none, 1–6 白粋 to
 	// 紫雅, 7 極; nil for a score the site did not work out (block not scored, content replaced).
 	ScoreRank *int `json:"scoreRank" nullable:"true" minimum:"0" maximum:"7" doc:"Rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play)."`
+	// TwoPlayer: the play is one of two on one machine (match_id); the other player's score may
+	// not have arrived.
+	TwoPlayer bool `json:"twoPlayer" doc:"The play is one of a two-player play on one machine; the other player's score may not have arrived yet."`
 }
 
 func (v *scoreSubmission) valid() bool {
@@ -100,7 +103,7 @@ func (v *scoreSubmission) adLibValue() []int64 {
 }
 
 // scoreSelect reads scores, aliased sc, with the block each was played on.
-const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank`
+const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank,sc.match_id IS NOT NULL`
 const scoreSelect = `SELECT ` + scoreColumns + ` FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id`
 
 func readScore(row pgx.Row) (Score, error) {
@@ -111,7 +114,7 @@ func readScore(row pgx.Row) (Score, error) {
 
 // fields are the scan targets of scoreColumns, in order.
 func (v *Score) fields() []any {
-	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank}
+	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer}
 }
 
 func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*submitGameScoreOutput, error) {
@@ -125,7 +128,8 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 	}
 	input.ReplayData = normalizeScoreReplay(input.ReplayData)
 	input.normalize()
-	payload, _ := json.Marshal(input)
+	match := readScoreMatch(input.Match)
+	payload, _ := json.Marshal(input.scoreSubmission)
 	digest := web.Hash(string(payload))
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -169,6 +173,16 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 			if err != nil {
 				return nil, err
 			}
+			// The score kept the first time may have come without its match (a game that did not
+			// know yet that the site takes one): the retry says it. A match once kept stays.
+			if match != nil && !result.TwoPlayer {
+				if result.TwoPlayer, err = s.linkMatch(ctx, tx, result.ID, match); err != nil {
+					return nil, err
+				}
+				if err = tx.Commit(ctx); err != nil {
+					return nil, err
+				}
+			}
 			return &submitGameScoreOutput{http.StatusOK, result}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -195,6 +209,11 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 	if err != nil {
 		return nil, err
 	}
+	if match != nil {
+		if result.TwoPlayer, err = s.linkMatch(ctx, tx, result.ID, match); err != nil {
+			return nil, err
+		}
+	}
 	// A 段位 attempt of a game that uploads its songs' scores on their own comes between them:
 	// one that is still missing a score looks again now (dan_attempt_scores reaches half a
 	// minute past the attempt).
@@ -209,12 +228,9 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 	return &submitGameScoreOutput{http.StatusCreated, result}, nil
 }
 
-// Schema describes a submission as the document does (ScoreSubmission).
-func (scoreSubmission) Schema(huma.Registry) *huma.Schema { return operations.Ref("ScoreSubmission") }
-
 type submitGameScoreInput struct {
 	Key  string `header:"Idempotency-Key" pattern:"^[a-zA-Z0-9-]{16,80}$" doc:"The game's own name for this play, kept per player. 16–80 letters, digits or hyphens."`
-	Body scoreSubmission
+	Body gameScoreSubmission
 }
 
 // Resolve refuses a key that is not one with its own code.

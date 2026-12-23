@@ -39,6 +39,10 @@ type getScoreResponse struct {
 	Score  Score       `json:"score"`
 	Player ScorePlayer `json:"player"`
 	Chart  ScoreChart  `json:"chart"`
+	// Seat and Partner are of a two-player play on one machine (score_match.go); null for any
+	// other. Partner is null too while the other player's score has not arrived, or is gone.
+	Seat    *int          `json:"seat" nullable:"true" minimum:"1" maximum:"2" doc:"The player's seat in a two-player play on one machine, 1 (1P) or 2 (2P); null for any other play."`
+	Partner *ScorePartner `json:"partner" null:"true" doc:"The other player's score of a two-player play; null for any other play, and while that score has not arrived or is gone."`
 	// The play options of the recording (speed in tenths, inverse, display, random), without
 	// the notes ランダム flipped; null for a play without a version 2 recording.
 	Options json.RawMessage "json:\"options\" schema:\"ReplayOptions\" null:\"true\" doc:\"The recording's play options without `flipped`; null for a play without a version 2 recording.\""
@@ -79,10 +83,10 @@ func (s *Server) scoreDetailOf(ctx context.Context, in *ScoreRef) (*operations.A
 	var titles, subtitles []byte
 	row := tx.QueryRow(ctx, `SELECT `+scoreColumns+`,
  (sc.replay_data->'options')-'flipped',c.title,c.subtitle,c.title_translations,c.subtitle_translations,
- COALESCE((SELECT storage_key FROM chart_resources WHERE id=c.cover_file),''),d.level
+ COALESCE((SELECT storage_key FROM chart_resources WHERE id=c.cover_file),''),d.level,sc.match_seat
  FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
  WHERE sc.id=$1 AND `+publishedChart, id)
-	err = row.Scan(append(result.Score.fields(), &result.Options, &result.Chart.Title, &result.Chart.Subtitle, &titles, &subtitles, &coverKey, &result.Chart.Level)...)
+	err = row.Scan(append(result.Score.fields(), &result.Options, &result.Chart.Title, &result.Chart.Subtitle, &titles, &subtitles, &coverKey, &result.Chart.Level, &result.Seat)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, web.NewProblem(http.StatusNotFound, "SCORE_NOT_FOUND", "成绩不存在或已删除")
 	}
@@ -137,10 +141,18 @@ func (s *Server) scoreDetailOf(ctx context.Context, in *ScoreRef) (*operations.A
 			return nil, err
 		}
 	}
+	if score.TwoPlayer {
+		if result.Partner, err = scorePartner(ctx, tx, score.ID); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	ids := []string{score.UserID}
+	if result.Partner != nil {
+		ids = append(ids, result.Partner.Score.UserID)
+	}
 	for _, entry := range result.Neighbors {
 		ids = append(ids, entry.UserID)
 	}
@@ -149,7 +161,9 @@ func (s *Server) scoreDetailOf(ctx context.Context, in *ScoreRef) (*operations.A
 		p := profiles[result.Neighbors[i].UserID]
 		result.Neighbors[i].Nickname, result.Neighbors[i].AvatarPath = p.Nickname, files.Path(p.AvatarURL)
 	}
-	p := profiles[score.UserID]
-	result.Player = ScorePlayer{ID: score.UserID, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
+	result.Player = scorePlayer(score.UserID, profiles[score.UserID])
+	if partner := result.Partner; partner != nil {
+		partner.Player = scorePlayer(partner.Score.UserID, profiles[partner.Score.UserID])
+	}
 	return operations.With(result), nil
 }
