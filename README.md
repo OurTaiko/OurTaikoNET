@@ -426,6 +426,10 @@ OurTaikoEdit's web version (the chart editor, its own repository) inside the sit
 iframe of the bare editor at `/edit/app/` (package `internal/edit`; the page side is
 `web/src/kit/editor-frame.tsx`).
 
+The editor's play scene and the videos it makes have the visitor's Don and nameplate. This site draws
+both, as it does for its own chart player (`web/src/kit/lane-figures.ts`), and hands them to the editor in
+the iframe, which only passes them on to its player; the desktop editor has neither.
+
 OurTaikoEdit publishes each build to the public bucket as a never-changed `edit/<build id>/` and
 names the current one in `edit-nightly.json`. `/edit/app/` reads that manifest (again after a
 minute; the last build read is kept when a read fails), takes the build's `index.html` and adds a
