@@ -31,7 +31,10 @@ export function UserAvatar({
           }}
         />
       )}
-      <AvatarFallback className={cn(fallbackClassName)}>{Array.from(nickname)[0]}</AvatarFallback>
+      {/* Not read out, as the picture is not: the name stands beside it, or names the button. */}
+      <AvatarFallback aria-hidden="true" className={cn(fallbackClassName)}>
+        {Array.from(nickname)[0]}
+      </AvatarFallback>
     </Avatar>
   )
 }

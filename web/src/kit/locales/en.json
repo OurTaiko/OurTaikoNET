@@ -1296,7 +1296,7 @@
     "playedColumn": "Played",
     "twoPlayer": "Two players",
     "together": "Played together",
-    "partnerPending": "The other player's score has not arrived yet."
+    "partnerAbsent": "The other player's score has not arrived yet, or was deleted."
   },
   "rewards": {
     "heading": "You got something new",

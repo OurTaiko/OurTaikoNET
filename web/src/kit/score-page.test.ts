@@ -103,7 +103,9 @@ it('shows the two who played together, 1P first, and links to the other play', (
   expect(first).toContain(i18n.t('messages.hard'))
   expect(first).toContain('712,340')
   expect(first).toContain(`title="${i18n.t('plays.crown.fullCombo')}"`)
+  expect(first).toContain('>7</span>')
   expect(second).toContain(i18n.t('messages.oni'))
+  expect(second).toContain('>10</span>')
   expect(second).toContain('903,700')
   expect(second).toContain(`title="${i18n.t('plays.crown.clear')}"`)
   // The page's own play is the current one.
@@ -115,13 +117,34 @@ it('keeps the seat of a player whose score has not come in, and says so', () => 
   const html = together({ partner: null })
   const [first, second] = html.split('</li>')
   expect(first).toContain('1P')
-  expect(first).toContain(i18n.t('plays.partnerPending'))
+  expect(first).toContain(i18n.t('plays.partnerAbsent'))
   expect(first).not.toContain('href')
   expect(second).toContain('Don')
+})
+
+it('shows no crown for a play that did not clear', () => {
+  const failed = { ...partner!, score: score('first', { ClearStatus: 0 }) }
+  const [first, second] = together({ partner: failed }).split('</li>')
+  expect(first).not.toContain('title="')
+  expect(second).toContain(`title="${i18n.t('plays.crown.clear')}"`)
+})
+
+it("names each play's link by what it shows", () => {
+  const [first] = together({}).split('</li>')
+  expect(first).not.toMatch(/<a[^>]*aria-label/)
+  // The initial that stands in for a picture is not part of the name.
+  expect(first).toMatch(/<span[^>]*aria-hidden="true"[^>]*>K<\/span>/)
 })
 
 it('has no such card for a play by one', () => {
   expect(
     together({ seat: null, partner: null, score: score('second', { twoPlayer: false }) }),
   ).toBe('')
+})
+
+it('has no such card where the server says nothing of plays by two', () => {
+  // A server rolled back to before they were linked, under this page.
+  const older: Partial<Score> = score('second')
+  delete older.twoPlayer
+  expect(together({ seat: undefined, partner: undefined, score: older as Score })).toBe('')
 })

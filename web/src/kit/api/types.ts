@@ -367,13 +367,16 @@ type ScorePlayer = { id: string; nickname: string; avatarPath: string }
 export type ScoreDetail = {
   score: Score
   player: ScorePlayer
-  /** Which player a play by two was: 1 on the upper lane, 2 on the lower; null for any other. */
-  seat: 1 | 2 | null
+  /**
+   * Which player a play by two was: 1 on the upper lane, 2 on the lower; null for any other.
+   * Absent, as `partner` is, from a backend that does not know plays by two.
+   */
+  seat?: 1 | 2 | null
   /**
    * The play made together with this one, `level` its own block's. Null for a play by one, and
-   * for as long as the other player's score has not come in.
+   * while the other player's score is not there: it has not come in, or was deleted.
    */
-  partner: { seat: 1 | 2; score: Score; level: number; player: ScorePlayer } | null
+  partner?: { seat: 1 | 2; score: Score; level: number; player: ScorePlayer } | null
   /** The song, as much as names it; `level` is the played block's. */
   chart: Pick<
     ChartBase,

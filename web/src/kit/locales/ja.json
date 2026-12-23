@@ -1282,7 +1282,7 @@
     "playedColumn": "日時",
     "twoPlayer": "2人プレイ",
     "together": "いっしょにプレイ",
-    "partnerPending": "もう1人のスコアはまだ届いていません。"
+    "partnerAbsent": "もう1人のスコアはまだ届いていないか、削除されています。"
   },
   "rewards": {
     "heading": "新しいごほうび",
