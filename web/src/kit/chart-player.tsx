@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Controls, Player, donFrame, wordsFor } from 'otview'
@@ -8,14 +8,10 @@ import { endpoints } from './api/endpoints'
 import type { ChartBase, ScoreReplay } from './api/types'
 import { Button } from './components/ui/button'
 import { playerAssets, playerFonts, playerDistributionRoots } from './chart-player-assets'
-import { useLanePlate } from './chart-player-plate'
 import { slotFromKey } from './courses'
-import type { DonLook } from './don3d/catalog'
-import { readDonCatalog } from './don3d/catalog-request'
-import { donLookQuery } from './don3d/look-query'
-import type { DonRenderer } from './don3d/renderer'
 import type { PlayerReplayResult } from './embedded-player-protocol'
 import { formatLocale } from './i18n'
+import { useLaneFigures, type LaneFiguresPlace } from './lane-figures'
 import { chartKeys } from './queries/charts'
 import { ReplaySummary } from './replay-summary'
 import { readChartResources, type ChartFileKind } from './resource-download'
@@ -25,33 +21,11 @@ import { useSession } from './session'
 // that only shows, in the page like a video. Playing the chart oneself is the Unity player's
 // (embedded-player.tsx).
 //
-// The player has no Don of its own: this page makes one with the site's renderer and hands it
-// over. It wears what the player of a recording chose, else what the visitor did, else nothing
-// chosen; the player says what it does, in time with the chart. The nameplate on the lane is the
-// site's too, of the same person: a recording's player, else the visitor; nobody, no plate. Both
-// are drawn into canvases the player shows in its picture, so a video the player makes of the
-// play (its controls' settings) has them.
-
-// The Don of somebody who has chosen nothing (the game's DonLook.Default).
-const plainLook: DonLook = {
-  costume: true,
-  cos: 0,
-  head: 0,
-  body: 0,
-  puchi: 0,
-  paint: 0,
-  background: 0,
-  colors: null,
-}
+// The player has no Don of its own and no nameplate: this page hands it the site's (lane-figures.ts),
+// those of the player of a recording, else the visitor's; the player says what the Don does, in time
+// with the chart.
 
 const noFiles: ChartFiles = {}
-
-const plainDonQuery = {
-  queryKey: ['don', 'look', ''] as const,
-  queryFn: async () => ({ catalog: await readDonCatalog(), look: plainLook }),
-  staleTime: Infinity,
-  retry: false,
-}
 
 // The files the chart comes with, by where they are, for the player to fetch: on the visitor's
 // root, so a mainland visitor takes them from the mirror, then on the canonical one.
@@ -227,56 +201,24 @@ export default function ChartPlayer({
     }
   }, [made, source, course, chartId, scenePreset, replayData, files])
 
-  // The Don: a recording's player's, else the visitor's own, else the plain one.
+  // The Don and the nameplate: a recording's player's, else the visitor's own.
   const { user } = useSession()
-  const wearer = replay?.score.userId ?? user?.id ?? ''
-  const theirs = useQuery({ ...donLookQuery(wearer), enabled: wearer !== '' })
-  const plain = useQuery({ ...plainDonQuery, enabled: wearer === '' || theirs.isError })
-  const don = theirs.data ?? plain.data
-  const catalog = don?.catalog
-  const lookKey = don ? JSON.stringify(don.look) : ''
-  const player = made?.player
-  useEffect(() => {
-    if (!player || !catalog || !lookKey) return
-    let gone = false
-    let renderer: DonRenderer | null = null
-    // three.js comes with the renderer, so both are only fetched once the lane is up.
-    void import('./don3d/renderer').then(({ createDonRenderer }) => {
-      if (gone) return
-      try {
-        renderer = createDonRenderer(document.createElement('canvas'), {
-          catalog,
-          root: catalog.root,
-          frame: donFrame,
-          // What the player asks of a Don: drawn when it says, on a canvas it reads afterwards.
-          externalClock: true,
-          preserveDrawingBuffer: true,
-        })
-      } catch {
-        return // no WebGL for a second canvas: the lane without a Don
-      }
-      void renderer.setLook(JSON.parse(lookKey) as DonLook)
-      player.setDon(renderer)
-    })
-    return () => {
-      gone = true
-      player.setDon(null)
-      renderer?.dispose()
-    }
-  }, [player, catalog, lookKey])
-
-  // The nameplate, drawn by this page into a canvas that the player shows on its lane.
-  const plateOwner = replay
+  const person = replay
     ? { id: replay.score.userId, name: replay.nickname }
-    : user
-      ? { id: user.id, name: user.nickname }
-      : null
-  const plate = useLanePlate(plateOwner?.id ?? '', plateOwner?.name ?? '', family)
-  useEffect(() => {
-    if (!player || !plate) return
-    player.setNameplate(plate)
-    return () => player.setNameplate(null)
-  }, [player, plate])
+    : user && { id: user.id, name: user.nickname }
+  const player = made?.player
+  const place = useMemo<LaneFiguresPlace | null>(
+    () =>
+      player
+        ? {
+            frame: donFrame,
+            setDon: (don) => player.setDon(don),
+            setNameplate: (plate) => player.setNameplate(plate),
+          }
+        : null,
+    [player],
+  )
+  useLaneFigures(place, person, family)
 
   return (
     <section className="space-y-4" aria-label={t('messages.chartPreview')}>
