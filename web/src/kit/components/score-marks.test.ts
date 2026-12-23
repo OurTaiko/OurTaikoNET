@@ -14,17 +14,32 @@ describe('accuracy', () => {
 
 describe('scoreRankName', () => {
   it('names the seven ranks and nothing else', () => {
-    expect([1, 6, 7].map(scoreRankName)).toEqual(['白粋', '紫雅', '極'])
+    expect([1, 2, 3, 4, 5, 6, 7].map(scoreRankName)).toEqual([
+      '白粋',
+      '銅粋',
+      '銀粋',
+      '金雅',
+      '桃雅',
+      '紫雅',
+      '極',
+    ])
     expect([0, null, undefined, 8].map(scoreRankName)).toEqual(['', '', '', ''])
   })
 })
 
 describe('trend', () => {
   it('spreads the plays across the box, the highest at the top', () => {
-    expect(trend([100, 300, 200], 100, 50, 0)).toBe('0.0,50.0 50.0,0.0 100.0,25.0')
+    expect(trend([100, 300, 200], 100, 50, 0)).toEqual([
+      [0, 50],
+      [50, 0],
+      [100, 25],
+    ])
   })
   it('keeps equal scores on one line, and draws nothing of a single play', () => {
-    expect(trend([5, 5], 10, 10, 0)).toBe('0.0,10.0 10.0,10.0')
-    expect(trend([5], 10, 10)).toBe('')
+    expect(trend([5, 5], 10, 10, 0)).toEqual([
+      [0, 10],
+      [10, 10],
+    ])
+    expect(trend([5], 10, 10)).toEqual([])
   })
 })

@@ -1,6 +1,13 @@
 // What marks a play wherever plays are shown: its crown, its rank, how accurate it was.
 import { useTranslation } from 'react-i18next'
 import { CrownSimpleIcon } from '@phosphor-icons/react'
+import whiteIcon from 'otview/skin/Graphics/game/rank_result_anim/s74.png'
+import bronzeIcon from 'otview/skin/Graphics/game/rank_result_anim/s76.png'
+import silverIcon from 'otview/skin/Graphics/game/rank_result_anim/s78.png'
+import goldIcon from 'otview/skin/Graphics/game/rank_result_anim/s80.png'
+import pinkIcon from 'otview/skin/Graphics/game/rank_result_anim/s82.png'
+import purpleIcon from 'otview/skin/Graphics/game/rank_result_anim/s84.png'
+import kiwamiIcon from 'otview/skin/Graphics/game/rank_result_anim/s86.png'
 import { cn } from '../lib/utils'
 
 const crownKeys = ['plays.crown.clear', 'plays.crown.fullCombo', 'plays.crown.allGood'] as const
@@ -24,22 +31,17 @@ export function Crown({ status, className }: { status: number; className?: strin
   )
 }
 
-// The ranks a score takes against its block's kiwami line, as the game names and colours them
-// (fixed colours, like the difficulties'): 1–6 白粋 to 紫雅, 7 極. The names stay Japanese.
+// The ranks a score takes against its block's kiwami line, 1–7, by the game's names and its
+// default skin's icons (the ones its Generated/ScoreRank prefabs show). The chart player's package
+// brings that part of the skin along. The names stay Japanese.
 const ranks = [
-  { name: '白粋', style: { background: '#f1efe9', color: '#4a4640' } },
-  { name: '銅粋', style: { background: '#b9703f', color: '#fff' } },
-  { name: '銀粋', style: { background: '#8f9bab', color: '#fff' } },
-  { name: '金粋', style: { background: '#d39b12', color: '#fff' } },
-  { name: '桃雅', style: { background: '#e0609a', color: '#fff' } },
-  { name: '紫雅', style: { background: '#7c4fd0', color: '#fff' } },
-  {
-    name: '極',
-    style: {
-      background: 'linear-gradient(135deg,#f65040,#f3b13c 35%,#5bbf7a 60%,#4f9fe0 80%,#a05ad8)',
-      color: '#fff',
-    },
-  },
+  { name: '白粋', icon: whiteIcon },
+  { name: '銅粋', icon: bronzeIcon },
+  { name: '銀粋', icon: silverIcon },
+  { name: '金雅', icon: goldIcon },
+  { name: '桃雅', icon: pinkIcon },
+  { name: '紫雅', icon: purpleIcon },
+  { name: '極', icon: kiwamiIcon },
 ]
 
 /** The name of a score rank (1–7); '' for none (0) and for a play that has none (null). */
@@ -48,50 +50,27 @@ export function scoreRankName(rank: number | null | undefined) {
 }
 
 /**
- * A play's rank. `chip` is a line-height label for rows of plays, and shows nothing for a play
- * without a rank; `medal` is the round one a play's own page leads with, which keeps its place
- * with a dash.
+ * A play's rank as the game's icon, sized for a row of plays unless `className` says otherwise;
+ * nothing for a play without a rank.
  */
-export function ScoreRankBadge({
+export function ScoreRankIcon({
   rank,
-  form = 'chip',
   className,
 }: {
   rank: number | null | undefined
-  form?: 'chip' | 'medal'
   className?: string
 }) {
   const { t } = useTranslation()
   const found = rank ? ranks[rank - 1] : undefined
-  if (form === 'chip')
-    return found ? (
-      <span
-        style={found.style}
-        aria-label={`${t('plays.rank')} ${found.name}`}
-        className={cn(
-          'inline-flex h-[1.375rem] items-center rounded-[7px] px-1.5 text-xs font-bold whitespace-nowrap',
-          className,
-        )}
-      >
-        {found.name}
-      </span>
-    ) : null
+  if (!found) return null
   return (
-    <span
-      style={found?.style}
-      aria-label={found ? `${t('plays.rank')} ${found.name}` : t('plays.noRank')}
-      className={cn(
-        'inline-grid size-24 shrink-0 place-items-center rounded-full font-extrabold shadow-elev-1',
-        found
-          ? found.name.length > 1
-            ? 'text-3xl'
-            : 'text-5xl'
-          : 'bg-muted text-3xl text-muted-foreground',
-        className,
-      )}
-    >
-      {found?.name ?? '—'}
-    </span>
+    <img
+      src={found.icon}
+      alt={`${t('plays.rank')} ${found.name}`}
+      title={found.name}
+      draggable={false}
+      className={cn('size-8 shrink-0 object-contain', className)}
+    />
   )
 }
 
@@ -104,16 +83,21 @@ export function accuracy(play: { good: number; ok: number; bad: number }): numbe
   return notes > 0 ? ((play.good + play.ok * 0.5) / notes) * 100 : null
 }
 
-/** The scores of plays, oldest first, as the points of a line in a box of `width` by `height`. */
-export function trend(scores: number[], width: number, height: number, pad = 4): string {
-  if (scores.length < 2) return ''
+/**
+ * The scores of plays, oldest first, as the points [x, y] of a line in a box of `width` by
+ * `height`; none for fewer than two plays.
+ */
+export function trend(
+  scores: number[],
+  width: number,
+  height: number,
+  pad = 4,
+): [number, number][] {
+  if (scores.length < 2) return []
   const low = Math.min(...scores)
   const span = Math.max(...scores) - low || 1
-  return scores
-    .map((value, index) => {
-      const x = pad + (index / (scores.length - 1)) * (width - pad * 2)
-      const y = height - pad - ((value - low) / span) * (height - pad * 2)
-      return `${x.toFixed(1)},${y.toFixed(1)}`
-    })
-    .join(' ')
+  return scores.map((value, index) => [
+    pad + (index / (scores.length - 1)) * (width - pad * 2),
+    height - pad - ((value - low) / span) * (height - pad * 2),
+  ])
 }
