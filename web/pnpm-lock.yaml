@@ -2357,7 +2357,7 @@ packages:
     engines: {node: '>=18'}
 
   otview@https://github.com/OurTaiko/OTView/releases/download/v0.18.0/otview-0.18.0.tgz:
-    resolution: {integrity: sha512-EBEUHXcmsuOKoi8Mxb/GlGPeifJhcrwKftEO5v4+AQhmPh+UhEx/nS0X4rS89Dbopv5A/yO+BBEyCS/aQhseuw==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.18.0/otview-0.18.0.tgz}
+    resolution: {integrity: sha512-qejcZ665tvvwxh/pLzKWhZb25dZkOQYqIzKjbeleHHXTHLxgNd01/4miSIJ86bBISH0FTk3rmQvelJsvdwNgfQ==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.18.0/otview-0.18.0.tgz}
     version: 0.18.0
     peerDependencies:
       three: '>=0.186.0'
