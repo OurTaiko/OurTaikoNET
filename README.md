@@ -566,6 +566,8 @@ go run ./tools/duo-smoke -do partner -room 12345   # a partner for a game under 
 go run ./tools/duo-smoke -do partner -delay 80ms -jitter 40ms -loss 0.02 -cut 20s -cut-for 5s
 ```
 
+World mode is off too; `WORLD=1` runs it beside the site in the same way (`cmd/world` on `http://127.0.0.1:50064`), with `WORLD_DEV_PLAYERS` for `DUO_DEV_PLAYERS`. Both may be on at once.
+
 Two players must be two accounts. The game under test is `DEV_USER_ID`; the service also lets in the players of `DUO_DEV_PLAYERS` (comma-separated IDs; by default the two `tools/duo-smoke` plays as), each with the same kind of session, and only while it listens on a loopback address. Two games on one machine need two sessions: `go run ./tools/duo-smoke -do token -player <id>` prints one. With `DUO_DEV_PLAYERS` the service also takes the digest `*` for any chart or audio, since the pretended partner parses none. What the partner plays (`-record`, `-tja`, or a plain pattern) and what its line does to it are described at the top of `tools/duo-smoke/main.go`.
 
 The script starts the local PostgreSQL if it is not running and puts ffmpeg on `PATH`. A database filled from production holds the songs but not their files, which are in the bucket: covers and audio of those songs do not load locally, while anything uploaded locally does.
