@@ -38,7 +38,7 @@ func TestSeatedEndsWithTheStreamOrTheTime(t *testing.T) {
 	a.wait(10 * time.Second)
 	a.wantState(1, idle)
 	n = u.news()
-	if !slices.Equal(n.notices, []string{"SEAT_LOST SEAT_TIMEOUT"}) || n.placed == nil || n.placed.X != -3.9 || n.placed.Z != 3.4 {
+	if !slices.Equal(n.notices, []string{"SEAT_LOST SEAT_TIMEOUT"}) || n.placed == nil || n.placed.X != float32(-3.9-0.483) || n.placed.Z != 3.4 {
 		t.Fatal(n.notices, n.placed)
 	}
 

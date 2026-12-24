@@ -164,8 +164,9 @@ func (p Plan) seat(cabinet, seat int) Pose {
 	return Pose{p.Cabinets[cabinet] + side*0.483, 4.594, -side * 10}
 }
 
-// beside is where somebody stands who got up from a cabinet.
-func (p Plan) beside(cabinet int) Pose { return Pose{p.Cabinets[cabinet], 3.4, 0} }
+// behind is where somebody stands who got up from a seat of a cabinet: a step back from it, so that two
+// who leave together do not stand in one another.
+func (p Plan) behind(cabinet, seat int) Pose { return Pose{p.seat(cabinet, seat).X, 3.4, 0} }
 
 // arrival is where somebody who comes in stands: at Spawn, or else at the nearest place in rows from
 // there into the hall that others leave free. With all of them taken it is the one with the fewest there.

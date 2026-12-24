@@ -339,13 +339,13 @@ func (c *cabinet) give(i int, p *person) *multiplay.Error {
 	return nil
 }
 
-// release takes a seat back; the player stands beside the cabinet.
+// release takes a seat back; the player stands a step behind it.
 func (c *cabinet) release(i int, code string, lost bool) {
 	s := c.seats[i]
 	c.seats[i], c.changed = nil, true
 	s.timer.cancel()
 	s.p.cab = nil
-	c.h.put(s.p, c.h.plan.beside(c.index))
+	c.h.put(s.p, c.h.plan.behind(c.index, i))
 	if lost {
 		s.p.tell(notice("SEAT_LOST", code))
 	}
