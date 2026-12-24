@@ -36,17 +36,20 @@ type TableConfig struct {
 type Table struct {
 	m    *Manager
 	room *Room
-	// tickets are the ones not used yet, by seat.
+	// tickets are the last ones given out, by seat, as long as they are good.
 	tickets [2]*ticket
 }
 
-// ticket lets one account sit down once.
+// ticket lets one account sit down.
 type ticket struct {
 	code   string
 	table  *Table
 	userID string
 	seat   int
 	expiry *timer
+	// used: its player has sat down with it. It still takes them back to the seat, in case they
+	// never heard so, but gives them no seat again that they have left.
+	used bool
 }
 
 // OpenTable opens a table at which nobody sits yet. Tables count towards DrainState.Rooms. How
@@ -68,8 +71,9 @@ func (m *Manager) OpenTable(cfg TableConfig) *Table {
 	return t
 }
 
-// Invite gives out a ticket (Join.seat_ticket) for a seat, 0 for 1P or 1 for 2P: good once,
-// for TicketLife, and in place of the seat's and the player's last one here. Empty when the
+// Invite gives out a ticket (Join.seat_ticket) for a seat, 0 for 1P or 1 for 2P: good for
+// TicketLife, in place of the seat's and the player's last one here. A game that comes with it
+// again takes the seat up anew, as long as the player has it. Empty when the
 // player cannot have the seat: another sits there, or the table waits for nobody any more. A
 // player whose seat it is already gets a ticket at any time; with it a game that was started
 // again comes back, as one that joins without a token does (duo.proto).
@@ -166,7 +170,8 @@ func (t *Table) partnerLeft(r *Room, stays *member) {
 
 func (t *Table) awaits(gone *member) bool {
 	t.uninvite(gone.UserID)
-	return t.room.phase == pb.Phase_WAITING && t.tickets[1-gone.seat] != nil
+	k := t.tickets[1-gone.seat]
+	return t.room.phase == pb.Phase_WAITING && k != nil && !k.used
 }
 
 func (t *Table) dissolved(r *Room) {
@@ -177,8 +182,8 @@ func (t *Table) dissolved(r *Room) {
 }
 
 // Sit answers a stream's first message where the seats are tables': it is Join with a ticket
-// (Table.Invite) in place of a room, and `resume` as there. A ticket that is unknown, used,
-// out of date or another account's is ROOM_NOT_FOUND.
+// (Table.Invite) in place of a room, and `resume` as there. A ticket that is unknown, out of
+// date, another account's or of a seat its player has left is ROOM_NOT_FOUND.
 func (m *Manager) Sit(player multiplay.Player, join *pb.Join, conn Conn) (*Place, error) {
 	m.mu.Lock()
 	defer m.unlock()
@@ -196,6 +201,9 @@ func (m *Manager) Sit(player multiplay.Player, join *pb.Join, conn Conn) (*Place
 	var self *member
 	if k != nil {
 		self = k.table.room.members[k.seat]
+		if k.used && self == nil {
+			k = nil
+		}
 	}
 	if self == nil && (m.closed || m.draining) {
 		return nil, errDraining()
@@ -210,7 +218,7 @@ func (m *Manager) Sit(player multiplay.Player, join *pb.Join, conn Conn) (*Place
 	if room.protocol != join.GetProtocol() || room.rules != join.GetRules() {
 		return nil, refuse("RULES_MISMATCH", "The table is played by other rules")
 	}
-	k.table.void(k.seat)
+	k.used = true
 	if self != nil {
 		room.rejoin(self, player, conn)
 		return &Place{m, self, conn}, nil

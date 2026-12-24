@@ -49,6 +49,8 @@ type visitor struct {
 	rules  int32
 	token  string
 	ticket string
+	// used is the ticket they sat down with last.
+	used   string
 	offer  *pb.Offer
 	invite *pb.PartyInvite
 
@@ -432,13 +434,16 @@ func (v *visitor) look(cabinet uint32) {
 
 // comes opens the Seat stream, with the last ticket or as one who was cut off.
 func (v *visitor) comes() {
+	newest := false
 	join := &duopb.Join{Protocol: duo.Protocol, Rules: v.rules}
 	switch {
 	case v.seatToken != "" && v.once(2):
 		join.Target = &duopb.Join_Resume{Resume: &duopb.Resume{Token: v.seatToken, MatchId: v.match, HaveBatch: 0}}
 	case v.ticket != "" && v.once(2):
 		join.Target = &duopb.Join_SeatTicket{SeatTicket: v.ticket}
-		v.ticket = ""
+		v.used, v.ticket, newest = v.ticket, "", true
+	case v.used != "" && v.once(4):
+		join.Target = &duopb.Join_SeatTicket{SeatTicket: v.used}
 	default:
 		return
 	}
@@ -446,10 +451,12 @@ func (v *visitor) comes() {
 	place, err := v.manager.Sit(player(v.id), join, conn)
 	v.note("%s comes to the drum with a %T: %v", v.id, join.Target, err)
 	v.seatToken = conn.token
-	if p := v.h.byID[v.id]; err != nil && join.GetSeatTicket() != "" && p != nil && p.cab != nil && !p.cab.seats[p.seat].joined && !v.h.draining {
+	if p := v.h.byID[v.id]; err != nil && newest && p != nil && p.cab != nil && !p.cab.seats[p.seat].joined && !v.h.draining {
 		v.fail("%s has a seat at cabinet %d and may not take it", v.id, p.cab.id())
 	}
-	if err == nil {
+	if err != nil {
+		v.used = ""
+	} else {
 		v.place, v.seat = place, conn
 	}
 }

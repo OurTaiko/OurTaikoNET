@@ -2462,7 +2462,9 @@ func (x *QueueEntry) GetAway() bool {
 	return false
 }
 
-// Opens the Seat stream: duo.v1.Join{seat_ticket}. Good once, for 30 s. Also sent after `welcome` to a
+// Opens the Seat stream: duo.v1.Join{seat_ticket}. Good for 30 s, until the next one or the seat is
+// gone. A game the answer to its join did not reach may come with it again in that time: it takes the
+// seat up anew, and the stream before ends with REPLACED. Also sent after `welcome` to a
 // player who still has a seat: one that entered without resume_token, as a game that was started again
 // does, goes back to the seat with it; one that came back with it gets a new ticket only when its Seat
 // stream had not come yet, and otherwise takes the stream it had up again with duo.v1.Resume.

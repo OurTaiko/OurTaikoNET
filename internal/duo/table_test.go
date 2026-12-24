@@ -343,7 +343,7 @@ func TestATableAfterAPlayBothGaveUpOrAResultOneLeaves(t *testing.T) {
 	a.phase(pb.Phase_SELECT)
 }
 
-func TestATicketIsGoodOnceForOneAccountAndThirtySeconds(t *testing.T) {
+func TestATicketIsForOneAccountAndThirtySeconds(t *testing.T) {
 	w := newWorld(t)
 	table, _ := w.table()
 	invite := func(n, seat int) string { return table.Invite(account(n).UserID, seat) }
@@ -371,6 +371,7 @@ func TestATicketIsGoodOnceForOneAccountAndThirtySeconds(t *testing.T) {
 	if b.place, err = w.m.Sit(account(2), withTicket(third), b.conn); err != nil {
 		t.Fatal(err)
 	}
+	w.advance(time.Second)
 	w.refusedSeat(2, withTicket(third), "ROOM_NOT_FOUND")
 
 	// Neither a seat that is taken nor a second one is to be had, nor any once it began.
@@ -446,6 +447,63 @@ func TestComingBackToATable(t *testing.T) {
 	ticket = table.Invite(account(1).UserID, 0)
 	a.say(&pb.Leave{})
 	w.refusedSeat(1, withTicket(ticket), "DRAINING")
+}
+
+// The answer to a ticket is lost on the way, and the game tries again with the one it has.
+func TestATicketIsGoodAgainForItsOwnSeat(t *testing.T) {
+	w := newWorld(t)
+	table, o := w.table()
+	again := func(ticket string) *user {
+		t.Helper()
+		u := &user{w: w, n: 1, conn: &fakeConn{}}
+		var err error
+		if u.place, err = w.m.Sit(account(1), withTicket(ticket), u.conn); err != nil {
+			t.Fatal(err)
+		}
+		if u.welcome().Seat != pb.Seat_SEAT_1P || u.room().Members[0].UserId != account(1).UserID {
+			t.Fatalf("%v %v", u.welcome(), u.room())
+		}
+		return u
+	}
+	ticket := table.Invite(account(1).UserID, 0)
+	a := again(ticket)
+	b := again(ticket)
+	a.closedWith("REPLACED")
+	// The stream that broke is found out about only now.
+	a.place.Disconnected()
+	if !b.me().Connected {
+		t.Fatal("the new stream went with the old one")
+	}
+	b.place.Disconnected()
+	b = again(ticket)
+	o.told(t)
+	w.refusedSeat(2, withTicket(ticket), "ROOM_NOT_FOUND")
+	other := withTicket(ticket)
+	other.Rules = 2
+	w.refusedSeat(1, other, "RULES_MISMATCH")
+
+	// Not once there is a newer one, nor when the time is over, nor for a seat they have left.
+	newer := table.Invite(account(1).UserID, 0)
+	w.refusedSeat(1, withTicket(ticket), "ROOM_NOT_FOUND")
+	b = again(newer)
+	w.advance(TicketLife)
+	w.refusedSeat(1, withTicket(newer), "ROOM_NOT_FOUND")
+
+	newer = table.Invite(account(1).UserID, 0)
+	again(newer)
+	kept := table.Invite(account(2).UserID, 1)
+	table.Remove(account(1).UserID, "", "")
+	w.refusedSeat(1, withTicket(newer), "ROOM_NOT_FOUND")
+	if _, err := w.m.Sit(account(2), withTicket(kept), &fakeConn{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two who have both come leave no ticket the table would wait for.
+	last, seen := w.table()
+	one, two := w.sits(last, 1, 0), w.sits(last, 2, 1)
+	one.say(&pb.Leave{})
+	two.say(&pb.Leave{})
+	seen.told(t, "gone 1 0 LEFT", "gone 2 1 LEFT", "emptied")
 }
 
 // The first of two who were invited leaves before the other has come: the table waits for the other.
