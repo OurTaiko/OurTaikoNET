@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/multiplay"
-	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 )
 
@@ -39,9 +38,10 @@ type Multiplay struct {
 	MinPlayers int
 }
 
-// roomsAPIServer answers a rooms program at an address of its own (package roomsapi).
-func roomsAPIServer(addr string, catalog multiplay.Catalog, identify multiplay.Authenticator) *http.Server {
-	return &http.Server{Addr: addr, Handler: roomsapi.Handler(catalog, identify), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+// roomsAPIServer answers a rooms program at an address of its own; answers is package roomsapi's
+// handler for it.
+func roomsAPIServer(addr string, answers http.Handler) *http.Server {
+	return &http.Server{Addr: addr, Handler: answers, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 }
 
 // serveInternal has a server listen and serves in the background; name is for messages.

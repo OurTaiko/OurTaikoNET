@@ -33,6 +33,7 @@ type Option func(*options)
 type options struct {
 	multiplay *Multiplay
 	duo       *Duo
+	world     *World
 }
 
 // WithMultiplay says the server runs Multi-Enso, and where.
