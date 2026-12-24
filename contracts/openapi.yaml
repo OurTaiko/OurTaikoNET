@@ -7579,6 +7579,16 @@ components:
         - nickname
         - avatarPath
       type: object
+    TransferChartInputBody:
+      additionalProperties: false
+      properties:
+        userId:
+          description: The user the chart is given to; must have signed in to the site before.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+      required:
+        - userId
+      type: object
     UpdateTagInputBody:
       additionalProperties: false
       properties:
@@ -12426,6 +12436,64 @@ paths:
       summary: Get a chart block's leaderboard
       tags:
         - Scores
+  /sources/{source}/charts/{id}/owner:
+    put:
+      description: 'Only a manager of the source, for a chart of any status that is not deleted. The user takes the place of the chart''s uploader (the first of `ownerIds`), who owns the chart no more; the chart''s collaborators stay, and a collaborator it is given to becomes the first owner. Nothing else of the chart changes: its files, scores, comments and event entry stay as they are, and nobody is notified. Official charts belong to the system account and are not transferred. Answers the chart as `GET /sources/{source}/charts/{id}` does.'
+      operationId: transferChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferChartInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chart'
+          description: The chart with its new owners
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_INVALID` (`userId` is not a user ID, or is the system account)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not a manager)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `USER_NOT_FOUND` (the user has never signed in to the site)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`OFFICIAL_CHART`, `ALREADY_OWNER` (the user is the chart''s first owner already)'
+      security:
+        - session: []
+      summary: Give a chart to another user
+      tags:
+        - Charts
   /sources/{source}/charts/{id}/owners/me:
     delete:
       description: Only an owner of the chart may call it. Removes the signed-in user from the chart's owners. The last owner cannot leave; a sole owner deletes the chart instead.

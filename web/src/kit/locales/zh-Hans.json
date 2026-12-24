@@ -663,6 +663,16 @@
     "leavingNow": "正在处理…",
     "left": "你已不再是这首谱面的所有者。"
   },
+  "chartTransfer": {
+    "open": "转移所有权",
+    "title": "转移这首谱面的所有权",
+    "description": "选中的用户将取代现在的上传者 {{name}} 成为谱面的第一所有者，{{name}} 不再是所有者；共同创作者保留。谱面的文件、成绩、评论和活动报名都不变，双方不会收到通知。",
+    "current": "现在的所有者",
+    "confirm": "转移",
+    "confirmTo": "转移给 {{name}}",
+    "working": "正在转移…",
+    "done": "谱面已转移给 {{name}}。"
+  },
   "playlists": {
     "plaza": "歌单",
     "mine": "我的歌单",

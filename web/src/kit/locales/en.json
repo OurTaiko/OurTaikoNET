@@ -672,6 +672,16 @@
     "leavingNow": "Working…",
     "left": "You are no longer an owner of this chart."
   },
+  "chartTransfer": {
+    "open": "Transfer ownership",
+    "title": "Transfer this chart's ownership",
+    "description": "The user you choose takes the place of the current uploader, {{name}}, as the chart's first owner; {{name}} no longer owns it, and its co-creators stay. The chart's files, scores, comments and event entry do not change, and neither side is notified.",
+    "current": "Current owner",
+    "confirm": "Transfer",
+    "confirmTo": "Transfer to {{name}}",
+    "working": "Transferring…",
+    "done": "The chart now belongs to {{name}}."
+  },
   "playlists": {
     "plaza": "Playlists",
     "mine": "My playlists",

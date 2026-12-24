@@ -81,6 +81,8 @@ const build = () =>
     collaboration: (id: string, invitation: string) =>
       `${chartPath(id)}/collaborations/${encodeURIComponent(invitation)}`,
     chartOwnership: (id: string) => `${chartPath(id)}/owners/me`,
+    /** PUT {userId}: a manager gives the chart to that user (chart-transfer.tsx). */
+    chartOwner: (id: string) => `${chartPath(id)}/owner`,
     /** GET: the chart's tags and the viewer's part in them; POST {name}: add the tag so named. */
     chartTags: (id: string) => `${chartPath(id)}/tags`,
     /** PUT {vote: 1 | 0}: the viewer's own vote for the tag on the chart. */
