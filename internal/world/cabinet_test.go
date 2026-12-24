@@ -245,10 +245,11 @@ func TestHandoverEnds(t *testing.T) {
 		t.Fatal("the head and nobody else is asked", first)
 	}
 	a.wait(20 * time.Second)
-	if n := us[1].news(); !slices.Contains(n.ended, first.Id) || us[1].g.self.entry != nil {
+	if n := us[1].news(); !slices.Contains(n.ended, first.Id) || us[1].g.self.entry != nil || !slices.Equal(n.notices, []string{"TURN_MISSED"}) {
 		t.Fatal("who does not answer is out", n)
 	}
 	us[2].answer(us[2].news().offer, false)
+	us[2].told()
 	us[3].answer(us[3].news().offer, true)
 	a.wantState(1, seated)
 	if us[3].news().ticket == nil {
@@ -608,12 +609,13 @@ func TestHeadIsAskedToJoin(t *testing.T) {
 	if offer == nil || offer.What != pb.Offer_SECOND_SEAT || offer.WithUserId != "ann" {
 		t.Fatal(offer)
 	}
-	bob.answer(offer, false)
+	a.wait(20 * time.Second)
+	bob.told()
 	if len(a.cab(1).queue) != 2 || a.cab(1).queue[0].people[0].UserID != "bob" || cat.news().offer != nil {
 		t.Fatal("who does not want to is still the head, and nobody else is asked")
 	}
 	// Ann begins alone a minute after somebody queued.
-	a.wait(59 * time.Second)
+	a.wait(39 * time.Second)
 	a.wantState(1, waiting)
 	a.wait(time.Second)
 	a.wantState(1, choosing)
@@ -689,6 +691,8 @@ func TestTurnOfTwo(t *testing.T) {
 		if us[0].g.self.entry != nil {
 			t.Fatal("who did not answer still queues")
 		}
+		us[0].told("TURN_MISSED")
+		us[1].told()
 	}
 }
 

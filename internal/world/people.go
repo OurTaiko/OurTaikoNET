@@ -222,7 +222,7 @@ func (h *Hall) enter(g *Guest, enter *pb.Enter) *multiplay.Error {
 	// The player finds themselves in `welcome`; the others are told by themselves.
 	h.flush()
 	h.lastNumber++
-	p := &person{Player: g.player, h: h, rules: enter.GetRules(), number: h.lastNumber, token: h.deps.Hex(32), conn: g.conn, at: h.plan.Spawn, gait: pb.Gait_STANDING, reach: firstStep, reachAt: h.now()}
+	p := &person{Player: g.player, h: h, rules: enter.GetRules(), number: h.lastNumber, token: h.deps.Hex(32), conn: g.conn, at: h.plan.arrival(h.people), gait: pb.Gait_STANDING, reach: firstStep, reachAt: h.now()}
 	g.self = p
 	h.tellAll(&pb.ServerMessage{Kind: &pb.ServerMessage_Roster{Roster: &pb.Roster{Changed: []*pb.Player{p.message()}}}}, nil)
 	h.people = append(h.people, p)

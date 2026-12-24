@@ -314,7 +314,11 @@ func (p *player) told(streams context.Context, a arrival) error {
 	switch k := a.hall.Kind.(type) {
 	case *pb.ServerMessage_Welcome:
 		p.welcome = k.Welcome
-		p.x, p.z = float64(k.Welcome.Lobby.SpawnX), float64(k.Welcome.Lobby.SpawnZ)
+		for _, someone := range k.Welcome.Players {
+			if someone.UserId == k.Welcome.UserId {
+				p.x, p.z = float64(someone.X), float64(someone.Z)
+			}
+		}
 		p.toX, p.toZ = p.x, p.z
 		p.movedAt, p.thinkAt = a.at, a.at.Add(rand.N(thinkFor))
 		for _, c := range k.Welcome.Cabinets {

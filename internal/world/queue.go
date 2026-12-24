@@ -31,8 +31,9 @@ var (
 	errPartyRefused  = refuse("PARTY_REFUSED", "The other player does not want to queue as two")
 	errRulesMismatch = refuse("RULES_MISMATCH", "The two games are of versions that cannot play together")
 	// errApart does not say which of the two wanted it.
-	errApart   = refuse("PARTY_UNAVAILABLE", "The two do not queue together any more")
-	errBlocked = refuse("BLOCKED", "One of the two has blocked the other")
+	errApart      = refuse("PARTY_UNAVAILABLE", "The two do not queue together any more")
+	errTurnMissed = refuse("TURN_MISSED", "The cabinet was offered and not taken in time")
+	errBlocked    = refuse("BLOCKED", "One of the two has blocked the other")
 )
 
 // enqueue puts a player at the end of a cabinet's queue, or asks another first to queue as two.
@@ -168,8 +169,15 @@ func (c *cabinet) ask(what pb.Offer_What, host *person) {
 	}
 	h.metrics.offered += len(o.asked)
 	o.timer = h.after(h.set().Offer, func() {
-		h.metrics.unanswered += len(o.asked)
-		o.close(o.asked...)
+		late := slices.Clone(o.asked)
+		h.metrics.unanswered += len(late)
+		o.close(late...)
+		if what == pb.Offer_TURN {
+			// They are out of the queue, which nothing else would say.
+			for _, p := range late {
+				p.tell(noticeOf(errTurnMissed))
+			}
+		}
 		o.settle()
 	})
 	for _, p := range o.asked {

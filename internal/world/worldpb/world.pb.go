@@ -1458,7 +1458,7 @@ type Welcome struct {
 	Protocol    int32                  `protobuf:"varint,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Lobby       *Lobby                 `protobuf:"bytes,4,opt,name=lobby,proto3" json:"lobby,omitempty"`
 	Limits      *Limits                `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
-	// Everybody in the hall, the player too.
+	// Everybody in the hall, the player too: where the game puts its own player is there.
 	Players  []*Player  `protobuf:"bytes,6,rep,name=players,proto3" json:"players,omitempty"`
 	Cabinets []*Cabinet `protobuf:"bytes,7,rep,name=cabinets,proto3" json:"cabinets,omitempty"`
 	// Whether this is the place of before (`enter` had a good resume_token).
@@ -1562,10 +1562,11 @@ type Lobby struct {
 	Scene    string `protobuf:"bytes,3,opt,name=scene,proto3" json:"scene,omitempty"`
 	Capacity uint32 `protobuf:"varint,4,opt,name=capacity,proto3" json:"capacity,omitempty"`
 	// The floor players may stand on.
-	MinX          float32 `protobuf:"fixed32,5,opt,name=min_x,json=minX,proto3" json:"min_x,omitempty"`
-	MaxX          float32 `protobuf:"fixed32,6,opt,name=max_x,json=maxX,proto3" json:"max_x,omitempty"`
-	MinZ          float32 `protobuf:"fixed32,7,opt,name=min_z,json=minZ,proto3" json:"min_z,omitempty"`
-	MaxZ          float32 `protobuf:"fixed32,8,opt,name=max_z,json=maxZ,proto3" json:"max_z,omitempty"`
+	MinX float32 `protobuf:"fixed32,5,opt,name=min_x,json=minX,proto3" json:"min_x,omitempty"`
+	MaxX float32 `protobuf:"fixed32,6,opt,name=max_x,json=maxX,proto3" json:"max_x,omitempty"`
+	MinZ float32 `protobuf:"fixed32,7,opt,name=min_z,json=minZ,proto3" json:"min_z,omitempty"`
+	MaxZ float32 `protobuf:"fixed32,8,opt,name=max_z,json=maxZ,proto3" json:"max_z,omitempty"`
+	// Where players come in. Who comes in while others stand there is put beside them (Welcome.players).
 	SpawnX        float32 `protobuf:"fixed32,9,opt,name=spawn_x,json=spawnX,proto3" json:"spawn_x,omitempty"`
 	SpawnZ        float32 `protobuf:"fixed32,10,opt,name=spawn_z,json=spawnZ,proto3" json:"spawn_z,omitempty"`
 	SpawnYaw      float32 `protobuf:"fixed32,11,opt,name=spawn_yaw,json=spawnYaw,proto3" json:"spawn_yaw,omitempty"`
@@ -2836,7 +2837,8 @@ func (x *ClockPong) GetServerMs() float64 {
 // The stream stays open. The game shows `code` in the player's language; `message` is for logs. Codes:
 // those named at the requests above, DRAINING (the server is about to be replaced: what is played goes
 // on, nobody sits down) and DRAIN_ENDED, SEAT_LOST (the player's seat is gone: `reason` in message),
-// TURN_OVER (somebody waits and the turn's songs are played).
+// TURN_OVER (somebody waits and the turn's songs are played), TURN_MISSED (an Offer.TURN was not answered
+// in time: the player is out of the queue).
 type Notice struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`

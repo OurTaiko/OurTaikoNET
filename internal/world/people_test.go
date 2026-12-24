@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -299,6 +300,54 @@ func TestBlocksAreReadInOrder(t *testing.T) {
 	a.settle()
 	if ann.g.self.apart["bob"] {
 		t.Fatal("not read again")
+	}
+}
+
+// Nobody comes in where somebody stands.
+func TestComingInBesideOthers(t *testing.T) {
+	a := newArena(t)
+	crowded := func() (n int) {
+		for i, p := range a.h.people {
+			if p.at.X < a.h.plan.MinX || p.at.X > a.h.plan.MaxX || p.at.Z < a.h.plan.MinZ || p.at.Z > a.h.plan.MaxZ {
+				t.Fatal(p.at)
+			}
+			for _, q := range a.h.people[:i] {
+				if math.Hypot(p.at.X-q.at.X, p.at.Z-q.at.Z) < 0.8 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	first := a.connect("ann", &pb.Enter{})
+	if p := first.news().welcome.Players[0]; p.X != 0 || p.Z != -4.8 {
+		t.Fatal(p)
+	}
+	second := a.connect("bob", &pb.Enter{})
+	if p := second.news().welcome.Players[1]; p.UserId != "bob" || p.X != 0.9 || p.Z != -4.8 || p.Yaw != 0 {
+		t.Fatal(p)
+	}
+	// Who goes on leaves the place to the next.
+	a.wait(time.Second)
+	first.move(0, -2)
+	a.wait(100 * time.Millisecond)
+	if p := a.enter("cat")[0].g.self.at; p != a.h.plan.Spawn {
+		t.Fatal(p)
+	}
+	for i := len(a.h.people); i < a.h.set().Capacity; i++ {
+		a.enter(fmt.Sprint("p", i))
+	}
+	if n := crowded(); n != 0 {
+		t.Fatal(n, "stand too near one another in a full hall")
+	}
+	// Where no place is free it is still one of them.
+	full := newArena(t, func(s *Settings) { s.Capacity = 40 })
+	for i := range 40 {
+		full.enter(fmt.Sprint("p", i))
+	}
+	a = full
+	if n := crowded(); n != 5 {
+		t.Fatal(n, "share a place, not the five there is none for")
 	}
 }
 

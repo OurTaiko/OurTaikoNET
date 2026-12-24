@@ -171,7 +171,7 @@ message Welcome {
   int32 protocol = 3;
   Lobby lobby = 4;
   Limits limits = 5;
-  // Everybody in the hall, the player too.
+  // Everybody in the hall, the player too: where the game puts its own player is there.
   repeated Player players = 6;
   repeated Cabinet cabinets = 7;
   // Whether this is the place of before (`enter` had a good resume_token).
@@ -190,6 +190,7 @@ message Lobby {
   float max_x = 6;
   float min_z = 7;
   float max_z = 8;
+  // Where players come in. Who comes in while others stand there is put beside them (Welcome.players).
   float spawn_x = 9;
   float spawn_z = 10;
   float spawn_yaw = 11;
@@ -376,7 +377,8 @@ message ClockPong {
 // The stream stays open. The game shows `code` in the player's language; `message` is for logs. Codes:
 // those named at the requests above, DRAINING (the server is about to be replaced: what is played goes
 // on, nobody sits down) and DRAIN_ENDED, SEAT_LOST (the player's seat is gone: `reason` in message),
-// TURN_OVER (somebody waits and the turn's songs are played).
+// TURN_OVER (somebody waits and the turn's songs are played), TURN_MISSED (an Offer.TURN was not answered
+// in time: the player is out of the queue).
 message Notice {
   string code = 1;
   string message = 2;

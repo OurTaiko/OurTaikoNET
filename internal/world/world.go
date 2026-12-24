@@ -24,6 +24,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log"
+	"math"
 	"time"
 
 	"ourtaiko.dev/net/internal/duo"
@@ -51,6 +52,12 @@ const (
 	firstStep = 1.0
 	// How far beside the floor a place may be and is still taken, on the edge.
 	edge = 0.05
+
+	// Where those who come in stand: rows of so many places so far from one another, each free when
+	// nobody is within arrivalRoom of it. Nothing of the hall stands there.
+	arrivalRows, arrivalColumns = 5, 7
+	arrivalGap                  = 0.9
+	arrivalRoom                 = 0.8
 
 	emotes = 6
 	// emoteAgain is the least time between two gestures of a player, inviteAgain between two questions
@@ -134,7 +141,8 @@ func millis(d time.Duration) uint32 { return uint32(max(d, 0).Milliseconds()) }
 type Plan struct {
 	ID, Name, Scene        string
 	MinX, MaxX, MinZ, MaxZ float64
-	Spawn                  Pose
+	// Spawn is where who comes in stands when nobody else does; see arrival.
+	Spawn Pose
 	// Cabinets are the x of their middles; cabinet 1 is the first.
 	Cabinets []float64
 }
@@ -158,6 +166,35 @@ func (p Plan) seat(cabinet, seat int) Pose {
 
 // beside is where somebody stands who got up from a cabinet.
 func (p Plan) beside(cabinet int) Pose { return Pose{p.Cabinets[cabinet], 3.4, 0} }
+
+// arrival is where somebody who comes in stands: at Spawn, or else at the nearest place in rows from
+// there into the hall that others leave free. With all of them taken it is the one with the fewest there.
+func (p Plan) arrival(others []*person) (best Pose) {
+	fewest := math.MaxInt
+	for row := range arrivalRows {
+		for i := range arrivalColumns {
+			// 0, 1, -1, 2, -2…
+			column := (i + 1) / 2
+			if i%2 == 0 {
+				column = -column
+			}
+			at := Pose{p.Spawn.X + float64(column)*arrivalGap, p.Spawn.Z + float64(row)*arrivalGap, p.Spawn.Yaw}
+			there := 0
+			for _, other := range others {
+				if math.Hypot(other.at.X-at.X, other.at.Z-at.Z) < arrivalRoom {
+					there++
+				}
+			}
+			if there == 0 {
+				return at
+			}
+			if there < fewest {
+				best, fewest = at, there
+			}
+		}
+	}
+	return best
+}
 
 // Tables is where cabinets get a table to play at: duo.Manager, as the hall sees it.
 type Tables interface {
