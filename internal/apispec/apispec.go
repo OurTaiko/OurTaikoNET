@@ -27,6 +27,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"ourtaiko.dev/net/internal/battle"
 	"ourtaiko.dev/net/internal/gamesettings"
+	"ourtaiko.dev/net/internal/moderation"
 	"ourtaiko.dev/net/internal/presence"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
@@ -89,8 +90,12 @@ func Parts() []Part {
 			presence.New(nil).ReadOperations(nil)(api)
 		},
 	}, {
+		Dir: "internal/moderation",
+		// Mounted at the root: the blocks for the game and for the website, and the reports.
+		Declare: (&moderation.Service{}).Operations(nil, nil, nil),
+	}, {
 		Dir:     "internal/site",
-		Declare: site.Operations(nil),
+		Declare: site.Operations(nil, nil),
 	}}
 }
 

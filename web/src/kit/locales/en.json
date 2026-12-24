@@ -1208,6 +1208,7 @@
     "gameSettings": "Game settings",
     "danAdmin": "Review Dan courses",
     "tagAdmin": "Manage tags",
+    "complaints": "Player reports",
     "events": "Events",
     "eventAdmin": "Events admin",
     "goTo": "Go straight to",
@@ -1230,6 +1231,7 @@
       "story": "Story mode",
       "multi_room": "In a multiplayer room",
       "remote_room": "In a remote two-player room",
+      "world_lobby": "In the World hall",
       "viewing_chart": "Viewing a chart",
       "editing": "Using the chart editor"
     },

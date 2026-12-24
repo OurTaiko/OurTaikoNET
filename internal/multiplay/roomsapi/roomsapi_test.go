@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -82,6 +83,28 @@ func TestTheSiteAnswersTheRooms(t *testing.T) {
 	}
 	if got, err = NewClient(site(t, catalog{none: true}).URL).Random(ctx); err != nil || got != nil {
 		t.Fatalf("random on a site without charts: %+v, %v", got, err)
+	}
+}
+
+// World mode's program asks the same, and who is kept apart from whom.
+func TestTheSiteTellsWorldModeOfBlocks(t *testing.T) {
+	want := Blocks{Users: []string{"b"}, By: []string{"c", "d"}}
+	s := httptest.NewServer(WorldHandler(catalog{}, identify, func(ctx context.Context, user string) (Blocks, error) {
+		if user != alice.UserID {
+			return Blocks{}, errors.New("the database is away")
+		}
+		return want, nil
+	}))
+	defer s.Close()
+	c := NewClient(s.URL)
+	if got, err := c.WorldBlocks(quickly(t), alice.UserID); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if got, err := c.WorldBlocks(quickly(t), "e"); err == nil {
+		t.Fatalf("a failure passed for no blocks: %+v", got)
+	}
+	if p, err := c.Authenticate(quickly(t), token); err != nil || p != alice {
+		t.Fatalf("identity: %+v, %v", p, err)
 	}
 }
 

@@ -249,7 +249,7 @@ func (s *Service) news(ctx context.Context, user string, found []News) []Arrival
 // Report is what a session says of itself.
 type Report struct {
 	Session  string "json:\"session\" pattern:\"^[A-Za-z0-9_-]{8,64}$\" doc:\"The session's name, made up by the client and kept for as long as it runs: a game's seat, a browser's tab. Reports under one name are of one session; a player has at most 8, and another ends the one that reported longest ago.\""
-	Activity string "json:\"activity\" doc:\"What the player is doing. The game's: `menu`, `song_select`, `playing`, `result`, `dan`, `battle`, `story`, `multi_room`, `remote_room`. The website's: `browsing`, `viewing_chart`, `editing`. One the server does not know is taken as `menu` or `browsing`, so that a newer client's new screen is not refused.\""
+	Activity string "json:\"activity\" doc:\"What the player is doing. The game's: `menu`, `song_select`, `playing`, `result`, `dan`, `battle`, `story`, `multi_room`, `remote_room`, `world_lobby`. The website's: `browsing`, `viewing_chart`, `editing`. One the server does not know is taken as `menu` or `browsing`, so that a newer client's new screen is not refused.\""
 	Source   string `json:"source,omitempty" enum:"fanmade,official" doc:"The source of the chart or 段位 course the activity is about."`
 	ChartID  string `json:"chartId,omitempty" pattern:"^[0-9a-f]{32}$" doc:"The chart played, shown in the result or looked at. Left out for a chart of the player's own disk; the server does not check that it exists."`
 	DanID    string `json:"danId,omitempty" pattern:"^[0-9a-f]{32}$" doc:"The 段位 course, with activity dan."`
@@ -319,7 +319,7 @@ type Presence struct {
 	UserID     string     `json:"userId"`
 	Online     bool       `json:"online" doc:"Whether the player is at the game or the website now. Also false for a player the viewer may not see the presence of, who cannot be told from one who is away."`
 	Client     string     `json:"client,omitempty" enum:"game,web" doc:"Where an online player is: the game before the website when at both."`
-	Activity   string     `json:"activity,omitempty" enum:"menu,song_select,playing,result,dan,battle,story,multi_room,remote_room,browsing,viewing_chart,editing" doc:"What an online player is doing."`
+	Activity   string     `json:"activity,omitempty" enum:"menu,song_select,playing,result,dan,battle,story,multi_room,remote_room,world_lobby,browsing,viewing_chart,editing" doc:"What an online player is doing."`
 	Source     string     `json:"source,omitempty" enum:"fanmade,official" doc:"The source of chartId or danId."`
 	ChartID    string     `json:"chartId,omitempty" doc:"The chart the activity is about, as the player's client named it: it may not exist, or not be the viewer's to see."`
 	DanID      string     `json:"danId,omitempty" doc:"The 段位 course the activity is about, as the player's client named it."`

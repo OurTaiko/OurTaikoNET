@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Which parts of a release differ between two commits, for deploy.yml: prints backend=, website=,
-# rooms= and duo=, each true or false.
+# rooms=, duo= and world=, each true or false.
 #
 #   deploy/changed-parts.sh <before> <after>
 #
-# rooms and duo are the containers whose rooms live in memory (Multi-Enso, remote two-player
-# play): replacing one closes them, so each counts as changed only when what it is built from did,
-# or its own definition in the Compose file; not when another service was added or changed there.
+# rooms, duo and world are the containers whose rooms live in memory (Multi-Enso, remote
+# two-player play, world mode): replacing one closes them, so each counts as changed only when
+# what it is built from did, or its own definition in the Compose file; not when another service
+# was added or changed there.
 set -euo pipefail
 before=$1 after=$2
 compose=deploy/compose.production.yml
@@ -27,19 +28,22 @@ redefined() { [ "$(definition "$before" "$1")" != "$(definition "$after" "$1")" 
 # one added: what it was part of counts, too.
 files=$(git diff --name-only --no-renames "$before" "$after")
 
-backend=false website=false rooms=false duo=false
+backend=false website=false rooms=false duo=false world=false
 while IFS= read -r file; do
   [ -n "$file" ] || continue
-  # What cmd/rooms and cmd/duo are built from; each has a test that it depends on nothing else
-  # of this repository.
+  # What cmd/rooms, cmd/duo and cmd/world are built from; each has a test that it depends on
+  # nothing else of this repository.
   case "$file" in
     *_test.go | */testdata/* | *.md) ;;
     cmd/rooms/*) rooms=true ;;
-    internal/multiplay/*) rooms=true duo=true ;;
-    cmd/duo/* | internal/duo/*) duo=true ;;
+    internal/multiplay/*) rooms=true duo=true world=true ;;
+    cmd/duo/*) duo=true ;;
+    internal/duo/*) duo=true world=true ;;
+    cmd/world/* | internal/world/*) world=true ;;
     "$compose")
       if redefined rooms; then rooms=true; fi
       if redefined duo; then duo=true; fi
+      if redefined world; then world=true; fi
       ;;
   esac
   case "$file" in
@@ -49,4 +53,4 @@ while IFS= read -r file; do
     *) backend=true ;;
   esac
 done <<< "$files"
-printf '%s\n' "backend=$backend" "website=$website" "rooms=$rooms" "duo=$duo"
+printf '%s\n' "backend=$backend" "website=$website" "rooms=$rooms" "duo=$duo" "world=$world"

@@ -140,6 +140,7 @@ function Doing({ presence, linked }: { presence: Presence; linked: boolean }) {
     case 'story':
     case 'multi_room':
     case 'remote_room':
+    case 'world_lobby':
     case 'editing':
       return t(`presence.activity.${activity}`)
     default:

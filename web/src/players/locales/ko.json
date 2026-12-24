@@ -708,6 +708,40 @@
     "approve": "승인",
     "return": "반려"
   },
+  "complaints": {
+    "heading": "플레이어 신고",
+    "intro": "월드 로비에서 플레이어가 보낸 신고입니다. 확인한 뒤 처리 완료로 표시하세요. 필요하면 일정 시간 로비에서 내보낼 수 있습니다.",
+    "status": "상태",
+    "statuses": {
+      "pending": "대기 중",
+      "resolved": "처리 완료"
+    },
+    "none": "신고가 없습니다.",
+    "unnamed": "(이름 없는 플레이어)",
+    "reasons": {
+      "behavior": "괴롭힘",
+      "name": "부적절한 닉네임 또는 칭호",
+      "appearance": "부적절한 모델 또는 아바타",
+      "cheating": "부정행위",
+      "other": "기타"
+    },
+    "reported": "{{name}} 님이 {{at}}에 신고",
+    "lobby": "로비 {{id}}",
+    "cabinet": "{{id}}번 기체",
+    "resolved": "{{by}} 님이 {{at}}에 처리",
+    "someone": "관리자",
+    "resolve": "처리 완료로 표시",
+    "remove": "로비에서 내보내기",
+    "duration": "내보낼 시간",
+    "minutes_one": "{{count}}분",
+    "minutes_other": "{{count}}분",
+    "hours_one": "{{count}}시간",
+    "hours_other": "{{count}}시간",
+    "days_one": "{{count}}일",
+    "days_other": "{{count}}일",
+    "confirmRemove": "“{{name}}” 님을 월드 로비에서 내보내고 {{time}} 동안 들어오지 못하게 할까요?",
+    "removed": "“{{name}}” 님을 내보냈습니다. {{time}} 동안 로비에 들어올 수 없습니다."
+  },
   "tagAdmin": {
     "heading": "태그 관리",
     "intro": "플레이어가 곡에 붙인 태그입니다. 여기서 신고를 처리하고, 두 곡 라이브러리가 함께 쓰는 태그 목록을 관리합니다.",

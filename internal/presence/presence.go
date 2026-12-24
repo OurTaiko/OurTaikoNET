@@ -77,7 +77,7 @@ const (
 // first of them (Idle), so that a newer client's new screen shows as "at the game" to a site
 // that does not know it yet.
 var activities = map[string][]string{
-	Game: {"menu", "song_select", "playing", "result", "dan", "battle", "story", "multi_room", "remote_room"},
+	Game: {"menu", "song_select", "playing", "result", "dan", "battle", "story", "multi_room", "remote_room", "world_lobby"},
 	Web:  {"browsing", "viewing_chart", "editing"},
 }
 

@@ -153,6 +153,9 @@ func main() {
 	// Remote two-player play, the program cmd/duo, which asks this one at DUO_INTERNAL_ADDR. Off
 	// without it.
 	cfg.Duo = app.Duo{InternalAddr: os.Getenv("DUO_INTERNAL_ADDR"), PublicURL: strings.TrimRight(os.Getenv("DUO_PUBLIC_URL"), "/")}
+	// World mode, the program cmd/world, which asks this one at WORLD_INTERNAL_ADDR and which this
+	// one asks at WORLD_ADMIN_URL. Off without the first.
+	cfg.World = app.World{InternalAddr: os.Getenv("WORLD_INTERNAL_ADDR"), AdminURL: os.Getenv("WORLD_ADMIN_URL"), PublicURL: strings.TrimRight(os.Getenv("WORLD_PUBLIC_URL"), "/")}
 	devUser := os.Getenv("DEV_USER_ID")
 	if os.Getenv("SSO_ISSUER") != "" {
 		if devUser != "" {
@@ -175,6 +178,9 @@ func main() {
 		}
 		if cfg.Duo.InternalAddr != "" && !loopback(cfg.Duo.InternalAddr) {
 			log.Fatal("DEV_USER_ID needs a loopback DUO_INTERNAL_ADDR")
+		}
+		if cfg.World.InternalAddr != "" && !loopback(cfg.World.InternalAddr) {
+			log.Fatal("DEV_USER_ID needs a loopback WORLD_INTERNAL_ADDR")
 		}
 		cfg.DevUserID = devUser
 		log.Printf("development sign-in enabled for user %s; never use this outside local development", devUser)

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"ourtaiko.dev/net/internal/duo"
+	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	"ourtaiko.dev/net/internal/site"
 )
 
@@ -24,7 +25,7 @@ func (a *App) configureDuo(cfg Config) {
 	if cfg.Duo.InternalAddr == "" {
 		return
 	}
-	a.duoAPI = roomsAPIServer(cfg.Duo.InternalAddr, newRoomSongs(a.Fanmade, a.Official), gamePlayer(a.Fanmade))
+	a.duoAPI = roomsAPIServer(cfg.Duo.InternalAddr, roomsapi.Handler(newRoomSongs(a.Fanmade, a.Official), gamePlayer(a.Fanmade)))
 	a.duoSite = &site.Duo{URL: cfg.Duo.PublicURL, Protocol: duo.MinProtocol, MaxProtocol: duo.Protocol}
 	if a.duoSite.URL == "" {
 		a.duoSite.URL, a.duoSite.AtSite = strings.TrimRight(cfg.Origin, "/"), true

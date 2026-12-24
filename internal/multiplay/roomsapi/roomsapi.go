@@ -7,8 +7,14 @@
 //	GET  /charts/{source}/{id}  200 multiplay.Song, 404 none that can be played
 //	GET  /random              200 multiplay.Song, 204 the site has no playable chart
 //
+// World mode's program (cmd/world) is told of blocks as well (WorldHandler):
+//
+//	GET  /world/blocks/{userId}  200 Blocks, empty lists for a player nobody knows
+//
 // The site answers on a port of its own that the reverse proxy does not pass on. It asks for no
-// key: the charts are public, and /identity tells only the holder of a session whose it is.
+// key: the charts are public, and /identity tells only the holder of a session whose it is. Who
+// has blocked whom is not public, which is one more reason the port stays on the containers'
+// private network.
 package roomsapi
 
 import (
@@ -53,17 +59,19 @@ const (
 
 /* ---------- the site's side ---------- */
 
+func failed(w http.ResponseWriter, what string, err error) {
+	log.Printf("roomsapi: %s: %v", what, err)
+	http.Error(w, "the site could not answer", http.StatusServiceUnavailable)
+}
+
+func reply(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(value)
+}
+
 // Handler answers the rooms' questions from the site's own catalog and accounts.
 func Handler(catalog multiplay.Catalog, identify multiplay.Authenticator) http.Handler {
 	mux := http.NewServeMux()
-	failed := func(w http.ResponseWriter, what string, err error) {
-		log.Printf("roomsapi: %s: %v", what, err)
-		http.Error(w, "the site could not answer", http.StatusServiceUnavailable)
-	}
-	reply := func(w http.ResponseWriter, value any) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(value)
-	}
 	mux.HandleFunc("POST /identity", func(w http.ResponseWriter, r *http.Request) {
 		var asked struct {
 			Token string `json:"token"`
@@ -110,6 +118,31 @@ func Handler(catalog multiplay.Catalog, identify multiplay.Authenticator) http.H
 			reply(w, song)
 		}
 	})
+	return mux
+}
+
+// Blocks is who a player is kept apart from: Users are those they have blocked, By those who have
+// blocked them.
+type Blocks struct {
+	Users []string `json:"users"`
+	By    []string `json:"by"`
+}
+
+// WorldHandler is Handler for world mode's program, which also asks whom to keep apart: blocks
+// is a player's.
+func WorldHandler(catalog multiplay.Catalog, identify multiplay.Authenticator, blocks func(ctx context.Context, userID string) (Blocks, error)) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /world/blocks/{userId}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), answerTimeout)
+		defer cancel()
+		of, err := blocks(ctx, r.PathValue("userId"))
+		if err != nil {
+			failed(w, "blocks", err)
+			return
+		}
+		reply(w, of)
+	})
+	mux.Handle("/", Handler(catalog, identify))
 	return mux
 }
 
@@ -224,6 +257,20 @@ func (c *Client) Random(ctx context.Context) (*multiplay.Song, error) {
 		return nil, fmt.Errorf("the site answered %d for a random chart", status)
 	}
 	return c.keep(answer)
+}
+
+// WorldBlocks is who the player userID is kept apart from (WorldHandler). While the site cannot be
+// asked it is an error once ctx ends: the caller goes on by what it was told before.
+func (c *Client) WorldBlocks(ctx context.Context, userID string) (Blocks, error) {
+	status, answer, err := c.ask(ctx, http.MethodGet, "/world/blocks/"+url.PathEscape(userID), nil)
+	if err != nil {
+		return Blocks{}, err
+	}
+	if status != http.StatusOK {
+		return Blocks{}, fmt.Errorf("the site answered %d about a player's blocks", status)
+	}
+	var blocks Blocks
+	return blocks, json.Unmarshal(answer, &blocks)
 }
 
 // keep reads a song the site described and remembers it.

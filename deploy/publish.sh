@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Runs on the server, sent by the deploy and rollback workflows: loads the image they
 # uploaded and replaces the site's container with it, and those that keep rooms in memory
-# (Multi-Enso's `rooms`, remote two-player play's `duo`) when they changed.
+# (Multi-Enso's `rooms`, remote two-player play's `duo`, world mode's `world`) when they changed.
 #
 #   DEPLOY_REVISION       full commit SHA the image was built from
 #   DEPLOY_IMAGE_SHA256   checksum of the uploaded archive
 #   DEPLOY_ROOMS          true: replace Multi-Enso's container as well, after the rounds under
 #                         way have ended (at most DEPLOY_ROOMS_WAIT, default 20m)
 #   DEPLOY_DUO            true: the same for remote two-player play's
+#   DEPLOY_WORLD          true: the same for world mode's
 #   DEPLOY_BASE_PATH      default /opt/ourtaiko-net
 #
 # The archive and the Compose file are in $base/incoming/$revision/.
@@ -23,13 +24,14 @@ archive="$incoming/net-image.tar.gz"
 exec 9>"$base/publish.lock"
 flock -n 9 || { echo 'Another OurTaikoNet deployment is running'; exit 1; }
 
-rooms=${DEPLOY_ROOMS:-false} duo=${DEPLOY_DUO:-false}
+rooms=${DEPLOY_ROOMS:-false} duo=${DEPLOY_DUO:-false} world=${DEPLOY_WORLD:-false}
 compose=(sudo -n docker compose -f "$base/compose.production.yml")
 # The services to replace beside the site. Of each, the container and its image are named
 # ourtaiko-net-<service> and the program in it ourtaiko-<service>.
 live=()
 if [ "$rooms" = true ]; then live+=(rooms); fi
 if [ "$duo" = true ]; then live+=(duo); fi
+if [ "$world" = true ]; then live+=(world); fi
 # Found out before anything has changed (deploy/server/update-ci-sudoers.sh allows it).
 for service in ${live[@]+"${live[@]}"}; do
   if ! sudo -n -l docker compose -f "$base/compose.production.yml" up -d --wait --no-deps "$service" >/dev/null; then
@@ -88,7 +90,7 @@ publish_services ${present[@]+"${present[@]}"}
 "${compose[@]}" up -d --wait --no-deps net
 curl -fsS http://127.0.0.1:8096/readyz
 publish_services ${new[@]+"${new[@]}"}
-echo "Published OurTaikoNet $revision (rooms: $rooms, duo: $duo)"
+echo "Published OurTaikoNet $revision (rooms: $rooms, duo: $duo, world: $world)"
 
 rm -f -- "$archive" "$incoming/compose.production.yml"
 rmdir -- "$incoming"
