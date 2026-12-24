@@ -9840,7 +9840,7 @@ paths:
       tags:
         - Player models
       summary: Upload a player model
-      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
+      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles, 256 materials, 1024 primitives and 32 textures of 4096 pixels a side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
       security:
         - session: []
       parameters:

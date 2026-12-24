@@ -26,6 +26,10 @@ const (
 	MaxTriangles   = 150_000
 	MaxTextures    = 32
 	MaxTextureSide = 4096
+	// MaxMaterials and MaxPrimitives bound what a small file can have a viewer make: a material
+	// takes a few bytes of it, and a primitive may share all its vertices with others.
+	MaxMaterials  = 256
+	MaxPrimitives = 1024
 )
 
 // Bones are the bones the player moves (OTView's personBones).
@@ -92,7 +96,8 @@ type document struct {
 			Attributes map[string]int `json:"attributes"`
 		} `json:"primitives"`
 	} `json:"meshes"`
-	Skins []struct {
+	Materials []struct{} `json:"materials"`
+	Skins     []struct {
 		Joints []int `json:"joints"`
 	} `json:"skins"`
 	Accessors []struct {
@@ -194,15 +199,28 @@ func (d *document) contained(bin []byte) error {
 	return nil
 }
 
-// light is whether it has a mesh, and no more of it than MaxTriangles.
+// light is whether it has a mesh, and no more of it than can be drawn. Primitives count where they
+// are made, also those nothing shows, and where they are shown.
 func (d *document) light() error {
-	triangles := 0
+	if len(d.Materials) > MaxMaterials {
+		return invalid("materials", "材质不能超过 %d 个，现在有 %d 个", MaxMaterials, len(d.Materials))
+	}
+	tooMany := invalid("primitives", "网格的图元（primitive）不能超过 %d 个，请合并使用同一材质的部分", MaxPrimitives)
+	made, shown, triangles := 0, 0, 0
+	for _, m := range d.Meshes {
+		if made += len(m.Primitives); made > MaxPrimitives {
+			return tooMany
+		}
+	}
 	for _, n := range d.Nodes {
 		if n.Mesh == nil {
 			continue
 		}
 		if *n.Mesh < 0 || *n.Mesh >= len(d.Meshes) {
 			return invalid("format", "模型的数据不完整")
+		}
+		if shown += len(d.Meshes[*n.Mesh].Primitives); shown > MaxPrimitives {
+			return tooMany
 		}
 		for _, p := range d.Meshes[*n.Mesh].Primitives {
 			if p.Mode != nil && *p.Mode != 4 {

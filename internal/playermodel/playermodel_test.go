@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,58 @@ func TestCheck(t *testing.T) {
 		var invalid *playermodel.Invalid
 		if err := playermodel.Check(modeltest.Pack(d, make([]byte, 36))); !errors.As(err, &invalid) || invalid.Reason != c.reason {
 			t.Errorf("%s: %v, want %s", name, err, c.reason)
+		}
+	}
+}
+
+// A small file may not have a viewer make a great many things.
+func TestManyParts(t *testing.T) {
+	check := func(change func(object)) string {
+		t.Helper()
+		d := modeltest.JSON("")
+		change(d)
+		err := playermodel.Check(modeltest.Pack(d, make([]byte, 36)))
+		if err == nil {
+			return ""
+		}
+		var invalid *playermodel.Invalid
+		if !errors.As(err, &invalid) {
+			t.Fatal(err)
+		}
+		return invalid.Reason
+	}
+	materials := func(n int) func(object) {
+		return func(d object) { d["materials"] = slices.Repeat([]any{object{}}, n) }
+	}
+	mesh := func(n int) object {
+		return object{"name": "part", "primitives": slices.Repeat([]any{object{"attributes": object{"POSITION": 0}}}, n)}
+	}
+	made := func(n int) func(object) {
+		return func(d object) { d["meshes"] = append(d["meshes"].([]any), mesh(n-1)) }
+	}
+	// The mesh of a hundred, by itself within the limit, is shown n times.
+	shown := func(n int) func(object) {
+		return func(d object) {
+			d["meshes"] = append(d["meshes"].([]any), mesh(100))
+			for range n {
+				d["nodes"] = append(d["nodes"].([]any), object{"mesh": 1})
+			}
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		change func(object)
+		want   string
+	}{
+		{"as many materials as there may be", materials(playermodel.MaxMaterials), ""},
+		{"a material more", materials(playermodel.MaxMaterials + 1), "materials"},
+		{"as many primitives as there may be", made(playermodel.MaxPrimitives), ""},
+		{"a primitive more", made(playermodel.MaxPrimitives + 1), "primitives"},
+		{"a mesh shown ten times", shown(10), ""},
+		{"a mesh shown eleven times", shown(11), "primitives"},
+	} {
+		if got := check(c.change); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }
