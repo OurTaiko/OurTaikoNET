@@ -42,10 +42,11 @@ go run ./cmd/server -init                # create the schema in an empty databas
 go run ./cmd/server                      # DATABASE_URL, LISTEN_ADDR, STORAGE_DIR, TJAPARSER_BIN, …
 db/dev/pull-backups.sh                   # fill the local source databases from production backups (aws login first)
 tools/compare-local.sh <3 local dbs>     # run the old sites and this one side by side and compare their answers
-scripts/proto.sh                         # regenerate internal/multiplay/multiplaypb and internal/duo/duopb after changing proto/
+scripts/proto.sh                         # regenerate the Go code of proto/ (…pb) after changing it
 scripts/openapi.sh                       # regenerate contracts/openapi.yaml after changing its base or a typed operation
 go run ./tools/multiplay-smoke           # a player of Multi-Enso for trying it by hand; see "Local development"
 go run ./tools/duo-smoke                 # players of remote two-player play, likewise
+go run ./tools/world-sim                 # a hall full of players of world mode, checked and measured
 ```
 
 ## Multi-Enso (online rooms over gRPC)
@@ -84,7 +85,8 @@ A hall that players walk about in, with drum cabinets they play at, alone or in 
 
 - **Process.** The program `cmd/world`, in production the container `ourtaiko-net-world`, beside the other two and apart from them. The halls live in its memory; it holds no secrets and asks the site who a game session is, what the songs are and who has blocked whom (`internal/multiplay/roomsapi`, `WorldHandler`, at the site's `WORLD_INTERNAL_ADDR`). It is closed in production until the owner opens it (`deploy/README.md`, "World mode").
 - **Finding it.** The game asks `GET /api/v2/game/world` first: `{"url", "protocol", "maxProtocol", "lobbies": [{"id", "name", "capacity", "online"}]}`, `url` being `WORLD_PUBLIC_URL` or by default the site's address the game asked at; 404 `WORLD_UNAVAILABLE` where the site has no `WORLD_INTERNAL_ADDR`. The halls are what `GET /status` of the program's admin address (`WORLD_ADMIN_URL`) said at most 3 s ago (`internal/worldadmin`). A program that does not answer within a second does not fail the answer: the halls are then as they last were, or `[]` before it ever answered.
-- **Apart.** Neither of two players sees the other in a hall while either has blocked the other. A game that changes its player's blocks says so in the hall (`blocks_changed`), and the program asks `GET /world/blocks/{userId}` again: `{"users": […], "by": […]}`, whom the player has blocked and who has blocked them.
+- **Apart.** Two players of whom either has blocked the other are not brought together at a cabinet: neither may take the seat beside the other, is asked to, or queues as two with the other. Not showing whom its player blocked is the game's part (`GET /api/v2/game/blocks`). A game that changes its player's blocks says so in the hall (`blocks_changed`), and the program asks `GET /world/blocks/{userId}` again: `{"users": […], "by": […]}`, whom the player has blocked and who has blocked them.
+- **Layers.** `hall.go` with its loop, on which everything happens: `people.go` (coming, going, walking), `cabinet.go` (the states of a cabinet, and who sits), `queue.go` (queues and offers), `watch.go` (what the watchers are sent), on `sync.go`, the rule of how far a play may be shown. They do no I/O and are tested on a clock the tests move. The playing itself is `internal/duo`'s, a table for each cabinet. `outbox.go` and `server.go` are the gRPC service around them, `admin.go` what the site and the publish script ask.
 
 ## 演奏バトル progress (the game's RPG save)
 
@@ -568,7 +570,13 @@ go run ./tools/duo-smoke -do partner -room 12345   # a partner for a game under 
 go run ./tools/duo-smoke -do partner -delay 80ms -jitter 40ms -loss 0.02 -cut 20s -cut-for 5s
 ```
 
-World mode is off too; `WORLD=1` runs it beside the site in the same way (`cmd/world` on `http://127.0.0.1:50064`), with `WORLD_DEV_PLAYERS` for `DUO_DEV_PLAYERS`. Both may be on at once.
+World mode is off too; `WORLD=1` runs it beside the site in the same way (`cmd/world` on `http://127.0.0.1:50064`), with `WORLD_DEV_PLAYERS` for `DUO_DEV_PLAYERS`. Both may be on at once. `tools/world-sim` fills a hall with pretended players who walk, queue, play and watch, checks what the watchers are sent and measures the program; it needs no site:
+
+```sh
+go build -o .data/ourtaiko-world ./cmd/world
+go run ./tools/world-sim -program .data/ourtaiko-world              # 30 players for a minute; exits with 1 on a fault
+go run ./tools/world-sim -program .data/ourtaiko-world -hang 0.5    # with lines that hang
+```
 
 Two players must be two accounts. The game under test is `DEV_USER_ID`; the service also lets in the players of `DUO_DEV_PLAYERS` (comma-separated IDs; by default the two `tools/duo-smoke` plays as), each with the same kind of session, and only while it listens on a loopback address. Two games on one machine need two sessions: `go run ./tools/duo-smoke -do token -player <id>` prints one. With `DUO_DEV_PLAYERS` the service also takes the digest `*` for any chart or audio, since the pretended partner parses none. What the partner plays (`-record`, `-tja`, or a plain pattern) and what its line does to it are described at the top of `tools/duo-smoke/main.go`.
 
