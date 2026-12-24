@@ -2445,7 +2445,10 @@ func (x *QueueEntry) GetAway() bool {
 	return false
 }
 
-// Opens the Seat stream: duo.v1.Join{seat_ticket}. Good once, for 30 s.
+// Opens the Seat stream: duo.v1.Join{seat_ticket}. Good once, for 30 s. Also sent after `welcome` to a
+// player who still has a seat: one that entered without resume_token, as a game that was started again
+// does, goes back to the seat with it; one that came back with it gets a new ticket only when its Seat
+// stream had not come yet, and otherwise takes the stream it had up again with duo.v1.Resume.
 type SeatTicket struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`
@@ -3022,7 +3025,8 @@ func (*WatchRequest_Unsubscribe) isWatchRequest_Kind() {}
 func (*WatchRequest_Clock) isWatchRequest_Kind() {}
 
 // Answered with `begin` when a play is on, also each time the next one starts, for as long as the
-// cabinet is subscribed. `have` names what the watcher holds of a match already (a stream made anew).
+// cabinet is subscribed. `have` names what the watcher holds of a match already (a stream made anew);
+// when that match is no longer the cabinet's, its `end` comes first, without stats.
 type Subscribe struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`
@@ -3572,6 +3576,8 @@ func (x *SeatStatus) GetState() SeatStatus_State {
 }
 
 // The play is over and everything of it has been sent. sync_ms before it is the end of the song.
+// Without stats nobody finished it, or it ended while the watcher was away (Subscribe.match_id) and
+// the rest of it is not to be had: it was cut short.
 type WatchEnd struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId     uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`

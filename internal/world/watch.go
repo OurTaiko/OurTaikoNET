@@ -1,7 +1,6 @@
 package world
 
 import (
-	"math"
 	"slices"
 	"time"
 
@@ -104,12 +103,17 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 		w.cabinets = append(w.cabinets, c)
 		c.watchers, c.changed = append(c.watchers, w), true
 	}
-	if p := c.play; p != nil {
-		if held := m.GetMatchId() == p.matchID; held {
-			p.show(w, m.GetHave())
-		} else if !p.over {
-			p.show(w, nil)
-		}
+	p := c.play
+	if p != nil && m.GetMatchId() == p.matchID {
+		p.show(w, m.GetHave())
+		return
+	}
+	if m.GetMatchId() != "" {
+		// The rest of it is gone, and so are its results: only that it is over can be told.
+		w.conn.Send(&pb.WatchEvent{Kind: &pb.WatchEvent_End{End: &pb.WatchEnd{CabinetId: c.id(), MatchId: m.GetMatchId()}}})
+	}
+	if p != nil && !p.over {
+		p.show(w, nil)
 	}
 }
 
@@ -132,7 +136,7 @@ type play struct {
 	begin   *pb.WatchEvent
 	// seats are those who play, 1P first.
 	seats []*playSeat
-	// sync is how far the play may be shown; minus infinity until every seat has said something.
+	// sync is how far the play may be shown; nothing until something of every seat is out.
 	sync float64
 	// over: everything has been sent, WatchEnd too.
 	over bool
@@ -152,7 +156,7 @@ type playSeat struct {
 }
 
 func newPlay(c *cabinet, room *duopb.Room, startMs float64, digests [2]string) *play {
-	p := &play{c: c, matchID: room.MatchId, startMs: startMs, sync: math.Inf(-1)}
+	p := &play{c: c, matchID: room.MatchId, startMs: startMs, sync: nothing}
 	p.begin = &pb.WatchEvent{Kind: &pb.WatchEvent_Begin{Begin: &pb.WatchBegin{
 		CabinetId: c.id(), Room: room, StartServerMs: startMs, DelayMs: millis(c.h.set().WatchDelay), Rules: c.rules,
 		Digest_1P: digests[0], Digest_2P: digests[1],
@@ -188,7 +192,7 @@ func (p *play) show(w *watcher, have []uint32) {
 		}
 		u.seats = append(u.seats, catchUpSeat{seat: s.seat, batches: s.batches[held:s.released], covered: max(s.covered(held), nothing)})
 	}
-	if !math.IsInf(p.sync, -1) {
+	if p.sync > nothing || slices.ContainsFunc(u.seats, func(s catchUpSeat) bool { return len(s.batches) > 0 }) {
 		w.conn.CatchUp(u)
 	}
 	for _, s := range p.seats {
@@ -300,7 +304,9 @@ func (p *play) step() {
 	}
 	if len(batches) > 0 || sync > p.sync {
 		p.sync = sync
-		h.metrics.lagging(h.deps.Tables.ClockMs() - p.startMs - sync)
+		if sync > nothing {
+			h.metrics.watchLag.add(h.deps.Tables.ClockMs() - p.startMs - sync)
+		}
 		p.tell(&pb.WatchEvent{Kind: &pb.WatchEvent_Frame{Frame: &pb.WatchFrame{CabinetId: p.c.id(), MatchId: p.matchID, SyncMs: sync, Batches: batches}}})
 	}
 	over := true
@@ -343,7 +349,7 @@ func (p *play) stalled(s *playSeat) {
 /* ---------- catching up ---------- */
 
 const (
-	// nothing is a chart time before everything, for a frame that covers nothing yet.
+	// nothing is a chart time before everything: the sync_ms of frames that cover nothing yet.
 	nothing = -86_400_000
 	// The most batches in one frame of catching up.
 	catchUpBatches = 256

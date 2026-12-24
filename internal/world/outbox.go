@@ -28,7 +28,7 @@ type outbox[M proto.Message] struct {
 	idle func() (M, bool)
 
 	mu    sync.Mutex
-	queue []waiting[M]
+	queue []parcel[M]
 	bytes int
 	pongs []uint32
 	// wake has something in it when the writer should look again.
@@ -40,8 +40,8 @@ type outbox[M proto.Message] struct {
 	done, closing chan struct{}
 }
 
-// waiting is a message, or a source of them: more gives the next, and whether another follows.
-type waiting[M proto.Message] struct {
+// parcel is a message, or a source of them: more gives the next, and whether another follows.
+type parcel[M proto.Message] struct {
 	message M
 	cost    int
 	more    func() (M, bool)
@@ -61,10 +61,10 @@ func (o *outbox[M]) stir() {
 func (o *outbox[M]) Send(m M) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.put(waiting[M]{message: m, cost: messageOverhead + proto.Size(m)})
+	o.put(parcel[M]{message: m, cost: messageOverhead + proto.Size(m)})
 }
 
-func (o *outbox[M]) put(w waiting[M]) {
+func (o *outbox[M]) put(w parcel[M]) {
 	if o.ended {
 		return
 	}
@@ -109,7 +109,7 @@ func (o *outbox[M]) last(m M) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.ended {
-		o.queue, o.ended = append(o.queue, waiting[M]{message: m}), true
+		o.queue, o.ended = append(o.queue, parcel[M]{message: m}), true
 		close(o.closing)
 		o.stir()
 	}
@@ -141,7 +141,7 @@ func (o *outbox[M]) take() (m M, ok bool) {
 			m, more = head.more()
 		}
 		if !more {
-			o.queue[0] = waiting[M]{}
+			o.queue[0] = parcel[M]{}
 			o.queue = o.queue[1:]
 			o.bytes -= head.cost
 		}
@@ -222,7 +222,7 @@ func (c *hallConn) Send(m *pb.ServerMessage) {
 			return slices.ContainsFunc(roster.Changed, func(q *pb.Player) bool { return q.UserId == p.UserId }) || slices.Contains(roster.Left, p.UserId)
 		})
 	}
-	c.put(waiting[*pb.ServerMessage]{message: m, cost: messageOverhead + proto.Size(m)})
+	c.put(parcel[*pb.ServerMessage]{message: m, cost: messageOverhead + proto.Size(m)})
 }
 
 func (c *hallConn) Moved(positions []*pb.Position, serverMs float64) {
@@ -260,5 +260,5 @@ func newWatchConn(clockMs func() float64) *watchConn {
 func (c *watchConn) CatchUp(u *catchUp) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.put(waiting[*pb.WatchEvent]{more: u.next})
+	c.put(parcel[*pb.WatchEvent]{more: u.next})
 }

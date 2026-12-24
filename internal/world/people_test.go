@@ -1,0 +1,347 @@
+package world
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	duopb "ourtaiko.dev/net/internal/duo/duopb"
+	pb "ourtaiko.dev/net/internal/world/worldpb"
+)
+
+func TestEnteringTheHall(t *testing.T) {
+	a := newArena(t, func(s *Settings) { s.Capacity = 2 })
+	ann := a.connect("ann", &pb.Enter{})
+	w := ann.news().welcome
+	if w == nil || w.UserId != "ann" || w.Resumed || w.ResumeToken == "" || len(w.Players) != 1 || len(w.Cabinets) != 4 || w.Cabinets[3].Id != 4 {
+		t.Fatal(w)
+	}
+	if l := w.Lobby; l.Id != "arcade-1" || l.SpawnZ != -4.8 || l.MaxX != 8.6 || l.MinZ != -5.6 || l.Capacity != 2 {
+		t.Fatal(l)
+	}
+	if l := w.Limits; l.WalkSpeed != 2.5 || l.RunSpeed != 4.5 || l.MaxSpeed != 6.75 || l.ReconnectMs != 60000 || l.QueueGraceMs != 30000 || l.OfferMs != 20000 || l.SongsPerTurn != 2 || l.QueueLength != 10 || l.WatchDelayMs != 1000 || l.WatchCabinets != 3 || l.PositionIntervalMs != 100 {
+		t.Fatal(l)
+	}
+	bob := a.connect("bob", &pb.Enter{LobbyId: "arcade-1"})
+	if n := ann.news(); len(n.roster) != 1 || n.roster[0].Changed[0].UserId != "bob" {
+		t.Fatal(n.roster)
+	}
+	if n := bob.news(); len(n.roster) != 0 || len(n.welcome.Players) != 2 {
+		t.Fatal(n)
+	}
+	for want, enter := range map[string]*pb.Enter{"LOBBY_FULL": {}, "PROTOCOL_ERROR": {LobbyId: "nowhere"}} {
+		if c := a.connect("cat", enter).conn.closed; c == nil || c.Code != want {
+			t.Fatal(want, c)
+		}
+	}
+	tooNew := &guest{a: a, conn: &fakeConn{}}
+	tooNew.g = a.h.Guest(player("cat"), tooNew.conn)
+	tooNew.say(&pb.ClientMessage{Kind: &pb.ClientMessage_Enter{Enter: &pb.Enter{Protocol: Protocol + 1, Rules: 1}}})
+	if tooNew.conn.closed.GetCode() != "UPDATE_REQUIRED" {
+		t.Fatal(tooNew.conn.closed)
+	}
+	// The same account from elsewhere, also into a hall that is full.
+	again := a.connect("ann", &pb.Enter{})
+	if ann.conn.closed.GetCode() != "REPLACED" || again.conn.closed != nil || again.news().welcome.Resumed {
+		t.Fatal(ann.conn.closed, again.conn.closed)
+	}
+	// The old stream has nothing to say any more.
+	ann.drop()
+	if again.g.self.conn == nil {
+		t.Fatal("the new stream was taken for the old one")
+	}
+	again.say(&pb.ClientMessage{Kind: &pb.ClientMessage_Leave{Leave: &pb.Leave{}}})
+	if again.conn.closed.GetCode() != "LEFT" || len(a.h.people) != 1 {
+		t.Fatal(again.conn.closed)
+	}
+}
+
+func TestComingBack(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	ann, bob := us[0], us[1]
+	ann.news()
+	a.wait(time.Second)
+	ann.move(2, -2)
+	a.wait(time.Second)
+	token := ann.g.self.token
+	ann.drop()
+	if n := bob.news(); len(n.roster) != 1 || !n.roster[0].Changed[0].Away || n.roster[0].Changed[0].X != 2 {
+		t.Fatal(n.roster)
+	}
+	a.wait(59 * time.Second)
+	ann = a.connect("ann", &pb.Enter{ResumeToken: token})
+	w := ann.news().welcome
+	i := slices.IndexFunc(w.Players, func(p *pb.Player) bool { return p.UserId == "ann" })
+	if !w.Resumed || w.Players[i].X != 2 || w.Players[i].Z != -2 || w.Players[i].Away {
+		t.Fatal(w)
+	}
+	ann.drop()
+	bob.news()
+	a.wait(time.Minute)
+	if n := bob.news(); len(n.roster) != 1 || !slices.Equal(n.roster[0].Left, []string{"ann"}) {
+		t.Fatal(n.roster)
+	}
+	if ann = a.connect("ann", &pb.Enter{ResumeToken: token}); ann.news().welcome.Resumed {
+		t.Fatal("a token of a place that is gone")
+	}
+}
+
+// Who plays without a line to the hall keeps their seat, and goes with it.
+func TestPlayingWithoutTheHall(t *testing.T) {
+	a := newArena(t)
+	ann := a.enter("ann")[0]
+	ann.sit(1, false)
+	table := a.table(1)
+	first := ann.news().ticket.Ticket
+	token := ann.g.self.token
+	// The ticket may have been lost with the line.
+	ann.drop()
+	ann = a.connect("ann", &pb.Enter{ResumeToken: token})
+	if n := ann.news(); n.ticket == nil || n.ticket.Ticket == first {
+		t.Fatal("no new ticket", n.ticket)
+	}
+	table.join("ann")
+	table.start()
+	ann.drop()
+	ann = a.connect("ann", &pb.Enter{ResumeToken: token})
+	if ann.news().ticket != nil {
+		t.Fatal("a game that knows its seat goes back to it by itself")
+	}
+	// One that was started again does not know it.
+	ann.drop()
+	ann = a.connect("ann", &pb.Enter{})
+	if n := ann.news(); n.welcome.Resumed || n.ticket == nil || a.cab(1).table != Table(table) {
+		t.Fatal("the seat was not given again", n.ticket)
+	}
+	ann.drop()
+	a.wait(5 * time.Minute)
+	a.wantState(1, playing)
+	table.finish("ann")
+	a.wait(30 * time.Second)
+	a.wantState(1, idle)
+	if len(a.h.people) != 0 {
+		t.Fatal("still in the hall")
+	}
+}
+
+func TestMoving(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	ann, bob := us[0], us[1]
+	at := func(x, z float64) {
+		t.Helper()
+		if p := ann.g.self.at; float32(p.X) != float32(x) || float32(p.Z) != float32(z) {
+			t.Fatalf("ann is at %v, not %v %v", p, x, z)
+		}
+	}
+	a.wait(time.Second)
+	// However many moves come, the hall is told ten times a second, and the last one counts.
+	for i := range 100 {
+		ann.move(0, -4.8+float64(i+1)*0.01)
+		a.wait(10 * time.Millisecond)
+	}
+	a.wait(100 * time.Millisecond)
+	if n := bob.conn.frames; n < 9 || n > 12 {
+		t.Fatal(n, "frames in a second")
+	}
+	if p := bob.conn.moved[len(bob.conn.moved)-1]; p.UserId != "ann" || p.Gait != pb.Gait_RUNNING || p.Z != float32(-3.8) {
+		t.Fatal(p)
+	}
+	if len(ann.conn.moved) != 0 {
+		t.Fatal("told of herself")
+	}
+	ann.news()
+	z := ann.g.self.at.Z
+	// A line that hung for two seconds: a step as long as she can have run meanwhile.
+	a.wait(2 * time.Second)
+	ann.move(8, z)
+	a.wait(100 * time.Millisecond)
+	at(8, z)
+	// Farther than anybody runs in the time.
+	ann.move(-8, z)
+	a.wait(100 * time.Millisecond)
+	at(8, z)
+	if n := ann.news(); n.placed == nil || n.placed.X != 8 {
+		t.Fatal("not taken back", n.placed)
+	}
+	a.wait(10 * time.Second)
+	ann.move(9, z)
+	a.wait(100 * time.Millisecond)
+	at(8, z)
+	if a.h.metrics.takenBack != 2 {
+		t.Fatal(a.h.metrics.takenBack)
+	}
+	// At a cabinet the server says where she stands.
+	ann.sit(2, false)
+	ann.move(0, 0)
+	a.wait(time.Second)
+	at(-1.3-0.483, 4.594)
+}
+
+func TestEmotes(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	for _, id := range []uint32{1, 6, 7, 0} {
+		us[0].say(&pb.ClientMessage{Kind: &pb.ClientMessage_Emote{Emote: &pb.Emote{Id: id}}})
+	}
+	if n := us[1].news(); len(n.emotes) != 2 || n.emotes[1].Id != 6 || n.emotes[0].UserId != "ann" {
+		t.Fatal(n.emotes)
+	}
+}
+
+func TestRemovedIsKeptOut(t *testing.T) {
+	a := newArena(t)
+	go a.h.Run()
+	in := func(id string) *fakeConn {
+		conn := &fakeConn{}
+		a.h.Guest(player(id), conn).Handle(&pb.ClientMessage{Kind: &pb.ClientMessage_Enter{Enter: &pb.Enter{Protocol: Protocol, Rules: 1}}})
+		// Has waits for the loop, which has let them in or not by then.
+		a.h.Has(id)
+		return conn
+	}
+	ann := in("ann")
+	a.h.Remove("ann", 10*time.Minute)
+	a.h.Remove("bob", 10*time.Minute)
+	if a.h.Has("ann") || ann.closed.GetCode() != "REMOVED" {
+		t.Fatal(ann.closed)
+	}
+	for _, id := range []string{"ann", "bob"} {
+		if c := in(id); c.closed.GetCode() != "REMOVED" {
+			t.Fatal(id, c.closed)
+		}
+	}
+	a.h.call(func() { a.now = a.now.Add(10 * time.Minute) })
+	if c := in("ann"); c.closed != nil {
+		t.Fatal(c.closed)
+	}
+	a.h.Close()
+	if a.h.Has("ann") {
+		t.Fatal("the hall is closed")
+	}
+}
+
+func TestDraining(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob", "cat")
+	ann, bob, cat := us[0], us[1], us[2]
+	ann.sit(1, false)
+	table := a.table(1)
+	table.join("ann")
+	table.start()
+	bob.queue(1)
+	drain := func(on bool) {
+		// Drain waits for the loop, which a test runs itself.
+		done := make(chan struct{})
+		go func() { a.h.Drain(on); close(done) }()
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				a.settle()
+			}
+		}
+	}
+	drain(true)
+	cat.told("DRAINING")
+	cat.sit(2, false)
+	cat.queue(1)
+	cat.told("DRAINING", "DRAINING")
+	if c := a.connect("dan", &pb.Enter{}).conn.closed; c.GetCode() != "DRAINING" {
+		t.Fatal(c)
+	}
+	token := cat.g.self.token
+	cat.drop()
+	if cat = a.connect("cat", &pb.Enter{ResumeToken: token}); cat.conn.closed != nil {
+		t.Fatal("who is in may come back", cat.conn.closed)
+	}
+	table.finish("ann")
+	ann.stand()
+	a.wantState(1, handover)
+	if bob.news().offer != nil {
+		t.Fatal("asked while draining")
+	}
+	drain(false)
+	bob.answer(bob.news().offer, true)
+	a.wantState(1, seated)
+}
+
+func TestCabinetIsToldTenTimesASecondAtMost(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	us[0].sit(1, false)
+	table := a.table(1)
+	table.join("ann")
+	table.phase(duopb.Phase_SETUP)
+	a.wait(time.Second)
+	count := func() (n int, last *pb.Cabinet) {
+		for _, m := range us[1].conn.messages {
+			if c := m.GetCabinet(); c != nil {
+				if last != nil && c.Id == last.Id && c.Rev <= last.Rev {
+					t.Fatal("rev does not grow")
+				}
+				n, last = n+1, c
+			}
+		}
+		return n, last
+	}
+	before, _ := count()
+	for i := range 100 {
+		table.member("ann").Prepared = i%2 == 0
+		table.snapshot()
+		a.wait(10 * time.Millisecond)
+	}
+	a.wait(time.Second)
+	after, last := count()
+	if after == before || after-before > 12 || len(last.Room.Song.ChartJson) != 0 {
+		t.Fatal(after-before, last)
+	}
+}
+
+/* ---------- what waits to be written ---------- */
+
+func TestOutbox(t *testing.T) {
+	c := newHallConn(func() float64 { return 42 })
+	take := func() *pb.ServerMessage {
+		m, _ := c.take()
+		return m
+	}
+	pos := func(id string, x float32) *pb.Position { return &pb.Position{UserId: id, X: x} }
+	c.Moved([]*pb.Position{pos("a", 1), pos("b", 1), pos("d", 1)}, 1)
+	c.Moved([]*pb.Position{pos("a", 2), pos("c", 2)}, 2)
+	c.Send(&pb.ServerMessage{Kind: &pb.ServerMessage_Roster{Roster: &pb.Roster{Changed: []*pb.Player{{UserId: "c"}}, Left: []string{"d"}}}})
+	c.Send(notice("ONE", ""))
+	c.answer(7)
+	if m := take().GetClock(); m.GetId() != 7 || m.ServerMs != 42 {
+		t.Fatal("the clock comes first", m)
+	}
+	if take().GetRoster() == nil || take().GetNotice() == nil {
+		t.Fatal("the queue comes next")
+	}
+	got := map[string]float32{}
+	for _, p := range take().GetPositions().Moved {
+		got[p.UserId] = p.X
+	}
+	if fmt.Sprint(got) != "map[a:2 b:1]" {
+		t.Fatal(got)
+	}
+	if m, ok := c.take(); ok {
+		t.Fatal(m)
+	}
+
+	big := &pb.ServerMessage{Kind: &pb.ServerMessage_Notice{Notice: &pb.Notice{Message: string(make([]byte, 1<<20))}}}
+	for range 4 {
+		c.Send(big)
+	}
+	select {
+	case <-c.done:
+	default:
+		t.Fatalf("four messages of %d bytes wait", proto.Size(big))
+	}
+	if c.why() != errSlow {
+		t.Fatal(c.why())
+	}
+}

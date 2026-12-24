@@ -1,7 +1,6 @@
 package world
 
 import (
-	"math"
 	"slices"
 	"time"
 
@@ -29,12 +28,6 @@ func (m *metrics) inState(state pb.CabinetState, d time.Duration) {
 }
 
 func (m *metrics) waited(d time.Duration) { m.queueWait.add(d.Seconds()) }
-
-func (m *metrics) lagging(ms float64) {
-	if !math.IsInf(ms, 0) {
-		m.watchLag.add(ms)
-	}
-}
 
 // samples are the last values of something, and how many there have been.
 type samples struct {
