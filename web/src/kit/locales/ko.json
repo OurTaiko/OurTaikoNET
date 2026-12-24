@@ -1195,6 +1195,7 @@
     "gameSettings": "게임 설정",
     "danAdmin": "단위 심사",
     "tagAdmin": "태그 관리",
+    "complaints": "플레이어 신고",
     "events": "이벤트",
     "eventAdmin": "이벤트 관리",
     "goTo": "바로 가기",
@@ -1217,6 +1218,7 @@
       "story": "스토리 모드",
       "multi_room": "멀티플레이 방",
       "remote_room": "원격 2인 플레이 방",
+      "world_lobby": "월드 로비",
       "viewing_chart": "채보 보는 중",
       "editing": "채보 에디터 사용 중"
     },

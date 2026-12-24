@@ -469,6 +469,7 @@ type Join struct {
 	//	*Join_CreatePrivate
 	//	*Join_RoomCode
 	//	*Join_Resume
+	//	*Join_SeatTicket
 	Target isJoin_Target `protobuf_oneof:"target"`
 	// Protocol version the client speaks (currently 1).
 	Protocol int32 `protobuf:"varint,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
@@ -552,6 +553,15 @@ func (x *Join) GetResume() *Resume {
 	return nil
 }
 
+func (x *Join) GetSeatTicket() string {
+	if x != nil {
+		if x, ok := x.Target.(*Join_SeatTicket); ok {
+			return x.SeatTicket
+		}
+	}
+	return ""
+}
+
 func (x *Join) GetProtocol() int32 {
 	if x != nil {
 		return x.Protocol
@@ -590,6 +600,17 @@ type Join_Resume struct {
 	Resume *Resume `protobuf:"bytes,4,opt,name=resume,proto3,oneof"`
 }
 
+type Join_SeatTicket struct {
+	// World mode's Seat stream only (ourtaiko.world.v1): the seat at a cabinet that World.Connect gave the
+	// ticket for. A cabinet's room may have one seat: `members` has one, nobody's `inputs` come and there
+	// is no `partner_finish`; `loaded` needs that seat's digest alone. Until it is too old (30 s) the
+	// same account may join with it again, as often as it takes to hear `welcome`: it has the seat as
+	// after a lost connection, and the stream before ends with REPLACED. A ticket that is too old, was
+	// followed by another, or is for a seat that was left or taken back: `closed` ROOM_NOT_FOUND. The
+	// service Duo refuses it (PROTOCOL_ERROR).
+	SeatTicket string `protobuf:"bytes,7,opt,name=seat_ticket,json=seatTicket,proto3,oneof"`
+}
+
 func (*Join_QuickMatch) isJoin_Target() {}
 
 func (*Join_CreatePrivate) isJoin_Target() {}
@@ -597,6 +618,8 @@ func (*Join_CreatePrivate) isJoin_Target() {}
 func (*Join_RoomCode) isJoin_Target() {}
 
 func (*Join_Resume) isJoin_Target() {}
+
+func (*Join_SeatTicket) isJoin_Target() {}
 
 type QuickMatch struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1059,7 +1082,8 @@ type Prepared struct {
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// Of the audio file the client will play; the server compares the two (AUDIO_MISMATCH).
 	AudioHash string `protobuf:"bytes,4,opt,name=audio_hash,json=audioHash,proto3" json:"audio_hash,omitempty"`
-	// Indexes of the notes ランダム flipped in the client's own chart, ascending.
+	// Indexes of the notes ランダム flipped in the client's own chart, ascending. At a seat taken with a
+	// seat_ticket each is below 100000.
 	Flipped       []int32 `protobuf:"varint,5,rep,packed,name=flipped,proto3" json:"flipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2776,13 +2800,15 @@ const file_ourtaiko_duo_v1_duo_proto_rawDesc = "" +
 	"\aabandon\x18\v \x01(\v2\x1c.ourtaiko.duo.v1.AbandonPlayH\x00R\aabandon\x12.\n" +
 	"\x05again\x18\f \x01(\v2\x16.ourtaiko.duo.v1.AgainH\x00R\x05again\x122\n" +
 	"\x05clock\x18\r \x01(\v2\x1a.ourtaiko.duo.v1.ClockPingH\x00R\x05clockB\x06\n" +
-	"\x04kind\"\x9d\x02\n" +
+	"\x04kind\"\xc0\x02\n" +
 	"\x04Join\x12>\n" +
 	"\vquick_match\x18\x01 \x01(\v2\x1b.ourtaiko.duo.v1.QuickMatchH\x00R\n" +
 	"quickMatch\x12G\n" +
 	"\x0ecreate_private\x18\x02 \x01(\v2\x1e.ourtaiko.duo.v1.CreatePrivateH\x00R\rcreatePrivate\x12\x1d\n" +
 	"\troom_code\x18\x03 \x01(\tH\x00R\broomCode\x121\n" +
-	"\x06resume\x18\x04 \x01(\v2\x17.ourtaiko.duo.v1.ResumeH\x00R\x06resume\x12\x1a\n" +
+	"\x06resume\x18\x04 \x01(\v2\x17.ourtaiko.duo.v1.ResumeH\x00R\x06resume\x12!\n" +
+	"\vseat_ticket\x18\a \x01(\tH\x00R\n" +
+	"seatTicket\x12\x1a\n" +
 	"\bprotocol\x18\x05 \x01(\x05R\bprotocol\x12\x14\n" +
 	"\x05rules\x18\x06 \x01(\x05R\x05rulesB\b\n" +
 	"\x06target\"\f\n" +
@@ -3094,6 +3120,7 @@ func file_ourtaiko_duo_v1_duo_proto_init() {
 		(*Join_CreatePrivate)(nil),
 		(*Join_RoomCode)(nil),
 		(*Join_Resume)(nil),
+		(*Join_SeatTicket)(nil),
 	}
 	file_ourtaiko_duo_v1_duo_proto_msgTypes[19].OneofWrappers = []any{
 		(*ServerMessage_Welcome)(nil),

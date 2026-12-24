@@ -1,7 +1,8 @@
 # The OurTaikoNet containers on the production server: the site (net), the game's online rooms
-# (rooms) and remote two-player play (duo), one image with three programs. The publish script puts this file at
-# /opt/ourtaiko-net/compose.production.yml with every release, and replaces each container only
-# when its part changed: rooms live in memory, so the site is released without touching them.
+# (rooms), remote two-player play (duo) and world mode (world), one image with four programs. The
+# publish script puts this file at /opt/ourtaiko-net/compose.production.yml with every release, and
+# replaces each container only when its part changed: rooms live in memory, so the site is released
+# without touching them.
 name: ourtaiko-net
 services:
   net:
@@ -38,10 +39,18 @@ services:
       # To close it, see deploy/README.md, "Remote two-player play": with the next line commented
       # out the site answers 404 at /api/v2/game/duo and the game does not try.
       DUO_INTERNAL_ADDR: 0.0.0.0:8084
+      # World mode is the container `world` below. The site answers its questions at
+      # WORLD_INTERNAL_ADDR, asks it who is in its halls at WORLD_ADMIN_URL, and tells the game to
+      # dial WORLD_PUBLIC_URL, by default the site's address.
+      #
+      # Closed until it is opened (deploy/README.md, "World mode"): with the next line commented
+      # out the site answers 404 at /api/v2/game/world and the game does not try.
+      # WORLD_INTERNAL_ADDR: 0.0.0.0:8086
+      WORLD_ADMIN_URL: http://world:8087
     # On this server 8080 is Fanmade's, 8081 Database's, 8090 the account center's, 8093
     # Profile's and 8094-8095 another site's. 8096 is the API and the website; 8097 is
-    # Multi-Enso and 8100 remote two-player play (the containers below); 8098 is Git LFS's and
-    # 8099 Forgejo's. A port that is taken on the server stops the container from starting.
+    # Multi-Enso, 8100 remote two-player play and 8101 world mode (the containers below); 8098 is
+    # Git LFS's and 8099 Forgejo's. A port that is taken on the server stops the container from starting.
     ports: ['127.0.0.1:8096:8080']
     volumes:
       - /opt/ourtaiko-net/web:/srv/web:ro
@@ -114,6 +123,36 @@ services:
     cap_drop: [ALL]
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8085/healthz']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks: [rooms]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  # World mode. As above: no database and no secrets. The proxy passes /ourtaiko.world.v1.World/
+  # on to 8101 (deploy/net.world.conf).
+  world:
+    image: ourtaiko-net-world:release
+    container_name: ourtaiko-net-world
+    entrypoint: [ourtaiko-world]
+    restart: unless-stopped
+    environment:
+      WORLD_LISTEN_ADDR: 0.0.0.0:8081
+      # The site asks here who is in the halls and takes players out of them: only the containers
+      # on the network `rooms` reach it, as nothing maps this port.
+      WORLD_ADMIN_ADDR: 0.0.0.0:8087
+      WORLD_SITE_INTERNAL_URL: http://net:8086
+      # As duo's: about 90 % of mem_limit.
+      GOMEMLIMIT: 230MiB
+    mem_limit: 256m
+    ports: ['127.0.0.1:8101:8081']
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8087/healthz']
       interval: 5s
       timeout: 5s
       retries: 10

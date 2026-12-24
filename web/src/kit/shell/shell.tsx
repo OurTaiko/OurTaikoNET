@@ -17,6 +17,7 @@ import {
   ChartBarIcon,
   CompassIcon,
   ConfettiIcon,
+  FlagIcon,
   FolderIcon,
   GameControllerIcon,
   GearSixIcon,
@@ -312,6 +313,12 @@ export function Frame({ children }: { children: ReactNode }) {
                 href: '/manage/groups',
                 label: t('shell.manage'),
                 icon: UsersThreeIcon,
+              },
+              {
+                key: 'complaints',
+                href: '/manage/players',
+                label: t('shell.complaints'),
+                icon: FlagIcon,
               },
               {
                 key: 'featured',

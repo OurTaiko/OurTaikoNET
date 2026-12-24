@@ -7956,6 +7956,7 @@ components:
             - story
             - multi_room
             - remote_room
+            - world_lobby
             - browsing
             - viewing_chart
             - editing
@@ -8041,7 +8042,7 @@ components:
       description: 'What a session says of its player: that they are here, and what they are doing.'
       properties:
         activity:
-          description: 'What the player is doing. The game''s: `menu`, `song_select`, `playing`, `result`, `dan`, `battle`, `story`, `multi_room`, `remote_room`. The website''s: `browsing`, `viewing_chart`, `editing`. One the server does not know is taken as `menu` or `browsing`, so that a newer client''s new screen is not refused.'
+          description: 'What the player is doing. The game''s: `menu`, `song_select`, `playing`, `result`, `dan`, `battle`, `story`, `multi_room`, `remote_room`, `world_lobby`. The website''s: `browsing`, `viewing_chart`, `editing`. One the server does not know is taken as `menu` or `browsing`, so that a newer client''s new screen is not refused.'
           type: string
         chartId:
           description: The chart played, shown in the result or looked at. Left out for a chart of the player's own disk; the server does not check that it exists.
@@ -8127,6 +8128,176 @@ components:
         - game
         - web
       type: object
+    ListBlocksResponse:
+      additionalProperties: false
+      properties:
+        players:
+          description: The players the caller has blocked, the latest first.
+          items:
+            $ref: '#/components/schemas/ModerationPerson'
+          type: array
+      required:
+        - players
+      type: object
+    ListReportsResponse:
+      additionalProperties: false
+      properties:
+        canRemove:
+          description: Whether this server runs world mode, so that `POST /admin/players/{user}/world-removal` can take a player out of its halls.
+          type: boolean
+        items:
+          items:
+            $ref: '#/components/schemas/PlayerComplaint'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+        - canRemove
+      type: object
+    ModerationPerson:
+      additionalProperties: false
+      description: A player as the lists of blocks and reports name them.
+      properties:
+        avatarPath:
+          description: The avatar's path under the distribution root (see GET /distribution/source); may be empty.
+          type: string
+        id:
+          type: string
+        nickname:
+          description: Empty while the account center does not answer.
+          type: string
+      required:
+        - id
+        - nickname
+        - avatarPath
+      type: object
+    PlayerComplaint:
+      additionalProperties: false
+      description: A player's report of another.
+      properties:
+        context:
+          $ref: '#/components/schemas/PlayerComplaintContext'
+          description: Where it happened.
+        createdAt:
+          description: When it was made, or last made again while it waited.
+          format: date-time
+          type: string
+        detail:
+          description: The reporter's own words; may be empty.
+          type: string
+        id:
+          type: string
+        player:
+          $ref: '#/components/schemas/ModerationPerson'
+          description: The player reported.
+        reason:
+          enum:
+            - behavior
+            - name
+            - appearance
+            - cheating
+            - other
+          type: string
+        reporter:
+          $ref: '#/components/schemas/ModerationPerson'
+        resolvedAt:
+          description: When it was marked dealt with; null while it waits.
+          format: date-time
+          type:
+            - string
+            - "null"
+        resolvedBy:
+          description: Who marked it dealt with; null while it waits.
+          oneOf:
+            - $ref: '#/components/schemas/ModerationPerson'
+            - type: "null"
+      required:
+        - id
+        - player
+        - reporter
+        - reason
+        - detail
+        - context
+        - createdAt
+        - resolvedAt
+        - resolvedBy
+      type: object
+    PlayerComplaintContext:
+      additionalProperties: false
+      description: Where what a report is of happened, as the game tells it; the server does not check that the hall, the cabinet or the play exists.
+      properties:
+        cabinetId:
+          description: The cabinet the player was at, if any.
+          format: int64
+          maximum: 1000
+          minimum: 0
+          type: integer
+        lobbyId:
+          description: The hall.
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+          type: string
+        matchId:
+          description: The play under way there, if any.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        place:
+          description: 'Where in the game: world mode''s halls.'
+          enum:
+            - world
+          type: string
+      required:
+        - place
+      type: object
+    RemoveFromWorldInputBody:
+      additionalProperties: false
+      properties:
+        minutes:
+          description: How long the player is kept out, from now; at most a week.
+          format: int64
+          maximum: 10080
+          minimum: 1
+          type: integer
+      required:
+        - minutes
+      type: object
+    ReportPlayerInputBody:
+      additionalProperties: false
+      properties:
+        context:
+          $ref: '#/components/schemas/PlayerComplaintContext'
+        detail:
+          description: The reporter's own words; optional, trimmed, at most 500 characters.
+          maxLength: 500
+          type: string
+        reason:
+          description: 'What the report is of: how they behave, their nickname or title, their player model or avatar, cheating, or something else.'
+          enum:
+            - behavior
+            - name
+            - appearance
+            - cheating
+            - other
+          type: string
+        userId:
+          description: The player reported.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+      required:
+        - userId
+        - reason
+        - context
+      type: object
     Duo:
       additionalProperties: false
       properties:
@@ -8145,6 +8316,53 @@ components:
         - url
         - protocol
         - maxProtocol
+      type: object
+    World:
+      additionalProperties: false
+      properties:
+        lobbies:
+          description: The halls, the one a game enters unless told otherwise first. Empty while the service has not said yet, which does not mean that it cannot be entered.
+          items:
+            $ref: '#/components/schemas/WorldLobby'
+          type: array
+        maxProtocol:
+          description: The newest version of the protocol the server speaks.
+          format: int64
+          type: integer
+        protocol:
+          description: The oldest version of the protocol a game may speak.
+          format: int64
+          type: integer
+        url:
+          description: 'The address to dial for the gRPC service (https: TLS, http: clear text).'
+          type: string
+      required:
+        - url
+        - protocol
+        - maxProtocol
+        - lobbies
+      type: object
+    WorldLobby:
+      additionalProperties: false
+      properties:
+        capacity:
+          description: How many players it holds.
+          format: int64
+          type: integer
+        id:
+          description: What `Enter.lobby_id` names it by.
+          type: string
+        name:
+          type: string
+        online:
+          description: How many are in it, a few seconds ago at most; while the service is being replaced, how many were.
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - capacity
+        - online
       type: object
   responses:
     Problem:
@@ -9622,7 +9840,7 @@ paths:
       tags:
         - Player models
       summary: Upload a player model
-      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
+      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles, 256 materials, 1024 primitives (a mesh counts on each node that shows it), 16 384 joints, 2 MiB of JSON, 64 MiB of numbers and pictures to read and 32 textures of 4096 pixels a side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
       security:
         - session: []
       parameters:
@@ -17104,6 +17322,382 @@ paths:
       summary: Count the players online
       tags:
         - Presence
+  /admin/player-reports:
+    get:
+      description: 'Only the site''s administrator may call it. The reports players made of one another in the game: the ones that wait, oldest first, or the ones dealt with, the latest first. 20 a page.'
+      operationId: listPlayerReports
+      parameters:
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: status
+          schema:
+            default: pending
+            enum:
+              - pending
+              - resolved
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReportsResponse'
+          description: A page of reports.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` the caller is not the site''s administrator'
+      security:
+        - session: []
+      summary: List the reports of players
+      tags:
+        - Players
+  /admin/player-reports/{id}/resolve:
+    post:
+      description: Only the site's administrator may call it. Nobody is told. One already dealt with stays as it was.
+      operationId: resolvePlayerReport
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The report's ID.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The report's ID.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The report is dealt with.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` the caller is not the site''s administrator, `CSRF_INVALID` the `X-CSRF-Token` header is missing or stale'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REPORT_NOT_FOUND`'
+      security:
+        - session: []
+      summary: Mark a report of a player dealt with
+      tags:
+        - Players
+  /admin/players/{user}/world-removal:
+    post:
+      description: 'Only the site''s administrator may call it. The player leaves world mode''s hall at once, if they are in one, and cannot enter one again for the minutes given. Doing it again counts from then. World mode''s program keeps it in memory: a release that replaces the program ends it.'
+      operationId: removeFromWorld
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The player's account ID.
+          in: path
+          name: user
+          required: true
+          schema:
+            description: The player's account ID.
+            pattern: ^[0-9a-f]{32}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveFromWorldInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The player is out.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`MINUTES_INVALID` not from 1 to 10080'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FORBIDDEN` the caller is not the site''s administrator, `CSRF_INVALID` the `X-CSRF-Token` header is missing or stale'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`WORLD_UNAVAILABLE` this server does not run world mode'
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`WORLD_UNREACHABLE` world mode''s program does not answer; nothing was done'
+      security:
+        - session: []
+      summary: Take a player out of world mode
+      tags:
+        - Players
+  /game/blocks:
+    get:
+      description: 'The players the caller has blocked. A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker''s presence, and in world mode''s halls the two are never put at one cabinet. The game does not show its player whom they have blocked there. The blocked player is not told.'
+      operationId: listGameBlocks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListBlocksResponse'
+          description: The blocked players.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: List the players you have blocked
+      tags:
+        - Game
+  /game/blocks/{user}:
+    delete:
+      description: Lifts the caller's block of a player; one who is not blocked is no error. A block the other player has set stays. A game that is in a hall then sends `blocks_changed` there, so that it holds at once.
+      operationId: unblockGamePlayer
+      parameters:
+        - description: The player's account ID.
+          in: path
+          name: user
+          required: true
+          schema:
+            description: The player's account ID.
+            pattern: ^[0-9a-f]{32}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The caller does not block the player.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`BLOCK_SELF` the player is the caller'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: Unblock a player
+      tags:
+        - Game
+    put:
+      description: 'Blocks a player; one already blocked stays so. A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker''s presence, and in world mode''s halls the two are never put at one cabinet. The game does not show its player whom they have blocked there. The blocked player is not told. A game that is in a hall then sends `blocks_changed` there, so that it holds at once.'
+      operationId: blockGamePlayer
+      parameters:
+        - description: The player's account ID.
+          in: path
+          name: user
+          required: true
+          schema:
+            description: The player's account ID.
+            pattern: ^[0-9a-f]{32}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The player is blocked.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`BLOCK_SELF` the player is the caller'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` the player has never been here'
+      security:
+        - gameToken: []
+      summary: Block a player
+      tags:
+        - Game
+  /game/player-reports:
+    post:
+      description: Tells the site's administrator of a player who bothers others. The report is kept for them to read; nothing else happens by itself, and the player reported is not told. Reporting a player again while the first report waits replaces what it says.
+      operationId: reportPlayer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportPlayerInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The report is kept.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REPORT_INVALID` a value is not one its field takes (the message names it), or the player is the caller; `REQUEST_INVALID` the body is not a JSON object or has a field there is none of'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` the player has never been here'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` the caller has reported 20 other players within a day'
+      security:
+        - gameToken: []
+      summary: Report a player
+      tags:
+        - Game
+  /me/blocks:
+    get:
+      description: 'Requires sign-in. The players the caller has blocked. A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker''s presence, and in world mode''s halls the two are never put at one cabinet. The game does not show its player whom they have blocked there. The blocked player is not told.'
+      operationId: listMyBlocks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListBlocksResponse'
+          description: The blocked players.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - session: []
+      summary: List the players you have blocked
+      tags:
+        - Players
+  /me/blocks/{user}:
+    delete:
+      description: Requires sign-in. Lifts the caller's block of a player; one who is not blocked is no error. A block the other player has set stays.
+      operationId: unblockPlayer
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The player's account ID.
+          in: path
+          name: user
+          required: true
+          schema:
+            description: The player's account ID.
+            pattern: ^[0-9a-f]{32}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The caller does not block the player.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`BLOCK_SELF` the player is the caller'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: Unblock a player
+      tags:
+        - Players
+    put:
+      description: 'Requires sign-in. Blocks a player; one already blocked stays so. A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker''s presence, and in world mode''s halls the two are never put at one cabinet. The game does not show its player whom they have blocked there. The blocked player is not told.'
+      operationId: blockPlayer
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The player's account ID.
+          in: path
+          name: user
+          required: true
+          schema:
+            description: The player's account ID.
+            pattern: ^[0-9a-f]{32}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The player is blocked.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`BLOCK_SELF` the player is the caller'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_NOT_FOUND` the player has never been here'
+      security:
+        - session: []
+      summary: Block a player
+      tags:
+        - Players
   /game/duo:
     get:
       description: |-
@@ -17128,5 +17722,30 @@ paths:
           description: '`DUO_UNAVAILABLE` this server does not run the service'
       security: []
       summary: Find remote two-player play
+      tags:
+        - Game
+  /game/world:
+    get:
+      description: |-
+        Where the game finds world mode (ワールド), a hall players walk about in and play drum cabinets at: a
+        gRPC service of its own (`ourtaiko.world.v1.World`), not part of this API. The game asks before it
+        connects, and sends its game token there as `authorization: Bearer <token>` metadata. `protocol` and
+        `maxProtocol` are read as those of `GET /game/duo`. The answer is `Cache-Control: no-store`.
+      operationId: getGameWorld
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/World'
+          description: Where and how to connect, and the halls there are.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`WORLD_UNAVAILABLE` this server does not run the service'
+      security: []
+      summary: Find world mode
       tags:
         - Game

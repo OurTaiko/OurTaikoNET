@@ -59,6 +59,10 @@ func (s *Server) People(ctx context.Context, ids []string) map[string]ChatPerson
 	return out
 }
 
+// ChatsChanged wakes the pages of users that wait for something in their chats, for a part of the
+// site that changes a chat from outside it (a block, package moderation).
+func (s *Server) ChatsChanged(users ...string) { s.chats.Wake(users...) }
+
 func (s *Server) chatStore() chat.Store { return chat.Store{DB: s.DB} }
 
 // chatViews names the peers of chats.

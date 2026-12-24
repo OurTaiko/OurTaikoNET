@@ -708,6 +708,40 @@
     "approve": "Approve",
     "return": "Return"
   },
+  "complaints": {
+    "heading": "Player reports",
+    "intro": "What players reported of one another in the World hall. Mark each one resolved once you have read it; if need be, take the player out of the hall for a while.",
+    "status": "Status",
+    "statuses": {
+      "pending": "Waiting",
+      "resolved": "Resolved"
+    },
+    "none": "No reports here.",
+    "unnamed": "(unnamed player)",
+    "reasons": {
+      "behavior": "Harassment",
+      "name": "Inappropriate nickname or title",
+      "appearance": "Inappropriate model or avatar",
+      "cheating": "Cheating",
+      "other": "Other"
+    },
+    "reported": "Reported by {{name}} on {{at}}",
+    "lobby": "Hall {{id}}",
+    "cabinet": "Cabinet {{id}}",
+    "resolved": "Resolved by {{by}} on {{at}}",
+    "someone": "an administrator",
+    "resolve": "Mark resolved",
+    "remove": "Remove from hall",
+    "duration": "Keep out for",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "confirmRemove": "Take “{{name}}” out of the World hall and keep them out for {{time}}?",
+    "removed": "“{{name}}” is out of the hall and cannot come back for {{time}}."
+  },
   "tagAdmin": {
     "heading": "Manage tags",
     "intro": "The tags players put on songs. Decide reports here, and keep the tag catalog both sources share.",
@@ -1054,7 +1088,7 @@
     "signIn": "Sign in to choose a model or upload your own.",
     "upload": "Upload a model",
     "file": "Model file (.glb)",
-    "rules": "A glTF 2.0 .glb of at most 8 MB and 150,000 triangles, with its textures inside. Every bone the player moves must be there under its exact name, without rotation or scale at rest. Units are metres, feet at y = 0, facing −Z. If something does not fit, you are told what.",
+    "rules": "A glTF 2.0 .glb of at most 8 MB and 150,000 triangles, with its textures inside. Every bone the player moves must be there under its exact name, without rotation or scale at rest. Units are metres, feet at y = 0, facing −Z. If something does not fit, you are told what. A model that is too large (over 3 m tall, or reaching more than 1.5 m from its centre) is accepted, but World mode shows the default person in its place.",
     "guide": "Model requirements and the list of bones",
     "name": "Name",
     "description": "Description",

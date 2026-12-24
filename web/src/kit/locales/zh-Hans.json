@@ -1195,6 +1195,7 @@
     "gameSettings": "游戏设置",
     "danAdmin": "段位审核",
     "tagAdmin": "标签管理",
+    "complaints": "玩家举报",
     "events": "活动",
     "eventAdmin": "活动管理",
     "goTo": "直接前往",
@@ -1217,6 +1218,7 @@
       "story": "故事模式",
       "multi_room": "在联机房间",
       "remote_room": "在远程双人房间",
+      "world_lobby": "在世界大厅",
       "viewing_chart": "正在看谱面",
       "editing": "正在用谱面编辑器"
     },

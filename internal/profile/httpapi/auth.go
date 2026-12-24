@@ -187,6 +187,16 @@ func (s *Server) Signed(r *http.Request, write bool) (string, error) {
 	return v.User.ID, err
 }
 
+// Administrator is Signed for what only the site's administrator may ask (package moderation):
+// 403 for anyone else.
+func (s *Server) Administrator(r *http.Request, write bool) (string, error) {
+	v, err := s.signedIn(r, write)
+	if err == nil && !v.User.SiteAdmin {
+		err = web.NewProblem(http.StatusForbidden, "FORBIDDEN", "需要管理员权限")
+	}
+	return v.User.ID, err
+}
+
 // Viewer is who a request is from, for a part of the site that answers visitors too (package
 // presence): "" for a visitor, or when it cannot be told.
 func (s *Server) Viewer(r *http.Request) string {

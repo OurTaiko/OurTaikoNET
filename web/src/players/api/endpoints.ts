@@ -40,6 +40,13 @@ export const endpoints = {
   commentVote: (id: string) => `${API_ROOT}/comments/${encodeURIComponent(id)}/vote`,
   adminAnnouncements: `${API_ROOT}/admin/announcements`,
   adminAnnouncement: (id: string) => `${API_ROOT}/admin/announcements/${encodeURIComponent(id)}`,
+  // What players reported of one another in the game, for the site's administrator: a page of them,
+  // marking one resolved (POST), and taking a player out of world mode (POST).
+  playerComplaints: (status: 'pending' | 'resolved', page: number) =>
+    `${API_ROOT}/admin/player-reports?status=${status}&page=${page}`,
+  resolveComplaint: (id: string) =>
+    `${API_ROOT}/admin/player-reports/${encodeURIComponent(id)}/resolve`,
+  worldRemoval: (id: string) => `${API_ROOT}/admin/players/${encodeURIComponent(id)}/world-removal`,
   // The titles the player made (GET), a new one (POST), one of them (PUT, DELETE), and the
   // requests for their review: ask (POST), take back (DELETE).
   myTitles: `${API_ROOT}/me/titles`,

@@ -32,7 +32,9 @@ import (
 	"ourtaiko.dev/net/internal/kit/distribution"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/legacy"
+	"ourtaiko.dev/net/internal/moderation"
 	"ourtaiko.dev/net/internal/multiplay"
+	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/presence"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
@@ -41,6 +43,7 @@ import (
 	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/worldadmin"
 )
 
 // SchemaVersion is the version of ourtaiko_net this program works with: the baseline and
@@ -99,6 +102,8 @@ type Config struct {
 	Multiplay Multiplay
 	// Duo is remote two-player play (duo.go). Off by default.
 	Duo Duo
+	// World is world mode (world.go). Off by default.
+	World World
 }
 
 // App is the running service.
@@ -133,12 +138,20 @@ type App struct {
 	duoAPI     *http.Server
 	duoAPIAddr net.Addr
 	duoSite    *site.Duo
+	// worldAPI, worldAPIAddr and worldSite are the same for world mode, which cmd/world is;
+	// worldAdmin is where this program asks that one. Nil when world mode is off.
+	worldAPI     *http.Server
+	worldAPIAddr net.Addr
+	worldSite    *site.World
+	worldAdmin   *worldadmin.Client
 	// rewards tells players what they were given (Handler); shared is the pool it listens on (Start).
 	rewards rewards.Store
 	// presence is who of the players is online (package presence); it lives in this program's
 	// memory.
 	presence *presence.Service
-	shared   *pgxpool.Pool
+	// moderation is the players' blocks and reports of one another (package moderation).
+	moderation *moderation.Service
+	shared     *pgxpool.Pool
 	// v1 and v2 are what each version of the API needs (packages apiv1, apiv2).
 	v1 apiv1.Config
 	v2 apiv2.Config
@@ -306,7 +319,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 			a.rooms = multiplay.NewServer(multiplay.ServerConfig{Catalog: catalog, Authenticate: identify, Timings: timings})
 			a.roomsAddr = cfg.Multiplay.ListenAddr
 		} else {
-			a.roomsAPI = roomsAPIServer(cfg.Multiplay.InternalAddr, catalog, identify)
+			a.roomsAPI = roomsAPIServer(cfg.Multiplay.InternalAddr, roomsapi.Handler(catalog, identify))
 		}
 		a.roomsSite = &site.Multiplay{URL: cfg.Multiplay.PublicURL, Protocol: multiplay.MinProtocol, MaxProtocol: multiplay.Protocol, MaxMembers: timings.MaxMembers}
 		if a.roomsSite.URL == "" {
@@ -314,6 +327,20 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		}
 	}
 	a.configureDuo(cfg)
+	if err = a.configureWorld(cfg); err != nil {
+		a.Close()
+		return nil, err
+	}
+	a.moderation = &moderation.Service{DB: a.shared, People: func(ctx context.Context, ids []string) map[string]moderation.Person {
+		people := map[string]moderation.Person{}
+		for id, p := range a.Players.People(ctx, ids) {
+			people[id] = moderation.Person{ID: id, Nickname: p.Nickname, AvatarPath: p.AvatarPath}
+		}
+		return people
+	}, Blocked: a.Players.ChatsChanged}
+	if a.worldAdmin != nil {
+		a.moderation.World = a.worldAdmin
+	}
 	// Version 2 gives paths; in development the files on disk are served under its own root.
 	a.v2 = apiv2.Config{Router: a.v1.Router, Origin: cfg.Origin}
 	if !bucket {
@@ -334,6 +361,9 @@ func (a *App) Handler() http.Handler {
 	if a.duoSite != nil {
 		options = append(options, site.WithDuo(*a.duoSite))
 	}
+	if a.worldSite != nil {
+		options = append(options, site.WithWorld(*a.worldSite))
+	}
 	current := site.Handler([]site.Source{
 		{ID: "fanmade", Name: "OurTaiko Fanmade", API: a.Fanmade.Handler()},
 		{ID: "official", Name: "OurTaiko Database", API: a.Official.Handler()},
@@ -345,7 +375,7 @@ func (a *App) Handler() http.Handler {
 	routes.Handle("/readyz", ready)
 	// The website and new clients use version 2; released games, version 1. The old hosts
 	// (a.legacy) only ever had version 1.
-	api := a.withRewards(a.withBattle(a.withGameSettings(a.withPresence(current))))
+	api := a.withRewards(a.withBattle(a.withGameSettings(a.withPresence(a.withModeration(current)))))
 	v1 := apiv1.Handler(api, a.v1)
 	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
 	// Every answer, the old domains' too, says how many rewards its player has not seen.
@@ -423,6 +453,16 @@ func (a *App) withPresence(next http.Handler) http.Handler {
 	return mux
 }
 
+// withModeration serves the players' blocks and reports of one another (package moderation) in
+// front of an API: the game asks with its token, which either source knows, the website with its
+// session, which the players' part knows, as it knows the site's administrator.
+func (a *App) withModeration(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	a.moderation.Routes(mux, a.Fanmade.Signed, a.Players.Signed, a.Players.Administrator)
+	mux.Handle("/", next)
+	return mux
+}
+
 // withBattle serves the game's 演奏バトル save (package battle) in front of an API: the game asks
 // with its token, which either source knows. A kept save judges the series' boss rules for the
 // player before it is answered, so the answer's count of rewards has what it gave; a failure to
@@ -445,7 +485,7 @@ func (a *App) Start(ctx context.Context) error {
 	if err := errors.Join(a.Fanmade.FailInterruptedUploads(ctx), a.Official.FailInterruptedUploads(ctx)); err != nil {
 		return err
 	}
-	if err := errors.Join(a.startRooms(), a.startDuo()); err != nil {
+	if err := errors.Join(a.startRooms(), a.startDuo(), a.startWorld()); err != nil {
 		return err
 	}
 	// Blocks without their scoring (stored before it was kept) are read before the site serves
@@ -559,7 +599,7 @@ func (a *App) StopRooms() {
 	if a.rooms != nil {
 		a.rooms.Stop()
 	}
-	for _, api := range []*http.Server{a.roomsAPI, a.duoAPI} {
+	for _, api := range []*http.Server{a.roomsAPI, a.duoAPI, a.worldAPI} {
 		if api != nil {
 			api.Close()
 		}

@@ -1,0 +1,499 @@
+// World mode (ワールド): a hall that players walk about in, with drum cabinets they play at while the
+// others watch. Served by OurTaikoNet's program cmd/world.
+//
+// Three streams, all signed in with gRPC metadata `authorization: Bearer <game session>`:
+//   Connect  for as long as the player is in the hall, also while they play. The first message is
+//            `enter`; the server answers `welcome` with the whole hall, then says what changes.
+//   Seat     from sitting down to leaving the cabinet: the messages of ourtaiko.duo.v1, one for one.
+//            Its `join` names a `seat_ticket`, which Connect hands out (SeatTicket).
+//   Watch    while the player watches cabinets: the strikes of the plays, already in step (WatchFrame).
+// They are apart because a position may be lost and a strike may not, and because the plays a watcher
+// catches up on must not hold up the hall. Seat and Watch need the account to be in the hall.
+//
+// Units. Metres and degrees. x grows to the right and z away from somebody who stands in the door and
+// looks at the cabinets; yaw 0 looks along +z and grows clockwise seen from above (Unity's axes).
+// Chart times are ms, as in duo.proto; `*_server_ms` is the clock of ClockPong, which has no date.
+//
+// Losing the connection. A Connect stream that says nothing for 15 s is ended: send `clock` every 5 s.
+// The player's place is kept for Limits.reconnect_ms (gone from the hall for the others meanwhile only
+// if `away` lasts longer): `enter` with `resume_token` takes it back. Their place in a queue is kept for
+// Limits.queue_grace_ms. A Seat stream is taken up again as duo.proto says, with duo.v1.Resume.
+//
+// The server parses no chart and stores no score: each game sends its own score and recording to the
+// site, as after any other play.
+syntax = "proto3";
+
+package ourtaiko.world.v1;
+
+import "ourtaiko/duo/v1/duo.proto";
+
+option csharp_namespace = "OurTaiko.World.Proto";
+option go_package = "ourtaiko.dev/net/internal/world/worldpb";
+
+service World {
+  rpc Connect(stream ClientMessage) returns (stream ServerMessage);
+  rpc Seat(stream ourtaiko.duo.v1.ClientMessage) returns (stream ourtaiko.duo.v1.ServerMessage);
+  rpc Watch(stream WatchRequest) returns (stream WatchEvent);
+}
+
+/* ---------------- Connect: client → server ---------------- */
+
+message ClientMessage {
+  oneof kind {
+    Enter enter = 1;
+    Move move = 2;
+    Emote emote = 3;
+    Sit sit = 4;
+    TakeSeat take_seat = 5;
+    Enqueue enqueue = 6;
+    Dequeue dequeue = 7;
+    OfferAnswer offer_answer = 8;
+    Stand stand = 9;
+    ClockPing clock = 10;
+    PartyAnswer party_answer = 11;
+    // The player's list of blocked accounts changed on the site: the server reads it again.
+    BlocksChanged blocks_changed = 12;
+    // Leaves the hall for good; `closed` LEFT follows.
+    Leave leave = 13;
+  }
+}
+
+message Enter {
+  // Version of this protocol the client speaks (currently 1).
+  int32 protocol = 1;
+  // Version of the game's judging and chart rules (duo.v1.Join.rules). Players of different rules share
+  // the hall and the queues, but not a cabinet's two seats, and cannot watch one another's notes.
+  int32 rules = 2;
+  // Empty: the first hall.
+  string lobby_id = 3;
+  // Welcome.resume_token of this session. A token that is no longer good enters anew.
+  string resume_token = 4;
+}
+
+// How the body moves; the game picks the clip.
+enum Gait {
+  GAIT_UNSPECIFIED = 0;
+  STANDING = 1;
+  WALKING = 2;
+  RUNNING = 3;
+}
+
+// Sent when something of it changed, at most 10 times a second (more are dropped). Ignored while the
+// player sits at a cabinet: the server has put them there. A step too far (Limits.max_speed) is taken
+// back with `placed`.
+message Move {
+  float x = 1;
+  float z = 2;
+  float yaw = 3;
+  Gait gait = 4;
+}
+
+// 1 wave, 2 clap, 3 cheer, 4 thanks, 5 point, 6 bow. Unknown ones are dropped, and more than one a
+// second.
+message Emote {
+  uint32 id = 1;
+}
+
+// Takes 1P of an idle cabinet that nobody queues for. Answered with `seat_ticket`, or a notice:
+// CABINET_BUSY, QUEUE_FIRST (somebody waits), ALREADY_SEATED, DRAINING, NO_SUCH_CABINET.
+message Sit {
+  uint32 cabinet_id = 1;
+  // Wait for a second player (WAITING_2P) instead of beginning alone.
+  bool open = 2;
+}
+
+// Takes 2P of a cabinet in WAITING_2P. Refused besides with NOT_OPEN, QUEUE_FIRST (somebody waits:
+// only the head of the queue is asked, with `offer`), RULES_MISMATCH, BLOCKED.
+message TakeSeat {
+  uint32 cabinet_id = 1;
+}
+
+// Joins the end of a cabinet's queue, and leaves any other. With `party_user_id` the two queue as one
+// entry for both seats once the other has agreed (PartyInvite); until then nothing is queued. Of two
+// players one may ask the other once in 10 s; sooner it is PARTY_UNAVAILABLE. That is also told, after
+// they have agreed, to the one who was asked when the two are kept apart since (BlocksChanged): the
+// place in the queue stays with the one who asked.
+// Refused with QUEUE_FULL, ALREADY_SEATED, PARTY_REFUSED, PARTY_UNAVAILABLE, RULES_MISMATCH, BLOCKED,
+// DRAINING, NO_SUCH_CABINET.
+message Enqueue {
+  uint32 cabinet_id = 1;
+  string party_user_id = 2;
+}
+
+message Dequeue {}
+
+message OfferAnswer {
+  // Offer.id
+  uint64 offer_id = 1;
+  bool accept = 2;
+  // For a TURN offer to one player: wait for a second player, as Sit.open.
+  bool open = 3;
+}
+
+message PartyAnswer {
+  uint64 invite_id = 1;
+  bool accept = 2;
+}
+
+// Leaves the cabinet. During a play it is the giving up of it, as duo.v1.Leave.
+message Stand {}
+message BlocksChanged {}
+message Leave {}
+
+message ClockPing {
+  uint32 id = 1;
+}
+
+/* ---------------- Connect: server → client ---------------- */
+
+message ServerMessage {
+  oneof kind {
+    Welcome welcome = 1;
+    Roster roster = 2;
+    Positions positions = 3;
+    Cabinet cabinet = 4;
+    SeatTicket seat_ticket = 5;
+    Offer offer = 6;
+    EmoteShown emote = 7;
+    ClockPong clock = 8;
+    Notice notice = 9;
+    Closed closed = 10;
+    Placed placed = 11;
+    PartyInvite party_invite = 12;
+    // What was offered or asked is over (answered, out of time, or no longer to be had).
+    OfferEnded offer_ended = 13;
+  }
+}
+
+message Welcome {
+  string user_id = 1;
+  string resume_token = 2;
+  int32 protocol = 3;
+  Lobby lobby = 4;
+  Limits limits = 5;
+  // Everybody in the hall, the player too: where the game puts its own player is there.
+  repeated Player players = 6;
+  repeated Cabinet cabinets = 7;
+  // Whether this is the place of before (`enter` had a good resume_token).
+  bool resumed = 8;
+}
+
+// The hall as the server keeps to it. The game's scene is made to the same measures and checks them.
+message Lobby {
+  string id = 1;
+  string name = 2;
+  // Which scene the hall is ("arcade-1").
+  string scene = 3;
+  uint32 capacity = 4;
+  // The floor players may stand on.
+  float min_x = 5;
+  float max_x = 6;
+  float min_z = 7;
+  float max_z = 8;
+  // Where players come in. Who comes in while others stand there is put beside them (Welcome.players).
+  float spawn_x = 9;
+  float spawn_z = 10;
+  float spawn_yaw = 11;
+}
+
+// All of the server's settings the game shows or keeps to; they change without a release of the game.
+message Limits {
+  float walk_speed = 1;
+  float run_speed = 2;
+  // The fastest the server lets anybody go.
+  float max_speed = 3;
+  uint32 position_interval_ms = 4;
+  uint32 reconnect_ms = 5;
+  uint32 queue_grace_ms = 6;
+  // The time to answer an offer.
+  uint32 offer_ms = 7;
+  uint32 songs_per_turn = 8;
+  uint32 queue_length = 9;
+  uint32 watch_delay_ms = 10;
+  uint32 watch_cabinets = 11;
+}
+
+message Player {
+  string user_id = 1;
+  string nickname = 2;
+  string avatar_url = 3;
+  float x = 4;
+  float z = 5;
+  float yaw = 6;
+  Gait gait = 7;
+  // The connection is lost and the place is kept.
+  bool away = 8;
+  // The cabinet they sit at, 0 for none, and the seat.
+  uint32 cabinet_id = 9;
+  ourtaiko.duo.v1.Seat seat = 10;
+  int32 rules = 11;
+  // What Position calls them: given as they come into the hall, the same for as long as they are in it
+  // (a lost connection too), and nobody else's afterwards.
+  uint32 number = 12;
+}
+
+// Who came or changed (whole), and who went.
+message Roster {
+  repeated Player changed = 1;
+  repeated string left = 2;
+}
+
+// Everybody who moved since the last one; the player's own is not in it. Only the newest that waits to
+// be sent is kept, with what the ones it replaced said of others.
+message Positions {
+  repeated Position moved = 1;
+  double server_ms = 2;
+}
+
+message Position {
+  // Player.number. `welcome` or a `roster` that has it was always sent before. A number the client does
+  // not know is of somebody who has just left: ignore it.
+  uint32 player = 1;
+  float x = 2;
+  float z = 3;
+  float yaw = 4;
+  Gait gait = 5;
+}
+
+// The player is where the server says: after a step too far, on sitting down and on standing up.
+message Placed {
+  float x = 1;
+  float z = 2;
+  float yaw = 3;
+}
+
+enum CabinetState {
+  CABINET_STATE_UNSPECIFIED = 0;
+  // Nobody sits.
+  IDLE = 1;
+  // 1P is given; their Seat stream is to come.
+  SEATED = 2;
+  // 1P waits for somebody to take 2P.
+  WAITING_2P = 3;
+  // duo.v1's SELECT and SETUP.
+  CHOOSING = 4;
+  // duo.v1's LOADING, STARTING and PLAYING; `room.phase` says which.
+  PLAYING = 5;
+  RESULT = 6;
+  // The seats are empty and the head of the queue is being asked.
+  HANDOVER = 7;
+}
+
+// The whole of a cabinet, sent whenever anything in it changes.
+message Cabinet {
+  uint32 id = 1;
+  // Grows with every change; an older one is to be ignored.
+  uint64 rev = 2;
+  CabinetState state = 3;
+  // Unix ms at which the state ends by itself, and the server's time as it was sent; 0: it does not.
+  int64 deadline_ms = 4;
+  int64 server_time_ms = 5;
+  repeated QueueEntry queue = 6;
+  uint32 songs_this_turn = 7;
+  // 0: as many as they like (nobody queues).
+  uint32 songs_per_turn = 8;
+  // From WAITING_2P to RESULT: seats, setups, song, phase and match, as duo.v1 has them.
+  // `song.chart_json` is there in LOADING and STARTING only, to get the song ready by, and
+  // `members.flipped` never: whoever wants to watch a play takes both from WatchBegin.room.
+  ourtaiko.duo.v1.Room room = 9;
+  // PLAYING: the server's clock at song time 0, once the start was agreed. 0 before.
+  double start_server_ms = 10;
+  // PLAYING: how far behind the players everybody watches this play.
+  uint32 watch_delay_ms = 11;
+  // The rules the seats play by; 0 when nobody sits.
+  int32 rules = 12;
+  uint32 watchers = 13;
+  // RESULT: the counts of each seat that finished.
+  repeated SeatStats stats = 14;
+}
+
+message SeatStats {
+  ourtaiko.duo.v1.Seat seat = 1;
+  ourtaiko.duo.v1.PlayStats stats = 2;
+}
+
+message QueueEntry {
+  // One player, or two who queue together (the first asked).
+  repeated string user_ids = 1;
+  int64 since_ms = 2;
+  // One of them is away.
+  bool away = 3;
+}
+
+// Opens the Seat stream: duo.v1.Join{seat_ticket}. Good for 30 s, until the next one or the seat is
+// gone. A game the answer to its join did not reach may come with it again in that time: it takes the
+// seat up anew, and the stream before ends with REPLACED. Also sent after `welcome` to a
+// player who still has a seat: one that entered without resume_token, as a game that was started again
+// does, goes back to the seat with it; one that came back with it gets a new ticket only when its Seat
+// stream had not come yet, and otherwise takes the stream it had up again with duo.v1.Resume.
+message SeatTicket {
+  uint32 cabinet_id = 1;
+  ourtaiko.duo.v1.Seat seat = 2;
+  string ticket = 3;
+  // The seat waits for a second player.
+  bool open = 4;
+}
+
+// The head of a queue is asked; `offer_answer` answers. Not answered in time is no.
+message Offer {
+  enum What {
+    WHAT_UNSPECIFIED = 0;
+    // The cabinet is the player's. No: they leave the queue.
+    TURN = 1;
+    // 1P waits for a second player: sit down with them? No: they stay the head of the queue.
+    SECOND_SEAT = 2;
+  }
+  uint64 id = 1;
+  What what = 2;
+  uint32 cabinet_id = 3;
+  uint32 answer_ms = 4;
+  // TURN of two who queue together: the other. SECOND_SEAT: who sits at 1P.
+  string with_user_id = 5;
+}
+
+message OfferEnded {
+  // Offer.id or PartyInvite.id
+  uint64 id = 1;
+}
+
+// Another player wants to queue as two.
+message PartyInvite {
+  uint64 id = 1;
+  string from_user_id = 2;
+  uint32 cabinet_id = 3;
+  uint32 answer_ms = 4;
+}
+
+message EmoteShown {
+  string user_id = 1;
+  uint32 id = 2;
+}
+
+message ClockPong {
+  uint32 id = 1;
+  double server_ms = 2;
+}
+
+// The stream stays open. The game shows `code` in the player's language; `message` is for logs. Codes:
+// those named at the requests above, DRAINING (the server is about to be replaced: what is played goes
+// on, nobody sits down) and DRAIN_ENDED, SEAT_LOST (the player's seat is gone: `reason` in message),
+// TURN_OVER (somebody waits and the turn's songs are played), TURN_MISSED (an Offer.TURN was not answered
+// in time: the player is out of the queue).
+message Notice {
+  string code = 1;
+  string message = 2;
+}
+
+// The stream ends after this. Codes: LEFT, LOBBY_FULL, UPDATE_REQUIRED, REPLACED (the account came in
+// again from elsewhere), REMOVED (a moderator took the player out; they cannot come back for a while),
+// DRAINING (the server restarts: come back in a moment), PROTOCOL_ERROR. Streams that cannot be served
+// at all end with a gRPC status, as in duo.proto.
+message Closed {
+  string code = 1;
+  string message = 2;
+}
+
+/* ---------------- Watch ---------------- */
+
+message WatchRequest {
+  oneof kind {
+    Subscribe subscribe = 1;
+    Unsubscribe unsubscribe = 2;
+    ClockPing clock = 3;
+  }
+}
+
+// Answered with `begin` when a play is on, also each time the next one starts, for as long as the
+// cabinet is subscribed. `have` names what the watcher holds of a match already (a stream made anew);
+// when that match is no longer the cabinet's, its `end` comes first, without stats. Without match_id
+// nothing comes of a cabinet that is subscribed already. A player is sent what a cabinet's play has had
+// so far 5 times in a row, on however many streams, and then once in 5 s: asked for more often it comes
+// late, and nothing of the play before it.
+message Subscribe {
+  uint32 cabinet_id = 1;
+  string match_id = 2;
+  // The last batch held of 1P and of 2P with none missing before it.
+  repeated uint32 have = 3;
+}
+
+message Unsubscribe {
+  uint32 cabinet_id = 1;
+}
+
+message WatchEvent {
+  oneof kind {
+    WatchBegin begin = 1;
+    WatchFrame frame = 2;
+    SeatStatus seat = 3;
+    WatchEnd end = 4;
+    ClockPong clock = 5;
+    // Codes: TOO_MANY_CABINETS, NO_SUCH_CABINET, RULES_MISMATCH (the plays there are judged by other
+    // rules; the subscription does not stand).
+    WatchRefused refused = 6;
+  }
+}
+
+// A play the watcher is about to be told of. Everything needed to judge it again is in `room`.
+message WatchBegin {
+  uint32 cabinet_id = 1;
+  ourtaiko.duo.v1.Room room = 2;
+  double start_server_ms = 3;
+  uint32 delay_ms = 4;
+  int32 rules = 5;
+  // 1P's and 2P's chart as the players' games made them (duo.v1.Loaded's digests); empty for a seat
+  // nobody plays.
+  string digest_1p = 6;
+  string digest_2p = 7;
+}
+
+// What the play may be shown up to. For one match `sync_ms` never goes back, nor is it ahead of the
+// song's time by the server's clock, and every strike before it of every seat that counts (SeatStatus)
+// is in this frame or one before it. A frame without batches only moves `sync_ms`. One who subscribes
+// in the middle first gets everything so far, in one frame or several with `catching_up`. For one who
+// subscribes again with what they hold, the `sync_ms` of these may be less than what they had been told
+// before: it is what the frames cover by themselves. The client keeps the larger.
+message WatchFrame {
+  uint32 cabinet_id = 1;
+  string match_id = 2;
+  double sync_ms = 3;
+  repeated SeatBatch batches = 4;
+  bool catching_up = 5;
+}
+
+message SeatBatch {
+  ourtaiko.duo.v1.Seat seat = 1;
+  ourtaiko.duo.v1.InputBatch batch = 2;
+}
+
+message SeatStatus {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // Counts towards sync_ms.
+    LIVE = 1;
+    // Nothing new for Limits' stall time: the others go on without it. When it has caught up with
+    // sync_ms its batches come late, in one frame, before it is LIVE again.
+    STALLED = 2;
+    // Gone for good, or gave the play up.
+    LEFT = 3;
+    FINISHED = 4;
+  }
+  uint32 cabinet_id = 1;
+  string match_id = 2;
+  ourtaiko.duo.v1.Seat seat = 3;
+  State state = 4;
+}
+
+// The play is over and everything of it has been sent. sync_ms before it is the end of the song.
+// Without stats nobody finished it, or it ended while the watcher was away (Subscribe.match_id) and
+// the rest of it is not to be had: it was cut short.
+message WatchEnd {
+  uint32 cabinet_id = 1;
+  string match_id = 2;
+  repeated SeatStats stats = 3;
+}
+
+message WatchRefused {
+  uint32 cabinet_id = 1;
+  string code = 2;
+  string message = 3;
+}

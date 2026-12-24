@@ -107,6 +107,14 @@ message Join {
     string room_code = 3;
     // Back to the room after a lost connection.
     Resume resume = 4;
+    // World mode's Seat stream only (ourtaiko.world.v1): the seat at a cabinet that World.Connect gave the
+    // ticket for. A cabinet's room may have one seat: `members` has one, nobody's `inputs` come and there
+    // is no `partner_finish`; `loaded` needs that seat's digest alone. Until it is too old (30 s) the
+    // same account may join with it again, as often as it takes to hear `welcome`: it has the seat as
+    // after a lost connection, and the stream before ends with REPLACED. A ticket that is too old, was
+    // followed by another, or is for a seat that was left or taken back: `closed` ROOM_NOT_FOUND. The
+    // service Duo refuses it (PROTOCOL_ERROR).
+    string seat_ticket = 7;
   }
   // Protocol version the client speaks (currently 1).
   int32 protocol = 5;
@@ -172,7 +180,8 @@ message Prepared {
   string error = 3;
   // Of the audio file the client will play; the server compares the two (AUDIO_MISMATCH).
   string audio_hash = 4;
-  // Indexes of the notes ランダム flipped in the client's own chart, ascending.
+  // Indexes of the notes ランダム flipped in the client's own chart, ascending. At a seat taken with a
+  // seat_ticket each is below 100000.
   repeated int32 flipped = 5;
 }
 

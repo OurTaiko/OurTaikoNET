@@ -18,6 +18,7 @@ export type PresenceActivity =
   | 'story'
   | 'multi_room'
   | 'remote_room'
+  | 'world_lobby'
   | 'browsing'
   | 'viewing_chart'
   | 'editing'

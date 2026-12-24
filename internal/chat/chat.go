@@ -5,7 +5,9 @@
 // gives the one they already have. Messages are numbered in the order written over all chats
 // (seq), so "everything after n" is one number for all of a player's chats, and each member
 // has read their chat up to a number of their own (read_seq). A player may block another;
-// while either has blocked the other, neither can write in their chat.
+// while either has blocked the other, neither can write in their chat. The block is of the
+// player and not of the chat: it needs none, and holds in the game's halls too (package
+// moderation).
 //
 // The site's own notices are not chats: each song source keeps them (notifications). The
 // website shows them beside the chats as one of their own.
@@ -299,15 +301,59 @@ func (s Store) Block(ctx context.Context, me, id string, block bool) (Chat, erro
 	if err != nil {
 		return c, err
 	}
-	if block {
-		_, err = s.DB.Exec(ctx, `INSERT INTO net.chat_blocks (user_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, me, c.PeerID)
-	} else {
-		_, err = s.DB.Exec(ctx, `DELETE FROM net.chat_blocks WHERE user_id = $1 AND blocked_id = $2`, me, c.PeerID)
-	}
-	if err != nil {
+	if err = s.SetBlocked(ctx, me, c.PeerID, block); err != nil {
 		return c, err
 	}
 	return s.Get(ctx, me, id)
+}
+
+// SetBlocked has me block other, or no longer block them, whether they have a chat or not.
+// ErrSelf, ErrNoPlayer: other is me, or a player who has never been here.
+func (s Store) SetBlocked(ctx context.Context, me, other string, block bool) error {
+	if me == other {
+		return ErrSelf
+	}
+	if !block {
+		_, err := s.DB.Exec(ctx, `DELETE FROM net.chat_blocks WHERE user_id = $1 AND blocked_id = $2`, me, other)
+		return err
+	}
+	if other == account.SystemUserID {
+		return ErrNoPlayer
+	}
+	var known bool
+	if err := s.DB.QueryRow(ctx, `WITH player AS (SELECT id FROM net.users WHERE id = $2),
+ made AS (INSERT INTO net.chat_blocks (user_id, blocked_id) SELECT $1, id FROM player ON CONFLICT DO NOTHING)
+SELECT EXISTS (SELECT 1 FROM player)`, me, other).Scan(&known); err != nil {
+		return err
+	}
+	if !known {
+		return ErrNoPlayer
+	}
+	return nil
+}
+
+// Blocks is whom me has blocked, the latest first, and who has blocked me.
+func (s Store) Blocks(ctx context.Context, me string) (blocked, by []string, err error) {
+	rows, err := s.DB.Query(ctx, `SELECT user_id = $1, CASE WHEN user_id = $1 THEN blocked_id ELSE user_id END
+ FROM net.chat_blocks WHERE user_id = $1 OR blocked_id = $1 ORDER BY created_at DESC, user_id, blocked_id`, me)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	blocked, by = []string{}, []string{}
+	for rows.Next() {
+		var mine bool
+		var other string
+		if err = rows.Scan(&mine, &other); err != nil {
+			return nil, nil, err
+		}
+		if mine {
+			blocked = append(blocked, other)
+		} else {
+			by = append(by, other)
+		}
+	}
+	return blocked, by, rows.Err()
 }
 
 // Hub wakes those who wait for something new in their chats. It knows only this process's

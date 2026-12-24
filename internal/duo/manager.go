@@ -2,7 +2,6 @@ package duo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -17,16 +16,15 @@ type Manager struct {
 	deps Deps
 	// epoch is where the clock of ClockPong and StartPlay begins.
 	epoch time.Time
+	// rooms are all that are open, pairs' and tables'.
 	rooms map[*Room]struct{}
-	// codes are the private rooms that wait for somebody, by number.
-	codes map[string]*Room
-	// queue are the rooms of quick matches that wait for somebody, the oldest first.
-	queue []*Room
 	// places are every player's, by account and by resume token. A player has one at a time.
 	places map[string]*member
 	tokens map[string]*member
-	// misses is how many room numbers an account has tried of late that let it in nowhere.
-	misses map[string]int
+	// pairing is how two players find one another (Join), tickets how one finds their seat at a
+	// table (Sit).
+	pairing
+	tickets map[string]*ticket
 	// dirty are the rooms that changed since the mutex was taken; unlock sends each one
 	// snapshot.
 	dirty  []*Room
@@ -41,7 +39,7 @@ type Manager struct {
 
 // NewManager makes a manager with no rooms. The catalog must be given.
 func NewManager(deps Deps) *Manager {
-	m := &Manager{deps: deps.withDefaults(), rooms: map[*Room]struct{}{}, codes: map[string]*Room{}, places: map[string]*member{}, tokens: map[string]*member{}, misses: map[string]int{}}
+	m := &Manager{deps: deps.withDefaults(), rooms: map[*Room]struct{}{}, places: map[string]*member{}, tokens: map[string]*member{}, pairing: pairing{codes: map[string]*Room{}, misses: map[string]int{}}, tickets: map[string]*ticket{}}
 	m.epoch = m.deps.Now()
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	return m
@@ -52,13 +50,15 @@ func (m *Manager) ClockMs() float64 {
 	return float64(m.deps.Now().Sub(m.epoch)) / float64(time.Millisecond)
 }
 
-// unlock ends an operation: each room that changed sends its members one snapshot, however
-// many changes the operation made, and the mutex is released.
+// unlock ends an operation: each room that changed sends its members, and whoever watches it,
+// one snapshot, however many changes the operation made, and the mutex is released.
 func (m *Manager) unlock() {
 	for _, r := range m.dirty {
 		r.dirty = false
 		if !r.closed {
-			r.broadcast(&pb.ServerMessage{Kind: &pb.ServerMessage_Room{Room: r.snapshot()}})
+			room := r.snapshot()
+			r.broadcast(&pb.ServerMessage{Kind: &pb.ServerMessage_Room{Room: room}})
+			r.observer.Room(room)
 		}
 	}
 	m.dirty = m.dirty[:0]
@@ -105,193 +105,49 @@ type Place struct {
 	conn Conn
 }
 
-// Join answers a stream's first message: it gives the player a place, or the place they
-// dropped from back, and sends `welcome`; the room's snapshot follows. A *multiplay.Error is
-// what the stream is closed with; ErrServerFull has no code of its own.
-//
-// An account has one place. Taking another gives the first up, and its connection is closed
-// (REPLACED); a join that is refused leaves it as it is, and one that asks for the place the
-// player still has gives it back (stillIn).
-func (m *Manager) Join(player multiplay.Player, join *pb.Join, conn Conn) (*Place, error) {
-	m.mu.Lock()
-	defer m.unlock()
-	if resume := join.GetResume(); resume != nil {
-		self, err := m.resume(player, resume, conn)
-		if err != nil {
-			return nil, err
-		}
-		return &Place{m, self, conn}, nil
-	}
-	if self := m.stillIn(player.UserID, join); self != nil {
-		self.room.rejoin(self, player, conn)
-		return &Place{m, self, conn}, nil
-	}
-	if m.closed || m.draining {
-		return nil, refuse("DRAINING", "The server is about to restart; try again in a moment")
-	}
-	if join.GetProtocol() < MinProtocol || join.GetProtocol() > Protocol {
-		return nil, refuse("UPDATE_REQUIRED", fmt.Sprintf("This server speaks versions %d to %d of the protocol, not %d", MinProtocol, Protocol, join.GetProtocol()))
-	}
-	if join.GetRules() < 1 {
-		return nil, broken("join says no version of the rules")
-	}
-	var room *Room
-	switch target := join.GetTarget().(type) {
-	case *pb.Join_RoomCode:
-		var err error
-		if room, err = m.byNumber(player.UserID, target.RoomCode, join); err != nil {
-			return nil, err
-		}
-	case *pb.Join_QuickMatch:
-		room = m.waitingFor(player.UserID, join.GetProtocol(), join.GetRules())
-	case *pb.Join_CreatePrivate:
-	default:
-		return nil, broken("join names no room")
-	}
-	if room == nil && len(m.rooms) >= MaxRooms {
-		return nil, ErrServerFull
-	}
+// newRoom opens a room of the host's in which nobody is yet.
+func (m *Manager) newRoom(host host, observer Observer, protocol, rules int32) *Room {
+	r := &Room{m: m, host: host, observer: observer, phase: pb.Phase_WAITING, round: 1, protocol: protocol, rules: rules}
+	m.rooms[r] = struct{}{}
+	return r
+}
+
+// newMember is a player about to be given a seat. An account has one place: the one it has is
+// given up.
+func (m *Manager) newMember(player multiplay.Player, conn Conn) *member {
 	if old := m.places[player.UserID]; old != nil {
 		old.room.leave(old, "REPLACED", "This account came in again from elsewhere")
 	}
-	if room == nil {
-		room = &Room{m: m, phase: pb.Phase_WAITING, round: 1, protocol: join.GetProtocol(), rules: join.GetRules()}
-		if join.GetQuickMatch() != nil {
-			m.queue = append(m.queue, room)
-		} else {
-			code, err := m.freeCode()
-			if err != nil {
-				return nil, err
-			}
-			room.code = code
-			m.codes[code] = room
-		}
-		m.rooms[room] = struct{}{}
-	}
-	self := room.enter(player, conn)
+	self := &member{Player: player, token: m.deps.Hex(32), conn: conn}
 	m.places[player.UserID], m.tokens[self.token] = self, self
-	conn.Send(room.welcome(self, 0))
-	return &Place{m, self, conn}, nil
+	return self
 }
 
-// ErrServerFull: no room is left. It has no code in the protocol; the stream ends with a gRPC
-// status.
-var ErrServerFull = errors.New("no room is left")
-
-// stillIn is the place a player who joins without a resume has in the very room they ask for,
-// nil when that is not so: their game does not know of it, or it would resume. By the room's
-// number that is any time; a quick match names no room, and means the last one only as long as
-// nothing has happened in it.
-func (m *Manager) stillIn(userID string, join *pb.Join) *member {
-	self := m.places[userID]
-	if self == nil || self.room.protocol != join.GetProtocol() || self.room.rules != join.GetRules() {
-		return nil
+// checkVersions refuses a first message of a game this server cannot serve.
+func checkVersions(join *pb.Join) error {
+	if join.GetProtocol() < MinProtocol || join.GetProtocol() > Protocol {
+		return refuse("UPDATE_REQUIRED", fmt.Sprintf("This server speaks versions %d to %d of the protocol, not %d", MinProtocol, Protocol, join.GetProtocol()))
 	}
-	switch target := join.GetTarget().(type) {
-	case *pb.Join_RoomCode:
-		// Who opened the room and is there is a second game of the same account: SAME_ACCOUNT.
-		if target.RoomCode != "" && target.RoomCode == self.room.code && (self.seat == 1 || !connected(self)) {
-			return self
-		}
-	case *pb.Join_QuickMatch:
-		// Also while the old connection still seems open: it may be dead, and the partner is
-		// not to lose theirs over it.
-		if self.room.code == "" && self.room.phase == pb.Phase_SELECT && self.room.round == 1 {
-			return self
-		}
+	if join.GetRules() < 1 {
+		return broken("join says no version of the rules")
 	}
 	return nil
 }
 
-// waitingFor is the room of a quick match that a player goes into, the oldest one: nil when
-// they have to wait themselves. A player who has dropped may not come back, so whoever is
-// there goes first.
-func (m *Manager) waitingFor(userID string, protocol, rules int32) *Room {
-	for _, r := range m.queue {
-		if waiting := r.members[0]; waiting.UserID != userID && connected(waiting) && r.protocol == protocol && r.rules == rules {
-			return r
-		}
-	}
-	return nil
+func errDraining() error {
+	return refuse("DRAINING", "The server is about to restart; try again in a moment")
 }
 
-// byNumber is the private room a player may enter by its number. Numbers are few enough to try
-// them all, so an account that misses maxMisses times is told of no room for the rest of
-// missesLast.
-func (m *Manager) byNumber(userID, code string, join *pb.Join) (*Room, error) {
-	room, own := m.codes[code], false
-	if self := m.places[userID]; self != nil && code != "" && self.room.code == code {
-		room, own = self.room, true
-	}
-	if !own && m.misses[userID] >= maxMisses {
-		return nil, refuse("ROOM_NOT_FOUND", "Too many numbers were tried; try again in a minute")
-	}
-	var err error
-	switch {
-	case room == nil:
-		err = m.noSuchRoom(code)
-	case room.rules != join.GetRules() || room.protocol != join.GetProtocol():
-		err = refuse("RULES_MISMATCH", "The two games are of versions that cannot play together")
-	case own:
-		err = refuse("SAME_ACCOUNT", "This account opened the room; another must join it")
-	default:
-		return room, nil
-	}
-	if own {
-		return nil, err
-	}
-	if m.misses[userID]++; m.misses[userID] == 1 {
-		m.after(missesLast, func() { delete(m.misses, userID) })
-	}
-	return nil, err
-}
-
-// noSuchRoom is why no room waits under the number: it is taken, or there is none.
-func (m *Manager) noSuchRoom(code string) error {
-	if code != "" {
-		for r := range m.rooms {
-			if r.code == code {
-				return refuse("ROOM_FULL", "Two players are in the room already")
-			}
-		}
-	}
-	return refuse("ROOM_NOT_FOUND", "No room with this number is waiting")
-}
-
-// freeCode is a number no open room has, waiting or not.
-func (m *Manager) freeCode() (string, error) {
-	taken := make(map[string]bool, len(m.rooms))
-	for r := range m.rooms {
-		taken[r.code] = true
-	}
-	for range 100 {
-		if code := fmt.Sprintf("%05d", 10000+m.deps.Intn(90000)); !taken[code] {
-			return code, nil
-		}
-	}
-	return "", ErrServerFull
-}
-
-// notWaiting takes a room out of what new players are put into.
-func (m *Manager) notWaiting(room *Room) {
-	if m.codes[room.code] == room {
-		delete(m.codes, room.code)
-	}
-	for i, r := range m.queue {
-		if r == room {
-			m.queue = append(m.queue[:i:i], m.queue[i+1:]...)
-			return
-		}
-	}
-}
-
-func (m *Manager) resume(player multiplay.Player, resume *pb.Resume, conn Conn) (*member, error) {
+// resume gives a player who dropped their place back.
+func (m *Manager) resume(player multiplay.Player, resume *pb.Resume, conn Conn) (*Place, error) {
 	self := m.tokens[resume.GetToken()]
 	if self == nil || self.UserID != player.UserID {
 		return nil, refuse("RESUME_REFUSED", "The place is gone")
 	}
-	self.room.comeBack(self, player, resume, conn)
-	return self, nil
+	if !m.pairAnew(self, player, conn) {
+		self.room.comeBack(self, player, resume, conn)
+	}
+	return &Place{m, self, conn}, nil
 }
 
 // forget ends a player's place.

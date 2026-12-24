@@ -26,6 +26,18 @@ const (
 	MaxTriangles   = 150_000
 	MaxTextures    = 32
 	MaxTextureSide = 4096
+
+	// These bound what a small file can have a viewer do. The game holds a model to the same
+	// (GlbContent) and shows its default person for one that has more, so they change together.
+	// A material takes a few bytes of a file, and primitives may share their vertices.
+	MaxMaterials  = 256
+	MaxPrimitives = 1024
+	// MaxJoints is of all skins together.
+	MaxJoints = 16_384
+	MaxJSON   = 2 << 20
+	// MaxRead is how many bytes the numbers and pictures may be that the game takes out of the
+	// file, each number as four bytes and each accessor once.
+	MaxRead = 64 << 20
 )
 
 // Bones are the bones the player moves (OTView's personBones).
@@ -73,6 +85,20 @@ type node struct {
 	Extras      json.RawMessage `json:"extras"`
 }
 
+type mesh struct {
+	Name       string          `json:"name"`
+	Primitives []primitive     `json:"primitives"`
+	Extras     json.RawMessage `json:"extras"`
+}
+
+type primitive struct {
+	Mode       *int             `json:"mode"`
+	Indices    *int             `json:"indices"`
+	Material   *int             `json:"material"`
+	Attributes map[string]int   `json:"attributes"`
+	Targets    []map[string]int `json:"targets"`
+}
+
 type document struct {
 	Asset struct {
 		Version string `json:"version"`
@@ -83,20 +109,21 @@ type document struct {
 		Nodes  []int           `json:"nodes"`
 		Extras json.RawMessage `json:"extras"`
 	} `json:"scenes"`
-	Nodes  []node `json:"nodes"`
-	Meshes []struct {
-		Name       string `json:"name"`
-		Primitives []struct {
-			Mode       *int           `json:"mode"`
-			Indices    *int           `json:"indices"`
-			Attributes map[string]int `json:"attributes"`
-		} `json:"primitives"`
-	} `json:"meshes"`
+	Nodes     []node     `json:"nodes"`
+	Meshes    []mesh     `json:"meshes"`
+	Materials []material `json:"materials"`
+	Textures  []texture  `json:"textures"`
+	Samplers  []struct {
+		WrapS int `json:"wrapS"`
+		WrapT int `json:"wrapT"`
+	} `json:"samplers"`
 	Skins []struct {
-		Joints []int `json:"joints"`
+		Joints              []int `json:"joints"`
+		InverseBindMatrices *int  `json:"inverseBindMatrices"`
 	} `json:"skins"`
 	Accessors []struct {
-		Count int `json:"count"`
+		Count int    `json:"count"`
+		Type  string `json:"type"`
 	} `json:"accessors"`
 	Buffers []struct {
 		URI        *string `json:"uri"`
@@ -111,6 +138,9 @@ type document struct {
 		URI        *string `json:"uri"`
 		BufferView *int    `json:"bufferView"`
 	} `json:"images"`
+
+	// inScene is which nodes the scene has, once stands has gone through them.
+	inScene []bool
 }
 
 // Check is nil for a model the player can use, else an *Invalid.
@@ -133,7 +163,10 @@ func Check(file []byte) error {
 	if err = d.light(); err != nil {
 		return err
 	}
-	return d.stands()
+	if err = d.stands(); err != nil {
+		return err
+	}
+	return d.quick()
 }
 
 // read takes the file apart: its JSON, and its binary chunk.
@@ -142,6 +175,9 @@ func read(file []byte) (*document, []byte, error) {
 	word := func(at int) int { return int(binary.LittleEndian.Uint32(file[at:])) }
 	if len(file) < 20 || string(file[:4]) != "glTF" || word(4) != 2 || word(8) != len(file) || string(file[16:20]) != "JSON" {
 		return nil, nil, broken
+	}
+	if word(12) > MaxJSON {
+		return nil, nil, invalid("json", "模型的结构描述（JSON）不能超过 %d MiB", MaxJSON>>20)
 	}
 	end := 20 + word(12)
 	if end > len(file) {
@@ -194,9 +230,24 @@ func (d *document) contained(bin []byte) error {
 	return nil
 }
 
-// light is whether it has a mesh, and no more of it than MaxTriangles.
+var tooManyPrimitives = invalid("primitives", "网格的图元（primitive）不能超过 %d 个，同一网格每用一次都算；请合并使用同一材质的部分", MaxPrimitives)
+
+// light is whether it has a mesh, and no more of it than can be drawn, nor of what it is made of.
 func (d *document) light() error {
-	triangles := 0
+	if len(d.Materials) > MaxMaterials {
+		return invalid("materials", "材质不能超过 %d 个，现在有 %d 个", MaxMaterials, len(d.Materials))
+	}
+	joints, primitives, triangles := 0, 0, 0
+	for _, s := range d.Skins {
+		if joints += len(s.Joints); joints > MaxJoints {
+			return invalid("joints", "所有蒙皮的关节合计不能超过 %d 个", MaxJoints)
+		}
+	}
+	for _, m := range d.Meshes {
+		if primitives += len(m.Primitives); primitives > MaxPrimitives {
+			return tooManyPrimitives
+		}
+	}
 	for _, n := range d.Nodes {
 		if n.Mesh == nil {
 			continue
@@ -246,6 +297,7 @@ func (d *document) stands() error {
 	}
 	at, turned := map[string]place{}, map[string]bool{}
 	seen := make([]bool, len(d.Nodes))
+	d.inScene = seen
 	type step struct {
 		node   int
 		at     place

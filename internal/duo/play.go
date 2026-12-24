@@ -6,10 +6,10 @@ import (
 	pb "ourtaiko.dev/net/internal/duo/duopb"
 )
 
-// recording is the batches received of a play, with none missing before them. It only grows,
+// Recording is the batches received of a play, with none missing before them. It only grows,
 // so that a copy is what it was when it was made, and may be read without the mutex held. They
 // are kept as columns: a message for each would take five times the memory.
-type recording struct {
+type Recording struct {
 	matchID string
 	// Batch n's strikes end before ends[n-1] of times and types; progress[n-1] is its promise.
 	ends     []uint32
@@ -18,9 +18,9 @@ type recording struct {
 	types    []byte
 }
 
-func (r *recording) last() uint32 { return uint32(len(r.ends)) }
+func (r *Recording) last() uint32 { return uint32(len(r.ends)) }
 
-func (r *recording) add(b *pb.InputBatch) {
+func (r *Recording) add(b *pb.InputBatch) {
 	r.matchID = b.MatchId
 	r.times = append(r.times, b.TimesMs...)
 	r.types = append(r.types, b.Types...)
@@ -28,7 +28,7 @@ func (r *recording) add(b *pb.InputBatch) {
 	r.progress = append(r.progress, b.ProgressMs)
 }
 
-func (r *recording) batch(n uint32) *pb.InputBatch {
+func (r *Recording) batch(n uint32) *pb.InputBatch {
 	from, to := uint32(0), r.ends[n-1]
 	if n > 1 {
 		from = r.ends[n-2]
@@ -43,7 +43,7 @@ func inputs(b *pb.InputBatch) *pb.ServerMessage {
 // play is what a player has sent of the match they are in. It is kept until the next song, so
 // that a partner who dropped gets what they missed.
 type play struct {
-	recording
+	Recording
 	// claimed is the player's word that they reached the end; finish is that word once every
 	// batch it speaks of is here.
 	claimed, finish *pb.FinishPlay
@@ -57,7 +57,7 @@ func (p *play) leave() { p.left = p.finish == nil }
 
 // replay sends a partner who came back the batches after the last one they have.
 func (p *play) replay(to Conn, have uint32) {
-	to.Replay(p.recording, have)
+	to.Replay(p.Recording, have)
 	if p.finish != nil {
 		to.Send(partnerFinish(p.finish))
 	}
@@ -109,13 +109,21 @@ func (r *Room) input(self *member, b *pb.InputBatch) error {
 		}
 		batch := &pb.InputBatch{MatchId: r.matchID, Batch: b.Batch, TimesMs: b.TimesMs, Types: b.Types, ProgressMs: progress}
 		p.add(batch)
-		if partner := r.other(self); partner.conn != nil && !partner.play.left {
-			partner.conn.Send(inputs(batch))
+		r.tellPartner(self, inputs(batch))
+		if r.phase == pb.Phase_PLAYING {
+			r.observer.Batch(r.matchID, self.seat, batch)
 		}
 	}
 	self.conn.Send(&pb.ServerMessage{Kind: &pb.ServerMessage_InputAck{InputAck: &pb.InputAck{MatchId: r.matchID, Batch: p.last()}}})
 	r.settleFinish(self)
 	return nil
+}
+
+// tellPartner passes something of a player's play on, if somebody plays with them.
+func (r *Room) tellPartner(self *member, message *pb.ServerMessage) {
+	if partner := r.other(self); partner != nil && partner.conn != nil && !partner.play.left {
+		partner.conn.Send(message)
+	}
 }
 
 // finish is a player's word that they reached the song's end. It counts once every batch it
@@ -154,9 +162,8 @@ func (r *Room) settleFinish(self *member) {
 	}
 	p.finish = p.claimed
 	self.conn.Send(finishAck(r.matchID))
-	if partner := r.other(self); partner.conn != nil && !partner.play.left {
-		partner.conn.Send(partnerFinish(p.finish))
-	}
+	r.tellPartner(self, partnerFinish(p.finish))
+	r.observer.Finished(r.matchID, self.seat, p.finish)
 	r.changed()
 	r.maybeEndPlay()
 }
@@ -171,7 +178,13 @@ func (r *Room) abandon(self *member) {
 	if r.phase != pb.Phase_PLAYING || self.play.over() {
 		return
 	}
-	self.play.leave()
+	r.giveUp(self)
 	r.changed()
 	r.maybeEndPlay()
+}
+
+// giveUp ends a player's play before its end.
+func (r *Room) giveUp(self *member) {
+	self.play.leave()
+	r.tellSeat(self)
 }

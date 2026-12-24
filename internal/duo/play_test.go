@@ -88,7 +88,7 @@ func TestInputsNoGameSendsAreRefused(t *testing.T) {
 	full.Batch++
 	w.refused(a.try(full), "PROTOCOL_ERROR")
 	self := a.place.self
-	self.play = play{recording: recording{ends: make([]uint32, maxBatches), progress: make([]float64, maxBatches)}}
+	self.play = play{Recording: Recording{ends: make([]uint32, maxBatches), progress: make([]float64, maxBatches)}}
 	w.refused(a.try(batch(match, maxBatches+1)), "PROTOCOL_ERROR")
 }
 

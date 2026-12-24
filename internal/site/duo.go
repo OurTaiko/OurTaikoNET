@@ -27,9 +27,10 @@ func WithDuo(d Duo) Option {
 }
 
 // Operations declares the site's own typed routes; duo is nil where remote two-player play is
-// off.
-func Operations(duo *Duo) func(huma.API) {
+// off, world where world mode is.
+func Operations(duo *Duo, world *World) func(huma.API) {
 	return func(api huma.API) {
+		worldOperations(api, world)
 		operations.Register(api, huma.Operation{
 			OperationID: "getGameDuo",
 			Method:      http.MethodGet,
