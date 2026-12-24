@@ -1000,6 +1000,13 @@
     "practiceTimingReview": "練習のタイミング確認",
     "on": "オン",
     "off": "オフ",
+    "presence": "オンライン状態",
+    "presenceHint": "あなたがオンラインかどうか、何をしているかを誰が見られるかの設定です。ブロックした相手には常に表示されません。この2項目はアカウントの設定で、デバイスには従わず、変更はすぐに反映されます。",
+    "presenceVisibility": "状態を表示する相手",
+    "presenceEveryone": "全員",
+    "presenceMutual": "相互フォローのプレイヤーのみ",
+    "presenceNobody": "表示しない（オフライン表示）",
+    "friendOnlineNotice": "相互フォローのプレイヤーがオンラインになったらゲーム内で通知する",
     "sounds": {
       "0": "太鼓",
       "1": "お祭り",

@@ -1181,6 +1181,7 @@
       "feedback": "피드백 보내기 / 문제 신고",
       "nonProfit": "비영리 커뮤니티 프로젝트",
       "visits": "누적 조회 {{total}}회 · 오늘 조회 {{today}}회, 방문자 {{visitors}}명",
+      "online_other": "현재 {{count}}명 접속 중 (게임 {{game}}, 웹사이트 {{web}})",
       "source": "파일 제공 위치: {{name}} ({{host}})",
       "sourceMirror": "중국 본토 미러",
       "sourceCanonical": "글로벌 CDN",
@@ -1200,6 +1201,32 @@
     "danCode": "단위 코드 {{code}}",
     "tryInstead": "이렇게 검색해 보세요",
     "models": "인물 모델"
+  },
+  "presence": {
+    "inGame": "게임 중",
+    "onWebsite": "웹사이트 접속 중",
+    "lastSeen": "마지막 접속",
+    "activity": {
+      "menu": "메인 메뉴",
+      "song_select": "곡 선택 중",
+      "playing": "연주 중",
+      "playingLocal": "로컬 채보 연주 중",
+      "result": "결과 확인 중",
+      "dan": "단위도장",
+      "battle": "RPG 모드",
+      "story": "스토리 모드",
+      "multi_room": "멀티플레이 방",
+      "remote_room": "원격 2인 플레이 방",
+      "viewing_chart": "채보 보는 중",
+      "editing": "채보 에디터 사용 중"
+    },
+    "mode": {
+      "double": "2인 플레이",
+      "practice": "연습",
+      "ghost": "고스트 대전",
+      "multi": "멀티플레이",
+      "remote": "원격 2인 플레이"
+    }
   },
   "chat": {
     "title": "메시지",

@@ -1181,6 +1181,7 @@
       "feedback": "提交反馈 / 报告问题",
       "nonProfit": "非营利社区项目",
       "visits": "总浏览 {{total}} 次 · 今日 {{today}} 次浏览，{{visitors}} 位访客",
+      "online_other": "当前在线 {{count}} 人（游戏 {{game}}，网站 {{web}}）",
       "source": "资源来源：{{name}}（{{host}}）",
       "sourceMirror": "中国大陆镜像",
       "sourceCanonical": "全球 CDN",
@@ -1200,6 +1201,32 @@
     "danCode": "段位码 {{code}}",
     "tryInstead": "试试搜索",
     "models": "人物模型"
+  },
+  "presence": {
+    "inGame": "游戏中",
+    "onWebsite": "在网站上",
+    "lastSeen": "最后在线",
+    "activity": {
+      "menu": "在主菜单",
+      "song_select": "正在选曲",
+      "playing": "正在演奏",
+      "playingLocal": "正在演奏本地谱面",
+      "result": "正在看成绩",
+      "dan": "段位道场",
+      "battle": "RPG 模式",
+      "story": "故事模式",
+      "multi_room": "在联机房间",
+      "remote_room": "在远程双人房间",
+      "viewing_chart": "正在看谱面",
+      "editing": "正在用谱面编辑器"
+    },
+    "mode": {
+      "double": "双人",
+      "practice": "练习",
+      "ghost": "幽灵对战",
+      "multi": "联机",
+      "remote": "远程双人"
+    }
   },
   "chat": {
     "title": "消息",

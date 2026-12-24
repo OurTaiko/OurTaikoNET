@@ -66,6 +66,7 @@ import { rememberSource, useRememberedSource, useSiteRoles } from './site'
 import { twinPath } from './twin'
 import { SiteSearch } from './site-search'
 import { useCountVisit } from './visits'
+import { usePresenceReport } from '../presence'
 import { RewardsDialog } from '../rewards/rewards-dialog'
 
 type Item = {
@@ -113,6 +114,8 @@ export function Frame({ children }: { children: ReactNode }) {
   useSessionRefresh(here)
   // Each page shown is counted (./visits).
   useCountVisit(here)
+  // And, for a player signed in, told as their presence: what kind of page it is (../presence).
+  usePresenceReport(area, path)
   // The source the Songs group points at: this page's, or the one used last.
   const remembered = useRememberedSource()
   const source = area || remembered

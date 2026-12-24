@@ -27,6 +27,10 @@ export type PlayOptions = {
 export const timingDisplays = ['good_ok', 'ok', 'off'] as const
 export type TimingDisplay = (typeof timingDisplays)[number]
 
+/** Who may see whether the player is online and what they are doing; the first where none is set. */
+export const presenceVisibilities = ['everyone', 'mutual', 'nobody'] as const
+export type PresenceVisibility = (typeof presenceVisibilities)[number]
+
 export type GameSettings = {
   scoreTableCourses?: ScoreTableCourses
   scoreTableScope?: ScoreTableScope
@@ -34,6 +38,11 @@ export type GameSettings = {
   timingDisplay?: TimingDisplay
   judgeCounter?: boolean
   practiceTimingReview?: boolean
+  // The two about the player's presence are the account's, not a device's default: the server
+  // applies them itself, and one that is not set is `everyone` and true.
+  presenceVisibility?: PresenceVisibility
+  /** Whether the game tells the player when a player they follow, who follows them, comes online. */
+  friendOnlineNotice?: boolean
 }
 
 /** The settings of the play screen that are on or off. */

@@ -1000,6 +1000,13 @@
     "practiceTimingReview": "연습 타이밍 확인",
     "on": "켜기",
     "off": "끄기",
+    "presence": "접속 상태",
+    "presenceHint": "내가 접속 중인지, 무엇을 하고 있는지 누가 볼 수 있는지 정합니다. 차단한 플레이어에게는 항상 보이지 않습니다. 이 두 항목은 기기가 아니라 계정에 속하며, 변경 즉시 적용됩니다.",
+    "presenceVisibility": "내 상태를 볼 수 있는 사람",
+    "presenceEveryone": "모두",
+    "presenceMutual": "서로 팔로우한 플레이어만",
+    "presenceNobody": "표시 안 함 (숨김)",
+    "friendOnlineNotice": "서로 팔로우한 플레이어가 접속하면 게임에서 알림",
     "sounds": {
       "0": "태고",
       "1": "축제",

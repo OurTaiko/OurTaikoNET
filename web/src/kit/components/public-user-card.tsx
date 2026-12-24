@@ -9,6 +9,7 @@ import { PlayerLink } from './player-link'
 import { ProfilePlate } from './profile-plate'
 import { ScrollingText } from './scrolling-text'
 import { UserAvatar } from './user-avatar'
+import { WithPresence } from './presence'
 import { compactNumber } from './vote-control'
 
 /**
@@ -36,12 +37,14 @@ export function PublicUserCard({ user, sort }: { user: PublicUser; sort: Directo
   return (
     <div className="group relative flex min-w-0 flex-col gap-3 rounded-[20px] bg-card p-4 shadow-elev-1 transition-[translate,box-shadow] duration-200 ease-emphasized focus-within:ring-3 focus-within:ring-ring focus-within:ring-offset-2 hover:-translate-y-0.5 hover:shadow-elev-2 motion-reduce:transform-none motion-reduce:transition-none">
       <div className="flex min-w-0 items-center gap-3">
-        <UserAvatar
-          nickname={nickname}
-          avatarPath={user.avatarPath}
-          className="size-12 shrink-0"
-          fallbackClassName="text-lg"
-        />
+        <WithPresence userId={user.id}>
+          <UserAvatar
+            nickname={nickname}
+            avatarPath={user.avatarPath}
+            className="size-12 shrink-0"
+            fallbackClassName="text-lg"
+          />
+        </WithPresence>
         <div className="min-w-0 flex-1 space-y-1">
           <h2 className="leading-5 font-bold" title={nickname}>
             {/* The link covers the card, so the numbers below stay readable text. */}

@@ -1193,6 +1193,8 @@
       "feedback": "Send feedback / report a problem",
       "nonProfit": "Non-profit community project",
       "visits": "{{total}} page views in all · today {{today}} views by {{visitors}} visitors",
+      "online_one": "{{count}} player online now (game {{game}}, website {{web}})",
+      "online_other": "{{count}} players online now (game {{game}}, website {{web}})",
       "source": "Files served from: {{name}} ({{host}})",
       "sourceMirror": "Mainland China mirror",
       "sourceCanonical": "Global CDN",
@@ -1212,6 +1214,32 @@
     "danCode": "Code {{code}}",
     "tryInstead": "Try searching",
     "models": "Player models"
+  },
+  "presence": {
+    "inGame": "In game",
+    "onWebsite": "On the website",
+    "lastSeen": "Last online",
+    "activity": {
+      "menu": "At the main menu",
+      "song_select": "Choosing a song",
+      "playing": "Playing",
+      "playingLocal": "Playing a local chart",
+      "result": "Viewing results",
+      "dan": "Dan course",
+      "battle": "RPG mode",
+      "story": "Story mode",
+      "multi_room": "In a multiplayer room",
+      "remote_room": "In a remote two-player room",
+      "viewing_chart": "Viewing a chart",
+      "editing": "Using the chart editor"
+    },
+    "mode": {
+      "double": "Two players",
+      "practice": "Practice",
+      "ghost": "Ghost battle",
+      "multi": "Multiplayer",
+      "remote": "Remote two-player"
+    }
   },
   "chat": {
     "title": "Messages",

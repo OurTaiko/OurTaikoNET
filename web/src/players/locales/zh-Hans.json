@@ -1000,6 +1000,13 @@
     "practiceTimingReview": "练习偏差回顾",
     "on": "开",
     "off": "关",
+    "presence": "在线状态",
+    "presenceHint": "谁能看到你是否在线、在做什么；被你屏蔽的玩家始终看不到。这两项属于账号，不跟随设备，修改后立即生效。",
+    "presenceVisibility": "谁能看到我的状态",
+    "presenceEveryone": "所有人",
+    "presenceMutual": "仅互相关注的玩家",
+    "presenceNobody": "不显示（隐身）",
+    "friendOnlineNotice": "互相关注的玩家上线时，在游戏里提示我",
     "sounds": {
       "0": "太鼓",
       "1": "祭典",

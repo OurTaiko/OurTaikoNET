@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu'
 import { UserAvatar } from './components/user-avatar'
+import { PresenceLine, WithPresence } from './components/presence'
 import { RelativeTime } from './comments'
 import { formatLocale } from './i18n'
 import { cn } from './lib/utils'
@@ -195,11 +196,13 @@ export function ChatBell() {
                 className="items-center gap-3 rounded-xl p-2"
                 onClick={() => visit(chatPage(chat.id))}
               >
-                <UserAvatar
-                  nickname={chat.peer.nickname || '?'}
-                  avatarPath={chat.peer.avatarPath}
-                  className="size-9"
-                />
+                <WithPresence userId={chat.peer.id}>
+                  <UserAvatar
+                    nickname={chat.peer.nickname || '?'}
+                    avatarPath={chat.peer.avatarPath}
+                    className="size-9"
+                  />
+                </WithPresence>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
                     {chat.peer.nickname || t('messages.unknownMember')}
@@ -368,11 +371,13 @@ function Chats({ open }: { open?: string }) {
           {chats?.map((chat) =>
             row(
               chat.id,
-              <UserAvatar
-                nickname={chat.peer.nickname || '?'}
-                avatarPath={chat.peer.avatarPath}
-                className="size-11"
-              />,
+              <WithPresence userId={chat.peer.id}>
+                <UserAvatar
+                  nickname={chat.peer.nickname || '?'}
+                  avatarPath={chat.peer.avatarPath}
+                  className="size-11"
+                />
+              </WithPresence>,
               <>
                 {chat.peer.nickname || t('messages.unknownMember')}
                 {chat.blocked && (
@@ -522,12 +527,17 @@ function DirectChat({ id, back }: { id: string; back: ReactNode }) {
             to={`/players/${encodeURIComponent(chat.peer.id)}`}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
           >
-            <UserAvatar
-              nickname={chat.peer.nickname || '?'}
-              avatarPath={chat.peer.avatarPath}
-              className="size-9"
-            />
-            <h2 className="min-w-0 truncate font-bold">{name}</h2>
+            <WithPresence userId={chat.peer.id}>
+              <UserAvatar
+                nickname={chat.peer.nickname || '?'}
+                avatarPath={chat.peer.avatarPath}
+                className="size-9"
+              />
+            </WithPresence>
+            <div className="min-w-0">
+              <h2 className="truncate font-bold">{name}</h2>
+              <PresenceLine userId={chat.peer.id} plain className="text-xs" />
+            </div>
           </Link>
         ) : (
           <Skeleton className="h-9 flex-1 rounded-xl" />

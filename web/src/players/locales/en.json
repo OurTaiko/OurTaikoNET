@@ -1002,6 +1002,13 @@
     "practiceTimingReview": "Practice timing review",
     "on": "On",
     "off": "Off",
+    "presence": "Online status",
+    "presenceHint": "Who can see whether you are online and what you are doing; players you have blocked never can. These two belong to your account rather than a device, and apply at once.",
+    "presenceVisibility": "Who can see my status",
+    "presenceEveryone": "Everyone",
+    "presenceMutual": "Only players I follow who follow me",
+    "presenceNobody": "Nobody (invisible)",
+    "friendOnlineNotice": "Tell me in the game when a player I follow, who follows me, comes online",
     "sounds": {
       "0": "Taiko",
       "1": "Festival",
