@@ -158,6 +158,8 @@ tags:
     description: What a player has earned and not yet been shown.
   - name: Game settings
     description: A player's own settings for the game, kept on their account. The game reads them (`GET /game/settings`); the website changes them.
+  - name: Presence
+    description: Whether a player is at the game or the website now, and what they are doing there. The game and the website report it (`PUT /game/presence`, `PUT /me/presence`); a player chooses who may see it in their game settings.
   - name: Game
     description: The routes the game client calls, with the game's token.
 security: []

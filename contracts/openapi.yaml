@@ -144,6 +144,8 @@ tags:
     description: What a player has earned and not yet been shown.
   - name: Game settings
     description: A player's own settings for the game, kept on their account. The game reads them (`GET /game/settings`); the website changes them.
+  - name: Presence
+    description: Whether a player is at the game or the website now, and what they are doing there. The game and the website report it (`PUT /game/presence`, `PUT /me/presence`); a player chooses who may see it in their game settings.
   - name: Game
     description: The routes the game client calls, with the game's token.
 security: []
@@ -7875,6 +7877,9 @@ components:
       additionalProperties: false
       description: A player's own settings for the game. Each stands in for the device's default; one that is absent follows the device.
       properties:
+        friendOnlineNotice:
+          description: 'Whether the player is told when a player they follow, who follows them, comes online. Not a device''s setting: absent is true.'
+          type: boolean
         judgeCounter:
           description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
           type: boolean
@@ -7884,6 +7889,13 @@ components:
         practiceTimingReview:
           description: Whether a paused or finished practice attempt shows each note's offset and the misses.
           type: boolean
+        presenceVisibility:
+          description: 'Who may see whether the player is online and what they are doing (`GET /presence`): everyone, the players who follow them and whom they follow, or nobody. Not a device''s setting: absent is `everyone`.'
+          enum:
+            - everyone
+            - mutual
+            - nobody
+          type: string
         scoreTableCourses:
           description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
           enum:
@@ -7916,6 +7928,204 @@ components:
           $ref: '#/components/schemas/GameSettings'
       required:
         - settings
+      type: object
+    GetPresenceResponse:
+      additionalProperties: false
+      properties:
+        players:
+          description: One for each ID asked, in the order asked.
+          items:
+            $ref: '#/components/schemas/Presence'
+          type: array
+      required:
+        - players
+      type: object
+    Presence:
+      additionalProperties: false
+      description: Whether a player is online and what they are doing, as the viewer may see it.
+      properties:
+        activity:
+          description: What an online player is doing.
+          enum:
+            - menu
+            - song_select
+            - playing
+            - result
+            - dan
+            - battle
+            - story
+            - multi_room
+            - remote_room
+            - browsing
+            - viewing_chart
+            - editing
+          type: string
+        chartId:
+          description: 'The chart the activity is about, as the player''s client named it: it may not exist, or not be the viewer''s to see.'
+          type: string
+        client:
+          description: 'Where an online player is: the game before the website when at both.'
+          enum:
+            - game
+            - web
+          type: string
+        course:
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        danId:
+          description: The 段位 course the activity is about, as the player's client named it.
+          type: string
+        lastSeenAt:
+          description: When a player who is not online was last seen; absent for one never seen, and for one the viewer may not see the presence of.
+          format: date-time
+          type: string
+        mode:
+          enum:
+            - single
+            - double
+            - practice
+            - ghost
+            - multi
+            - remote
+          type: string
+        online:
+          description: Whether the player is at the game or the website now. Also false for a player the viewer may not see the presence of, who cannot be told from one who is away.
+          type: boolean
+        since:
+          description: Since when an online player has been doing this.
+          format: date-time
+          type: string
+        source:
+          description: The source of chartId or danId.
+          enum:
+            - fanmade
+            - official
+          type: string
+        userId:
+          type: string
+      required:
+        - userId
+        - online
+      type: object
+    PresenceArrival:
+      additionalProperties: false
+      description: A player who came online, told to a player they follow who follows them.
+      properties:
+        avatarPath:
+          description: The avatar's path under the distribution root (see GET /distribution/source); may be empty.
+          type: string
+        kind:
+          description: '`game`: the player started the game, having been away or at the website. `online`: the player came to the website, having been away.'
+          enum:
+            - online
+            - game
+          type: string
+        nickname:
+          description: Empty while the account center does not answer.
+          type: string
+        userId:
+          type: string
+      required:
+        - userId
+        - nickname
+        - avatarPath
+        - kind
+      type: object
+    PresenceReport:
+      additionalProperties: false
+      description: 'What a session says of its player: that they are here, and what they are doing.'
+      properties:
+        activity:
+          description: 'What the player is doing. The game''s: `menu`, `song_select`, `playing`, `result`, `dan`, `battle`, `story`, `multi_room`, `remote_room`. The website''s: `browsing`, `viewing_chart`, `editing`. One the server does not know is taken as `menu` or `browsing`, so that a newer client''s new screen is not refused.'
+          type: string
+        chartId:
+          description: The chart played, shown in the result or looked at. Left out for a chart of the player's own disk; the server does not check that it exists.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        course:
+          description: The course played.
+          enum:
+            - Easy
+            - Normal
+            - Hard
+            - Oni
+            - Edit
+          type: string
+        danId:
+          description: The 段位 course, with activity dan.
+          pattern: ^[0-9a-f]{32}$
+          type: string
+        mode:
+          description: How the chart is played.
+          enum:
+            - single
+            - double
+            - practice
+            - ghost
+            - multi
+            - remote
+          type: string
+        session:
+          description: 'The session''s name, made up by the client and kept for as long as it runs: a game''s seat, a browser''s tab. Reports under one name are of one session; a player has at most 8, and another ends the one that reported longest ago.'
+          pattern: ^[A-Za-z0-9_-]{8,64}$
+          type: string
+        source:
+          description: The source of the chart or 段位 course the activity is about.
+          enum:
+            - fanmade
+            - official
+          type: string
+        ttl:
+          description: How many seconds the report stands without another, from 30 to 1200; 0 or left out is 90. A game that sends nothing during a play asks for the play's length and a little more.
+          format: int64
+          maximum: 1200
+          minimum: 0
+          type: integer
+      required:
+        - session
+        - activity
+      type: object
+    PresenceReported:
+      additionalProperties: false
+      properties:
+        cameOnline:
+          description: 'The players who came online since this session''s report before, of those the player follows who follow them: those who show their presence to them, and none when the player has turned friendOnlineNotice off. A session''s first report names nobody.'
+          items:
+            $ref: '#/components/schemas/PresenceArrival'
+          type: array
+        interval:
+          description: How many seconds from now the server asks for the session's next report, unless what the player is doing changes before.
+          format: int64
+          type: integer
+      required:
+        - cameOnline
+        - interval
+      type: object
+    PresenceSummary:
+      additionalProperties: false
+      description: How many players are online.
+      properties:
+        game:
+          description: Those of them at the game.
+          format: int64
+          type: integer
+        online:
+          description: Players at the game or the website now, each counted once, those who show their presence to nobody among them.
+          format: int64
+          type: integer
+        web:
+          description: Those of them at the website only.
+          format: int64
+          type: integer
+      required:
+        - online
+        - game
+        - web
       type: object
     Duo:
       additionalProperties: false
@@ -16599,6 +16809,11 @@ paths:
               additionalProperties: false
               description: A change to the player's settings. A setting with a value is set to it, one that is `null` is cleared and follows the device again, and one left out stays as it is.
               properties:
+                friendOnlineNotice:
+                  description: 'Whether the player is told when a player they follow, who follows them, comes online. Not a device''s setting: absent is true.'
+                  type:
+                    - boolean
+                    - "null"
                 judgeCounter:
                   description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
                   type:
@@ -16613,6 +16828,16 @@ paths:
                   description: Whether a paused or finished practice attempt shows each note's offset and the misses.
                   type:
                     - boolean
+                    - "null"
+                presenceVisibility:
+                  description: 'Who may see whether the player is online and what they are doing (`GET /presence`): everyone, the players who follow them and whom they follow, or nobody. Not a device''s setting: absent is `everyone`.'
+                  enum:
+                    - everyone
+                    - mutual
+                    - nobody
+                    - null
+                  type:
+                    - string
                     - "null"
                 scoreTableCourses:
                   description: 'The courses song select''s score table counts the player''s bests on: one course, or Oni and Ura together.'
@@ -16674,6 +16899,211 @@ paths:
       summary: Change your game settings
       tags:
         - Game settings
+  /game/presence:
+    delete:
+      description: 'Ends a session at once, without waiting for its last report to run out: the game as it quits or signs a seat out, the website as its tab closes. A session that is not there is no error.'
+      operationId: leaveGamePresence
+      parameters:
+        - description: The session's name, as its reports gave it.
+          explode: false
+          in: query
+          name: session
+          required: true
+          schema:
+            description: The session's name, as its reports gave it.
+            pattern: ^[A-Za-z0-9_-]{8,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The session is over.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+      security:
+        - gameToken: []
+      summary: End a session of the game's presence
+      tags:
+        - Game
+    put:
+      description: |-
+        Says that the signed-in player is here and what they are doing, for one session: a game's seat, a browser's tab. The report stands for `ttl` seconds (90 unless asked otherwise); a player with a report standing is online (`GET /presence`). A client reports again every `interval` seconds of the answer and at once when what the player does changes. The answer names the players who came online since the session's report before, of those the player follows who follow them.
+
+        The server keeps a report in memory only: after a restart of the site a player is offline until their next report.
+
+        The game reports for each signed-in seat with that seat's token, and takes the website's activities for none of its own. Like every game request that is not a GET, it must be sent without an `Origin` header.
+      operationId: reportGamePresence
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceReport'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceReported'
+          description: The report stands.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`PRESENCE_INVALID` a value is not one its field takes (the message names it), `REQUEST_INVALID` the body is not a JSON object or has a field there is none of'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 60 reports in a minute from one player'
+      security:
+        - gameToken: []
+      summary: Report the player's presence at the game
+      tags:
+        - Game
+  /me/presence:
+    delete:
+      description: 'Requires sign-in. Ends a session at once, without waiting for its last report to run out: the game as it quits or signs a seat out, the website as its tab closes. A session that is not there is no error.'
+      operationId: leaveMyPresence
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The session's name, as its reports gave it.
+          explode: false
+          in: query
+          name: session
+          required: true
+          schema:
+            description: The session's name, as its reports gave it.
+            pattern: ^[A-Za-z0-9_-]{8,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: The session is over.
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+      security:
+        - session: []
+      summary: End a session of your presence at the website
+      tags:
+        - Presence
+    put:
+      description: |-
+        Requires sign-in. Says that the signed-in player is here and what they are doing, for one session: a game's seat, a browser's tab. The report stands for `ttl` seconds (90 unless asked otherwise); a player with a report standing is online (`GET /presence`). A client reports again every `interval` seconds of the answer and at once when what the player does changes. The answer names the players who came online since the session's report before, of those the player follows who follow them.
+
+        The server keeps a report in memory only: after a restart of the site a player is offline until their next report.
+
+        The website reports while its page is shown, and takes the game's activities for none of its own.
+      operationId: reportMyPresence
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceReport'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceReported'
+          description: The report stands.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`PRESENCE_INVALID` a value is not one its field takes (the message names it), `REQUEST_INVALID` the body is not a JSON object or has a field there is none of'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 60 reports in a minute from one player'
+      security:
+        - session: []
+      summary: Report your presence at the website
+      tags:
+        - Presence
+  /presence:
+    get:
+      description: |-
+        Whether each of the players asked about is at the game or the website now, and what they are doing there. A player chooses who may see this (`presenceVisibility` of their game settings): everyone, the players they follow who follow them, or nobody; and never someone they have blocked. To anyone else they are `online: false` with no `lastSeenAt`, as a player who was never there. A player sees their own presence whatever they chose. An ID that is nobody's is answered the same way.
+
+        A player is online while a report of theirs stands (`PUT /game/presence`, `PUT /me/presence`): for up to 90 seconds after their client went away without saying so. The answer is `Cache-Control: no-store`.
+      operationId: getPresence
+      parameters:
+        - description: The players' account IDs, separated by commas; at most 100.
+          explode: false
+          in: query
+          name: ids
+          required: true
+          schema:
+            description: The players' account IDs, separated by commas; at most 100.
+            items:
+              type: string
+            maxItems: 100
+            minItems: 1
+            type: array
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPresenceResponse'
+          description: The players' presence, as the viewer may see it.
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` ids is missing, names more than 100 players or has something that is no account ID'
+      security:
+        - {}
+        - session: []
+      summary: Get players' presence
+      tags:
+        - Presence
+  /presence/summary:
+    get:
+      description: 'How many players are at the game or the website now. The answer is `Cache-Control: no-store`.'
+      operationId: getPresenceSummary
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceSummary'
+          description: The counts.
+      security: []
+      summary: Count the players online
+      tags:
+        - Presence
   /game/duo:
     get:
       description: |-

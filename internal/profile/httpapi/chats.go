@@ -47,6 +47,18 @@ type ChatView struct {
 	Peer ChatPerson `json:"peer"`
 }
 
+// People names players as the site shows them, for a part of the site that tells of players
+// (package presence); a player the account center does not name, or any while it does not
+// answer, is left out.
+func (s *Server) People(ctx context.Context, ids []string) map[string]ChatPerson {
+	names := s.profiles(ctx, ids)
+	out := make(map[string]ChatPerson, len(names))
+	for id, p := range names {
+		out[id] = ChatPerson{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
+	}
+	return out
+}
+
 func (s *Server) chatStore() chat.Store { return chat.Store{DB: s.DB} }
 
 // chatViews names the peers of chats.

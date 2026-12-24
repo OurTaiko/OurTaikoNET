@@ -127,10 +127,7 @@ func (s *Server) user(ctx context.Context, csrf bool) (session, error) {
 
 // viewer is who an operation's request is from, "" for a visitor (or when it cannot be told).
 func (s *Server) viewer(ctx context.Context) string {
-	if v, e := s.current(operations.Request(ctx)); e == nil {
-		return v.User.ID
-	}
-	return ""
+	return s.Viewer(operations.Request(ctx))
 }
 
 // admin is required() for administrators of this application.
@@ -188,6 +185,15 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*operations.Answer[getMeR
 func (s *Server) Signed(r *http.Request, write bool) (string, error) {
 	v, err := s.signedIn(r, write)
 	return v.User.ID, err
+}
+
+// Viewer is who a request is from, for a part of the site that answers visitors too (package
+// presence): "" for a visitor, or when it cannot be told.
+func (s *Server) Viewer(r *http.Request) string {
+	if v, e := s.current(r); e == nil {
+		return v.User.ID
+	}
+	return ""
 }
 
 // TransformSchema names the groups there are (huma.SchemaTransformer).
