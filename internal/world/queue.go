@@ -30,7 +30,9 @@ var (
 	errQueueFull     = refuse("QUEUE_FULL", "The queue of this cabinet is full")
 	errPartyRefused  = refuse("PARTY_REFUSED", "The other player does not want to queue as two")
 	errRulesMismatch = refuse("RULES_MISMATCH", "The two games are of versions that cannot play together")
-	errBlocked       = refuse("BLOCKED", "One of the two has blocked the other")
+	// errApart does not say which of the two wanted it.
+	errApart   = refuse("PARTY_UNAVAILABLE", "The two do not queue together any more")
+	errBlocked = refuse("BLOCKED", "One of the two has blocked the other")
 )
 
 // enqueue puts a player at the end of a cabinet's queue, or asks another first to queue as two.
@@ -59,6 +61,19 @@ func (h *Hall) enqueue(p *person, id uint32, party string) *multiplay.Error {
 	case c.full(p, other):
 		return errQueueFull
 	}
+	for pair, at := range h.invited {
+		if h.now().Sub(at) >= inviteAgain {
+			delete(h.invited, pair)
+		}
+	}
+	pair := [2]string{min(p.UserID, party), max(p.UserID, party)}
+	if _, ok := h.invited[pair]; ok {
+		if slices.ContainsFunc(h.invites, func(i *invite) bool { return i.from == p && i.to == other && i.c == c }) {
+			return nil
+		}
+		return refuse("PARTY_UNAVAILABLE", "The two were asked about one another a moment ago")
+	}
+	h.invited[pair] = h.now()
 	h.endInvitesOf(p, nil)
 	i := &invite{id: h.nextID(), from: p, to: other, c: c}
 	i.timer = h.after(h.set().Offer, func() { h.endInvite(i, errPartyRefused) })
@@ -181,6 +196,20 @@ func (o *offer) close(people ...*person) {
 	}
 }
 
+// stands says whether the question is still one to ask: of the same head of the queue, for the same
+// seat.
+func (o *offer) stands() bool {
+	c := o.entry.c
+	switch {
+	case c.h.draining, len(c.queue) == 0, c.queue[0] != o.entry:
+		return false
+	case o.what == pb.Offer_TURN:
+		return c.table == nil
+	}
+	host := c.seats[0]
+	return host != nil && host.p == o.host && c.seats[1] == nil && c.state == pb.CabinetState_WAITING_2P && !keptApart(o.entry.people[0], o.host)
+}
+
 // end takes the offer back.
 func (o *offer) end() {
 	c := o.entry.c
@@ -223,10 +252,13 @@ func (o *offer) settle() {
 	o.timer.cancel()
 	c.offer = nil
 	if o.what == pb.Offer_SECOND_SEAT {
-		if len(o.accepted) > 0 && c.give(1, o.accepted[0]) {
-			h.metrics.waited(h.now().Sub(e.since))
-		} else {
-			e.declined = true
+		e.declined = true
+		if len(o.accepted) > 0 {
+			if err := c.give(1, o.accepted[0]); err != nil {
+				o.accepted[0].tell(noticeOf(err))
+			} else {
+				h.metrics.waited(h.now().Sub(e.since))
+			}
 		}
 		c.consider()
 		return
@@ -243,7 +275,9 @@ func (o *offer) settle() {
 		// 1P is whoever asked the other to queue.
 		slices.SortFunc(o.accepted, func(a, b *person) int { return slices.Index(e.people, a) - slices.Index(e.people, b) })
 		for i, p := range o.accepted {
-			c.give(i, p)
+			if err := c.give(i, p); err != nil {
+				p.tell(noticeOf(err))
+			}
 		}
 	}
 	c.consider()
@@ -292,12 +326,27 @@ func (h *Hall) answerInvite(p *person, id uint64, accept bool) {
 		return
 	}
 	h.endInvite(i, nil)
-	// One may have blocked the other meanwhile. (Who sits down or drops ends the invitation.)
-	err := errBlocked
-	if !keptApart(p, i.from) {
-		err = i.c.join(i.from, p)
-	}
-	if err != nil {
+	// Who sits down, drops or is to be kept apart from the other has ended the invitation.
+	if err := i.c.join(i.from, p); err != nil {
 		i.from.tell(noticeOf(err))
+	}
+}
+
+// partKept takes apart what a player and those to keep apart from them have agreed on, or been asked
+// about: an entry of two is then the one's who asked the other, at its place.
+func (h *Hall) partKept(p *person) {
+	for _, i := range slices.Clone(h.invites) {
+		if (i.from == p || i.to == p) && keptApart(i.from, i.to) {
+			h.endInvite(i, errApart)
+		}
+	}
+	if e := p.entry; e != nil && len(e.people) == 2 && keptApart(e.people[0], e.people[1]) {
+		second := e.people[1]
+		h.dequeue(second)
+		second.tell(noticeOf(errApart))
+	}
+	// Whoever is asked to sit down beside another, and who may be asked now.
+	for _, c := range h.cabinets {
+		c.consider()
 	}
 }

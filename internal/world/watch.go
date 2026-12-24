@@ -33,6 +33,27 @@ type watcher struct {
 	conn WatchConn
 	// cabinets are those subscribed to.
 	cabinets []*cabinet
+	// shown says of each cabinet when the stream was last sent what a play has had so far.
+	shown map[*cabinet]*showing
+}
+
+// showing is that a watcher was sent a play so far. While timer runs they have asked for it again too
+// soon, and are told nothing of the play until it is sent.
+type showing struct {
+	matchID string
+	at      time.Time
+	timer   *timer
+}
+
+func newWatcher(p *person, conn WatchConn) *watcher {
+	return &watcher{h: p.h, p: p, conn: conn, shown: map[*cabinet]*showing{}}
+}
+
+func (s *showing) cancel() {
+	if s != nil {
+		s.timer.cancel()
+		s.timer = nil
+	}
 }
 
 // Watch is a stream that watches cabinets, of an account that has a place in the hall.
@@ -46,7 +67,7 @@ func (h *Hall) Watch(userID string, conn WatchConn) (w *watcher, err error) {
 		if p.watch != nil {
 			h.endWatch(p.watch, errReplaced)
 		}
-		w = &watcher{h: h, p: p, conn: conn}
+		w = newWatcher(p, conn)
 		p.watch = w
 	}) {
 		err = errNotInHall
@@ -95,7 +116,8 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 		w.refuse(m.GetCabinetId(), err.Code, err.Message)
 		return
 	}
-	if !slices.Contains(w.cabinets, c) {
+	already := slices.Contains(w.cabinets, c)
+	if !already {
 		if len(w.cabinets) >= w.h.set().WatchCabinets {
 			w.refuse(c.id(), "TOO_MANY_CABINETS", "No more cabinets can be watched at once")
 			return
@@ -105,22 +127,36 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 	}
 	p := c.play
 	if p != nil && m.GetMatchId() == p.matchID {
-		p.show(w, m.GetHave())
+		w.show(p, m.GetHave())
 		return
 	}
 	if m.GetMatchId() != "" {
 		// The rest of it is gone, and so are its results: only that it is over can be told.
 		w.conn.Send(&pb.WatchEvent{Kind: &pb.WatchEvent_End{End: &pb.WatchEnd{CabinetId: c.id(), MatchId: m.GetMatchId()}}})
 	}
-	if p != nil && !p.over {
-		p.show(w, nil)
+	// Who watched already has been told of what is played now.
+	if p != nil && !p.over && !already {
+		w.show(p, nil)
 	}
+}
+
+// show sends a play so far, at once or as soon after the last time as it may be sent again.
+func (w *watcher) show(p *play, have []uint32) {
+	if last := w.shown[p.c]; last != nil && last.matchID == p.matchID {
+		last.cancel()
+		if wait := showAgain - w.h.now().Sub(last.at); wait > 0 {
+			last.timer = w.h.after(wait, func() { p.show(w, have) })
+			return
+		}
+	}
+	p.show(w, have)
 }
 
 func (w *watcher) unsubscribe(c *cabinet) {
 	if !slices.Contains(w.cabinets, c) {
 		return
 	}
+	w.shown[c].cancel()
 	w.cabinets = slices.DeleteFunc(w.cabinets, func(x *cabinet) bool { return x == c })
 	c.watchers, c.recounted = slices.DeleteFunc(slices.Clone(c.watchers), func(x *watcher) bool { return x == w }), true
 }
@@ -180,6 +216,8 @@ func (p *play) show(w *watcher, have []uint32) {
 		w.unsubscribe(p.c)
 		return
 	}
+	w.shown[p.c].cancel()
+	w.shown[p.c] = &showing{matchID: p.matchID, at: w.h.now()}
 	w.conn.Send(p.begin)
 	u := &catchUp{cabinet: p.c.id(), matchID: p.matchID, sync: p.sync}
 	for _, s := range p.seats {
@@ -207,7 +245,9 @@ func (p *play) show(w *watcher, have []uint32) {
 
 func (p *play) tell(event *pb.WatchEvent) {
 	for _, w := range p.c.watchers {
-		w.conn.Send(event)
+		if last := w.shown[p.c]; last == nil || last.timer == nil {
+			w.conn.Send(event)
+		}
 	}
 }
 
@@ -239,24 +279,29 @@ func (p *play) of(seat int) *playSeat {
 	return nil
 }
 
+// elapsed is the song's time now. Nobody has played further, whatever their game says: the sync point
+// promises that nothing before it is missing, which nobody can of a time that has not come.
+func (p *play) elapsed() float64 { return p.c.h.deps.Tables.ClockMs() - p.startMs }
+
 func (p *play) batch(seat int, b *duopb.InputBatch) {
 	s := p.of(seat)
 	if s == nil {
 		return
 	}
-	if b.ProgressMs > s.mark() {
+	progress := max(min(b.ProgressMs, p.elapsed()), s.mark())
+	if progress > s.mark() {
 		s.newsAt = p.c.h.deps.Tables.ClockMs()
 		s.timer.cancel()
 		s.timer = nil
 	}
-	s.batches, s.progress = append(s.batches, b), append(s.progress, b.ProgressMs)
+	s.batches, s.progress = append(s.batches, b), append(s.progress, progress)
 	p.step()
 }
 
 func (p *play) finished(seat int, finish *duopb.FinishPlay) {
 	if s := p.of(seat); s != nil {
 		s.finish = finish
-		p.close(s, max(finish.FinalMs, s.mark()))
+		p.close(s, max(min(finish.FinalMs, p.elapsed()), s.mark()))
 		p.step()
 	}
 }
@@ -305,7 +350,7 @@ func (p *play) step() {
 	if len(batches) > 0 || sync > p.sync {
 		p.sync = sync
 		if sync > nothing {
-			h.metrics.watchLag.add(h.deps.Tables.ClockMs() - p.startMs - sync)
+			h.metrics.watchLag.add(p.elapsed() - sync)
 		}
 		p.tell(&pb.WatchEvent{Kind: &pb.WatchEvent_Frame{Frame: &pb.WatchFrame{CabinetId: p.c.id(), MatchId: p.matchID, SyncMs: sync, Batches: batches}}})
 	}

@@ -683,7 +683,8 @@ func (x *Move) GetGait() Gait {
 	return Gait_GAIT_UNSPECIFIED
 }
 
-// 1 wave, 2 clap, 3 cheer, 4 thanks, 5 point, 6 bow. Unknown ones are dropped.
+// 1 wave, 2 clap, 3 cheer, 4 thanks, 5 point, 6 bow. Unknown ones are dropped, and more than one a
+// second.
 type Emote struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -830,7 +831,10 @@ func (x *TakeSeat) GetCabinetId() uint32 {
 }
 
 // Joins the end of a cabinet's queue, and leaves any other. With `party_user_id` the two queue as one
-// entry for both seats once the other has agreed (PartyInvite); until then nothing is queued.
+// entry for both seats once the other has agreed (PartyInvite); until then nothing is queued. Of two
+// players one may ask the other once in 10 s; sooner it is PARTY_UNAVAILABLE. That is also told, after
+// they have agreed, to the one who was asked when the two are kept apart since (BlocksChanged): the
+// place in the queue stays with the one who asked.
 // Refused with QUEUE_FULL, ALREADY_SEATED, PARTY_REFUSED, PARTY_UNAVAILABLE, RULES_MISMATCH, BLOCKED,
 // DRAINING, NO_SUCH_CABINET.
 type Enqueue struct {
@@ -2200,8 +2204,8 @@ type Cabinet struct {
 	// 0: as many as they like (nobody queues).
 	SongsPerTurn uint32 `protobuf:"varint,8,opt,name=songs_per_turn,json=songsPerTurn,proto3" json:"songs_per_turn,omitempty"`
 	// From WAITING_2P to RESULT: seats, setups, song, phase and match, as duo.v1 has them.
-	// `song.chart_json` is there in LOADING and STARTING only, to get the song ready by: whoever wants to
-	// watch a play takes it from WatchBegin.room.
+	// `song.chart_json` is there in LOADING and STARTING only, to get the song ready by, and
+	// `members.flipped` never: whoever wants to watch a play takes both from WatchBegin.room.
 	Room *duopb.Room `protobuf:"bytes,9,opt,name=room,proto3" json:"room,omitempty"`
 	// PLAYING: the server's clock at song time 0, once the start was agreed. 0 before.
 	StartServerMs float64 `protobuf:"fixed64,10,opt,name=start_server_ms,json=startServerMs,proto3" json:"start_server_ms,omitempty"`
@@ -3039,7 +3043,9 @@ func (*WatchRequest_Clock) isWatchRequest_Kind() {}
 
 // Answered with `begin` when a play is on, also each time the next one starts, for as long as the
 // cabinet is subscribed. `have` names what the watcher holds of a match already (a stream made anew);
-// when that match is no longer the cabinet's, its `end` comes first, without stats.
+// when that match is no longer the cabinet's, its `end` comes first, without stats. Without match_id
+// nothing comes of a cabinet that is subscribed already. What a play has had so far is sent on one
+// stream once in 2 s: asked for sooner it comes when they are over, and nothing of the play before it.
 type Subscribe struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`
@@ -3388,10 +3394,12 @@ func (x *WatchBegin) GetDigest_2P() string {
 	return ""
 }
 
-// What the play may be shown up to. For one match `sync_ms` never goes back, and every strike before it
-// of every seat that counts (SeatStatus) is in this frame or one before it. A frame without batches
-// only moves `sync_ms`. One who subscribes in the middle first gets everything so far, in one frame or
-// several with `catching_up`.
+// What the play may be shown up to. For one match `sync_ms` never goes back, nor is it ahead of the
+// song's time by the server's clock, and every strike before it of every seat that counts (SeatStatus)
+// is in this frame or one before it. A frame without batches only moves `sync_ms`. One who subscribes
+// in the middle first gets everything so far, in one frame or several with `catching_up`. For one who
+// subscribes again with what they hold, the `sync_ms` of these may be less than what they had been told
+// before: it is what the frames cover by themselves. The client keeps the larger.
 type WatchFrame struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId     uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`

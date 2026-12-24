@@ -1,6 +1,7 @@
 package world
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -311,6 +312,144 @@ func TestChartIsToldWhileLoading(t *testing.T) {
 	}
 }
 
+// What only the players' own games need of one another, however long, is not told to the hall.
+func TestFlippedNotesAreNotToldToTheHall(t *testing.T) {
+	a, table, eve := duet(t)
+	_, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
+	table.phase(duopb.Phase_LOADING)
+	for _, tell := range []func(){table.snapshot, table.start, func() { table.finish("ann", "bob") }} {
+		for _, m := range table.room.Members {
+			m.Flipped = make([]int32, 1000)
+		}
+		tell()
+		a.settle()
+		for _, m := range a.cab(1).message().Room.Members {
+			if len(m.Flipped) != 0 || m.UserId == "" || !m.Connected {
+				t.Fatal(table.room.Phase, m)
+			}
+		}
+	}
+	if members := conn.events[0].GetBegin().GetRoom().GetMembers(); len(members) != 2 {
+		t.Fatal(conn.events[0])
+	}
+}
+
+// 1P leaves while the head of the queue is asked to sit down with them: the cabinet is the head's.
+func TestHostLeavesWhileSomebodyIsAsked(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	ann, bob := us[0], us[1]
+	ann.sit(1, true)
+	a.table(1).join("ann")
+	bob.queue(1)
+	asked := bob.news().offer
+	ann.stand()
+	n := bob.news()
+	if !slices.Contains(n.ended, asked.Id) || n.offer == nil || n.offer.What != pb.Offer_TURN || n.offer.AnswerMs != 20000 {
+		t.Fatal(n.ended, n.offer)
+	}
+	bob.answer(asked, true)
+	a.wantState(1, handover)
+	bob.answer(n.offer, true)
+	a.wantState(1, seated)
+}
+
+// Two are given both seats and the first to come leaves before the other is there: the other keeps
+// theirs. With the real tables, whose ticket it is.
+func TestFirstOfTwoLeavesBeforeTheOtherCame(t *testing.T) {
+	seats := map[string]func(a *arena, ann, bob *guest){
+		"queued as two": func(a *arena, ann, bob *guest) {
+			ann.queue(1, bob.id)
+			bob.say(&pb.ClientMessage{Kind: &pb.ClientMessage_PartyAnswer{PartyAnswer: &pb.PartyAnswer{InviteId: bob.news().invite.Id, Accept: true}}})
+			ann.answer(ann.news().offer, true)
+			bob.answer(bob.news().offer, true)
+			a.sitDown(ann)
+		},
+		"took the second seat": func(a *arena, ann, bob *guest) {
+			ann.sit(1, true)
+			a.sitDown(ann)
+			a.wantState(1, waiting)
+			bob.takeSeat(1)
+		},
+	}
+	for name, seat := range seats {
+		t.Run(name, func(t *testing.T) {
+			a := newArena(t)
+			a.realTables()
+			us := a.enter("ann", "bob", "cat")
+			ann, bob, cat := us[0], us[1], us[2]
+			seat(a, ann, bob)
+			a.wait(3 * time.Second)
+			ann.stand()
+			a.wantState(1, seated)
+			cat.takeSeat(1)
+			cat.told("NOT_OPEN")
+			if left := a.cab(1).deadline.Sub(a.now); left != 7*time.Second {
+				t.Fatal("the time to come is", left)
+			}
+			a.sitDown(bob)
+			a.wantState(1, choosing)
+			if s := a.cab(1).seats; s[0] != nil || s[1] == nil || s[1].p.UserID != "bob" {
+				t.Fatal(s)
+			}
+
+			// Who then does not come gives the cabinet back.
+			bob.stand()
+			a.wantState(1, idle)
+			seat(a, ann, cat)
+			ann.stand()
+			a.wait(10 * time.Second)
+			a.wantState(1, idle)
+			cat.told("SEAT_LOST SEAT_TIMEOUT")
+		})
+	}
+}
+
+// Whoever is left alone has the whole time to pick a song, not what the other left of it.
+func TestWhoIsLeftHasTheWholeTime(t *testing.T) {
+	a, table, _ := duet(t)
+	bob := a.h.byID["bob"]
+	for range 14 {
+		table.phase(duopb.Phase_SETUP)
+		a.wait(10 * time.Second)
+		table.phase(duopb.Phase_SELECT)
+		a.wait(10 * time.Second)
+	}
+	a.wait(19 * time.Second)
+	if a.cab(1).seats[0] == nil {
+		t.Fatal("too early")
+	}
+	a.wait(time.Second)
+	if a.cab(1).seats[0] != nil || bob.cab == nil {
+		t.Fatal(a.cab(1).seats)
+	}
+	a.wait(89 * time.Second)
+	a.wantState(1, choosing)
+	a.wait(time.Second)
+	a.wantState(1, idle)
+}
+
+// Everybody wants another song, and the server drains: no song begins, and the time begins anew.
+func TestResultWhileDraining(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	us[0].sit(1, false)
+	table := a.table(1)
+	table.join("ann")
+	table.start()
+	table.finish("ann")
+	a.drain(true)
+	table.member("ann").Again = true
+	table.snapshot()
+	a.wait(31 * time.Second)
+	a.wantState(1, result)
+	table.member("ann").Again = false
+	table.snapshot()
+	a.drain(false)
+	a.wait(30 * time.Second)
+	a.wantState(1, idle)
+}
+
 /* ---------- the eight rules of the queue ---------- */
 
 // 1. First come, first served; an entry is one player, or two together.
@@ -557,12 +696,105 @@ func TestBlockedAreKeptApart(t *testing.T) {
 	}
 }
 
+// A block counts from when the hall knows of it, also for what was asked or agreed on before.
+func TestBlockedMeanwhile(t *testing.T) {
+	block := func(a *arena, u *guest, whom string) {
+		a.apart[u.id] = []string{whom}
+		u.say(&pb.ClientMessage{Kind: &pb.ClientMessage_BlocksChanged{BlocksChanged: &pb.BlocksChanged{}}})
+	}
+	t.Run("asked to sit down", func(t *testing.T) {
+		a := newArena(t)
+		us := a.enter("ann", "bob")
+		us[0].sit(1, true)
+		a.table(1).join("ann")
+		us[1].queue(1)
+		offer := us[1].news().offer
+		block(a, us[0], "bob")
+		if n := us[1].news(); !slices.Contains(n.ended, offer.Id) || n.offer != nil {
+			t.Fatal(n.ended, n.offer)
+		}
+		us[1].answer(offer, true)
+		if a.cab(1).seats[1] != nil || len(a.cab(1).queue) != 1 {
+			t.Fatal("sat down with who blocked them")
+		}
+	})
+	for _, blocker := range []int{0, 1} {
+		for _, turn := range []bool{false, true} {
+			t.Run(fmt.Sprintf("queued as two, blocked by %d, asked %v", blocker, turn), func(t *testing.T) {
+				a := newArena(t)
+				us := a.enter("ann", "bob", "cat", "dan")
+				ann, bob, cat, dan := us[0], us[1], us[2], us[3]
+				cat.sit(1, false)
+				a.table(1).join("cat")
+				ann.queue(1, "bob")
+				bob.say(&pb.ClientMessage{Kind: &pb.ClientMessage_PartyAnswer{PartyAnswer: &pb.PartyAnswer{InviteId: bob.news().invite.Id, Accept: true}}})
+				dan.queue(1)
+				if turn {
+					cat.stand()
+					bob.answer(bob.news().offer, true)
+				}
+				block(a, us[blocker], us[1-blocker].id)
+				if q := a.cab(1).queue; len(q) != 2 || len(q[0].people) != 1 || q[0].people[0].UserID != "ann" || bob.g.self.entry != nil {
+					t.Fatal("ann keeps the place, alone")
+				}
+				bob.told("PARTY_UNAVAILABLE")
+				if !turn {
+					cat.stand()
+				}
+				ann.answer(ann.news().offer, true)
+				if s := a.cab(1).seats; s[0] == nil || s[0].p.UserID != "ann" || s[1] != nil {
+					t.Fatal(s)
+				}
+			})
+		}
+	}
+	t.Run("invited", func(t *testing.T) {
+		a := newArena(t)
+		us := a.enter("ann", "bob")
+		us[0].queue(1, "bob")
+		id := us[1].news().invite.Id
+		block(a, us[1], "ann")
+		if n := us[1].news(); !slices.Contains(n.ended, id) {
+			t.Fatal(n)
+		}
+		us[0].told("PARTY_UNAVAILABLE")
+	})
+}
+
+// Two are asked about one another once in ten seconds, whoever asks.
+func TestInvitationsInARow(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob", "cat")
+	ann, bob, cat := us[0], us[1], us[2]
+	ann.queue(1, "bob")
+	if bob.news().invite == nil {
+		t.Fatal("not asked")
+	}
+	for range 5 {
+		ann.queue(1, "bob")
+		bob.queue(2, "ann")
+	}
+	if bob.news().invite != nil || ann.news().invite != nil || len(a.h.invites) != 1 {
+		t.Fatal("asked again at once")
+	}
+	ann.queue(1, "cat")
+	if cat.news().invite == nil {
+		t.Fatal("another may be asked")
+	}
+	a.wait(10 * time.Second)
+	bob.queue(2, "ann")
+	if ann.news().invite == nil {
+		t.Fatal("not asked later")
+	}
+}
+
 func TestInvitationsEnd(t *testing.T) {
 	a := newArena(t)
 	us := a.enter("ann", "bob")
 	ann, bob := us[0], us[1]
 	ask := func() uint64 {
 		t.Helper()
+		a.wait(10 * time.Second)
 		ann.queue(1, "bob")
 		n := bob.news()
 		if n.invite == nil {

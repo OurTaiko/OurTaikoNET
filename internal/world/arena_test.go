@@ -46,6 +46,9 @@ type arena struct {
 	ids   int
 
 	settling bool
+	// manager is that of realTables, and later what it asks of the site, which settle answers.
+	manager *duo.Manager
+	later   []func()
 }
 
 func newArena(t *testing.T, change ...func(*Settings)) *arena {
@@ -76,7 +79,15 @@ func (a *arena) settle() {
 	}
 	a.settling = true
 	defer func() { a.settling = false }()
-	for a.h.loop.step() {
+	for {
+		for a.h.loop.step() {
+		}
+		if len(a.later) == 0 {
+			return
+		}
+		answer := a.later[0]
+		a.later = a.later[1:]
+		answer()
 	}
 }
 
@@ -117,6 +128,72 @@ func (a *arena) table(id int) *fakeTable {
 		a.t.Fatalf("cabinet %d has no table", id)
 	}
 	return t
+}
+
+// drain is Hall.Drain, which waits for the loop, which a test runs itself.
+func (a *arena) drain(on bool) { a.meanwhile(func() { a.h.Drain(on) }) }
+
+// meanwhile runs f, which waits for the loop.
+func (a *arena) meanwhile(f func()) {
+	done := make(chan struct{})
+	go func() { f(); close(done) }()
+	for {
+		select {
+		case <-done:
+			return
+		default:
+			a.settle()
+		}
+	}
+}
+
+/* ---------- the real tables, on the arena's clock ---------- */
+
+// realTables has the hall, in which nobody is yet, play at the tables of internal/duo.
+func (a *arena) realTables() {
+	deps := a.h.deps
+	a.manager = duo.NewManager(duo.Deps{
+		Catalog: oneSong{}, Timings: DefaultTables, Now: deps.Now, AfterFunc: a.AfterFunc,
+		Go: func(f func()) { a.later = append(a.later, f) }, Logf: func(string, ...any) {},
+	})
+	deps.Tables = cabinetTables{a.manager}
+	a.h = NewHall(Arcade, deps)
+}
+
+// seatConn is a Seat stream that keeps what it was told last.
+type seatConn struct {
+	room   *duopb.Room
+	token  string
+	start  *duopb.StartPlay
+	closed string
+}
+
+func (c *seatConn) Send(m *duopb.ServerMessage) {
+	switch k := m.Kind.(type) {
+	case *duopb.ServerMessage_Room:
+		c.room = k.Room
+	case *duopb.ServerMessage_Welcome:
+		c.token = k.Welcome.ResumeToken
+	case *duopb.ServerMessage_StartPlay:
+		c.start = k.StartPlay
+	}
+}
+func (c *seatConn) Replay(duo.Recording, uint32) {}
+func (c *seatConn) Close(code, _ string)         { c.closed = code }
+
+// sitDown is a player's Seat stream coming with the last ticket they got.
+func (a *arena) sitDown(u *guest) *seatConn {
+	a.t.Helper()
+	ticket := u.news().ticket
+	if ticket == nil {
+		a.t.Fatalf("%s has no ticket", u.id)
+	}
+	c := &seatConn{}
+	if _, err := a.manager.Sit(player(u.id), &duopb.Join{Protocol: duo.Protocol, Rules: 1, Target: &duopb.Join_SeatTicket{SeatTicket: ticket.Ticket}}, c); err != nil {
+		a.t.Fatalf("%s could not sit down: %v", u.id, err)
+	}
+	a.settle()
+	return c
 }
 
 /* ---------- players ---------- */

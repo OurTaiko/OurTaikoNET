@@ -1,6 +1,8 @@
 package world
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -248,8 +250,55 @@ func TestEmotes(t *testing.T) {
 	for _, id := range []uint32{1, 6, 7, 0} {
 		us[0].say(&pb.ClientMessage{Kind: &pb.ClientMessage_Emote{Emote: &pb.Emote{Id: id}}})
 	}
-	if n := us[1].news(); len(n.emotes) != 2 || n.emotes[1].Id != 6 || n.emotes[0].UserId != "ann" {
+	if n := us[1].news(); len(n.emotes) != 1 || n.emotes[0].Id != 1 || n.emotes[0].UserId != "ann" {
+		t.Fatal("more than one a second", n.emotes)
+	}
+	a.wait(time.Second)
+	us[0].say(&pb.ClientMessage{Kind: &pb.ClientMessage_Emote{Emote: &pb.Emote{Id: 7}}})
+	us[0].say(&pb.ClientMessage{Kind: &pb.ClientMessage_Emote{Emote: &pb.Emote{Id: 6}}})
+	if n := us[1].news(); len(n.emotes) != 1 || n.emotes[0].Id != 6 {
 		t.Fatal(n.emotes)
+	}
+}
+
+// The site is asked about a player one question at a time, and once more when their blocks changed
+// meanwhile: an older answer never comes after a newer one.
+func TestBlocksAreReadInOrder(t *testing.T) {
+	a := newArena(t)
+	var asked []func()
+	a.h.deps.Go = func(f func()) { asked = append(asked, f) }
+	ann := a.enter("ann")[0]
+	for range 5 {
+		ann.say(&pb.ClientMessage{Kind: &pb.ClientMessage_BlocksChanged{BlocksChanged: &pb.BlocksChanged{}}})
+	}
+	if len(asked) != 1 {
+		t.Fatal(len(asked), "questions at once")
+	}
+	asked[0]()
+	a.settle()
+	if len(asked) != 2 {
+		t.Fatal(len(asked)-1, "questions after the change")
+	}
+	a.apart["ann"] = []string{"bob"}
+	asked[1]()
+	a.settle()
+	if !ann.g.self.apart["bob"] || len(asked) != 2 {
+		t.Fatal(ann.g.self.apart, len(asked))
+	}
+	// One that fails does not stop the next.
+	fails := a.h.deps.Apart
+	a.h.deps.Apart = func(context.Context, string) ([]string, error) { return nil, errors.New("no site") }
+	change := &pb.ClientMessage{Kind: &pb.ClientMessage_BlocksChanged{BlocksChanged: &pb.BlocksChanged{}}}
+	ann.say(change)
+	asked[2]()
+	a.settle()
+	a.h.deps.Apart = fails
+	a.apart["ann"] = nil
+	ann.say(change)
+	asked[3]()
+	a.settle()
+	if ann.g.self.apart["bob"] {
+		t.Fatal("not read again")
 	}
 }
 
@@ -293,20 +342,7 @@ func TestDraining(t *testing.T) {
 	table.join("ann")
 	table.start()
 	bob.queue(1)
-	drain := func(on bool) {
-		// Drain waits for the loop, which a test runs itself.
-		done := make(chan struct{})
-		go func() { a.h.Drain(on); close(done) }()
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				a.settle()
-			}
-		}
-	}
-	drain(true)
+	a.drain(true)
 	cat.told("DRAINING")
 	cat.sit(2, false)
 	cat.queue(1)
@@ -325,7 +361,7 @@ func TestDraining(t *testing.T) {
 	if bob.news().offer != nil {
 		t.Fatal("asked while draining")
 	}
-	drain(false)
+	a.drain(false)
 	bob.answer(bob.news().offer, true)
 	a.wantState(1, seated)
 }

@@ -70,7 +70,7 @@ func (u *guest) watch(subscribe *pb.Subscribe) (*watcher, *fakeWatch) {
 	var w *watcher
 	u.a.h.loop.post(func() {
 		p := u.a.h.byID[u.id]
-		w = &watcher{h: u.a.h, p: p, conn: conn}
+		w = newWatcher(p, conn)
 		p.watch = w
 	})
 	u.a.settle()
@@ -201,6 +201,7 @@ func TestSeatThatStallsAndComesBack(t *testing.T) {
 	if len(v.batches[1]) != 1 {
 		t.Fatal("late batches came one by one")
 	}
+	at(start + 2200)
 	table.batch(0, 2100)
 	table.batch(1, 2200, 2050)
 	v.seeAll(t, conn, nil)
@@ -297,10 +298,109 @@ func TestWatchingAgainAfterTheEnd(t *testing.T) {
 	}
 }
 
+// Saying again what one watches costs the watcher a few bytes and must not cost the server the play
+// each time.
+func TestSubscribingAgainAndAgain(t *testing.T) {
+	a, table, eve := duet(t)
+	w, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
+	table.start()
+	for ms := 100; ms <= 2000; ms += 100 {
+		a.wait(millisecond(100))
+		table.batch(0, float64(ms))
+		table.batch(1, float64(ms))
+	}
+	begun := func() (n int) {
+		for _, e := range conn.events {
+			if e.GetBegin() != nil {
+				n++
+			}
+		}
+		return n
+	}
+	subscribe := func(s *pb.Subscribe) {
+		w.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Subscribe{Subscribe: s}})
+		a.settle()
+	}
+	for range 20 {
+		subscribe(&pb.Subscribe{CabinetId: 1})
+	}
+	if begun() != 1 {
+		t.Fatal("the play was sent", begun(), "times")
+	}
+	// With what one holds, or after an Unsubscribe, it is sent: at once, but not without end.
+	for i := range 50 {
+		if i%2 == 0 {
+			w.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Unsubscribe{Unsubscribe: &pb.Unsubscribe{CabinetId: 1}}})
+			subscribe(&pb.Subscribe{CabinetId: 1})
+		} else {
+			subscribe(&pb.Subscribe{CabinetId: 1, MatchId: "match-1", Have: []uint32{1, 1}})
+		}
+		if i == 0 && begun() != 2 {
+			t.Fatal("not sent at once")
+		}
+	}
+	if n := begun(); n > 10 {
+		t.Fatal("the play was sent", n, "times")
+	}
+	// The last is answered, and nothing of the play is missing in what comes from then on.
+	before := begun()
+	table.batch(0, 2100)
+	a.wait(5 * time.Second)
+	table.batch(0, 7000, 6950)
+	if begun() != before+1 {
+		t.Fatal("the last one was sent", begun()-before, "times")
+	}
+	have := [2]uint32{1, 1}
+	i := slices.IndexFunc(conn.events, func(e *pb.WatchEvent) bool { return e.GetBegin() != nil })
+	for j, e := range conn.events {
+		if e.GetBegin() != nil {
+			i = j
+		}
+	}
+	for _, e := range conn.events[i:] {
+		for _, b := range e.GetFrame().GetBatches() {
+			if have[b.Seat-1]++; have[b.Seat-1] != b.Batch.Batch {
+				t.Fatal("batch", b.Batch.Batch, "of", b.Seat, "after", have[b.Seat-1]-1)
+			}
+		}
+	}
+	if have != [2]uint32{22, 20} || a.cab(1).message().Watchers != 1 {
+		t.Fatal(have)
+	}
+}
+
+// What a player says of a time that has not come is taken for as far as the song is.
+func TestNobodyIsAheadOfTheSong(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "eve")
+	us[0].sit(1, false)
+	table := a.table(1)
+	table.join("ann")
+	_, conn := us[1].watch(&pb.Subscribe{CabinetId: 1})
+	table.start()
+	v := newView()
+	a.wait(time.Second)
+	table.batch(0, 80_000_000, 900)
+	v.seeAll(t, conn, nil)
+	if v.sync != 1000 || len(v.batches[0]) != 1 {
+		t.Fatal(v.sync)
+	}
+	a.wait(time.Second)
+	m := table.member("ann")
+	m.Finished = true
+	table.observer.Finished("match-1", 0, &duopb.FinishPlay{MatchId: "match-1", LastBatch: 1, FinalMs: 86_000_000, Stats: &duopb.PlayStats{}})
+	a.settle()
+	v.seeAll(t, conn, nil)
+	if v.sync != 2000 || !v.ended {
+		t.Fatal(v.sync, v.ended)
+	}
+}
+
 func TestPlayThatIsLeft(t *testing.T) {
 	a, table, eve := duet(t)
 	_, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
 	table.start()
+	a.wait(500 * time.Millisecond)
 	table.batch(0, 500)
 	table.batch(1, 400)
 	table.Remove("bob", "", "")

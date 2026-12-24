@@ -58,8 +58,9 @@ type cabinet struct {
 // seat is a place at a cabinet that was given to somebody.
 type seat struct {
 	p *person
-	// joined: their Seat stream has come. Until then timer runs.
+	// joined: their Seat stream has come. Until then timer runs, to the time `until`.
 	joined bool
+	until  time.Time
 	timer  *timer
 }
 
@@ -107,18 +108,26 @@ func (c *cabinet) message() *pb.Cabinet {
 	return m
 }
 
-// forTheHall is a room as everybody is told of it. The chart's description, by far the largest part of
-// it, is there while the song is loaded, for who is going to watch; the play itself comes with it
-// (WatchBegin).
+// forTheHall is a room as everybody is told of it: without the notes ランダム flipped, however many a
+// player's game says they are, and with the chart's description, by far the largest part of what is
+// left, only while the song is loaded, for who is going to watch. A play itself comes with both
+// (WatchBegin). What else a player sends of it (Member.setup) is of a bounded size.
 func forTheHall(r *duopb.Room) *duopb.Room {
-	if r.GetSong() == nil || r.Phase == duopb.Phase_LOADING || r.Phase == duopb.Phase_STARTING {
-		return r
+	told := &duopb.Room{
+		Code: r.Code, Phase: r.Phase, Round: r.Round, DeadlineMs: r.DeadlineMs, ServerTimeMs: r.ServerTimeMs, Chooser: r.Chooser,
+		Song: r.Song, MatchId: r.MatchId, Completed: r.Completed,
 	}
-	return &duopb.Room{
-		Code: r.Code, Phase: r.Phase, Round: r.Round, DeadlineMs: r.DeadlineMs, ServerTimeMs: r.ServerTimeMs, Chooser: r.Chooser, Members: r.Members,
-		Song:    &duopb.Song{Source: r.Song.Source, ChartId: r.Song.ChartId, Title: r.Song.Title, Subtitle: r.Song.Subtitle},
-		MatchId: r.MatchId, Completed: r.Completed,
+	if s := r.Song; s != nil && r.Phase != duopb.Phase_LOADING && r.Phase != duopb.Phase_STARTING {
+		told.Song = &duopb.Song{Source: s.Source, ChartId: s.ChartId, Title: s.Title, Subtitle: s.Subtitle}
 	}
+	for _, m := range r.Members {
+		told.Members = append(told.Members, &duopb.Member{
+			Seat: m.Seat, UserId: m.UserId, Nickname: m.Nickname, AvatarUrl: m.AvatarUrl, Connected: m.Connected,
+			Setup: m.Setup, Ready: m.Ready, Prepared: m.Prepared, Loaded: m.Loaded,
+			Finished: m.Finished, LeftPlay: m.LeftPlay, Again: m.Again,
+		})
+	}
+	return told
 }
 
 /* ---------- states ---------- */
@@ -155,8 +164,7 @@ func (c *cabinet) consider() {
 	} else if c.queued.IsZero() {
 		c.queued = h.now()
 	}
-	waiting := c.state == pb.CabinetState_WAITING_2P && c.seats[1] == nil
-	if c.offer != nil && (h.draining || c.table != nil && !waiting || len(c.queue) == 0 || c.offer.entry != c.queue[0]) {
+	if c.offer != nil && !c.offer.stands() {
 		c.offer.end()
 	}
 	switch {
@@ -179,7 +187,7 @@ func (c *cabinet) consider() {
 			}
 		}
 		c.until(deadline)
-		if waiting && c.offer == nil && len(c.queue) > 0 && !h.draining {
+		if c.seats[1] == nil && c.offer == nil && len(c.queue) > 0 && !h.draining {
 			head, host := c.queue[0], c.seats[0].p
 			if len(head.people) == 1 && !head.declined && head.people[0].rules == c.rules && !keptApart(head.people[0], host) {
 				c.ask(pb.Offer_SECOND_SEAT, host)
@@ -197,7 +205,6 @@ func (c *cabinet) consider() {
 
 // expired ends a state whose time is over.
 func (c *cabinet) expired() {
-	const idle = "Nothing happened in time"
 	room := c.room
 	switch c.state {
 	case pb.CabinetState_WAITING_2P:
@@ -206,14 +213,11 @@ func (c *cabinet) expired() {
 			c.table.Begin()
 		}
 	case pb.CabinetState_CHOOSING:
-		late := 0
-		for _, m := range room.Members {
-			if room.Phase == duopb.Phase_SELECT && m.Seat == room.Chooser || room.Phase == duopb.Phase_SETUP && !m.Ready {
-				c.unseat(int(m.Seat)-1, "IDLE", idle, true)
-				late++
-			}
-		}
-		if late == 0 {
+		// Whoever stays has all the time again.
+		c.chooseBy = time.Time{}
+		if !c.unseatIdle(func(m *duopb.Member) bool {
+			return room.Phase == duopb.Phase_SELECT && m.Seat == room.Chooser || room.Phase == duopb.Phase_SETUP && !m.Ready
+		}) {
 			// Everybody is ready, and one of them has lost the connection or the server drains.
 			c.until(c.h.now().Add(c.h.set().Setup))
 		}
@@ -222,12 +226,23 @@ func (c *cabinet) expired() {
 			c.clear(errTurnOver.Code, errTurnOver.Message, false)
 			return
 		}
-		for _, m := range room.Members {
-			if !m.Again {
-				c.unseat(int(m.Seat)-1, "IDLE", idle, true)
-			}
+		if !c.unseatIdle(func(m *duopb.Member) bool { return !m.Again }) {
+			// Everybody wants another song, and one of them has lost the connection or the server drains.
+			c.until(c.h.now().Add(c.h.set().Result))
 		}
 	}
+}
+
+// unseatIdle takes the seats of the players a state has waited for in vain, and says whether there were
+// any. The room may still show one who has left.
+func (c *cabinet) unseatIdle(waited func(*duopb.Member) bool) (found bool) {
+	for _, m := range c.room.Members {
+		if i := int(m.Seat) - 1; waited(m) && c.seats[i] != nil {
+			c.unseat(i, "IDLE", "Nothing happened in time", true)
+			found = true
+		}
+	}
+	return found
 }
 
 var errTurnOver = refuse("TURN_OVER", "Others wait, and the songs of this turn are played")
@@ -274,53 +289,54 @@ func (h *Hall) takeSeat(p *person, id uint32) *multiplay.Error {
 	if err == nil {
 		err = h.maySit(p)
 	}
-	notOpen := refuse("NOT_OPEN", "Nobody waits for a second player here")
 	switch {
 	case err != nil:
 		return err
 	case c.state != pb.CabinetState_WAITING_2P || c.seats[1] != nil:
-		return notOpen
+		return errNotOpen
 	case len(c.queue) > 0 && !slices.Equal(c.queue[0].people, []*person{p}):
 		return refuse("QUEUE_FIRST", "Others wait for this cabinet")
 	case p.rules != c.rules:
 		return errRulesMismatch
-	case keptApart(p, c.seats[0].p):
-		return errBlocked
-	case !c.give(1, p):
-		return notOpen
 	}
-	return nil
+	return c.give(1, p)
 }
+
+var errNotOpen = refuse("NOT_OPEN", "Nobody waits for a second player here")
 
 func (c *cabinet) ticket(seat int, ticket string) *pb.ServerMessage {
 	return &pb.ServerMessage{Kind: &pb.ServerMessage_SeatTicket{SeatTicket: &pb.SeatTicket{CabinetId: c.id(), Seat: pbSeat(seat), Ticket: ticket, Open: c.open}}}
 }
 
 // give seats a player: they leave every queue, stand at the drum, and get the ticket their Seat
-// stream comes with. False: the table has begun without them.
-func (c *cabinet) give(i int, p *person) bool {
+// stream comes with. 2P is refused to who is to be kept apart from 1P, and once the table has begun
+// without them.
+func (c *cabinet) give(i int, p *person) *multiplay.Error {
 	h := c.h
+	if host := c.seats[0]; host != nil && keptApart(p, host.p) {
+		return errBlocked
+	}
 	if c.table == nil {
 		c.rules, c.listener = p.rules, &listener{c}
 		c.table = h.deps.Tables.Open(c.rules, c.listener)
 	}
 	ticket := c.table.Invite(p.UserID, i)
 	if ticket == "" && c.seats[0] != nil {
-		return false
+		return errNotOpen
 	}
-	s := &seat{p: p}
+	s := &seat{p: p, until: h.now().Add(h.set().Join)}
 	c.seats[i], p.cab, p.seat = s, c, i
 	s.timer = h.after(h.set().Join, func() { c.unseat(i, "SEAT_TIMEOUT", "The seat was not taken in time", true) })
 	if c.state != pb.CabinetState_WAITING_2P {
 		c.enter(pb.CabinetState_SEATED)
-		c.deadline = h.now().Add(h.set().Join)
+		c.deadline = s.until
 	}
 	h.put(p, h.plan.seat(c.index, i))
 	p.tell(c.ticket(i, ticket))
 	h.endInvitesOf(p, refuse("PARTY_UNAVAILABLE", "The other player sat down at a cabinet"))
 	h.dequeue(p)
 	c.consider()
-	return true
+	return nil
 }
 
 // release takes a seat back; the player stands beside the cabinet.
@@ -349,6 +365,12 @@ func (c *cabinet) unseat(i int, code, message string, lost bool) {
 	if c.seats == [2]*seat{} {
 		c.vacate(code, message)
 		return
+	}
+	if i == 0 && c.state == pb.CabinetState_WAITING_2P {
+		// The second player has the seat and has not come yet. They begin alone when they do.
+		c.open = false
+		c.enter(pb.CabinetState_SEATED)
+		c.deadline = c.seats[1].until
 	}
 	c.settle()
 	c.consider()

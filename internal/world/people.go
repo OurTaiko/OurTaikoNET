@@ -42,6 +42,10 @@ type person struct {
 	watch *watcher
 	// apart are the accounts to keep apart from this one.
 	apart map[string]bool
+	// asking: the site is asked for them. askAgain: they have changed since.
+	asking, askAgain bool
+	// emotedAt is when the player last made a gesture.
+	emotedAt time.Time
 	// changed: the player is in Hall.changed.
 	changed bool
 }
@@ -147,7 +151,8 @@ func (g *Guest) handle(message *pb.ClientMessage) {
 	var err *multiplay.Error
 	switch m := message.GetKind().(type) {
 	case *pb.ClientMessage_Emote:
-		if id := m.Emote.GetId(); id >= 1 && id <= emotes {
+		if id := m.Emote.GetId(); id >= 1 && id <= emotes && h.now().Sub(p.emotedAt) >= emoteAgain {
+			p.emotedAt = h.now()
 			h.tellAll(&pb.ServerMessage{Kind: &pb.ServerMessage_Emote{Emote: &pb.EmoteShown{UserId: p.UserID, Id: id}}}, nil)
 		}
 	case *pb.ClientMessage_Sit:
@@ -315,21 +320,37 @@ func (h *Hall) gone(p *person, code, message string) {
 	}
 }
 
-// readApart asks the site whom to keep apart from a player. While it is not known, or the site does
-// not answer, what was known before stands.
+// readApart asks the site whom to keep apart from a player, one question at a time: what changes
+// before the answer is here is asked for after it, so that the last answer is the newest. While it is
+// not known, or the site does not answer, what was known before stands.
 func (h *Hall) readApart(p *person) {
+	if p.asking {
+		p.askAgain = true
+		return
+	}
+	p.asking = true
 	h.deps.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), siteTimeout)
 		defer cancel()
 		ids, err := h.deps.Apart(ctx, p.UserID)
 		if err != nil {
 			h.deps.Logf("world: whom to keep apart from a player: %v", err)
-			return
 		}
 		h.post(func() {
-			p.apart = make(map[string]bool, len(ids))
-			for _, id := range ids {
-				p.apart[id] = true
+			p.asking = false
+			if h.byID[p.UserID] != p {
+				return
+			}
+			if err == nil {
+				p.apart = make(map[string]bool, len(ids))
+				for _, id := range ids {
+					p.apart[id] = true
+				}
+				h.partKept(p)
+			}
+			if p.askAgain {
+				p.askAgain = false
+				h.readApart(p)
 			}
 		})
 	})
