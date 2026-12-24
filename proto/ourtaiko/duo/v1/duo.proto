@@ -107,6 +107,11 @@ message Join {
     string room_code = 3;
     // Back to the room after a lost connection.
     Resume resume = 4;
+    // World mode's Seat stream only (ourtaiko.world.v1): the seat at a cabinet that World.Connect gave the
+    // ticket for. A cabinet's room may have one seat: `members` has one, nobody's `inputs` come and there
+    // is no `partner_finish`; `loaded` needs that seat's digest alone. The service Duo refuses it
+    // (PROTOCOL_ERROR).
+    string seat_ticket = 7;
   }
   // Protocol version the client speaks (currently 1).
   int32 protocol = 5;
