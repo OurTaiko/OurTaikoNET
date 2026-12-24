@@ -1815,9 +1815,12 @@ type Player struct {
 	// The connection is lost and the place is kept.
 	Away bool `protobuf:"varint,8,opt,name=away,proto3" json:"away,omitempty"`
 	// The cabinet they sit at, 0 for none, and the seat.
-	CabinetId     uint32     `protobuf:"varint,9,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`
-	Seat          duopb.Seat `protobuf:"varint,10,opt,name=seat,proto3,enum=ourtaiko.duo.v1.Seat" json:"seat,omitempty"`
-	Rules         int32      `protobuf:"varint,11,opt,name=rules,proto3" json:"rules,omitempty"`
+	CabinetId uint32     `protobuf:"varint,9,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`
+	Seat      duopb.Seat `protobuf:"varint,10,opt,name=seat,proto3,enum=ourtaiko.duo.v1.Seat" json:"seat,omitempty"`
+	Rules     int32      `protobuf:"varint,11,opt,name=rules,proto3" json:"rules,omitempty"`
+	// What Position calls them: given as they come into the hall, the same for as long as they are in it
+	// (a lost connection too), and nobody else's afterwards.
+	Number        uint32 `protobuf:"varint,12,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1925,6 +1928,13 @@ func (x *Player) GetSeat() duopb.Seat {
 func (x *Player) GetRules() int32 {
 	if x != nil {
 		return x.Rules
+	}
+	return 0
+}
+
+func (x *Player) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
 	}
 	return 0
 }
@@ -2037,12 +2047,14 @@ func (x *Positions) GetServerMs() float64 {
 }
 
 type Position struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	X             float32                `protobuf:"fixed32,2,opt,name=x,proto3" json:"x,omitempty"`
-	Z             float32                `protobuf:"fixed32,3,opt,name=z,proto3" json:"z,omitempty"`
-	Yaw           float32                `protobuf:"fixed32,4,opt,name=yaw,proto3" json:"yaw,omitempty"`
-	Gait          Gait                   `protobuf:"varint,5,opt,name=gait,proto3,enum=ourtaiko.world.v1.Gait" json:"gait,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Player.number. `welcome` or a `roster` that has it was always sent before. A number the client does
+	// not know is of somebody who has just left: ignore it.
+	Player        uint32  `protobuf:"varint,1,opt,name=player,proto3" json:"player,omitempty"`
+	X             float32 `protobuf:"fixed32,2,opt,name=x,proto3" json:"x,omitempty"`
+	Z             float32 `protobuf:"fixed32,3,opt,name=z,proto3" json:"z,omitempty"`
+	Yaw           float32 `protobuf:"fixed32,4,opt,name=yaw,proto3" json:"yaw,omitempty"`
+	Gait          Gait    `protobuf:"varint,5,opt,name=gait,proto3,enum=ourtaiko.world.v1.Gait" json:"gait,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2077,11 +2089,11 @@ func (*Position) Descriptor() ([]byte, []int) {
 	return file_ourtaiko_world_v1_world_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *Position) GetUserId() string {
+func (x *Position) GetPlayer() uint32 {
 	if x != nil {
-		return x.UserId
+		return x.Player
 	}
-	return ""
+	return 0
 }
 
 func (x *Position) GetX() float32 {
@@ -3809,7 +3821,7 @@ const file_ourtaiko_world_v1_world_proto_rawDesc = "" +
 	"\fqueue_length\x18\t \x01(\rR\vqueueLength\x12$\n" +
 	"\x0ewatch_delay_ms\x18\n" +
 	" \x01(\rR\fwatchDelayMs\x12%\n" +
-	"\x0ewatch_cabinets\x18\v \x01(\rR\rwatchCabinets\"\xab\x02\n" +
+	"\x0ewatch_cabinets\x18\v \x01(\rR\rwatchCabinets\"\xc3\x02\n" +
 	"\x06Player\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
 	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x1d\n" +
@@ -3824,15 +3836,16 @@ const file_ourtaiko_world_v1_world_proto_rawDesc = "" +
 	"cabinet_id\x18\t \x01(\rR\tcabinetId\x12)\n" +
 	"\x04seat\x18\n" +
 	" \x01(\x0e2\x15.ourtaiko.duo.v1.SeatR\x04seat\x12\x14\n" +
-	"\x05rules\x18\v \x01(\x05R\x05rules\"Q\n" +
+	"\x05rules\x18\v \x01(\x05R\x05rules\x12\x16\n" +
+	"\x06number\x18\f \x01(\rR\x06number\"Q\n" +
 	"\x06Roster\x123\n" +
 	"\achanged\x18\x01 \x03(\v2\x19.ourtaiko.world.v1.PlayerR\achanged\x12\x12\n" +
 	"\x04left\x18\x02 \x03(\tR\x04left\"[\n" +
 	"\tPositions\x121\n" +
 	"\x05moved\x18\x01 \x03(\v2\x1b.ourtaiko.world.v1.PositionR\x05moved\x12\x1b\n" +
-	"\tserver_ms\x18\x02 \x01(\x01R\bserverMs\"~\n" +
-	"\bPosition\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\f\n" +
+	"\tserver_ms\x18\x02 \x01(\x01R\bserverMs\"}\n" +
+	"\bPosition\x12\x16\n" +
+	"\x06player\x18\x01 \x01(\rR\x06player\x12\f\n" +
 	"\x01x\x18\x02 \x01(\x02R\x01x\x12\f\n" +
 	"\x01z\x18\x03 \x01(\x02R\x01z\x12\x10\n" +
 	"\x03yaw\x18\x04 \x01(\x02R\x03yaw\x12+\n" +

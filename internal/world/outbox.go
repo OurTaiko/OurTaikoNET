@@ -191,7 +191,7 @@ func (o *outbox[M]) write(send func(M) error) error {
 /* ---------- the two kinds of stream ---------- */
 
 // hallConn is a Connect stream's outbox. Positions do not stand in the queue: they are only worth
-// their newest.
+// their newest. They go once the queue is empty, so that whoever they are of was told of before.
 type hallConn struct {
 	*outbox[*pb.ServerMessage]
 	moved    []*pb.Position
@@ -219,7 +219,7 @@ func (c *hallConn) Send(m *pb.ServerMessage) {
 	if roster := m.GetRoster(); roster != nil {
 		// Where these are is said in the roster, and later than the positions that wait.
 		c.moved = slices.DeleteFunc(slices.Clone(c.moved), func(p *pb.Position) bool {
-			return slices.ContainsFunc(roster.Changed, func(q *pb.Player) bool { return q.UserId == p.UserId }) || slices.Contains(roster.Left, p.UserId)
+			return slices.ContainsFunc(roster.Changed, func(q *pb.Player) bool { return q.Number == p.Player })
 		})
 	}
 	c.put(parcel[*pb.ServerMessage]{message: m, cost: messageOverhead + proto.Size(m)})
@@ -236,7 +236,7 @@ func (c *hallConn) Moved(positions []*pb.Position, serverMs float64) {
 	}
 	if len(c.moved) > 0 {
 		old := slices.DeleteFunc(slices.Clone(c.moved), func(p *pb.Position) bool {
-			return slices.ContainsFunc(positions, func(q *pb.Position) bool { return q.UserId == p.UserId })
+			return slices.ContainsFunc(positions, func(q *pb.Position) bool { return q.Player == p.Player })
 		})
 		positions = append(old, positions...)
 	}

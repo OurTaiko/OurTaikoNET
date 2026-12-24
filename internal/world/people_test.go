@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -147,7 +148,7 @@ func TestMoving(t *testing.T) {
 	if n := bob.conn.frames; n < 9 || n > 12 {
 		t.Fatal(n, "frames in a second")
 	}
-	if p := bob.conn.moved[len(bob.conn.moved)-1]; p.UserId != "ann" || p.Gait != pb.Gait_RUNNING || p.Z != float32(-3.8) {
+	if p := bob.conn.moved[len(bob.conn.moved)-1]; p.Player != ann.g.self.number || p.Gait != pb.Gait_RUNNING || p.Z != float32(-3.8) {
 		t.Fatal(p)
 	}
 	if len(ann.conn.moved) != 0 {
@@ -179,6 +180,66 @@ func TestMoving(t *testing.T) {
 	ann.move(0, 0)
 	a.wait(time.Second)
 	at(-1.3-0.483, 4.594)
+}
+
+// However slowly a player reads, whoever a position is of was told of before, by the number the
+// position has, and a number is nobody else's afterwards.
+func TestRosterComesBeforePositions(t *testing.T) {
+	a := newArena(t)
+	r := rand.New(rand.NewPCG(1, 2))
+	conn := newHallConn(a.ClockMs)
+	reader := a.h.Guest(player("reader"), conn)
+	reader.Handle(&pb.ClientMessage{Kind: &pb.ClientMessage_Enter{Enter: &pb.Enter{Protocol: Protocol, Rules: 1}}})
+	a.settle()
+	known, moved := map[uint32]string{}, 0
+	learn := func(players []*pb.Player) {
+		for _, p := range players {
+			if who, ok := known[p.Number]; p.Number == 0 || ok && who != p.UserId {
+				t.Fatalf("%s has the number %d, which was %s's", p.UserId, p.Number, who)
+			}
+			known[p.Number] = p.UserId
+		}
+	}
+	guests := make([]*guest, 5)
+	for range 2000 {
+		i := r.IntN(len(guests))
+		id := string(rune('a' + i))
+		switch g := guests[i]; {
+		case g == nil:
+			guests[i] = a.connect(id, &pb.Enter{})
+		case r.IntN(10) == 0:
+			g.say(&pb.ClientMessage{Kind: &pb.ClientMessage_Leave{Leave: &pb.Leave{}}})
+			guests[i] = nil
+		case r.IntN(10) == 0:
+			number, token := g.g.self.number, g.g.self.token
+			g.drop()
+			guests[i] = a.connect(id, &pb.Enter{ResumeToken: token})
+			if guests[i].g.self.number != number {
+				t.Fatal("another number after a lost connection")
+			}
+		default:
+			at := g.g.self.at
+			g.move(at.X+r.Float64()*0.1-0.05, at.Z)
+		}
+		a.wait(time.Duration(r.IntN(60)) * time.Millisecond)
+		// One message now and then, or all that waits.
+		for n := []int{0, 0, 1, 100}[r.IntN(4)]; n > 0; n-- {
+			m, ok := conn.take()
+			if !ok {
+				break
+			}
+			learn(m.GetWelcome().GetPlayers())
+			learn(m.GetRoster().GetChanged())
+			for _, p := range m.GetPositions().GetMoved() {
+				if moved++; known[p.Player] == "" {
+					t.Fatal("a position of nobody known: ", p)
+				}
+			}
+		}
+	}
+	if moved < 100 || len(known) < 20 {
+		t.Fatal(moved, len(known))
+	}
 }
 
 func TestEmotes(t *testing.T) {
@@ -320,10 +381,10 @@ func TestOutbox(t *testing.T) {
 		m, _ := c.take()
 		return m
 	}
-	pos := func(id string, x float32) *pb.Position { return &pb.Position{UserId: id, X: x} }
-	c.Moved([]*pb.Position{pos("a", 1), pos("b", 1), pos("d", 1)}, 1)
-	c.Moved([]*pb.Position{pos("a", 2), pos("c", 2)}, 2)
-	c.Send(&pb.ServerMessage{Kind: &pb.ServerMessage_Roster{Roster: &pb.Roster{Changed: []*pb.Player{{UserId: "c"}}, Left: []string{"d"}}}})
+	pos := func(player uint32, x float32) *pb.Position { return &pb.Position{Player: player, X: x} }
+	c.Moved([]*pb.Position{pos(1, 1), pos(2, 1), pos(3, 1)}, 1)
+	c.Moved([]*pb.Position{pos(1, 2), pos(3, 2)}, 2)
+	c.Send(&pb.ServerMessage{Kind: &pb.ServerMessage_Roster{Roster: &pb.Roster{Changed: []*pb.Player{{UserId: "c", Number: 3}}}}})
 	c.Send(notice("ONE", ""))
 	c.answer(7)
 	if m := take().GetClock(); m.GetId() != 7 || m.ServerMs != 42 {
@@ -332,11 +393,11 @@ func TestOutbox(t *testing.T) {
 	if take().GetRoster() == nil || take().GetNotice() == nil {
 		t.Fatal("the queue comes next")
 	}
-	got := map[string]float32{}
+	got := map[uint32]float32{}
 	for _, p := range take().GetPositions().Moved {
-		got[p.UserId] = p.X
+		got[p.Player] = p.X
 	}
-	if fmt.Sprint(got) != "map[a:2 b:1]" {
+	if fmt.Sprint(got) != "map[1:2 2:1]" {
 		t.Fatal(got)
 	}
 	if m, ok := c.take(); ok {

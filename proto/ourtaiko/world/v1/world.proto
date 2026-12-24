@@ -222,6 +222,9 @@ message Player {
   uint32 cabinet_id = 9;
   ourtaiko.duo.v1.Seat seat = 10;
   int32 rules = 11;
+  // What Position calls them: given as they come into the hall, the same for as long as they are in it
+  // (a lost connection too), and nobody else's afterwards.
+  uint32 number = 12;
 }
 
 // Who came or changed (whole), and who went.
@@ -238,7 +241,9 @@ message Positions {
 }
 
 message Position {
-  string user_id = 1;
+  // Player.number. `welcome` or a `roster` that has it was always sent before. A number the client does
+  // not know is of somebody who has just left: ignore it.
+  uint32 player = 1;
   float x = 2;
   float z = 3;
   float yaw = 4;

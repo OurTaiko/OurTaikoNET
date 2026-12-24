@@ -29,6 +29,8 @@ type Hall struct {
 	invites  []*invite
 	// lastID is the last number given to an offer or an invitation.
 	lastID uint64
+	// lastNumber is the last number given to a player.
+	lastNumber uint32
 	// draining: the server is about to be replaced. What is played goes on, nobody sits down.
 	draining bool
 

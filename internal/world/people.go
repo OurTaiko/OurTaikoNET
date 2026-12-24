@@ -17,6 +17,8 @@ type person struct {
 	multiplay.Player
 	h     *Hall
 	rules int32
+	// number is what positions call them.
+	number uint32
 	// token takes the place back after a lost connection.
 	token string
 	// conn is nil while the connection is lost: awayTimer runs then, and queueTimer while a place
@@ -54,7 +56,7 @@ func (p *person) message() *pb.Player {
 	m := &pb.Player{
 		UserId: p.UserID, Nickname: p.Nickname, AvatarUrl: p.AvatarURL,
 		X: float32(p.at.X), Z: float32(p.at.Z), Yaw: float32(p.at.Yaw), Gait: p.gait,
-		Away: p.conn == nil, Rules: p.rules,
+		Away: p.conn == nil, Rules: p.rules, Number: p.number,
 	}
 	if p.cab != nil {
 		m.CabinetId, m.Seat = p.cab.id(), pbSeat(p.seat)
@@ -214,7 +216,8 @@ func (h *Hall) enter(g *Guest, enter *pb.Enter) *multiplay.Error {
 	}
 	// The player finds themselves in `welcome`; the others are told by themselves.
 	h.flush()
-	p := &person{Player: g.player, h: h, rules: enter.GetRules(), token: h.deps.Hex(32), conn: g.conn, at: h.plan.Spawn, gait: pb.Gait_STANDING, reach: firstStep, reachAt: h.now()}
+	h.lastNumber++
+	p := &person{Player: g.player, h: h, rules: enter.GetRules(), number: h.lastNumber, token: h.deps.Hex(32), conn: g.conn, at: h.plan.Spawn, gait: pb.Gait_STANDING, reach: firstStep, reachAt: h.now()}
 	g.self = p
 	h.tellAll(&pb.ServerMessage{Kind: &pb.ServerMessage_Roster{Roster: &pb.Roster{Changed: []*pb.Player{p.message()}}}}, nil)
 	h.people = append(h.people, p)
@@ -360,7 +363,7 @@ func (h *Hall) takeMoves() {
 			h.placed(p)
 			continue
 		}
-		moved = append(moved, &pb.Position{UserId: p.UserID, X: float32(p.at.X), Z: float32(p.at.Z), Yaw: float32(p.at.Yaw), Gait: p.gait})
+		moved = append(moved, &pb.Position{Player: p.number, X: float32(p.at.X), Z: float32(p.at.Z), Yaw: float32(p.at.Yaw), Gait: p.gait})
 	}
 	if len(moved) == 0 {
 		return
@@ -368,14 +371,14 @@ func (h *Hall) takeMoves() {
 	serverMs := h.deps.Tables.ClockMs()
 	for _, p := range h.people {
 		if p.conn != nil {
-			p.conn.Moved(others(moved, p.UserID), serverMs)
+			p.conn.Moved(others(moved, p.number), serverMs)
 		}
 	}
 }
 
 // others is positions without one player's; the slice itself when it is not there.
-func others(positions []*pb.Position, userID string) []*pb.Position {
-	i := slices.IndexFunc(positions, func(m *pb.Position) bool { return m.UserId == userID })
+func others(positions []*pb.Position, player uint32) []*pb.Position {
+	i := slices.IndexFunc(positions, func(m *pb.Position) bool { return m.Player == player })
 	if i < 0 {
 		return positions
 	}
