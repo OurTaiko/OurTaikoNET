@@ -1195,6 +1195,7 @@
     "gameSettings": "ゲーム設定",
     "danAdmin": "段位の審査",
     "tagAdmin": "タグ管理",
+    "complaints": "プレイヤー通報",
     "events": "イベント",
     "eventAdmin": "イベント管理",
     "goTo": "直接移動",
@@ -1217,6 +1218,7 @@
       "story": "ストーリーモード",
       "multi_room": "マルチプレイルーム",
       "remote_room": "リモート2人プレイルーム",
+      "world_lobby": "ワールドのロビー",
       "viewing_chart": "譜面を閲覧中",
       "editing": "譜面エディターを使用中"
     },

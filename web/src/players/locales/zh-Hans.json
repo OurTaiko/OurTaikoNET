@@ -708,6 +708,40 @@
     "approve": "通过",
     "return": "退回"
   },
+  "complaints": {
+    "heading": "玩家举报",
+    "intro": "玩家在世界大厅里对别人的举报。看过后标为已处理；需要时可以把人请出大厅一段时间。",
+    "status": "状态",
+    "statuses": {
+      "pending": "待处理",
+      "resolved": "已处理"
+    },
+    "none": "这里没有举报。",
+    "unnamed": "（未命名玩家）",
+    "reasons": {
+      "behavior": "行为骚扰",
+      "name": "昵称或称号不当",
+      "appearance": "人物模型或头像不当",
+      "cheating": "作弊",
+      "other": "其他"
+    },
+    "reported": "{{name}} 于 {{at}} 举报",
+    "lobby": "大厅 {{id}}",
+    "cabinet": "{{id}} 号机台",
+    "resolved": "{{by}} 于 {{at}} 处理",
+    "someone": "管理员",
+    "resolve": "标为已处理",
+    "remove": "请出大厅",
+    "duration": "请出多久",
+    "minutes_one": "{{count}} 分钟",
+    "minutes_other": "{{count}} 分钟",
+    "hours_one": "{{count}} 小时",
+    "hours_other": "{{count}} 小时",
+    "days_one": "{{count}} 天",
+    "days_other": "{{count}} 天",
+    "confirmRemove": "把「{{name}}」请出世界大厅，{{time}}内不能再进？",
+    "removed": "已请出「{{name}}」，{{time}}内不能再进大厅。"
+  },
   "tagAdmin": {
     "heading": "标签管理",
     "intro": "玩家给歌曲添加的标签。这里处理举报，并维护两个曲库共用的标签目录。",

@@ -34,6 +34,7 @@ import { ModelsAdminPage } from './pages/models-admin'
 import { MyModelsPage } from './pages/my-models'
 import { GameSettingsPage } from './pages/game-settings'
 import { VisitsPage } from './pages/visits'
+import { ComplaintsAdminPage } from './pages/complaints-admin'
 import { DanChangesPage } from './pages/dan-changes'
 import { TagsPage } from './pages/tags'
 import '../styles.css'
@@ -254,6 +255,14 @@ function App() {
                   element={
                     <Private title={t('manage.heading')}>
                       <ManagePage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="players"
+                  element={
+                    <Private title={t('complaints.heading')}>
+                      <ComplaintsAdminPage />
                     </Private>
                   }
                 />

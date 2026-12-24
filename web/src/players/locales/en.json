@@ -708,6 +708,40 @@
     "approve": "Approve",
     "return": "Return"
   },
+  "complaints": {
+    "heading": "Player reports",
+    "intro": "What players reported of one another in the World hall. Mark each one resolved once you have read it; if need be, take the player out of the hall for a while.",
+    "status": "Status",
+    "statuses": {
+      "pending": "Waiting",
+      "resolved": "Resolved"
+    },
+    "none": "No reports here.",
+    "unnamed": "(unnamed player)",
+    "reasons": {
+      "behavior": "Harassment",
+      "name": "Inappropriate nickname or title",
+      "appearance": "Inappropriate model or avatar",
+      "cheating": "Cheating",
+      "other": "Other"
+    },
+    "reported": "Reported by {{name}} on {{at}}",
+    "lobby": "Hall {{id}}",
+    "cabinet": "Cabinet {{id}}",
+    "resolved": "Resolved by {{by}} on {{at}}",
+    "someone": "an administrator",
+    "resolve": "Mark resolved",
+    "remove": "Remove from hall",
+    "duration": "Keep out for",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "confirmRemove": "Take “{{name}}” out of the World hall and keep them out for {{time}}?",
+    "removed": "“{{name}}” is out of the hall and cannot come back for {{time}}."
+  },
   "tagAdmin": {
     "heading": "Manage tags",
     "intro": "The tags players put on songs. Decide reports here, and keep the tag catalog both sources share.",

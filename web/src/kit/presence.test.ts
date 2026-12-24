@@ -259,6 +259,7 @@ describe('the words for a presence', () => {
     'story',
     'multi_room',
     'remote_room',
+    'world_lobby',
     'viewing_chart',
     'editing',
   ] as const

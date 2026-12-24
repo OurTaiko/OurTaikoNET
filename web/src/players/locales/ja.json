@@ -708,6 +708,40 @@
     "approve": "承認",
     "return": "差し戻す"
   },
+  "complaints": {
+    "heading": "プレイヤー通報",
+    "intro": "ワールドのロビーでプレイヤーから届いた通報です。確認したら対応済みにしてください。必要なら、しばらくロビーから退出させることもできます。",
+    "status": "状態",
+    "statuses": {
+      "pending": "未対応",
+      "resolved": "対応済み"
+    },
+    "none": "通報はありません。",
+    "unnamed": "（名前未設定）",
+    "reasons": {
+      "behavior": "迷惑行為",
+      "name": "不適切なニックネーム・称号",
+      "appearance": "不適切なモデル・アイコン",
+      "cheating": "チート",
+      "other": "その他"
+    },
+    "reported": "{{name}} が {{at}} に通報",
+    "lobby": "ロビー {{id}}",
+    "cabinet": "{{id}} 番の筐体",
+    "resolved": "{{by}} が {{at}} に対応",
+    "someone": "管理者",
+    "resolve": "対応済みにする",
+    "remove": "ロビーから退出させる",
+    "duration": "退出させる時間",
+    "minutes_one": "{{count}} 分間",
+    "minutes_other": "{{count}} 分間",
+    "hours_one": "{{count}} 時間",
+    "hours_other": "{{count}} 時間",
+    "days_one": "{{count}} 日間",
+    "days_other": "{{count}} 日間",
+    "confirmRemove": "「{{name}}」をワールドのロビーから退出させ、{{time}}入れないようにしますか？",
+    "removed": "「{{name}}」を退出させました。{{time}}ロビーに入れません。"
+  },
   "tagAdmin": {
     "heading": "タグ管理",
     "intro": "プレイヤーが曲に付けたタグです。ここで通報を処理し、両方の曲庫で共通のタグ一覧を管理します。",
