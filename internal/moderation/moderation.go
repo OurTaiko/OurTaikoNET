@@ -3,7 +3,8 @@
 //
 // A block is the one of the chats (net.chat_blocks, package chat), set here without a chat: while
 // it stands neither writes to the other, the blocked one does not see the blocker's presence
-// (package presence), and in the halls neither sees the other. The halls' program asks for the
+// (package presence), and in the halls the two are never put at one cabinet, while the
+// game hides whom its player has blocked. The halls' program asks for the
 // blocks of a player (package roomsapi) when they enter and when their game says they changed.
 //
 // A report (net.player_reports, migration 0059) is made in the game and only kept: the

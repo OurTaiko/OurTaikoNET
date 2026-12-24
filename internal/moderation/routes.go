@@ -50,7 +50,7 @@ func begin(next http.Handler) http.Handler {
 // Operations declares the package's routes (Routes).
 func (s *Service) Operations(game, site, admin Auth) func(huma.API) {
 	const (
-		what     = "A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker's presence, and in world mode's halls neither sees the other nor plays with them. The blocked player is not told."
+		what     = "A block holds everywhere on the site and in the game: neither of the two can write to the other (`CHAT_BLOCKED`), the blocked player does not see the blocker's presence, and in world mode's halls the two are never put at one cabinet. The game does not show its player whom they have blocked there. The blocked player is not told."
 		inGame   = " A game that is in a hall then sends `blocks_changed` there, so that it holds at once."
 		noPlayer = "`USER_NOT_FOUND` the player has never been here"
 	)
