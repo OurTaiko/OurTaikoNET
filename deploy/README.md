@@ -74,7 +74,7 @@ repositories; this one was added on 2026-11-14.
 nothing else. It has no password and one key, which forwards nothing; it owns
 `/opt/ourtaiko-net`; it cannot read the settings files; and it may run as root only the docker
 commands `publish.sh` runs (`deploy/server/update-ci-sudoers.sh` is the list), on images named
-`ourtaiko-net`, `ourtaiko-net-rooms` and `ourtaiko-net-duo` and the one Compose file
+`ourtaiko-net`, `ourtaiko-net-rooms`, `ourtaiko-net-duo` and `ourtaiko-net-world` and the one Compose file
 (`/etc/sudoers.d/ourtaiko-ci`). The private key exists only as the `DEPLOY_KEY` secret of this
 repository (and of OurTaikoNetWeb, archived, where no workflow runs): to replace it, make a new pair, put the new
 public half in the account's `authorized_keys` and set the secret again.
@@ -422,6 +422,96 @@ workflow is run by hand with `duo`. `publish.sh` first runs `ourtaiko-duo drain`
 begins, and it goes ahead when none is under way or after 20 minutes; whoever is still there is
 told `DRAINING`. When both programs are replaced they are drained at the same time. `rollback.yml`
 leaves the container as it is.
+
+World mode is built from `internal/duo` too: a change there replaces both containers.
+
+## World mode (gRPC)
+
+The container `ourtaiko-net-world` (the program `ourtaiko-world` of the site's image; root
+`README.md`, "World mode") listens on 8081 in clear text, mapped to `127.0.0.1:8101`. It and the
+site ask one another on the private network `rooms`, over two ports nothing maps: the site answers
+at `http://net:8086` (`WORLD_INTERNAL_ADDR`), the container at `http://world:8087`
+(`WORLD_ADMIN_URL`), which has who is in the halls, taking a player out, and draining.
+
+`WORLD_INTERNAL_ADDR` on the service `net` is the entrance, and it is commented out until the
+owner opens the mode: the site answers `404 WORLD_UNAVAILABLE` at `/api/v2/game/world`, the game
+does not try, and the container, which then cannot ask whose a session is, lets nobody in. The
+game itself hides the mode behind a code in its settings.
+
+### The first time
+
+Nothing here is done on a server without the owner's go-ahead.
+
+1. **Which containers the merge replaces.** Before merging, `deploy/changed-parts.sh <main>
+   <branch>` says it. When `rooms` or `duo` is `true`, merge at an hour when few play: the publish
+   waits for the songs under way, 20 minutes at most.
+2. **Also before merging,** on the server: `ss -ltn 'sport = :8101'` shows nothing listening, and
+   `free -m` shows more than the container's 256 MB to spare. As an administrator, copy
+   `deploy/server/update-ci-sudoers.sh` there and run it: without it the publish stops before
+   changing anything and says so.
+3. **The location,** also before merging (it answers 502 until the container is there). Copy
+   `deploy/net.world.conf` to the site's `proxy/` folder as `world.conf`, beside `multiplay.conf`
+   and `duo.conf`, then `nginx -t` and `nginx -s reload` in the OpenResty container. On the
+   mainland server add the location of `/ourtaiko.world.v1.World/` from `mainland-proxy.conf` to
+   its file and reload nginx there.
+4. **Merge.** The release puts the site up, then starts `ourtaiko-net-world`: its service is new
+   in the Compose file. `docker port ourtaiko-net-world` shows `8081/tcp -> 127.0.0.1:8101`.
+   When that release failed after step 2 was forgotten, run the deploy workflow by hand with its
+   `world` input: a later push does not start the container by itself.
+5. **Check from outside**, at both addresses, that a stream without a session is answered
+   `Unauthenticated` `AUTH_REQUIRED`; another answer came from the website's location:
+
+   ```sh
+   grpcurl -import-path proto -proto ourtaiko/world/v1/world.proto -d '{}' \
+     net.ourtaiko.org:443 ourtaiko.world.v1.World/Connect
+   ```
+
+6. **Open it:** take the `#` off `WORLD_INTERNAL_ADDR` in `deploy/compose.production.yml` and
+   release that. Only the site's container is replaced.
+   `curl https://net.ourtaiko.org/api/v2/game/world` answers
+   `{"url":"https://net.ourtaiko.org","protocol":1,"maxProtocol":1,"lobbies":[…]}` with a hall in
+   it: an empty list means the site cannot reach `http://world:8087`. Two accounts can then enter
+   and see one another.
+
+### Closing it
+
+In this order; closing the entrance alone does not keep players out:
+
+1. `docker exec ourtaiko-net-world ourtaiko-world drain` on the server: everyone in a hall is told,
+   nobody sits down at a cabinet or queues any more, and it returns when no song is under way,
+   after 20 minutes at most. It holds for 25 minutes from when it was run; then the service takes
+   players again by itself.
+2. Comment `WORLD_INTERNAL_ADDR` out and release that: the game no longer finds the service. The
+   container remembers whose session is whose for 12 hours and would go on letting in those it has
+   seen.
+3. `docker stop ourtaiko-net-world`. It stays stopped (`restart: unless-stopped`) until a release
+   replaces it or somebody starts it.
+
+If step 2 took longer than that, run the drain again before step 3. Scores are the site's: games
+go on sending theirs. To open it again, `docker start ourtaiko-net-world` and step 6 above.
+
+### Settings
+
+- **Memory.** `mem_limit: 256m` with `GOMEMLIMIT` at about 90 % of it, on the service `world` of
+  the Compose file; change the two together. Over the limit the container is killed, and the hall
+  with it.
+- **Everything else the program can be set to** is an environment variable of the same service,
+  listed at the top of `cmd/world/main.go`. The game is told the values as a player enters
+  (`Welcome`), so none needs a release of the game.
+- **The address** the game dials: `WORLD_PUBLIC_URL` in `api.env`, by default the site's own.
+
+A change to the service `world` replaces its container, as a release of it does; one to
+`WORLD_…` on the service `net` replaces only the site's.
+
+### Releasing
+
+By itself, as the other two: the container is replaced only when a push changes `cmd/world`,
+`internal/world`, `internal/duo` (the plays at its cabinets), `internal/multiplay` (tests and
+Markdown aside), its own service in the Compose file or what stands outside `services`, or when
+the workflow is run by hand with `world`. `publish.sh` first runs `ourtaiko-world drain`, as in
+"Closing it"; then the streams end with `DRAINING` and the games come back by themselves. Who was
+in the hall comes back to it anew: places in queues are gone, and so are removals by the
+administrator that had not run out. `rollback.yml` leaves the container as it is.
 
 ## Players' models
 

@@ -29,7 +29,7 @@ AI 编程助手（AI Agent）除本文外还要遵守 [AGENTS.md](AGENTS.md)，�
 - 不提交密钥、密码、`.env`、`.mcp.json` 或真实连接参数。
 - PR 描述按模板（[.github/pull_request_template.md](.github/pull_request_template.md)）填写：改了什么、为什么、根因是什么、怎么验证的。
 - **如果你是 AI Agent，必须在 PR 描述里写明所使用的 AI 模型名称**（尽量写到具体型号或模型 ID，例如 `claude-opus-5-5`；用了多个就都写上），供审批者参考。人类贡献者用 AI 生成了大部分代码时，也请注明。
-- 改动涉及发布方式（`Dockerfile`、`deploy/`、`.github/workflows/`）或线上的房间（Multi-Enso：`cmd/rooms`、`internal/multiplay`；远程双人：`cmd/duo`、`internal/duo`、`internal/multiplay`；以及 `deploy/compose.production.yml` 里它们各自的服务）时，在 PR 里单独说明对发布和进行中对局的影响。
+- 改动涉及发布方式（`Dockerfile`、`deploy/`、`.github/workflows/`）或线上的房间（Multi-Enso：`cmd/rooms`、`internal/multiplay`；远程双人：`cmd/duo`、`internal/duo`、`internal/multiplay`；世界模式：`cmd/world`、`internal/world`、`internal/duo`、`internal/multiplay`；以及 `deploy/compose.production.yml` 里它们各自的服务）时，在 PR 里单独说明对发布和进行中对局的影响。
 
 ## 3. 开 PR 前完成回归测试
 

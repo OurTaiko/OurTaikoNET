@@ -29,7 +29,14 @@ Cmnd_Alias OURTAIKO_NET_PUBLISH = \
     /usr/bin/docker tag ourtaiko-net\:[0-9a-f]* ourtaiko-net-duo\:release, \
     /usr/bin/docker compose -f /opt/ourtaiko-net/compose.production.yml up -d --wait --no-deps duo, \
     /usr/bin/docker image ls ourtaiko-net-duo --format *, \
-    /usr/bin/docker image rm ourtaiko-net-duo\:*
+    /usr/bin/docker image rm ourtaiko-net-duo\:*, \
+    /usr/bin/docker container inspect ourtaiko-net-world --format *, \
+    /usr/bin/docker exec ourtaiko-net-world ourtaiko-world drain -wait *, \
+    /usr/bin/docker tag ourtaiko-net\:[0-9a-f]* ourtaiko-net-world\:[0-9a-f]*, \
+    /usr/bin/docker tag ourtaiko-net\:[0-9a-f]* ourtaiko-net-world\:release, \
+    /usr/bin/docker compose -f /opt/ourtaiko-net/compose.production.yml up -d --wait --no-deps world, \
+    /usr/bin/docker image ls ourtaiko-net-world --format *, \
+    /usr/bin/docker image rm ourtaiko-net-world\:*
 ourtaiko-ci ALL=(root) NOPASSWD: OURTAIKO_NET_PUBLISH
 SUDO
 sudo -n visudo -cf "$work/sudoers" >/dev/null || { echo "the sudoers file does not parse; not installed"; exit 1; }
