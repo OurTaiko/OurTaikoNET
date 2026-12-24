@@ -2679,7 +2679,7 @@ paths:
         player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb`
         with the skeleton the chart player moves (the person's model in OTView's
         `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a
-        side. Its SHA-256 is the model's ID, so a file someone has uploaded is not uploaded again.
+        side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
       security:
         - session: []
       parameters:
@@ -2740,6 +2740,108 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "422":
           description: "`PLAYER_MODEL_INVALID` (name or description invalid), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: "`FILES_READ_ONLY` (this server cannot store the models' files)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /me/player-models/{hash}/versions:
+    post:
+      operationId: createMyPlayerModelVersion
+      tags:
+        - Player models
+      summary: Give my player model another file
+      description: The creator adds a version to a model they uploaded. A private model has it at
+        once, but not while a review of the model is pending. A public one is used by others, so
+        this asks the title managers, and the model stays as it is until one approves. The new
+        version is what the model is listed as from then on; whoever uses a former one keeps it
+        until they choose another. The file has to be as for a new model (`createMyPlayerModel`).
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - name: hash
+          in: path
+          required: true
+          description: The model, by the hash of any of its versions.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+              properties:
+                model:
+                  type: string
+                  format: binary
+                  description: The .glb file.
+                note:
+                  type: string
+                  maxLength: 500
+                  description: What is new about it. Trimmed. For a public model it is what the
+                    managers are told, and required.
+      responses:
+        "201":
+          description: The model with the new file, or as it was and the request made
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - model
+                  - review
+                properties:
+                  model:
+                    $ref: "#/components/schemas/PlayerModel"
+                  review:
+                    description: The request, for a public model; null for a private one, which
+                      has the file already.
+                    anyOf:
+                      - $ref: "#/components/schemas/PlayerModelReview"
+                      - type: "null"
+        "400":
+          description: "`REQUEST_INVALID` (not multipart, or not exactly one `model` file)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "`PLAYER_MODEL_NOT_FOUND` (no such model uploaded by the caller)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "`PLAYER_MODEL_REVIEW_PENDING` (a review of the model is pending), `PLAYER_MODEL_VERSION_EXISTS` (this file is a version of the model already), `PLAYER_MODEL_PUBLIC` or `PLAYER_MODEL_EXISTS` (this file is a version of another model, or waits for a review)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: "`FILE_TOO_LARGE` (over 8 MiB)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "`REVIEW_INVALID` (`note` over 500 characters, or empty for a public model), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
           content:
             application/json:
               schema:

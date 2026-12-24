@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/groups"
+	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
 )
 
@@ -405,6 +406,13 @@ func TestPlayersMakeTheirOwnTitles(t *testing.T) {
 // second; maker makes titles. It gives each a session.
 func reviewWorld(t *testing.T) (pool *pgxpool.Pool, maker, boss *client) {
 	t.Helper()
+	pool, maker, boss, _ = reviewWorldWith(t, nil)
+	return pool, maker, boss
+}
+
+// reviewWorldWith is reviewWorld with a store for the players' models. open signs in another player.
+func reviewWorldWith(t *testing.T, models objectstore.Store) (pool *pgxpool.Pool, maker, boss *client, open func(user string) *client) {
+	t.Helper()
 	pool = testDB(t)
 	ctx := context.Background()
 	const second = "0000000000000000000000000000cafe"
@@ -431,8 +439,8 @@ func reviewWorld(t *testing.T) (pool *pgxpool.Pool, maker, boss *client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := New(pool, Config{Origin: origin, SSO: accounts, Groups: true})
-	open := func(user string) *client {
+	app := New(pool, Config{Origin: origin, SSO: accounts, Groups: true, Models: models})
+	open = func(user string) *client {
 		t.Helper()
 		c := &client{t: t, handler: apidoc.Site(t, app.Handler())}
 		cookie, _, err := app.OpenSession(ctx, user, user, "refresh", time.Now().Add(time.Hour))
@@ -445,7 +453,7 @@ func reviewWorld(t *testing.T) (pool *pgxpool.Pool, maker, boss *client) {
 		c.csrf = me.CSRFToken
 		return c
 	}
-	return pool, open(player), open(other)
+	return pool, open(player), open(other), open
 }
 
 func TestATitleBecomesPublicByReview(t *testing.T) {

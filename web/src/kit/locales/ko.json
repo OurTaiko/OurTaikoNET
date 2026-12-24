@@ -1336,6 +1336,10 @@
       "approved": "내 인물 모델 「{{model}}」이(가) 심사를 통과해 공개되었습니다",
       "returned": "내 인물 모델 「{{model}}」의 공개 신청이 반려되었습니다",
       "removed": "내 인물 모델 「{{model}}」이(가) 관리자에 의해 삭제되었습니다",
+      "requestedUpdate": "{{user}} 님이 인물 모델 「{{model}}」의 업데이트를 신청했습니다",
+      "approvedUpdate": "내 인물 모델 「{{model}}」의 업데이트가 심사를 통과했습니다",
+      "returnedUpdate": "내 인물 모델 「{{model}}」의 업데이트 신청이 반려되었습니다",
+      "updated": "관리자가 내 인물 모델 「{{model}}」을(를) 업데이트했습니다",
       "toMine": "내 모델 보기"
     }
   },

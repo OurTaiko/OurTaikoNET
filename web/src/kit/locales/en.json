@@ -1350,6 +1350,10 @@
       "approved": "Your player model “{{model}}” passed review and is now public",
       "returned": "Your request to make the player model “{{model}}” public was returned",
       "removed": "A manager deleted your player model “{{model}}”",
+      "requestedUpdate": "{{user}} asks to update the player model “{{model}}”",
+      "approvedUpdate": "The update of your player model “{{model}}” passed review",
+      "returnedUpdate": "Your request to update the player model “{{model}}” was returned",
+      "updated": "A manager updated your player model “{{model}}”",
       "toMine": "See my models"
     }
   },

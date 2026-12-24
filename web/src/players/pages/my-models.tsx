@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
+  ArrowsClockwiseIcon,
   ArrowUUpLeftIcon,
+  ClockCounterClockwiseIcon,
   CubeFocusIcon,
   PaperPlaneTiltIcon,
   PencilSimpleIcon,
@@ -17,14 +19,16 @@ import {
   Cancel,
   ModelCard,
   ModelFields,
+  ModelFileFields,
   modelGrid,
   modelNameLimit,
   ModelPreview,
-  UseButton,
+  UseModel,
+  versionInUse,
   WordsDialog,
   type ModelWords,
 } from '@players/components/model-parts'
-import { ModelStage } from '@players/components/model-stage'
+import { ModelVersions, UpdateDialog } from '@players/components/model-versions'
 import { NoteField, VisibilityMark } from '@players/components/title-form'
 import { Notice } from '@players/notice'
 import { useSession } from '@players/session'
@@ -32,22 +36,17 @@ import { useMyModels } from '@players/use-models'
 import { myModelsPage } from './models'
 import { EmptyState } from '@sitekit/components/empty-state'
 import { Button, buttonVariants } from '@sitekit/components/ui/button'
-import { Checkbox } from '@sitekit/components/ui/checkbox'
-import { Input } from '@sitekit/components/ui/input'
-import { Label } from '@sitekit/components/ui/label'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 import { useNotification } from '@sitekit/notification-context'
 import type { PlayerModel } from '@sitekit/player-model'
 
-const maxBytes = 8 * 1024 * 1024
-/** How a model has to be built, in the chart player's repository. */
-const guide = 'https://github.com/OurTaiko/OTView/blob/main/hands/README.md'
-
 type Doing =
   | { what: 'preview'; model: PlayerModel | null }
   | { what: 'upload' }
+  | { what: 'versions'; model: PlayerModel }
+  | { what: 'update'; model: OwnModel }
   | { what: 'change'; model: OwnModel }
   | { what: 'publish'; model: OwnModel }
 
@@ -60,7 +59,13 @@ function ReviewNote({ review }: { review: ModelReview }) {
         review.status === 'returned' && 'border-destructive/30 bg-destructive/5',
       )}
     >
-      <p className="text-xs font-semibold">{t(`titles.review.publish.${review.status}`)}</p>
+      <p className="text-xs font-semibold">
+        {t(
+          review.kind === 'update'
+            ? `models.review.${review.status}`
+            : `titles.review.publish.${review.status}`,
+        )}
+      </p>
       <p className="whitespace-pre-line text-muted-foreground">
         {t('titles.review.asked')}
         {review.request}
@@ -78,7 +83,8 @@ function ReviewNote({ review }: { review: ModelReview }) {
 /**
  * /me/models: the models the signed-in player uploaded, and who strikes in their plays. A model
  * they upload is private, theirs alone to choose and one of a few places, until a review makes it
- * public. The models anyone may choose are in the catalog (/models).
+ * public. They give a private one another file as they like; for a public one that takes a review
+ * too, unless they decide those themselves. The models anyone may choose are in the catalog (/models).
  */
 export function MyModelsPage() {
   const { t } = useTranslation()
@@ -122,6 +128,8 @@ export function MyModelsPage() {
     void change(() =>
       api(endpoints.myPlayerModelReview(review.id), jsonRequest('DELETE', {}, csrfToken)),
     )
+  const { isAdmin } = session.user
+  const updatesAtOnce = (model: PlayerModel) => isAdmin || model.visibility === 'private'
   const close = () => setDoing(null)
   return (
     <div className="space-y-6">
@@ -139,7 +147,16 @@ export function MyModelsPage() {
           <p className="min-w-0 flex-1 basis-56" data-testid="chosen-model">
             {t('models.using')}
             <b>{chosen?.name ?? t('models.builtIn')}</b>
+            {chosen && chosen.latestVersion > 1 && (
+              <> · {t('models.version', { number: chosen.version })}</>
+            )}
           </p>
+          {chosen && chosen.version < chosen.latestVersion && (
+            <Button size="sm" onClick={() => setDoing({ what: 'versions', model: chosen })}>
+              <ClockCounterClockwiseIcon aria-hidden="true" />
+              {t('models.newer', { number: chosen.latestVersion })}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -187,23 +204,31 @@ export function MyModelsPage() {
           <ul className={modelGrid} data-testid="my-models">
             {mine.models.map((model) => {
               const { review } = model
-              const inUse = chosen?.hash === model.hash
               const waiting = review?.status === 'pending' ? review : null
               const own = model.visibility === 'private'
               return (
                 <ModelCard
-                  key={model.hash}
+                  key={model.id}
                   model={model}
-                  inUse={inUse}
+                  inUse={chosen?.id === model.id}
+                  usedVersion={versionInUse(model, chosen)}
                   mark={<VisibilityMark title={model} pending={!!waiting} />}
                   onPreview={() => setDoing({ what: 'preview', model })}
+                  onVersions={() => setDoing({ what: 'versions', model })}
                   actions={
                     <>
-                      <UseButton
-                        inUse={inUse}
-                        busy={busy}
-                        onUse={(use) => choose(use ? model.hash : null)}
-                      />
+                      <UseModel model={model} chosen={chosen} busy={busy} choose={choose} />
+                      {!waiting && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setDoing({ what: 'update', model })}
+                        >
+                          <ArrowsClockwiseIcon aria-hidden="true" />
+                          {t(updatesAtOnce(model) ? 'models.update' : 'models.askUpdate')}
+                        </Button>
+                      )}
                       {waiting && (
                         <Button
                           size="sm"
@@ -279,6 +304,36 @@ export function MyModelsPage() {
           }}
         />
       )}
+      {doing?.what === 'versions' && <ModelVersions model={doing.model} onDismiss={close} />}
+      {doing?.what === 'update' && (
+        <UpdateDialog
+          model={doing.model}
+          direct={updatesAtOnce(doing.model)}
+          busy={busy}
+          onDismiss={close}
+          onSend={async (form) => {
+            const { model } = doing
+            const address =
+              model.visibility === 'public' && isAdmin
+                ? endpoints.adminPlayerModelVersions(model.hash)
+                : endpoints.myPlayerModelVersions(model.hash)
+            const failure = await change(
+              () =>
+                api(address, {
+                  method: 'POST',
+                  headers: { 'X-CSRF-Token': csrfToken },
+                  body: form,
+                }),
+              true,
+            )
+            if (!failure) {
+              close()
+              if (!updatesAtOnce(model)) setSent(true)
+            }
+            return failure
+          }}
+        />
+      )}
       {doing?.what === 'change' && (
         <WordsDialog
           model={doing.model}
@@ -341,10 +396,9 @@ function UploadDialog({
   const [mayShare, setMayShare] = useState(false)
   const [error, setError] = useState('')
   const pick = (picked: File | null) => {
-    const large = !!picked && picked.size > maxBytes
-    setError(large ? t('errors.FILE_TOO_LARGE') : '')
-    setFile(large ? null : picked)
-    if (picked && !large && !words.name)
+    setError('')
+    setFile(picked)
+    if (picked && !words.name)
       setWords({ ...words, name: picked.name.replace(/\.glb$/i, '').slice(0, modelNameLimit) })
   }
   const send = () => {
@@ -371,33 +425,15 @@ function UploadDialog({
       }
     >
       <div className="space-y-4">
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <p>{t('models.rules')}</p>
-          <a href={guide} target="_blank" rel="noreferrer" className="text-link hover:underline">
-            {t('models.guide')}
-          </a>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="model-file">{t('models.file')}</Label>
-          <Input
-            id="model-file"
-            type="file"
-            accept=".glb,model/gltf-binary"
-            disabled={busy}
-            onChange={(e) => pick(e.target.files?.[0] ?? null)}
-          />
-        </div>
-        {file && <ModelStage person={file} />}
-        <ModelFields words={words} onChange={setWords} disabled={busy} />
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox
-            className="mt-0.5"
-            checked={mayShare}
-            disabled={busy}
-            onCheckedChange={(checked) => setMayShare(Boolean(checked))}
-          />
-          {t('models.mayShare')}
-        </label>
+        <ModelFileFields
+          file={file}
+          onPick={pick}
+          mayShare={mayShare}
+          onMayShare={setMayShare}
+          disabled={busy}
+        >
+          <ModelFields words={words} onChange={setWords} disabled={busy} />
+        </ModelFileFields>
         {/* By the button, which is where one looks after sending. */}
         {error && <Notice>{error}</Notice>}
       </div>

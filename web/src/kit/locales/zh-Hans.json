@@ -1336,6 +1336,10 @@
       "approved": "你的人物模型「{{model}}」通过了审核，现在是公开模型",
       "returned": "你的人物模型「{{model}}」的公开申请被退回",
       "removed": "你上传的人物模型「{{model}}」已被管理员删除",
+      "requestedUpdate": "{{user}} 申请更新人物模型「{{model}}」",
+      "approvedUpdate": "你的人物模型「{{model}}」的更新通过了审核",
+      "returnedUpdate": "你的人物模型「{{model}}」的更新申请被退回",
+      "updated": "管理员更新了你的人物模型「{{model}}」",
       "toMine": "查看我的模型"
     }
   },

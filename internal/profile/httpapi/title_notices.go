@@ -20,12 +20,14 @@ import (
 //   - title_removed, to the maker: a manager removed their title. {title}: as it was.
 //   - model_review_requested, model_review_approved, model_review_returned and model_removed: the
 //     same of a player model (player_models.go), with {model} in place of {title}.
+//   - model_updated, to the creator: a manager gave their model another file. {model}: in
+//     that version.
 //
 // Nobody is told of what they did themselves.
 type TitleNotice struct {
 	ID        int64           `json:"id"`
-	Kind      string          "json:\"kind\" enum:\"review_requested,review_approved,review_returned,title_removed,model_review_requested,model_review_approved,model_review_returned,model_removed\" doc:\"What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title. `model_…`: the same of a player model.\""
-	Data      json.RawMessage "json:\"data\" values:\"any\" doc:\"What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`; of a player model `{review: PlayerModelReview, model: PlayerModel}` with the same additions, `model_removed` → `{model: PlayerModel}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.\""
+	Kind      string          "json:\"kind\" enum:\"review_requested,review_approved,review_returned,title_removed,model_review_requested,model_review_approved,model_review_returned,model_removed,model_updated\" doc:\"What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title. `model_…`: the same of a player model. `model_updated` (to its creator): a manager gave their model another file.\""
+	Data      json.RawMessage "json:\"data\" values:\"any\" doc:\"What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`; of a player model `{review: PlayerModelReview, model: PlayerModel}` with the same additions, `model_removed` / `model_updated` → `{model: PlayerModel}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.\""
 	Read      bool            `json:"read"`
 	CreatedAt time.Time       `json:"createdAt"`
 }

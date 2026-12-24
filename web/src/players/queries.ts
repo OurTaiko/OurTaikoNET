@@ -21,6 +21,7 @@ import type {
   GroupMember,
   HeldTitle,
   ListedTitle,
+  ModelVersion,
   MyModels,
   MyTitles,
   PlayerReport,
@@ -86,6 +87,8 @@ export const playerKeys = {
   reviews: (status: 'pending' | 'decided', page: number) =>
     [...playerKeys.all(), 'title-reviews', status, page] as const,
   models: (page: number, q: string) => [...playerKeys.all(), 'models', page, q] as const,
+  modelVersions: (id: string, page: number) =>
+    [...playerKeys.all(), 'model-versions', id, page] as const,
   myModels: () => [...playerKeys.all(), 'my-models'] as const,
   adminModels: (page: number, q: string) => [...playerKeys.all(), 'admin-models', page, q] as const,
   modelReviews: (status: 'pending' | 'decided', page: number) =>
@@ -218,6 +221,14 @@ export const playerQueries = {
     queryOptions({
       queryKey: playerKeys.models(page, q),
       queryFn: ({ signal }) => api<Page<PlayerModel>>(endpoints.playerModels(page, q), { signal }),
+      placeholderData: keepPreviousData,
+    }),
+  /** Every version of a model that the visitor may see, the newest first. */
+  modelVersions: (id: string, page: number) =>
+    queryOptions({
+      queryKey: playerKeys.modelVersions(id, page),
+      queryFn: ({ signal }) =>
+        api<Page<ModelVersion>>(endpoints.playerModelVersions(id, page), { signal }),
       placeholderData: keepPreviousData,
     }),
   /** The models the signed-in player uploaded, and the one they use. */

@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
+  ArrowsClockwiseIcon,
   ArrowUUpLeftIcon,
   CubeFocusIcon,
   PencilSimpleIcon,
@@ -13,6 +14,7 @@ import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type { QueuedModelReview } from '@players/api/types'
 import { ModelPreview, ModelRow, Pages, WordsDialog } from '@players/components/model-parts'
+import { ModelVersions, UpdateDialog } from '@players/components/model-versions'
 import { NoteField } from '@players/components/title-form'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
@@ -27,9 +29,18 @@ import { Skeleton } from '@sitekit/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@sitekit/components/ui/tabs'
 import { cn } from '@sitekit/lib/utils'
 import { useNotification } from '@sitekit/notification-context'
-import { forgetPlayerModels, type PlayerModel } from '@sitekit/player-model'
+import { forgetPlayerModels, type ModelFile, type PlayerModel } from '@sitekit/player-model'
 
 const tabs = ['reviews', 'all'] as const
+
+function RequestKind({ review }: { review: QueuedModelReview }) {
+  const { t } = useTranslation()
+  return (
+    <Badge variant="outline">
+      {t(review.kind === 'update' ? 'models.updateRequest' : 'reviews.kind.publish')}
+    </Badge>
+  )
+}
 
 function Asked({ review }: { review: QueuedModelReview }) {
   const { t } = useTranslation()
@@ -47,8 +58,16 @@ function Asked({ review }: { review: QueuedModelReview }) {
   )
 }
 
-/** One request to make a model public, and the form that decides it. */
-function PendingModel({ review, onPreview }: { review: QueuedModelReview; onPreview: () => void }) {
+type Shown = ModelFile & { name: string }
+
+/** One request, to make a model public or to give it another file, and the form that decides it. */
+function PendingModel({
+  review,
+  onPreview,
+}: {
+  review: QueuedModelReview
+  onPreview: (shown: Shown) => void
+}) {
   const { t } = useTranslation()
   const { csrfToken } = useSession()
   const { busy, run } = useRun()
@@ -60,17 +79,27 @@ function PendingModel({ review, onPreview }: { review: QueuedModelReview; onPrev
         jsonRequest('POST', { approve, reply }, csrfToken),
       ),
     )
+  const { model, file } = review
   return (
     <ModelRow
-      model={review.model}
+      model={model}
       pending
       actions={
-        <Button size="sm" variant="outline" onClick={onPreview}>
-          <CubeFocusIcon aria-hidden="true" />
-          {t('models.preview')}
-        </Button>
+        <>
+          {file && (
+            <Button size="sm" onClick={() => onPreview({ ...file, name: model.name })}>
+              <CubeFocusIcon aria-hidden="true" />
+              {t('models.previewNew', { number: model.latestVersion + 1 })}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => onPreview(model)}>
+            <CubeFocusIcon aria-hidden="true" />
+            {t(file ? 'models.previewNow' : 'models.preview')}
+          </Button>
+        </>
       }
     >
+      <RequestKind review={review} />
       <Asked review={review} />
       <NoteField
         id={`model-reply-${review.id}`}
@@ -96,7 +125,7 @@ function PendingModel({ review, onPreview }: { review: QueuedModelReview; onPrev
 
 /**
  * /manage/models, for the title managers, who look after the players' models too: the requests to
- * make one public, and every model there is. The way here is on the catalog (/models).
+ * make one public or to update a public one, and every model there is. The way here is on the catalog (/models).
  */
 export function ModelsAdminPage() {
   const { t } = useTranslation()
@@ -155,7 +184,7 @@ export function ModelsAdminPage() {
 /** The requests that wait for a decision, and those decided. */
 function ModelReviews() {
   const { t } = useTranslation()
-  const [shown, setShown] = useState<PlayerModel | null>(null)
+  const [shown, setShown] = useState<Shown | null>(null)
   const [at, setAt] = useState(1)
   const waiting = useQuery(playerQueries.modelReviews('pending', 1))
   const decided = useQuery(playerQueries.modelReviews('decided', at))
@@ -176,11 +205,7 @@ function ModelReviews() {
           ) : (
             <ul className="divide-y rounded-2xl border" data-testid="pending-models">
               {waiting.data.items.map((review) => (
-                <PendingModel
-                  key={review.id}
-                  review={review}
-                  onPreview={() => setShown(review.model)}
-                />
+                <PendingModel key={review.id} review={review} onPreview={setShown} />
               ))}
             </ul>
           )}
@@ -202,6 +227,7 @@ function ModelReviews() {
                 <li key={review.id} className="space-y-2 py-3 text-sm">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <b>{review.model.name}</b>
+                    <RequestKind review={review} />
                     <Badge variant={review.status === 'approved' ? 'default' : 'outline'}>
                       {t(`reviews.status.${review.status}`)}
                     </Badge>
@@ -225,8 +251,8 @@ function ModelReviews() {
 }
 
 /**
- * Every model there is. A private one is seen in its creator's plays, so it can be removed here,
- * but is its creator's to describe.
+ * Every model there is. A private one is seen in its creator's plays, so it can be given another
+ * file and removed here, but is its creator's to describe.
  */
 function AllModels() {
   const { t } = useTranslation()
@@ -235,6 +261,8 @@ function AllModels() {
   const { confirm } = useNotification()
   const [shown, setShown] = useState<PlayerModel | null>(null)
   const [editing, setEditing] = useState<PlayerModel | null>(null)
+  const [updating, setUpdating] = useState<PlayerModel | null>(null)
+  const [versionsOf, setVersionsOf] = useState<PlayerModel | null>(null)
   const [query, setQuery] = useState('')
   const [typing, setTyping] = useState(false)
   const [at, setAt] = useState(1)
@@ -288,13 +316,23 @@ function AllModels() {
           >
             {all.data.items.map((model) => (
               <ModelRow
-                key={model.hash}
+                key={model.id}
                 model={model}
+                onVersions={() => setVersionsOf(model)}
                 actions={
                   <>
                     <Button size="sm" variant="outline" onClick={() => setShown(model)}>
                       <CubeFocusIcon aria-hidden="true" />
                       {t('models.preview')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setUpdating(model)}
+                    >
+                      <ArrowsClockwiseIcon aria-hidden="true" />
+                      {t('models.update')}
                     </Button>
                     {model.visibility === 'public' && (
                       <Button
@@ -325,6 +363,29 @@ function AllModels() {
         <Pages page={at} of={all.data} onChange={setAt} />
       </CardContent>
       {shown && <ModelPreview model={shown} onDismiss={() => setShown(null)} />}
+      {versionsOf && <ModelVersions model={versionsOf} onDismiss={() => setVersionsOf(null)} />}
+      {updating && (
+        <UpdateDialog
+          model={updating}
+          direct
+          busy={busy}
+          onDismiss={() => setUpdating(null)}
+          onSend={async (form) => {
+            const failed = await run(
+              () =>
+                api(endpoints.adminPlayerModelVersions(updating.hash), {
+                  method: 'POST',
+                  headers: { 'X-CSRF-Token': csrfToken },
+                  body: form,
+                }),
+              undefined,
+              true,
+            )
+            if (!failed) setUpdating(null)
+            return failed
+          }}
+        />
+      )}
       {editing && (
         <WordsDialog
           model={editing}
