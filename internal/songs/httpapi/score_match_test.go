@@ -139,6 +139,10 @@ func (g *matchGame) beside(id string, seat int, partner string) getScoreResponse
 
 func matchOf(n, seat int) string { return fmt.Sprintf(`{"id":"%032x","seat":%d}`, n, seat) }
 
+func remoteMatchOf(n, seat int) string {
+	return fmt.Sprintf(`{"id":"%032x","seat":%d,"remote":true}`, n, seat)
+}
+
 func TestTwoPlayerScores(t *testing.T) {
 	for _, src := range []*Source{Fanmade, Official} {
 		t.Run(src.schema(), func(t *testing.T) {
@@ -191,11 +195,107 @@ func TestTwoPlayerScores(t *testing.T) {
 					t.Fatal(path, w.Code, w.Body)
 				}
 			}
-			for _, answer := range g.answers {
-				if strings.Contains(answer, "abcdef") || strings.Contains(answer, fmt.Sprintf("%032x", 2)) || strings.Contains(strings.ToLower(answer), `match_id`) {
-					t.Fatal("an answer gives a match's ID:", answer)
+			g.keepsMatches("abcdef", fmt.Sprintf("%032x", 2))
+		})
+	}
+}
+
+// keepsMatches checks that no answer so far gave a match's ID.
+func (g *matchGame) keepsMatches(ids ...string) {
+	g.t.Helper()
+	for _, answer := range g.answers {
+		for _, id := range append(ids, "match_id") {
+			if strings.Contains(strings.ToLower(answer), id) {
+				g.t.Fatal("an answer gives a match's ID:", answer)
+			}
+		}
+	}
+}
+
+// Two players on a machine each: as two on one, and said to be so wherever a play is given.
+func TestRemoteScores(t *testing.T) {
+	for _, src := range []*Source{Fanmade, Official} {
+		t.Run(src.schema(), func(t *testing.T) {
+			g := newMatchGame(t, src)
+			// A game from before this one still finds the version it knows.
+			if w := g.call("", "GET", "/api/game/catalog", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"scoreMatchVersion":1`) || !strings.Contains(w.Body.String(), `"remoteScoreMatchVersion":1`) {
+				t.Fatal(w.Code, w.Body)
+			}
+			play := func(user string, block int64, match string, remote bool) Score {
+				t.Helper()
+				v := g.play(user, block, match, true)
+				if v.Remote != remote {
+					t.Fatalf("%s with %s: remote %v", user, match, v.Remote)
+				}
+				return v
+			}
+			// beside also says of what kind the play is, on both its scores.
+			beside := func(id string, seat int, partner string, remote bool) {
+				t.Helper()
+				if v := g.beside(id, seat, partner); v.Score.Remote != remote || v.Partner != nil && v.Partner.Score.Remote != remote {
+					t.Fatalf("%s is remote %v, its partner %+v; want %v", id, v.Score.Remote, v.Partner, remote)
 				}
 			}
+
+			// One of the two is enough to know that it was a remote play.
+			alice := play(matchAlice, g.oni, remoteMatchOf(0xabcdef, 1), true)
+			beside(alice.ID, 1, "", true)
+			bob := play(matchBob, g.easy, remoteMatchOf(0xabcdef, 2), true)
+			beside(alice.ID, 1, bob.ID, true)
+			beside(bob.ID, 2, alice.ID, true)
+			// The seats may arrive in the other order.
+			second := play(matchBob, g.oni, remoteMatchOf(0xabcde2, 2), true)
+			first := play(matchAlice, g.oni, remoteMatchOf(0xabcde2, 1), true)
+			beside(first.ID, 1, second.ID, true)
+			beside(second.ID, 2, first.ID, true)
+			// One machine, by a game that does not know of remote plays and by one that says so.
+			here := play(matchAlice, g.oni, matchOf(0xabcde3, 1), false)
+			there := play(matchBob, g.oni, fmt.Sprintf(`{"id":"%032x","seat":2,"remote":false}`, 0xabcde3), false)
+			beside(here.ID, 1, there.ID, false)
+			beside(there.ID, 2, here.ID, false)
+			alone := g.play(matchAlice, g.oni, "", false)
+
+			// The rules of what fits are the same, and the two are of the same kind.
+			g.play(matchCarol, g.oni, remoteMatchOf(0xabcde2, 1), false) // the seat is taken
+			waiting := play(matchAlice, g.oni, remoteMatchOf(0xabcde4, 1), true)
+			for _, v := range []Score{
+				g.play(matchBob, g.oni, matchOf(0xabcde4, 2), false),          // on one machine
+				g.play(matchBob, g.other, remoteMatchOf(0xabcde4, 2), false),  // another song
+				g.play(matchAlice, g.easy, remoteMatchOf(0xabcde4, 2), false), // the same player
+			} {
+				if v.Remote {
+					t.Fatalf("a score of no match is remote: %+v", v)
+				}
+			}
+			beside(waiting.ID, 1, "", true)
+			play(matchAlice, g.oni, matchOf(0xabcde5, 1), false)
+			g.play(matchBob, g.oni, remoteMatchOf(0xabcde5, 2), false) // on two machines
+
+			// Every list says it.
+			want := map[string]bool{alice.ID: true, first.ID: true, waiting.ID: true, here.ID: false, alone.ID: false}
+			for _, path := range []string{"/api/game/scores", "/api/users/" + matchAlice + "/scores?view=all"} {
+				w := g.call(matchAlice, "GET", path, "", "")
+				var list struct {
+					Items  []Score `json:"items"`
+					Scores []Score `json:"scores"`
+				}
+				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil {
+					t.Fatal(path, w.Code, w.Body)
+				}
+				found := 0
+				for _, v := range append(list.Items, list.Scores...) {
+					if remote, asked := want[v.ID]; asked {
+						found++
+						if v.Remote != remote {
+							t.Fatalf("%s: %+v", path, v)
+						}
+					}
+				}
+				if found != len(want) {
+					t.Fatalf("%s gives %d of the %d plays", path, found, len(want))
+				}
+			}
+			g.keepsMatches("abcde")
 		})
 	}
 }
@@ -211,6 +311,8 @@ func TestScoreMatchNeverRefusesAScore(t *testing.T) {
 		`{"id":"` + id + `","seat":99999999999999999999}`,
 		`{"id":"` + id[1:] + `","seat":1}`, `{"id":"` + id + `0","seat":1}`, `{"id":"` + strings.Repeat("A", 32) + `","seat":1}`, `{"id":"` + strings.Repeat("g", 32) + `","seat":1}`, `{"id":"` + id + `\n","seat":1}`,
 		`{"id":"` + id + `","seat":1,"players":2}`,
+		`{"id":"` + id + `","seat":1,"remote":"true"}`, `{"id":"` + id + `","seat":1,"remote":1}`, `{"id":"` + id + `","seat":1,"remote":null}`, `{"id":"` + id + `","seat":1,"remote":{}}`,
+		`{"id":"` + id + `","remote":true}`, `{"seat":1,"remote":true}`,
 	} {
 		g.play(matchAlice, g.oni, match, false)
 	}
@@ -237,10 +339,19 @@ func TestScoreMatchNeverRefusesAScore(t *testing.T) {
 	for _, set := range []string{
 		`match_id=(SELECT match_id FROM scores WHERE id='` + bob.ID + `'),match_seat=2`,
 		`match_id=repeat('0',32)`, `match_seat=1`, `match_id=repeat('0',32),match_seat=3`, `match_id='x',match_seat=1`,
+		`match_remote=true`, `match_remote=NULL`, `match_id=repeat('0',32),match_seat=1,match_remote=NULL`,
 	} {
 		if _, err := g.pool.Exec(ctx, `UPDATE scores SET `+set+` WHERE id=(SELECT id FROM scores WHERE match_id IS NULL LIMIT 1)`); err == nil {
 			t.Fatal("the database accepted", set)
 		}
+	}
+	// The release before remote plays writes the two columns it knows, beside this one's schema.
+	var older string
+	if err := g.pool.QueryRow(ctx, `UPDATE scores SET match_id=repeat('0',32),match_seat=1 WHERE id=(SELECT id FROM scores WHERE match_id IS NULL AND user_id=$1 LIMIT 1) RETURNING id`, matchAlice).Scan(&older); err != nil {
+		t.Fatal(err)
+	}
+	if v := g.beside(older, 1, ""); v.Score.Remote {
+		t.Fatal("a play on one machine is remote")
 	}
 
 	// A 段位 attempt's scores take none.
@@ -297,6 +408,19 @@ func TestScoreMatchRetries(t *testing.T) {
 	g.play(matchAlice, g.oni, matchOf(4, 1), true)
 	retry(matchAlice, "match-retry-alice-3", matchOf(4, 2), own, false)
 
+	// So does one of two machines; and a play kept as one kind does not become the other.
+	_, far := g.submit(matchAlice, g.oni, 5, "match-retry-alice-4", "")
+	retry(matchAlice, "match-retry-alice-4", `{"id":"`+fmt.Sprintf("%032x", 5)+`","seat":1,"remote":"yes"}`, far, false)
+	retry(matchAlice, "match-retry-alice-4", remoteMatchOf(5, 1), far, true)
+	retry(matchAlice, "match-retry-alice-4", matchOf(5, 1), far, true)
+	_, late := g.submit(matchBob, g.oni, 5, "match-retry-bob-02", "")
+	retry(matchBob, "match-retry-bob-02", matchOf(5, 2), late, false)
+	retry(matchBob, "match-retry-bob-02", remoteMatchOf(5, 2), late, true)
+	retry(matchBob, "match-retry-bob-01", remoteMatchOf(1, 2), bob, true)
+	if a, b := g.beside(far.ID, 1, late.ID), g.beside(bob.ID, 2, alice.ID); !a.Score.Remote || !a.Partner.Score.Remote || b.Score.Remote || b.Partner.Score.Remote {
+		t.Fatalf("remote %+v, on one machine %+v", a.Score, b.Score)
+	}
+
 	// The digest is the score's alone.
 	var digests int
 	if err := g.pool.QueryRow(context.Background(), `SELECT count(DISTINCT payload_digest) FROM scores WHERE id=ANY($1)`, []string{alice.ID, bob.ID}).Scan(&digests); err != nil || digests != 1 {
@@ -309,9 +433,10 @@ func TestScoreMatchRetries(t *testing.T) {
 func TestScoreMatchTogether(t *testing.T) {
 	g := newMatchGame(t, Fanmade)
 	type sent struct {
-		user  string
-		block int64
-		seat  int
+		user   string
+		block  int64
+		seat   int
+		remote bool
 	}
 	together := func(match int, plays ...sent) []Score {
 		t.Helper()
@@ -321,8 +446,12 @@ func TestScoreMatchTogether(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				says := matchOf(match, p.seat)
+				if p.remote {
+					says = remoteMatchOf(match, p.seat)
+				}
 				<-start
-				w, v := g.submit(p.user, p.block, 5, fmt.Sprintf("match-together-%d-%d", match, i), matchOf(match, p.seat))
+				w, v := g.submit(p.user, p.block, 5, fmt.Sprintf("match-together-%d-%d", match, i), says)
 				if w.Code != 201 {
 					t.Errorf("match %d: %d %s", match, w.Code, w.Body)
 				}
@@ -345,22 +474,23 @@ func TestScoreMatchTogether(t *testing.T) {
 		return n
 	}
 	for i := range 10 {
-		pair := together(100+i, sent{matchAlice, g.oni, 1}, sent{matchBob, g.easy, 2})
+		pair := together(100+i, sent{matchAlice, g.oni, 1, i%2 == 1}, sent{matchBob, g.easy, 2, i%2 == 1})
 		if linked(pair) != 2 {
 			t.Fatalf("round %d: %d of the pair linked", i, linked(pair))
 		}
 		g.beside(pair[0].ID, 1, pair[1].ID)
 		g.beside(pair[1].ID, 2, pair[0].ID)
 		for name, plays := range map[string][]sent{
-			"one seat":   {{matchAlice, g.oni, 1}, {matchBob, g.oni, 1}},
-			"two songs":  {{matchAlice, g.oni, 1}, {matchBob, g.other, 2}},
-			"one player": {{matchAlice, g.oni, 1}, {matchAlice, g.oni, 2}},
+			"one seat":   {{matchAlice, g.oni, 1, false}, {matchBob, g.oni, 1, false}},
+			"two songs":  {{matchAlice, g.oni, 1, false}, {matchBob, g.other, 2, false}},
+			"one player": {{matchAlice, g.oni, 1, false}, {matchAlice, g.oni, 2, false}},
+			"mixed":      {{matchAlice, g.oni, 1, false}, {matchBob, g.oni, 2, true}},
 		} {
 			if n := linked(together(1000+100*i+len(name)*10, plays...)); n != 1 {
 				t.Fatalf("round %d, %s: %d linked", i, name, n)
 			}
 		}
-		if n := linked(together(5000+i, sent{matchAlice, g.oni, 1}, sent{matchBob, g.oni, 2}, sent{matchCarol, g.oni, 1})); n != 2 {
+		if n := linked(together(5000+i, sent{matchAlice, g.oni, 1, true}, sent{matchBob, g.oni, 2, true}, sent{matchCarol, g.oni, 1, true})); n != 2 {
 			t.Fatalf("round %d: %d of three linked", i, n)
 		}
 	}
@@ -388,7 +518,8 @@ func TestTwoPlayerFilter(t *testing.T) {
 	}
 	_, alone := g.submit(matchAlice, g.oni, 9, "", "")
 	_, easy := g.submit(matchAlice, g.easy, 3, "", "")
-	_, pair := g.submit(matchAlice, g.oni, 5, "", matchOf(1, 1))
+	// On two machines it is a two-player play as on one.
+	_, pair := g.submit(matchAlice, g.oni, 5, "", remoteMatchOf(1, 1))
 	expect("?view=all", pair.ID, easy.ID, alone.ID)
 	expect("?view=all&twoPlayer=true", pair.ID)
 	expect("?view=all&twoPlayer=false", easy.ID, alone.ID)

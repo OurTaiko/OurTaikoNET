@@ -1,5 +1,5 @@
-# The OurTaikoNet containers on the production server: the site (net) and the game's online
-# rooms (rooms), one image with two programs. The publish script puts this file at
+# The OurTaikoNet containers on the production server: the site (net), the game's online rooms
+# (rooms) and remote two-player play (duo), one image with three programs. The publish script puts this file at
 # /opt/ourtaiko-net/compose.production.yml with every release, and replaces each container only
 # when its part changed: rooms live in memory, so the site is released without touching them.
 name: ourtaiko-net
@@ -31,10 +31,17 @@ services:
       MULTIPLAY_INTERNAL_ADDR: 0.0.0.0:8082
       # Not in this container any more, whatever api.env says.
       MULTIPLAY_LISTEN_ADDR: ''
+      # Remote two-player play is the container `duo` below, and works in the same way: the site
+      # answers its questions here and tells the game to dial DUO_PUBLIC_URL, by default the
+      # site's address.
+      #
+      # To close it, see deploy/README.md, "Remote two-player play": with the next line commented
+      # out the site answers 404 at /api/v2/game/duo and the game does not try.
+      DUO_INTERNAL_ADDR: 0.0.0.0:8084
     # On this server 8080 is Fanmade's, 8081 Database's, 8090 the account center's, 8093
     # Profile's and 8094-8095 another site's. 8096 is the API and the website; 8097 is
-    # Multi-Enso (the container below). A port that is taken on the server stops the container
-    # from starting.
+    # Multi-Enso and 8100 remote two-player play (the containers below); 8098 is Git LFS's and
+    # 8099 Forgejo's. A port that is taken on the server stops the container from starting.
     ports: ['127.0.0.1:8096:8080']
     volumes:
       - /opt/ourtaiko-net/web:/srv/web:ro
@@ -77,6 +84,36 @@ services:
     cap_drop: [ALL]
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8083/healthz']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks: [rooms]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  # Remote two-player play. As above: no database and no secrets. The proxy passes
+  # /ourtaiko.duo.v1.Duo/ on to 8100 (deploy/net.duo.conf).
+  duo:
+    image: ourtaiko-net-duo:release
+    container_name: ourtaiko-net-duo
+    entrypoint: [ourtaiko-duo]
+    restart: unless-stopped
+    environment:
+      DUO_LISTEN_ADDR: 0.0.0.0:8081
+      DUO_ADMIN_ADDR: 127.0.0.1:8085
+      DUO_SITE_INTERNAL_URL: http://net:8084
+      # Go collects harder as it nears this, about 90 % of mem_limit. MaxRooms
+      # (internal/duo/duo.go) goes by the two.
+      GOMEMLIMIT: 460MiB
+    # The server had 1.3 GB left when this was set (2026-12-23), so not more.
+    mem_limit: 512m
+    ports: ['127.0.0.1:8100:8081']
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8085/healthz']
       interval: 5s
       timeout: 5s
       retries: 10

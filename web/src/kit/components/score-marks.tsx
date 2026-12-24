@@ -32,14 +32,14 @@ export function Crown({ status, className }: { status: number; className?: strin
   )
 }
 
-/** The mark of a play made by two together, in a list of plays; nothing for any other play. */
-export function TwoPlayerMark({ play }: { play: { twoPlayer: boolean } }) {
+/** The mark of a play made by two together, on one machine or on two; nothing for any other play. */
+export function TwoPlayerMark({ play }: { play: { twoPlayer: boolean; remote: boolean } }) {
   const { t } = useTranslation()
   if (!play.twoPlayer) return null
   return (
     <Badge variant="outline">
       <UsersIcon weight="fill" aria-hidden="true" />
-      {t('plays.twoPlayer')}
+      {t(play.remote ? 'plays.remoteTwoPlayer' : 'plays.twoPlayer')}
     </Badge>
   )
 }

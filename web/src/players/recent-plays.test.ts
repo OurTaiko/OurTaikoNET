@@ -29,6 +29,7 @@ function play(id: string, fields: Partial<ScoreRow> = {}): ScoreRow {
     isLatest: true,
     hasReplay: true,
     twoPlayer: false,
+    remote: false,
     scoreUrl: '/official/scores/' + id,
     chartUrl: '/official/charts/song',
     ...fields,
@@ -97,6 +98,11 @@ it('marks the plays made by two together, each by itself', async () => {
     renderToStaticMarkup(createElement(RecentPlayList, { rows })).split('双人').length - 1
   expect(marks([play('a'), play('b')])).toBe(0)
   expect(marks([play('a', { twoPlayer: true }), play('b')])).toBe(1)
+  // On two machines it is said so.
+  const remote = renderToStaticMarkup(
+    createElement(RecentPlayList, { rows: [play('a', { twoPlayer: true, remote: true })] }),
+  )
+  expect(remote).toContain('远程双人')
   // Under "earlier plays" of the same chart as well.
   const html = renderToStaticMarkup(
     createElement(RecentPlayList, { rows: [play('a'), play('b', { twoPlayer: true })] }),

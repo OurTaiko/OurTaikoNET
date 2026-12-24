@@ -8,7 +8,7 @@ import { catalogues, i18n } from '@players/i18n'
 import { playerKeys } from '@players/queries'
 import { ScoresTab } from './user'
 
-const row = (id: string, twoPlayer: boolean): ScoreRow => ({
+const row = (id: string, twoPlayer: boolean, remote = false): ScoreRow => ({
   id,
   songId: 'song',
   course: 'Oni',
@@ -28,6 +28,7 @@ const row = (id: string, twoPlayer: boolean): ScoreRow => ({
   isLatest: true,
   hasReplay: false,
   twoPlayer,
+  remote,
   scoreUrl: '/fanmade/scores/' + id,
   chartUrl: '/fanmade/charts/song',
 })
@@ -44,8 +45,8 @@ it('marks the plays made by two together in the score table', async () => {
     totalsAvailable: true,
   }
   const page: ScorePage = {
-    items: [row('alone', false), row('together', true)],
-    total: 2,
+    items: [row('alone', false), row('together', true), row('apart', true, true)],
+    total: 3,
     page: 1,
     pageSize: 50,
     view: 'best',
@@ -62,9 +63,12 @@ it('marks the plays made by two together in the score table', async () => {
     h(QueryClientProvider, { client }, h(ScoresTab, { id: 'a', profile })),
   )
   client.clear()
-  const [alone, together] = html.split('<tbody')[1].split('</tr>')
+  const [alone, together, apart] = html.split('<tbody')[1].split('</tr>')
   expect(alone).toContain('/fanmade/scores/alone')
   expect(alone).not.toContain(i18n.t('plays.twoPlayer'))
   expect(together).toContain('/fanmade/scores/together')
   expect(together).toContain(i18n.t('plays.twoPlayer'))
+  expect(together).not.toContain(i18n.t('plays.remoteTwoPlayer'))
+  expect(apart).toContain('/fanmade/scores/apart')
+  expect(apart).toContain(i18n.t('plays.remoteTwoPlayer'))
 })

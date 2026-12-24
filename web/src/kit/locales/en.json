@@ -1295,9 +1295,16 @@
     "crownColumn": "Crown",
     "playedColumn": "Played",
     "twoPlayer": "Two players",
+    "remoteTwoPlayer": "Remote two players",
     "together": "Played together",
     "partnerAbsent": "The other player's score has not arrived yet, or was deleted.",
-    "partnerReplayUnavailable": "The other player's replay is not available."
+    "partnerReplay": {
+      "absent": "The other player's score has not arrived yet, or was deleted, so only this play is shown.",
+      "noReplay": "The other player's score has no replay, so only this play is shown.",
+      "outdated": "The other player's score was made on an older version of the chart, so only this play is shown.",
+      "unread": "The other player's replay could not be loaded, so only this play is shown. Close the replay and open it again to retry.",
+      "unplayable": "The two replays could not be shown together, so only this play is shown."
+    }
   },
   "rewards": {
     "heading": "You got something new",

@@ -29,6 +29,7 @@ import (
 	"ourtaiko.dev/net/internal/gamesettings"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
+	"ourtaiko.dev/net/internal/site"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -78,6 +79,9 @@ func Parts() []Part {
 			gamesettings.Store{}.Operations(true, nil)(api)
 			gamesettings.Store{}.Operations(false, nil)(api)
 		},
+	}, {
+		Dir:     "internal/site",
+		Declare: site.Operations(nil),
 	}}
 }
 

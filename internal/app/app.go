@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +33,6 @@ import (
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/legacy"
 	"ourtaiko.dev/net/internal/multiplay"
-	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	"ourtaiko.dev/net/internal/netdb"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
@@ -98,6 +96,8 @@ type Config struct {
 	IPCountry func(netip.Addr) string
 	// Multiplay is Multi-Enso, the game's online rooms (multiplay.go). Off by default.
 	Multiplay Multiplay
+	// Duo is remote two-player play (duo.go). Off by default.
+	Duo Duo
 }
 
 // App is the running service.
@@ -127,6 +127,11 @@ type App struct {
 	roomsAPI     *http.Server
 	roomsAPIAddr net.Addr
 	roomsSite    *site.Multiplay
+	// duoAPI is what cmd/duo asks, listening at duoAPIAddr once Start ran. duoSite is what the
+	// game is told about it. Nil when remote two-player play is off.
+	duoAPI     *http.Server
+	duoAPIAddr net.Addr
+	duoSite    *site.Duo
 	// rewards tells players what they were given (Handler); shared is the pool it listens on (Start).
 	rewards rewards.Store
 	shared  *pgxpool.Pool
@@ -289,13 +294,14 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 			a.rooms = multiplay.NewServer(multiplay.ServerConfig{Catalog: catalog, Authenticate: identify, Timings: timings})
 			a.roomsAddr = cfg.Multiplay.ListenAddr
 		} else {
-			a.roomsAPI = &http.Server{Addr: cfg.Multiplay.InternalAddr, Handler: roomsapi.Handler(catalog, identify), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+			a.roomsAPI = roomsAPIServer(cfg.Multiplay.InternalAddr, catalog, identify)
 		}
 		a.roomsSite = &site.Multiplay{URL: cfg.Multiplay.PublicURL, Protocol: multiplay.MinProtocol, MaxProtocol: multiplay.Protocol, MaxMembers: timings.MaxMembers}
 		if a.roomsSite.URL == "" {
 			a.roomsSite.URL, a.roomsSite.AtSite = strings.TrimRight(cfg.Origin, "/"), true
 		}
 	}
+	a.configureDuo(cfg)
 	// Version 2 gives paths; in development the files on disk are served under its own root.
 	a.v2 = apiv2.Config{Router: a.v1.Router, Origin: cfg.Origin}
 	if !bucket {
@@ -312,6 +318,9 @@ func (a *App) Handler() http.Handler {
 	var options []site.Option
 	if a.roomsSite != nil {
 		options = append(options, site.WithMultiplay(*a.roomsSite))
+	}
+	if a.duoSite != nil {
+		options = append(options, site.WithDuo(*a.duoSite))
 	}
 	current := site.Handler([]site.Source{
 		{ID: "fanmade", Name: "OurTaiko Fanmade", API: a.Fanmade.Handler()},
@@ -412,7 +421,7 @@ func (a *App) Start(ctx context.Context) error {
 	if err := errors.Join(a.Fanmade.FailInterruptedUploads(ctx), a.Official.FailInterruptedUploads(ctx)); err != nil {
 		return err
 	}
-	if err := a.startRooms(); err != nil {
+	if err := errors.Join(a.startRooms(), a.startDuo()); err != nil {
 		return err
 	}
 	// Blocks without their scoring (stored before it was kept) are read before the site serves
@@ -484,17 +493,11 @@ func (a *App) Start(ctx context.Context) error {
 // be had is a deployment error, found as the program starts.
 func (a *App) startRooms() error {
 	if a.roomsAPI != nil {
-		l, err := net.Listen("tcp", a.roomsAPI.Addr)
-		if err != nil {
-			return fmt.Errorf("the rooms' internal API cannot listen on %s: %w", a.roomsAPI.Addr, err)
+		var err error
+		if a.roomsAPIAddr, err = serveInternal("the rooms' internal API", a.roomsAPI); err != nil {
+			return err
 		}
-		a.roomsAPIAddr = l.Addr()
-		go func() {
-			if err := a.roomsAPI.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				log.Printf("the rooms' internal API stopped: %v", err)
-			}
-		}()
-		log.Printf("the rooms' internal API is listening on %s; the game is told to dial %s", l.Addr(), a.roomsSite.URL)
+		log.Printf("the rooms' internal API is listening on %s; the game is told to dial %s", a.roomsAPIAddr, a.roomsSite.URL)
 		return nil
 	}
 	if a.rooms == nil {
@@ -531,8 +534,10 @@ func (a *App) StopRooms() {
 	if a.rooms != nil {
 		a.rooms.Stop()
 	}
-	if a.roomsAPI != nil {
-		a.roomsAPI.Close()
+	for _, api := range []*http.Server{a.roomsAPI, a.duoAPI} {
+		if api != nil {
+			api.Close()
+		}
 	}
 }
 

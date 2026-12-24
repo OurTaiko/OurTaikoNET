@@ -1,6 +1,6 @@
 #!/bin/sh
-# Regenerates the Go code of proto/ (internal/multiplay/multiplaypb). The result is committed:
-# the Docker build has no protoc.
+# Regenerates the Go code of proto/ (internal/multiplay/multiplaypb, internal/duo/duopb). The
+# result is committed: the Docker build has no protoc.
 #
 # Needs protoc and the two Go plugins on PATH or in $(go env GOPATH)/bin, in the versions the
 # generated files name in their headers:
@@ -17,5 +17,5 @@ done
 protoc -I proto \
   --go_out=. --go_opt=module=ourtaiko.dev/net \
   --go-grpc_out=. --go-grpc_opt=module=ourtaiko.dev/net \
-  ourtaiko/multiplay/v1/multiplay.proto
-gofmt -w internal/multiplay/multiplaypb
+  ourtaiko/multiplay/v1/multiplay.proto ourtaiko/duo/v1/duo.proto
+gofmt -w internal/multiplay/multiplaypb internal/duo/duopb

@@ -1,0 +1,404 @@
+// Remote two-player play (遠隔ふたり): two players, each at their own machine, play songs together.
+// Served by OurTaikoNet's program cmd/duo; apart from Multi-Enso (ourtaiko.multiplay.v1).
+//
+// One bidirectional stream per player. The first ClientMessage must be `join`; the server answers
+// with `welcome`, then with a `room` snapshot whenever anything in the room changes.
+//
+// Authentication: gRPC metadata `authorization: Bearer <game session>`, as for Multi-Enso.
+//
+// Phases of a round:
+//   WAITING   one player; the other has not come. SEAT_1P opened the room, SEAT_2P joined it (a
+//             quick match: the server gives the seats). Seats never change once both are there.
+//   SELECT    `chooser` picks a song (`pick_song`); the other waits.
+//   SETUP     both see the song; each sends `set_setup` (course, options) and `ready`. Either may take
+//             ready back. The chooser may send `unpick_song`, which returns to SELECT.
+//   LOADING   both setups are fixed. Each client downloads the song and sends `prepared` with what only
+//             it knows of its own seat (the notes ランダム flipped). With both, each builds both seats'
+//             charts and sends `loaded` with a digest of each. The server compares them seat by seat:
+//             this client's 1P with the other's 1P, and 2P with 2P.
+//   STARTING  `start_play` names the match and the server time of song time 0. Each answers
+//             `start_answer`. A refusal, or no answer in time, voids it: the match id is never used and
+//             the room returns to SETUP with neither ready.
+//   PLAYING   inputs are relayed; no pause and no restart.
+//   RESULT    each has finished or left the play. Both `again` begins the next SELECT.
+//
+// The chooser alternates after each completed song (both finished), and at no other time: a failed
+// load, a ready taken back or a reconnect does not move it. In RESULT `chooser` is already the next
+// song's. Every message about a round carries its `round`, and every message about a play its
+// `match_id`; those of another round, match or phase are dropped. `round` starts at 1 and is new each
+// time a song is picked and each time a round falls back to SETUP; taking a song back or beginning the
+// next SELECT keeps it.
+//
+// Order. The server's messages to one player come in the order things happened, except `clock`, which
+// waits for nothing. What a change says besides the room's state (`welcome`, `start_play`, `notice`,
+// `partner_finish`) comes before the `room` that shows it. `inputs` go by their match_id alone: the
+// partner's first may come before the room shows PLAYING.
+//
+// Losing the connection. A stream that says nothing for 15 s is ended: send `clock` every 5 s or more
+// often, in every phase. A stream that ends without `leave` keeps the player's place for
+// Welcome.reconnect_ms (Member.connected is false); `join` with `resume` takes it back, in any phase,
+// also while the old stream still seems open (that one is closed REPLACED). `welcome` then says what
+// the server has of the player's own batches, and is followed by what the player missed: `start_play`
+// when it is still to be answered (answer it, again if need be), the partner's batches after
+// `have_batch`, their `partner_finish`, and the room. The player sends their own batches after
+// `acked_batch`, and `finish` if they had.
+//
+// One who comes back to the WAITING of a quick match may find that somebody else has asked for one
+// meanwhile and waits too: the two are paired then, and the seat in this `welcome` may be another than
+// in the first. Always go by the last `welcome`.
+//
+// Without a token. A game that was started again, or that never got its first `welcome`, has no token
+// and joins as if for the first time; where the account still has its place it gets that back, with a
+// `welcome` as on a first join:
+//   room_code    of the room the place is in, in any phase. Only for the player who opened the room, and
+//                only while their old stream is open, it is SAME_ACCOUNT.
+//   quick_match  when it was paired already and no song has been picked in the room yet.
+// Since such a game knows nothing of the round, nobody waits for it: in SETUP it is not `ready` any
+// more, LOADING and STARTING fall back to SETUP (LOAD_FAILED, START_VOIDED), and in PLAYING it has
+// `left_play` (unless it had finished) and waits for RESULT with nothing to play. In every other case a
+// new `join` that is accepted gives the account's old place up: an account has one.
+//
+// Leaving for good (`leave`, or away too long) during PLAYING lets the other play on: the member has
+// `left_play` (unless they had finished) and is not `connected`, and `again` or their own leaving
+// closes the room. In RESULT it is the same while the other is not connected but may still come back,
+// so that they get the partner's last batches and `partner_finish`. Otherwise it closes the room at
+// once (PARTNER_LEFT).
+//
+// The server parses no chart and stores no score: each game sends its own score and recording to the
+// site with the match id and its seat.
+syntax = "proto3";
+
+package ourtaiko.duo.v1;
+
+option csharp_namespace = "OurTaiko.Remote.Proto";
+option go_package = "ourtaiko.dev/net/internal/duo/duopb";
+
+service Duo {
+  rpc Connect(stream ClientMessage) returns (stream ServerMessage);
+}
+
+/* ---------------- client → server ---------------- */
+
+message ClientMessage {
+  oneof kind {
+    Join join = 1;
+    Leave leave = 2;
+    PickSong pick_song = 3;
+    UnpickSong unpick_song = 4;
+    SetSetup set_setup = 5;
+    Prepared prepared = 6;
+    Loaded loaded = 7;
+    StartAnswer start_answer = 8;
+    InputBatch inputs = 9;
+    FinishPlay finish = 10;
+    AbandonPlay abandon = 11;
+    Again again = 12;
+    ClockPing clock = 13;
+  }
+}
+
+message Join {
+  oneof target {
+    QuickMatch quick_match = 1;
+    CreatePrivate create_private = 2;
+    // The 5-digit number of a private room that is waiting, or that the account has its place in (see
+    // "Without a token"). After 10 numbers in a minute that let the account in nowhere, every number is
+    // ROOM_NOT_FOUND to it for the rest of that minute.
+    string room_code = 3;
+    // Back to the room after a lost connection.
+    Resume resume = 4;
+  }
+  // Protocol version the client speaks (currently 1).
+  int32 protocol = 5;
+  // Version of the game's judging and chart rules. Two players must have the same; quick match
+  // pairs only those, a room number of another version is refused (closed RULES_MISMATCH).
+  int32 rules = 6;
+}
+
+message QuickMatch {}
+message CreatePrivate {}
+message Resume {
+  // Welcome.resume_token of this session; only the same account may use it.
+  string token = 1;
+  // The match the client is in, and the last batch of the partner's it holds with none missing
+  // before it. The server sends those after it again.
+  string match_id = 2;
+  uint32 have_batch = 3;
+}
+
+// Leaves the room for good, or stops waiting for a partner. When one came at the same moment, the
+// `room` of the pair may still arrive before `closed` LEFT: the player is out either way.
+message Leave {}
+
+// A pick sent while the one before is still being looked up replaces it.
+message PickSong {
+  int32 round = 1;
+  // The site's source ("fanmade", "official") and the chart's id.
+  string source = 2;
+  string chart_id = 3;
+}
+message UnpickSong {
+  int32 round = 1;
+}
+
+// How a seat plays. The block is the one SeatBlocks.Reads(together: true) gives for the seat, named as
+// the catalog has it.
+message Setup {
+  // Easy, Normal, Hard, Oni or Edit; single, p1 or p2.
+  string course = 1;
+  string side = 2;
+  int64 difficulty_id = 3;
+  string chart_hash = 4;
+  int32 level = 5;
+  // PlayRecord's options: speed in tenths, あべこべ, ドロン, ランダム's RandomMode.
+  int32 speed = 6;
+  bool inverse = 7;
+  bool display = 8;
+  int32 random = 9;
+}
+
+message SetSetup {
+  int32 round = 1;
+  // Unset: the one sent last stands. It stands too when a round falls back to SETUP. A message that
+  // changes nothing is not answered with a `room`; the same goes for `again`.
+  Setup setup = 2;
+  bool ready = 3;
+}
+
+message Prepared {
+  int32 round = 1;
+  // False: the song could not be downloaded or read; the round falls back to SETUP.
+  bool ok = 2;
+  string error = 3;
+  // Of the audio file the client will play; the server compares the two (AUDIO_MISMATCH).
+  string audio_hash = 4;
+  // Indexes of the notes ランダム flipped in the client's own chart, ascending.
+  repeated int32 flipped = 5;
+}
+
+// Only once both members are `prepared`.
+message Loaded {
+  int32 round = 1;
+  bool ok = 2;
+  string error = 3;
+  // Digest of each seat's chart as it will be played.
+  string digest_1p = 4;
+  string digest_2p = 5;
+  // How long before song time 0 this client must be told of the start, for the song's lead-in and its
+  // audio output; at most 30 s. The start is the longer of the two leads and 3.5 s after `start_play`
+  // is sent: 3 s for both answers, the rest for the way there.
+  int32 lead_ms = 6;
+}
+
+message StartAnswer {
+  int32 round = 1;
+  string match_id = 2;
+  bool ok = 3;
+}
+
+// The sender's drum, in the order the game judged it (PlayRecord.Inputs).
+message InputBatch {
+  string match_id = 1;
+  // 1, 2, 3, … of one sender and match, without gaps. A batch sent again has the same content. The
+  // server takes only the next one: with one missing before it a batch is not kept, and `input_ack`
+  // says where to go on from. At most 65536 batches and 100000 inputs of a player and match.
+  uint32 batch = 2;
+  // Judged chart time in ms with the judge offset already taken off, and PlayRecord's type for each:
+  // 0 left ka, 1 left don, 2 right don, 3 right ka. Equal lengths, at most 256; both may be empty.
+  repeated double times_ms = 3;
+  bytes types = 4;
+  // Every input judged at an earlier chart time is in this batch or one before it. Never goes back: the
+  // server passes on the largest so far.
+  double progress_ms = 5;
+}
+
+message PlayStats {
+  int32 score = 1;
+  int32 good = 2;
+  int32 ok = 3;
+  int32 bad = 4;
+  int32 max_combo = 5;
+  int32 rolls = 6;
+  int32 ad_lib_good = 7;
+  int32 ad_lib_ok = 8;
+  int32 mines = 9;
+  double gauge = 10;
+  bool cleared = 11;
+  // Crown as its number: 0 none, 1 clear, 2 full combo, 3 donderful combo.
+  int32 crown = 12;
+}
+
+// The play reached the song's end. Sent again until `finish_ack`, which comes once every batch up to
+// last_batch has; also after a reconnect. No batch comes after last_batch.
+message FinishPlay {
+  string match_id = 1;
+  uint32 last_batch = 2;
+  double final_ms = 3;
+  PlayStats stats = 4;
+}
+
+// The player left the play before its end but may stay in the room.
+message AbandonPlay {
+  string match_id = 1;
+}
+
+message Again {
+  int32 round = 1;
+  bool ready = 2;
+}
+
+// Answered at once, before anything that waits to be sent. Also what a client says when it has nothing
+// else to say (see "Losing the connection").
+message ClockPing {
+  uint32 id = 1;
+}
+
+/* ---------------- server → client ---------------- */
+
+message ServerMessage {
+  oneof kind {
+    Welcome welcome = 1;
+    Room room = 2;
+    StartPlay start_play = 3;
+    InputBatch inputs = 4;
+    InputAck input_ack = 5;
+    PartnerFinish partner_finish = 6;
+    FinishAck finish_ack = 7;
+    ClockPong clock = 8;
+    Notice notice = 9;
+    Closed closed = 10;
+  }
+}
+
+enum Seat {
+  SEAT_UNSPECIFIED = 0;
+  SEAT_1P = 1;
+  SEAT_2P = 2;
+}
+
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  WAITING = 1;
+  SELECT = 2;
+  SETUP = 3;
+  LOADING = 4;
+  STARTING = 5;
+  PLAYING = 6;
+  RESULT = 7;
+}
+
+message Welcome {
+  string user_id = 1;
+  Seat seat = 2;
+  string resume_token = 3;
+  int32 protocol = 4;
+  // On a resume into the match Resume named: the last batch of this player's the server holds with none
+  // missing.
+  uint32 acked_batch = 5;
+  // How long a lost player's place is kept.
+  int32 reconnect_ms = 6;
+}
+
+message Room {
+  // Empty for a quick match.
+  string code = 1;
+  Phase phase = 2;
+  int32 round = 3;
+  // Unix ms; 0: the phase has no deadline. In WAITING, SELECT, SETUP and RESULT it is when the room is
+  // closed for idleness (IDLE), and moves with everything a player does.
+  int64 deadline_ms = 4;
+  int64 server_time_ms = 5;
+  Seat chooser = 6;
+  // 1P first; one while WAITING.
+  repeated Member members = 7;
+  // From SETUP on.
+  Song song = 8;
+  // The match of STARTING, PLAYING and RESULT; empty in other phases.
+  string match_id = 9;
+  // Songs completed in this room.
+  int32 completed = 10;
+}
+
+message Member {
+  Seat seat = 1;
+  string user_id = 2;
+  string nickname = 3;
+  string avatar_url = 4;
+  bool connected = 5;
+  // SETUP: as last sent; fixed from LOADING on.
+  Setup setup = 6;
+  bool ready = 7;
+  // From LOADING on: what `prepared` gave.
+  bool prepared = 8;
+  repeated int32 flipped = 9;
+  bool loaded = 10;
+  bool finished = 11;
+  // Left this match (abandoned it, or was away too long).
+  bool left_play = 12;
+  // RESULT.
+  bool again = 13;
+}
+
+message Song {
+  string source = 1;
+  string chart_id = 2;
+  string title = 3;
+  string subtitle = 4;
+  // The chart as the source's API describes it, UTF-8 JSON (as Multi-Enso's Song.chart_json).
+  bytes chart_json = 5;
+}
+
+message StartPlay {
+  int32 round = 1;
+  // 32 lower-case hex digits, new for each start: the `match.id` of both scores.
+  string match_id = 2;
+  // The server's clock (ClockPong's) at song time 0.
+  double start_server_ms = 3;
+}
+
+// The answer to every batch: the last one the server holds with none missing before it.
+message InputAck {
+  string match_id = 1;
+  uint32 batch = 2;
+}
+
+// The partner finished, and every batch up to last_batch has been relayed before this.
+message PartnerFinish {
+  string match_id = 1;
+  uint32 last_batch = 2;
+  double final_ms = 3;
+  PlayStats stats = 4;
+}
+
+message FinishAck {
+  string match_id = 1;
+}
+
+message ClockPong {
+  uint32 id = 1;
+  // A monotonic clock of the server as the answer is written, in ms with a fraction; no wall clock.
+  double server_ms = 2;
+}
+
+// Something the player should be told; the stream stays open. The game shows `code` in the player's
+// language, `message` is for logs. Codes: NOT_CHOOSER, SONG_UNAVAILABLE, LOAD_FAILED, AUDIO_MISMATCH,
+// CHART_MISMATCH, LOAD_TIMEOUT, START_VOIDED (the last five fall back to SETUP), DRAINING (the server is
+// about to be replaced: what is being played goes on, no song begins).
+message Notice {
+  string code = 1;
+  string message = 2;
+  // Whose fault it was, where it was one player's.
+  Seat seat = 3;
+}
+
+// The server ends the stream after this. Codes: LEFT, PARTNER_LEFT, ROOM_NOT_FOUND, ROOM_FULL,
+// SAME_ACCOUNT, RULES_MISMATCH, UPDATE_REQUIRED, RESUME_REFUSED, REPLACED, IDLE, DRAINING,
+// PROTOCOL_ERROR (a message no correct client sends). A stream that cannot be served at all ends with a
+// gRPC status instead: UNAUTHENTICATED AUTH_REQUIRED (no session, or one that is refused), UNAVAILABLE
+// AUTH_UNAVAILABLE (the session could not be checked; try again), FAILED_PRECONDITION (the first message
+// was not `join`), DEADLINE_EXCEEDED (no `join` in 15 s, or SILENT), RESOURCE_EXHAUSTED (SERVER_FULL,
+// SLOW_CONSUMER, or a message over 512 KiB). Fields this server does not know are not passed on.
+message Closed {
+  string code = 1;
+  string message = 2;
+}

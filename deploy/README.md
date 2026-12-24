@@ -73,7 +73,8 @@ repositories; this one was added on 2026-11-14.
 `ourtaiko-ci` on the server (`deploy/server/create-ci-user.sh`, run on 2026-11-14) is used by
 nothing else. It has no password and one key, which forwards nothing; it owns
 `/opt/ourtaiko-net`; it cannot read the settings files; and it may run as root only the docker
-commands `publish.sh` runs (`deploy/server/update-ci-sudoers.sh` is the list), on images named `ourtaiko-net` and `ourtaiko-net-rooms` and the one Compose file
+commands `publish.sh` runs (`deploy/server/update-ci-sudoers.sh` is the list), on images named
+`ourtaiko-net`, `ourtaiko-net-rooms` and `ourtaiko-net-duo` and the one Compose file
 (`/etc/sudoers.d/ourtaiko-ci`). The private key exists only as the `DEPLOY_KEY` secret of this
 repository (and of OurTaikoNetWeb, archived, where no workflow runs): to replace it, make a new pair, put the new
 public half in the account's `authorized_keys` and set the secret again.
@@ -137,7 +138,7 @@ Each step touches production and is done with the owner's go-ahead.
 The site has a second address, **otnet.sakura-bot.cn** (ICP-registered), for visitors in
 mainland China whose connection to Los Angeles is unreliable. A server in mainland China runs
 nginx with [mainland-proxy.conf](mainland-proxy.conf): it ends the visitor's TLS there and
-passes every request, Multi-Enso's gRPC included, to `net.ourtaiko.org` over connections it
+passes every request, the gRPC of Multi-Enso and of remote two-player play included, to `net.ourtaiko.org` over connections it
 keeps open, with the visitor's address in `X-Real-IP` and the host name unchanged. Files do not
 come this way: mainland visitors already get them from the mirror (next section).
 
@@ -323,8 +324,10 @@ stay one location for the panel to read it.
 ### Releasing
 
 Rooms are in memory, so their container is replaced only when a push changes `cmd/rooms`,
-`internal/multiplay` (tests and Markdown aside) or `deploy/compose.production.yml`; a run of
-the deploy workflow by hand does so only with its `rooms` input. Every other release of the
+`internal/multiplay` (tests and Markdown aside) or, in `deploy/compose.production.yml`, the
+service `rooms` itself or what stands outside `services` (`deploy/changed-parts.sh`; a change
+to another service leaves it alone); a run of the deploy workflow by hand does so only with its
+`rooms` input. Every other release of the
 backend leaves rooms playing. When the rooms are replaced, `publish.sh` first runs
 `ourtaiko-rooms drain` in the container: rounds under way go on, nothing new begins, and it
 goes ahead when none is left or after 20 minutes. Then the rooms still waiting in their lobby
@@ -350,6 +353,75 @@ try.
    8097 and then the rooms' container takes it, a few seconds without rooms.
 4. Check as in steps 1 and 4 above, then release something of the site alone and see that a
    room stays open through it.
+
+## Remote two-player play (gRPC)
+
+The container `ourtaiko-net-duo` (the program `ourtaiko-duo` of the site's image; root
+`README.md`, "Remote two-player play") listens on 8081 in clear text, mapped to
+`127.0.0.1:8100`, and asks the site at `http://net:8084` on the private network `rooms`.
+`DUO_INTERNAL_ADDR` on the service `net` is the entrance: without it the site answers
+`404 DUO_UNAVAILABLE` at `/api/v2/game/duo` and the game does not try. The game itself does not
+show the mode yet: players turn it on with a code in its settings.
+
+### The first time
+
+Nothing here replaces Multi-Enso's container. Every step on a server is done with the owner's
+go-ahead.
+
+1. **Before merging,** on the server: `ss -ltn 'sport = :8100'` shows nothing listening (a
+   port that is taken stops the container from starting). As an administrator, copy
+   `deploy/server/update-ci-sudoers.sh` there and run it: without it the publish stops before
+   changing anything and says so.
+2. **The memory limit** is `mem_limit: 512m` in the Compose file, chosen from what the server had
+   left on 2026-12-23 (1.3 GB). `GOMEMLIMIT` is about 90 % of it, and `MaxRooms`
+   (`internal/duo/duo.go`, 150) goes with it: 300 rooms took 550 MB at their fullest in a trial
+   of ordinary play. Change the three together. Over the limit the container is killed, and
+   every room with it. Changing any of them replaces the container.
+3. **The location,** also before merging (it answers 502 until the container is there). Copy
+   `deploy/net.duo.conf` to the site's `proxy/` folder as `duo.conf`, beside `multiplay.conf`,
+   then `nginx -t` and `nginx -s reload` in the OpenResty container. On the mainland server add
+   the location of `/ourtaiko.duo.v1.Duo/` from `mainland-proxy.conf` to its file and reload
+   nginx there.
+4. **Push to `main`.** The release puts the site up with what the scores of remote plays need,
+   then starts `ourtaiko-net-duo`. `docker port ourtaiko-net-duo` shows
+   `8081/tcp -> 127.0.0.1:8100`; `docker inspect -f '{{.State.StartedAt}}' ourtaiko-net-rooms`
+   is as it was. When that release failed after step 1 was forgotten, run the deploy workflow by
+   hand with its `duo` input: a later push does not start the container by itself.
+5. **Check from outside**, at both addresses:
+   `go run ./tools/duo-smoke -do probe -addr https://net.ourtaiko.org` (and
+   `https://otnet.sakura-bot.cn`) must end with `the service is there`: without a session it is
+   answered `UNAUTHENTICATED` `AUTH_REQUIRED`. Another answer came from the website's location.
+   `curl https://net.ourtaiko.org/api/v2/game/duo` answers
+   `{"url":"https://net.ourtaiko.org","protocol":1,"maxProtocol":1}` (at the mainland address
+   that one), and two accounts can play.
+
+### Closing it
+
+In this order; closing the entrance alone does not keep players out:
+
+1. `docker exec ourtaiko-net-duo ourtaiko-duo drain` on the server: new players are refused
+   (`DRAINING`), no song begins, and it returns when no song is under way, after 20 minutes at
+   most. It holds for 25 minutes from when it was run (the wait and 5 more); then the service
+   takes players again by itself.
+2. Comment `DUO_INTERNAL_ADDR` out and push: the game no longer finds the service. A game that
+   asked before still knows the address, and the container remembers whose session is whose for 12
+   hours, so that it would go on letting in those it has seen, without asking the site.
+3. `docker stop ourtaiko-net-duo`. It stays stopped (`restart: unless-stopped`) until a release
+   replaces it or somebody starts it.
+
+If step 2 took longer than that, run the drain again before step 3, so that no song is
+cut off. The score API keeps taking the scores of remote plays throughout: games send theirs
+late.
+
+### Releasing
+
+As Multi-Enso's, by itself: the container is replaced only when a push changes `cmd/duo`,
+`internal/duo`, `internal/multiplay` (which it takes players and songs from; tests and Markdown
+aside), its own service in the Compose file or what stands outside `services`, or when the
+workflow is run by hand with `duo`. `publish.sh` first runs `ourtaiko-duo drain`: no new song
+begins, and it goes ahead when none is under way or after 20 minutes; whoever is still there is
+told `DRAINING`. When both programs are replaced they are drained at the same time. `rollback.yml`
+leaves the container as it is.
 
 ## Players' models
 
