@@ -10,11 +10,11 @@ import (
 // TicketLife is how long a ticket (Table.Invite) is good.
 const TicketLife = 30 * time.Second
 
-// tableNotes is how many notes a chart played at a table can have. The room does not know the
-// chart's own number: the catalog has none (multiplay.Song). The most of any chart in the
-// development copy of the site is 65,535, the next 7,456. It bounds the flipped notes, which all who watch the table are sent;
-// a pair's room, which only two are told of, takes any index as released games send them.
-const tableNotes = 65_536
+// tableNotes bounds the indexes of the notes flipped at a table, in the chart's whole list of notes:
+// of every branch, with the drum rolls and balloons, and so more than the dons and kas of one route.
+// The room does not know the chart's own number (multiplay.Song has none). All who watch the table
+// are sent the flipped notes; a pair's room, which only two are told of, takes any index, as before.
+const tableNotes = maxFlipped
 
 // TableConfig is what a table is opened with.
 type TableConfig struct {

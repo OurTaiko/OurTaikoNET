@@ -77,8 +77,8 @@ type Room struct {
 	matchID string
 	startMs float64
 
-	// maxNotes is how many notes a chart can have, for the ones flipped; 0: only their number
-	// is bounded (maxFlipped).
+	// maxNotes bounds the indexes of the flipped notes; 0: only their number is bounded
+	// (maxFlipped).
 	maxNotes int32
 	// deadline is when phaseTimer fires.
 	deadline   time.Time

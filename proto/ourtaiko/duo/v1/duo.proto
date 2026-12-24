@@ -178,7 +178,7 @@ message Prepared {
   // Of the audio file the client will play; the server compares the two (AUDIO_MISMATCH).
   string audio_hash = 4;
   // Indexes of the notes ランダム flipped in the client's own chart, ascending. At a seat taken with a
-  // seat_ticket each is below 65536.
+  // seat_ticket each is below 100000.
   repeated int32 flipped = 5;
 }
 

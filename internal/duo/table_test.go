@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 	pb "ourtaiko.dev/net/internal/duo/duopb"
 )
 
@@ -500,9 +501,18 @@ func TestFlippedNotesAtATable(t *testing.T) {
 	a.say(readied(2))
 	a.phase(pb.Phase_LOADING)
 	w.refused(a.try(flips(1<<20)), "PROTOCOL_ERROR")
-	a.say(flips(65_534))
-	if len(a.me().Flipped) != 2 {
-		t.Fatalf("%v", a.me())
+	w.refused(a.try(flips(maxFlipped)), "PROTOCOL_ERROR")
+	all := preparedFor(2)
+	all.Flipped = make([]int32, maxFlipped)
+	for i := range all.Flipped {
+		all.Flipped[i] = int32(i)
+	}
+	if size := proto.Size(&pb.ClientMessage{Kind: &pb.ClientMessage_Prepared{Prepared: all}}); size > maxMessageBytes {
+		t.Fatal("the most that may be flipped is more than a message holds:", size)
+	}
+	a.say(all)
+	if len(a.me().Flipped) != maxFlipped {
+		t.Fatal(len(a.me().Flipped))
 	}
 
 	c, d := newWorld(t).pair()
