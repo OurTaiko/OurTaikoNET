@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"ourtaiko.dev/net/internal/multiplay"
 )
 
-// member is one player's place in a room: their seat, for as long as the room lives.
+// member is one player's place in a room: their seat.
 type member struct {
 	multiplay.Player
 	room *Room
@@ -24,7 +25,8 @@ type member struct {
 	// conn is nil while the player is disconnected; dropTimer runs while the place is kept.
 	conn      Conn
 	dropTimer *timer
-	// gone: the player left during a play, which the other goes on with. There is no way back.
+	// gone: the player left for good. They stay in the room for what it shows of a play that the
+	// other goes on with, or of its RESULT.
 	gone bool
 
 	// SETUP; the setup is fixed from LOADING on.
@@ -43,18 +45,23 @@ type member struct {
 
 func (p *member) pbSeat() pb.Seat { return pb.Seat(p.seat + 1) }
 
-// Room is one room. Everything here expects the manager's mutex held; players ask through
-// their Place.
+// Room is where one or two players play songs one after another: from the picking of a song to
+// its RESULT. How they come to it, whose turn it is to pick and what becomes of it without one
+// of them is its host's to say. Everything here expects the manager's mutex held; players ask
+// through their Place.
 type Room struct {
-	m *Manager
-	// code is the number of a private room, empty for a quick match.
+	m        *Manager
+	host     host
+	observer Observer
+	// code is the number of a pair's private room, otherwise empty.
 	code string
 	// What both games speak.
 	protocol, rules int32
 	phase           pb.Phase
 	round           int32
 	closed          bool
-	// members are by seat; the second is nil while WAITING.
+	// members are by seat, nil where nobody sits. From SELECT on there is one at least, and
+	// nobody new comes.
 	members [2]*member
 	// chooser is the seat that picks the song.
 	chooser   int
@@ -73,13 +80,25 @@ type Room struct {
 	// deadline is when phaseTimer fires.
 	deadline   time.Time
 	phaseTimer *timer
-	// dirty: a snapshot is owed to the members (Manager.unlock).
+	// dirty: a snapshot is owed (Manager.unlock).
 	dirty bool
+}
+
+// host is whoever opened a room: pairs, or a Table.
+type host interface {
+	// playOver is called when a play has come to its RESULT; completed says that everyone who
+	// played finished it. The host sets whose turn the next song is, and may close the room.
+	playOver(r *Room, completed bool)
+	// partnerLeft is called when one of two has gone for good while no play was on, and again
+	// when the one who stays asks for another song after a play the other has left.
+	partnerLeft(r *Room, stays *member)
+	// dissolved is called when the room is no more.
+	dissolved(r *Room)
 }
 
 func (r *Room) t() Timings { return r.m.deps.Timings }
 
-// other is the partner of a member; nil while WAITING.
+// other is the partner of a member, nil when they are alone.
 func (r *Room) other(self *member) *member { return r.members[1-self.seat] }
 
 // busy: a song is being played or loaded to be.
@@ -87,33 +106,40 @@ func (r *Room) busy() bool {
 	return r.phase == pb.Phase_LOADING || r.phase == pb.Phase_STARTING || r.phase == pb.Phase_PLAYING
 }
 
-// both says whether both players are there and as the test wants them.
-func (r *Room) both(is func(*member) bool) bool {
-	return r.members[0] != nil && r.members[1] != nil && is(r.members[0]) && is(r.members[1])
+// seated are the members, 1P first.
+func (r *Room) seated() iter.Seq[*member] {
+	return func(yield func(*member) bool) {
+		for _, p := range r.members {
+			if p != nil && !yield(p) {
+				return
+			}
+		}
+	}
+}
+
+// all says whether every member is as the test wants them.
+func (r *Room) all(is func(*member) bool) bool {
+	for p := range r.seated() {
+		if !is(p) {
+			return false
+		}
+	}
+	return true
 }
 
 func connected(p *member) bool { return p.conn != nil }
 
 /* ---------- coming and going ---------- */
 
-// enter gives a new player the next seat; with two the room begins.
-func (r *Room) enter(player multiplay.Player, conn Conn) *member {
-	self := &member{Player: player, token: r.m.deps.Hex(32), conn: conn}
-	if r.members[0] == nil {
-		self.room, r.members[0] = r, self
-		r.setPhase(pb.Phase_WAITING)
-		r.idle()
-		return self
+// sit gives a player a seat of a room that waits; with both taken it begins.
+func (r *Room) sit(self *member, seat int) {
+	self.room, self.seat, r.members[seat] = r, seat, self
+	if r.other(self) != nil {
+		r.selectSong()
+		return
 	}
-	r.pairWith(self)
-	return self
-}
-
-// pairWith gives a player the second seat of a room that waits, and the room begins.
-func (r *Room) pairWith(self *member) {
-	self.room, self.seat, r.members[1] = r, 1, self
-	r.m.notWaiting(r)
-	r.selectSong()
+	r.setPhase(pb.Phase_WAITING)
+	r.idle()
 }
 
 func (r *Room) welcome(self *member, acked uint32) *pb.ServerMessage {
@@ -132,22 +158,13 @@ func (r *Room) reconnect(self *member, player multiplay.Player, conn Conn) {
 	self.dropTimer = nil
 	self.Player, self.conn = player, conn
 	r.changed()
+	r.tellSeat(self)
 }
 
 // comeBack gives a player their place on a new connection, and sends what they missed of the
 // match they are in.
 func (r *Room) comeBack(self *member, player multiplay.Player, resume *pb.Resume, conn Conn) {
 	r.reconnect(self, player, conn)
-	if r.phase == pb.Phase_WAITING && r.code == "" {
-		// Whoever asked for a quick match while this player was away waits in a room of their own.
-		if waiting := r.m.waitingFor(self.UserID, r.protocol, r.rules); waiting != nil {
-			r.dissolve()
-			waiting.pairWith(self)
-			conn.Send(waiting.welcome(self, 0))
-			return
-		}
-	}
-
 	inMatch := r.matchID != "" && resume.GetMatchId() == r.matchID
 	var acked, have uint32
 	if inMatch {
@@ -160,10 +177,10 @@ func (r *Room) comeBack(self *member, player multiplay.Player, resume *pb.Resume
 	if unanswered {
 		conn.Send(r.startPlay())
 	}
-	if (inMatch || unanswered) && !self.play.left {
-		r.other(self).play.replay(conn, have)
+	if partner := r.other(self); partner != nil && (inMatch || unanswered) && !self.play.left {
+		partner.play.replay(conn, have)
 	}
-	// Two who are ready, or have loaded, wait for one another's connection.
+	// The next step waits for the connection of all who are ready, or have loaded.
 	r.maybeLoad()
 	r.maybeStart()
 }
@@ -184,7 +201,7 @@ func (r *Room) rejoin(self *member, player multiplay.Player, conn Conn) {
 	case pb.Phase_STARTING:
 		r.fallBack("START_VOIDED", lost, self.seat)
 	case pb.Phase_PLAYING:
-		self.play.leave()
+		r.giveUp(self)
 		r.maybeEndPlay()
 	}
 }
@@ -201,54 +218,57 @@ func (r *Room) disconnected(self *member, conn Conn) {
 		r.leave(self, "", "")
 	})
 	r.changed()
+	r.tellSeat(self)
 }
 
 // leave ends a player's place for good, and their connection, if any, with the code. During a
-// play the other plays on and the room stays for them, as it does in RESULT for one who dropped
-// and may still be owed the play's end; otherwise it is closed.
+// play the other plays on; otherwise the host says what becomes of the room. With nobody left
+// it is closed.
 func (r *Room) leave(self *member, code, message string) {
 	if r.closed || self.gone {
 		return
 	}
-	if self.conn != nil {
-		self.conn.Close(code, message)
-		self.conn = nil
-	}
-	self.dropTimer.cancel()
-	self.dropTimer = nil
+	r.part(self, code, message)
+	r.giveUp(self)
 	partner := r.other(self)
-	playsOn := r.phase == pb.Phase_PLAYING && !partner.gone
-	comesBack := r.phase == pb.Phase_RESULT && !partner.gone && !connected(partner)
-	if playsOn || comesBack {
-		self.gone = true
-		r.m.forget(self)
-		self.play.leave()
-		// Their wish for another song was for one with the player who has gone.
-		partner.again = false
-		r.changed()
-		r.maybeEndPlay()
+	if partner == nil || partner.gone {
+		r.close(code, message)
 		return
 	}
-	r.close("PARTNER_LEFT", "The other player left the room")
+	// Their wish for another song was for one with the player who has gone.
+	partner.again = false
+	r.changed()
+	if r.phase == pb.Phase_PLAYING {
+		r.maybeEndPlay()
+	} else {
+		r.host.partnerLeft(r, partner)
+	}
 }
 
-// close ends the room: whoever is still connected is told why.
+// part takes a member's place and connection from them.
+func (r *Room) part(p *member, code, message string) {
+	p.gone = true
+	if p.conn != nil {
+		p.conn.Close(code, message)
+		p.conn = nil
+	}
+	p.dropTimer.cancel()
+	p.dropTimer = nil
+	r.m.forget(p)
+	r.observer.Gone(p.UserID, p.seat, code)
+}
+
+// close ends the room: whoever is still in it is told why.
 func (r *Room) close(code, message string) {
 	if r.closed {
 		return
 	}
-	r.dissolve()
-	for _, p := range r.members {
-		if p == nil {
-			continue
+	for p := range r.seated() {
+		if !p.gone {
+			r.part(p, code, message)
 		}
-		p.dropTimer.cancel()
-		if p.conn != nil {
-			p.conn.Close(code, message)
-			p.conn = nil
-		}
-		r.m.forget(p)
 	}
+	r.dissolve()
 }
 
 // dissolve takes the room away and leaves its members' places alone.
@@ -256,8 +276,8 @@ func (r *Room) dissolve() {
 	r.closed = true
 	r.phaseTimer.cancel()
 	r.wantNothing()
-	r.m.notWaiting(r)
 	delete(r.m.rooms, r)
+	r.host.dissolved(r)
 }
 
 /* ---------- phases ---------- */
@@ -279,11 +299,20 @@ func (r *Room) idle() {
 	r.changed()
 }
 
-// selectSong begins the next song: its chooser picks.
+// selectSong begins the next song: its chooser picks. It is for who is here still.
 func (r *Room) selectSong() {
+	for seat, p := range r.members {
+		if p != nil && p.gone {
+			r.members[seat] = nil
+		}
+	}
+	if r.members[r.chooser] == nil {
+		r.chooser = 1 - r.chooser
+		r.wantNothing()
+	}
 	r.song, r.songMessage = nil, nil
 	r.forgetMatch()
-	for _, p := range r.members {
+	for p := range r.seated() {
 		p.setup, p.ready, p.prepared, p.loaded, p.again = nil, false, nil, nil, false
 	}
 	r.setPhase(pb.Phase_SELECT)
@@ -292,24 +321,24 @@ func (r *Room) selectSong() {
 
 func (r *Room) forgetMatch() {
 	r.matchID, r.startMs = "", 0
-	for _, p := range r.members {
+	for p := range r.seated() {
 		p.answered, p.play = false, play{}
 	}
 }
 
-// setUp is the song's SETUP, of a new round: neither is ready.
+// setUp is the song's SETUP, of a new round: nobody is ready.
 func (r *Room) setUp() {
 	r.round++
 	r.forgetMatch()
-	for _, p := range r.members {
+	for p := range r.seated() {
 		p.ready, p.prepared, p.loaded = false, nil, nil
 	}
 	r.setPhase(pb.Phase_SETUP)
 	r.idle()
 }
 
-// fallBack gives a round up before its play began: back to the song's SETUP, and both are told
-// why. seat is whose fault it was, -1 when it was not one player's.
+// fallBack gives a round up before its play began: back to the song's SETUP, and everyone is
+// told why. seat is whose fault it was, -1 when it was not one player's.
 func (r *Room) fallBack(code, message string, seat int) {
 	r.m.deps.Logf("duo: back to setup: %s (seat %d): %q", code, seat+1, message)
 	r.notice(nil, code, message, seat)
@@ -456,7 +485,7 @@ func (r *Room) setSetup(self *member, setup *pb.Setup, ready bool) error {
 }
 
 func (r *Room) maybeLoad() {
-	if r.phase != pb.Phase_SETUP || r.m.draining || !r.both(func(p *member) bool { return p.ready && connected(p) }) {
+	if r.phase != pb.Phase_SETUP || r.m.draining || !r.all(func(p *member) bool { return p.ready && connected(p) }) {
 		return
 	}
 	r.setPhase(pb.Phase_LOADING)
@@ -465,17 +494,19 @@ func (r *Room) maybeLoad() {
 	})
 }
 
-// missing is the seat of the one player who has not done what the other has, -1 when neither
-// or both have.
+// missing is the seat of the one player who has not done what the round waits for, -1 when it
+// is not one.
 func (r *Room) missing(done func(*member) bool) int {
-	first, second := done(r.members[0]), done(r.members[1])
-	switch {
-	case first && !second:
-		return 1
-	case second && !first:
-		return 0
+	seat := -1
+	for p := range r.seated() {
+		if !done(p) {
+			if seat >= 0 {
+				return -1
+			}
+			seat = p.seat
+		}
 	}
-	return -1
+	return seat
 }
 
 func loadError(reason string) string {
@@ -508,7 +539,7 @@ func (r *Room) prepare(self *member, prepared *pb.Prepared) error {
 	}
 	self.prepared = &pb.Prepared{Ok: true, AudioHash: prepared.AudioHash, Flipped: prepared.Flipped}
 	r.changed()
-	if partner := r.other(self); partner.prepared != nil && !r.m.deps.agree(partner.prepared.AudioHash, prepared.AudioHash) {
+	if partner := r.other(self); partner != nil && partner.prepared != nil && !r.m.deps.agree(partner.prepared.AudioHash, prepared.AudioHash) {
 		r.fallBack("AUDIO_MISMATCH", "The two games have different audio files", -1)
 	}
 	return nil
@@ -522,19 +553,23 @@ func (r *Room) load(self *member, loaded *pb.Loaded) error {
 	if self.loaded != nil {
 		return nil
 	}
-	if !r.both(func(p *member) bool { return p.prepared != nil }) {
+	if !r.all(func(p *member) bool { return p.prepared != nil }) {
 		return broken("loaded before both have prepared")
 	}
-	for _, digest := range []string{loaded.GetDigest_1P(), loaded.GetDigest_2P()} {
-		if digest == "" || len(digest) > maxNameBytes {
+	// A digest of each seat somebody plays at: what a game says of an empty one is not kept.
+	digests := [2]string{loaded.GetDigest_1P(), loaded.GetDigest_2P()}
+	for seat := range digests {
+		if r.members[seat] == nil {
+			digests[seat] = ""
+		} else if digests[seat] == "" || len(digests[seat]) > maxNameBytes {
 			return broken("loaded has not both digests")
 		}
 	}
-	self.loaded = &pb.Loaded{Ok: true, Digest_1P: loaded.Digest_1P, Digest_2P: loaded.Digest_2P, LeadMs: loaded.LeadMs}
+	self.loaded = &pb.Loaded{Ok: true, Digest_1P: digests[0], Digest_2P: digests[1], LeadMs: loaded.LeadMs}
 	r.changed()
-	if partner := r.other(self).loaded; partner != nil {
-		for seat, digests := range [2][2]string{{partner.Digest_1P, loaded.Digest_1P}, {partner.Digest_2P, loaded.Digest_2P}} {
-			if !r.m.deps.agree(digests[0], digests[1]) {
+	if partner := r.other(self); partner != nil && partner.loaded != nil {
+		for seat, digest := range [2]string{partner.loaded.Digest_1P, partner.loaded.Digest_2P} {
+			if !r.m.deps.agree(digest, digests[seat]) {
 				r.fallBack("CHART_MISMATCH", fmt.Sprintf("The two games made different charts for %dP", seat+1), -1)
 				return nil
 			}
@@ -544,13 +579,16 @@ func (r *Room) load(self *member, loaded *pb.Loaded) error {
 	return nil
 }
 
-// maybeStart names the match and the time it starts, once both have loaded and are there to be
-// told.
+// maybeStart names the match and the time it starts, once everyone has loaded and is there to
+// be told.
 func (r *Room) maybeStart() {
-	if r.phase != pb.Phase_LOADING || !r.both(func(p *member) bool { return p.loaded != nil && connected(p) }) {
+	if r.phase != pb.Phase_LOADING || !r.all(func(p *member) bool { return p.loaded != nil && connected(p) }) {
 		return
 	}
-	lead := time.Duration(max(r.members[0].loaded.LeadMs, r.members[1].loaded.LeadMs, 0)) * time.Millisecond
+	lead := time.Duration(0)
+	for p := range r.seated() {
+		lead = max(lead, time.Duration(p.loaded.LeadMs)*time.Millisecond)
+	}
 	wait := r.t().StartAnswer + r.t().StartSpare + min(lead, r.t().MaxLead)
 	r.matchID = r.m.deps.Hex(16)
 	r.startMs = r.m.ClockMs() + float64(wait)/float64(time.Millisecond)
@@ -571,45 +609,42 @@ func (r *Room) answerStart(self *member, ok bool) {
 		return
 	}
 	self.answered = true
-	if !r.both(func(p *member) bool { return p.answered }) {
+	if !r.all(func(p *member) bool { return p.answered }) {
 		return
 	}
 	r.setPhase(pb.Phase_PLAYING)
 	r.setPhaseTimer(r.t().MaxPlay, func() {
-		for _, p := range r.members {
-			p.play.leave()
+		for p := range r.seated() {
+			if !p.play.over() {
+				r.giveUp(p)
+			}
 		}
 		r.changed()
 		r.maybeEndPlay()
 	})
+	r.tellStarted()
 }
 
-// maybeEndPlay shows the result once each player has finished the play or left it.
+// maybeEndPlay shows the result once everyone has finished the play or left it.
 func (r *Room) maybeEndPlay() {
-	if r.phase != pb.Phase_PLAYING || !r.both(func(p *member) bool { return p.play.over() }) {
+	if r.phase != pb.Phase_PLAYING || !r.all(func(p *member) bool { return p.play.over() }) {
 		return
 	}
-	finished := func(p *member) bool { return p.play.finish != nil }
-	for _, p := range r.members {
-		if p.gone && !finished(r.other(p)) {
-			// Nobody finished, and one of them is not even here.
-			r.close("PARTNER_LEFT", "The other player left the room")
-			return
-		}
-	}
-	if r.both(finished) {
+	completed := r.all(func(p *member) bool { return p.play.finish != nil })
+	if completed {
 		r.completed++
-		r.chooser = 1 - r.chooser
 	}
 	r.setPhase(pb.Phase_RESULT)
 	r.idle()
+	r.host.playOver(r, completed)
 }
 
 // playAgain is a player's wish for another song, or its taking back.
 func (r *Room) playAgain(self *member, ready bool) {
-	if ready && r.other(self).gone {
-		r.close("PARTNER_LEFT", "The other player left the room")
-		return
+	if partner := r.other(self); ready && partner != nil && partner.gone {
+		if r.host.partnerLeft(r, self); r.closed {
+			return
+		}
 	}
 	if ready == self.again {
 		return
@@ -623,15 +658,15 @@ func (r *Room) playAgain(self *member, ready bool) {
 }
 
 func (r *Room) maybeSelect() {
-	if r.phase == pb.Phase_RESULT && !r.m.draining && r.both(func(p *member) bool { return p.again }) {
+	if r.phase == pb.Phase_RESULT && !r.m.draining && r.all(func(p *member) bool { return p.again || p.gone }) {
 		r.selectSong()
 	}
 }
 
 /* ---------- messages ---------- */
 
-// notice tells one player, or with to nil both, something. seat is whose fault it was, -1 when
-// it was not one player's.
+// notice tells one player, or with to nil everyone, something. seat is whose fault it was, -1
+// when it was not one player's.
 func (r *Room) notice(to *member, code, message string, seat int) {
 	out := &pb.ServerMessage{Kind: &pb.ServerMessage_Notice{Notice: &pb.Notice{Code: code, Message: message, Seat: pb.Seat(seat + 1)}}}
 	if to == nil {
@@ -642,15 +677,15 @@ func (r *Room) notice(to *member, code, message string, seat int) {
 }
 
 func (r *Room) broadcast(message *pb.ServerMessage) {
-	for _, p := range r.members {
-		if p != nil && p.conn != nil {
+	for p := range r.seated() {
+		if p.conn != nil {
 			p.conn.Send(message)
 		}
 	}
 }
 
-// changed notes that the members are owed a snapshot. However many changes one operation
-// makes, they get one, when the manager's mutex is released.
+// changed notes that a snapshot is owed. However many changes one operation makes, there is
+// one, when the manager's mutex is released.
 func (r *Room) changed() {
 	if !r.dirty && !r.closed {
 		r.dirty = true
@@ -663,10 +698,7 @@ func (r *Room) snapshot() *pb.Room {
 		Code: r.code, Phase: r.phase, Round: r.round, DeadlineMs: r.deadline.UnixMilli(), ServerTimeMs: r.m.deps.Now().UnixMilli(),
 		Chooser: pb.Seat(r.chooser + 1), Song: r.songMessage, MatchId: r.matchID, Completed: r.completed,
 	}
-	for _, p := range r.members {
-		if p == nil {
-			continue
-		}
+	for p := range r.seated() {
 		room.Members = append(room.Members, &pb.Member{
 			Seat: p.pbSeat(), UserId: p.UserID, Nickname: p.Nickname, AvatarUrl: p.AvatarURL, Connected: p.conn != nil,
 			Setup: p.setup, Ready: p.ready, Prepared: p.prepared != nil, Flipped: p.prepared.GetFlipped(), Loaded: p.loaded != nil,

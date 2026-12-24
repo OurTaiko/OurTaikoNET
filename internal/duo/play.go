@@ -109,13 +109,21 @@ func (r *Room) input(self *member, b *pb.InputBatch) error {
 		}
 		batch := &pb.InputBatch{MatchId: r.matchID, Batch: b.Batch, TimesMs: b.TimesMs, Types: b.Types, ProgressMs: progress}
 		p.add(batch)
-		if partner := r.other(self); partner.conn != nil && !partner.play.left {
-			partner.conn.Send(inputs(batch))
+		r.tellPartner(self, inputs(batch))
+		if r.phase == pb.Phase_PLAYING {
+			r.observer.Batch(r.matchID, self.seat, batch)
 		}
 	}
 	self.conn.Send(&pb.ServerMessage{Kind: &pb.ServerMessage_InputAck{InputAck: &pb.InputAck{MatchId: r.matchID, Batch: p.last()}}})
 	r.settleFinish(self)
 	return nil
+}
+
+// tellPartner passes something of a player's play on, if somebody plays with them.
+func (r *Room) tellPartner(self *member, message *pb.ServerMessage) {
+	if partner := r.other(self); partner != nil && partner.conn != nil && !partner.play.left {
+		partner.conn.Send(message)
+	}
 }
 
 // finish is a player's word that they reached the song's end. It counts once every batch it
@@ -154,9 +162,8 @@ func (r *Room) settleFinish(self *member) {
 	}
 	p.finish = p.claimed
 	self.conn.Send(finishAck(r.matchID))
-	if partner := r.other(self); partner.conn != nil && !partner.play.left {
-		partner.conn.Send(partnerFinish(p.finish))
-	}
+	r.tellPartner(self, partnerFinish(p.finish))
+	r.observer.Finished(r.matchID, self.seat, p.finish)
 	r.changed()
 	r.maybeEndPlay()
 }
@@ -171,7 +178,13 @@ func (r *Room) abandon(self *member) {
 	if r.phase != pb.Phase_PLAYING || self.play.over() {
 		return
 	}
-	self.play.leave()
+	r.giveUp(self)
 	r.changed()
 	r.maybeEndPlay()
+}
+
+// giveUp ends a player's play before its end.
+func (r *Room) giveUp(self *member) {
+	self.play.leave()
+	r.tellSeat(self)
 }

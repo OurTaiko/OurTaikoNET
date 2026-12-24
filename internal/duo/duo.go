@@ -13,7 +13,14 @@
 // catalog is asked outside it, and a Conn's Send only puts the message in that connection's
 // queue.
 //
-// server.go is the gRPC service around it, conn.go a player's connection.
+// room.go and play.go are one room of one or two seats: from the picking of a song to its
+// result, for as many songs as they like. Who sits there, whose turn it is and what becomes of
+// the room when one goes is its host's: pairs.go for two who found one another by a number or
+// a quick match, which is all the service Duo knows of; table.go for seats that somebody else
+// gives and an Observer watches, which is how world mode's cabinets (internal/world) play.
+//
+// streams.go carries a player's messages between their stream and their room, conn.go is the
+// room's side of it, and server.go the gRPC service Duo around them.
 package duo
 
 import (
@@ -35,14 +42,11 @@ const (
 )
 
 const (
-	// MaxRooms is the most rooms open at once. Twice as many, with both players sending 9000
-	// batches (the most a dense song of five minutes makes), took 550 MB of the process at its
-	// peak: these fit in the 512 MiB the container has (deploy/compose.production.yml). One room takes 14 MB if both do all they can to fill it
-	// (TestWhatARoomTakesAtTheMost).
+	// MaxRooms is the most rooms of pairs open at once. Twice as many, with both players sending
+	// 9000 batches (the most a dense song of five minutes makes), took 550 MB of the process at
+	// its peak: these fit in the 512 MiB the container has (deploy/compose.production.yml). One
+	// room takes 14 MB if both do all they can to fill it (TestWhatARoomTakesAtTheMost).
 	MaxRooms = 150
-	// An account may try this many room numbers in vain in this time.
-	maxMisses  = 10
-	missesLast = time.Minute
 	// lookupTimeout bounds one question to the catalog.
 	lookupTimeout = 10 * time.Second
 
@@ -67,10 +71,10 @@ type Timings struct {
 	// A room in which nobody does anything while it is somebody's turn (WAITING, SELECT, SETUP,
 	// RESULT) is closed after this long.
 	Idle time.Duration
-	// Both players must have loaded the song in this time.
+	// Everyone must have loaded the song in this time.
 	Loading time.Duration
-	// Both must have answered start_play in this time. Song time 0 is StartSpare and the
-	// longer of the two leads after it.
+	// Everyone must have answered start_play in this time. Song time 0 is StartSpare and the
+	// longest of their leads after it.
 	StartAnswer time.Duration
 	StartSpare  time.Duration
 	// The longest lead a client is given.
