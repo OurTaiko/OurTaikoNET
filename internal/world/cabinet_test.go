@@ -761,6 +761,27 @@ func TestBlockedMeanwhile(t *testing.T) {
 	})
 }
 
+// Two whose turn it is, one of whom has said yes, agree to queue as two anew: neither is seated on the
+// way.
+func TestQueueingAnewWhileAsked(t *testing.T) {
+	a := newArena(t)
+	us := a.enter("ann", "bob")
+	ann, bob := us[0], us[1]
+	agree := func(cabinet uint32) {
+		ann.queue(cabinet, "bob")
+		bob.say(&pb.ClientMessage{Kind: &pb.ClientMessage_PartyAnswer{PartyAnswer: &pb.PartyAnswer{InviteId: bob.news().invite.Id, Accept: true}}})
+	}
+	agree(1)
+	bob.answer(bob.news().offer, true)
+	a.wait(10 * time.Second)
+	agree(2)
+	a.wantState(1, idle)
+	a.wantState(2, handover)
+	if q := a.cab(2).queue; len(q) != 1 || len(q[0].people) != 2 || bob.g.self.cab != nil {
+		t.Fatal(q, bob.g.self.cab)
+	}
+}
+
 // Two are asked about one another once in ten seconds, whoever asks.
 func TestInvitationsInARow(t *testing.T) {
 	a := newArena(t)

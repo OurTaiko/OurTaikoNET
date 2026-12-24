@@ -98,6 +98,12 @@ func (c *cabinet) join(people ...*person) *multiplay.Error {
 	if c.full(people...) {
 		return errQueueFull
 	}
+	// If they were queued as two and one has said yes to a turn, the other's leaving would seat them.
+	for _, p := range people {
+		if p.entry != nil && p.entry.c.offer != nil {
+			p.entry.c.offer.takeBack(p)
+		}
+	}
 	for _, p := range people {
 		c.h.endInvitesOf(p, nil)
 		c.h.dequeue(p)
@@ -231,7 +237,7 @@ func (o *offer) answer(p *person, accept, open bool) {
 	if !slices.Contains(o.asked, p) {
 		// Who said yes and leaves the queue takes it back.
 		if !accept {
-			o.accepted = slices.DeleteFunc(o.accepted, func(q *person) bool { return q == p })
+			o.takeBack(p)
 		}
 		return
 	}
@@ -240,6 +246,11 @@ func (o *offer) answer(p *person, accept, open bool) {
 	}
 	o.close(p)
 	o.settle()
+}
+
+// takeBack forgets that a player said yes.
+func (o *offer) takeBack(p *person) {
+	o.accepted = slices.DeleteFunc(o.accepted, func(q *person) bool { return q == p })
 }
 
 // settle does what was answered, once everybody has.
