@@ -324,7 +324,7 @@ stay one location for the panel to read it.
 ### Releasing
 
 Rooms are in memory, so their container is replaced only when a push changes `cmd/rooms`,
-`internal/multiplay` (tests and Markdown aside) or, in `deploy/compose.production.yml`, the
+`internal/multiplay` (tests, `testdata` and Markdown aside) or, in `deploy/compose.production.yml`, the
 service `rooms` itself or what stands outside `services` (`deploy/changed-parts.sh`; a change
 to another service leaves it alone); a run of the deploy workflow by hand does so only with its
 `rooms` input. Every other release of the
@@ -416,8 +416,8 @@ late.
 ### Releasing
 
 As Multi-Enso's, by itself: the container is replaced only when a push changes `cmd/duo`,
-`internal/duo`, `internal/multiplay` (which it takes players and songs from; tests and Markdown
-aside), its own service in the Compose file or what stands outside `services`, or when the
+`internal/duo`, `internal/multiplay` (which it takes players and songs from; tests,
+`testdata` and Markdown aside), its own service in the Compose file or what stands outside `services`, or when the
 workflow is run by hand with `duo`. `publish.sh` first runs `ourtaiko-duo drain`: no new song
 begins, and it goes ahead when none is under way or after 20 minutes; whoever is still there is
 told `DRAINING`. When both programs are replaced they are drained at the same time. `rollback.yml`

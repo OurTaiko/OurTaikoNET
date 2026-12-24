@@ -33,7 +33,7 @@ while IFS= read -r file; do
   # What cmd/rooms and cmd/duo are built from; each has a test that it depends on nothing else
   # of this repository.
   case "$file" in
-    *_test.go | *.md) ;;
+    *_test.go | */testdata/* | *.md) ;;
     cmd/rooms/*) rooms=true ;;
     internal/multiplay/*) rooms=true duo=true ;;
     cmd/duo/* | internal/duo/*) duo=true ;;
