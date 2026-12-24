@@ -189,11 +189,17 @@ func (a *arena) sitDown(u *guest) *seatConn {
 		a.t.Fatalf("%s has no ticket", u.id)
 	}
 	c := &seatConn{}
-	if _, err := a.manager.Sit(player(u.id), &duopb.Join{Protocol: duo.Protocol, Rules: 1, Target: &duopb.Join_SeatTicket{SeatTicket: ticket.Ticket}}, c); err != nil {
+	if _, err := a.join(u.id, ticket.Ticket, c); err != nil {
 		a.t.Fatalf("%s could not sit down: %v", u.id, err)
 	}
-	a.settle()
 	return c
+}
+
+// join is a player's Seat stream coming with a ticket.
+func (a *arena) join(id, ticket string, c *seatConn) (*duo.Place, error) {
+	place, err := a.manager.Sit(player(id), &duopb.Join{Protocol: duo.Protocol, Rules: 1, Target: &duopb.Join_SeatTicket{SeatTicket: ticket}}, c)
+	a.settle()
+	return place, err
 }
 
 /* ---------- players ---------- */

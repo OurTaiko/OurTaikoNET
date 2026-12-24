@@ -603,8 +603,11 @@ type Join_Resume struct {
 type Join_SeatTicket struct {
 	// World mode's Seat stream only (ourtaiko.world.v1): the seat at a cabinet that World.Connect gave the
 	// ticket for. A cabinet's room may have one seat: `members` has one, nobody's `inputs` come and there
-	// is no `partner_finish`; `loaded` needs that seat's digest alone. A ticket that is not good, was
-	// used or is too old: `closed` ROOM_NOT_FOUND. The service Duo refuses it (PROTOCOL_ERROR).
+	// is no `partner_finish`; `loaded` needs that seat's digest alone. Until it is too old (30 s) the
+	// same account may join with it again, as often as it takes to hear `welcome`: it has the seat as
+	// after a lost connection, and the stream before ends with REPLACED. A ticket that is too old, was
+	// followed by another, or is for a seat that was left or taken back: `closed` ROOM_NOT_FOUND. The
+	// service Duo refuses it (PROTOCOL_ERROR).
 	SeatTicket string `protobuf:"bytes,7,opt,name=seat_ticket,json=seatTicket,proto3,oneof"`
 }
 

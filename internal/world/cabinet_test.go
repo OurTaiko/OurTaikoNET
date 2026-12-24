@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"ourtaiko.dev/net/internal/duo"
 	duopb "ourtaiko.dev/net/internal/duo/duopb"
 	pb "ourtaiko.dev/net/internal/world/worldpb"
 )
@@ -402,6 +403,59 @@ func TestFirstOfTwoLeavesBeforeTheOtherCame(t *testing.T) {
 			a.wantState(1, idle)
 			cat.told("SEAT_LOST SEAT_TIMEOUT")
 		})
+	}
+}
+
+// A game that has not heard `welcome` comes with its ticket again twice a second. It has the seat from
+// the first time on; one whose ticket never arrived has ten seconds, as ever.
+func TestComingAgainWithOneTicket(t *testing.T) {
+	a := newArena(t)
+	a.realTables()
+	us := a.enter("ann", "bob")
+	ann, bob := us[0], us[1]
+	ann.sit(1, true)
+	ticket := ann.news().ticket.Ticket
+	a.wait(9 * time.Second)
+	var last *seatConn
+	var place *duo.Place
+	for i := range 40 {
+		conn := &seatConn{}
+		next, err := a.join("ann", ticket, conn)
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		if last != nil {
+			// Half of the streams before are known to have broken, the others are still there.
+			if i%2 == 0 && last.closed != "REPLACED" {
+				t.Fatal("the stream before ended with", last.closed)
+			}
+			place.Disconnected()
+		}
+		if last, place = conn, next; i%2 == 0 {
+			place.Disconnected()
+		}
+		a.wait(500 * time.Millisecond)
+		a.wantState(1, waiting)
+	}
+	if last.token == "" || last.closed != "" || a.cab(1).seats[0].p.UserID != "ann" {
+		t.Fatal(last, a.cab(1).seats)
+	}
+	ann.told()
+
+	// Nobody else is let in by it, nor she herself once she got up.
+	if _, err := a.join("bob", ticket, &seatConn{}); err == nil {
+		t.Fatal("bob sits down with the ticket of ann")
+	}
+	ann.stand()
+	if _, err := a.join("ann", ticket, &seatConn{}); err == nil {
+		t.Fatal("a seat that was left is had again")
+	}
+	bob.sit(1, false)
+	late := bob.news().ticket.Ticket
+	a.wait(10 * time.Second)
+	a.wantState(1, idle)
+	if _, err := a.join("bob", late, &seatConn{}); err == nil {
+		t.Fatal("bob came too late")
 	}
 }
 
