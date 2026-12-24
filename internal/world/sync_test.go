@@ -339,7 +339,8 @@ func TestSubscribingAgainAndAgain(t *testing.T) {
 			t.Fatal("not sent at once")
 		}
 	}
-	if n := begun(); n > 10 {
+	// Once as it began, and five times when asked for.
+	if n := begun(); n != 1+showBurst {
 		t.Fatal("the play was sent", n, "times")
 	}
 	// The last is answered, and nothing of the play is missing in what comes from then on.
@@ -366,6 +367,76 @@ func TestSubscribingAgainAndAgain(t *testing.T) {
 	}
 	if have != [2]uint32{22, 20} || a.cab(1).message().Watchers != 1 {
 		t.Fatal(have)
+	}
+}
+
+// A stream opened anew, and leaving the hall and coming back, does not get a player more.
+func TestOpeningTheStreamAgainAndAgain(t *testing.T) {
+	a, table, eve := duet(t)
+	table.start()
+	begun := 0
+	open := func() *fakeWatch {
+		if w := a.h.byID["eve"].watch; w != nil {
+			w.Disconnected()
+		}
+		_, conn := eve.watch(&pb.Subscribe{CabinetId: 1, MatchId: "match-1"})
+		begun += len(conn.events)
+		return conn
+	}
+	for range showBurst {
+		open()
+	}
+	if begun != showBurst {
+		t.Fatal("a line that breaks again and again waits", begun)
+	}
+	for range 10 {
+		open()
+	}
+	eve.say(&pb.ClientMessage{Kind: &pb.ClientMessage_Leave{Leave: &pb.Leave{}}})
+	eve = a.enter("eve")[0]
+	conn := open()
+	if begun != showBurst {
+		t.Fatal("the play was sent", begun, "times")
+	}
+	a.wait(showEvery - time.Millisecond)
+	if len(conn.events) != 0 {
+		t.Fatal("sent too early")
+	}
+	a.wait(time.Millisecond)
+	if len(conn.events) == 0 || conn.events[0].GetBegin() == nil {
+		t.Fatal(conn.events)
+	}
+	// Somebody else is sent it at once, and so is she after a while.
+	if _, conn := a.enter("dan")[0].watch(&pb.Subscribe{CabinetId: 1}); len(conn.events) == 0 {
+		t.Fatal("dan waits for what eve did")
+	}
+	a.wait(showBurst * showEvery)
+	if len(open().events) == 0 || len(a.h.shown) != 1 {
+		t.Fatal(a.h.shown)
+	}
+}
+
+// A play that is sent late is judged by its own rules, not by those of who sits there by then.
+func TestLatePlayWhosePlayersAreGone(t *testing.T) {
+	a, table, eve := duet(t)
+	table.start()
+	w, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
+	for range showBurst {
+		w.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Subscribe{Subscribe: &pb.Subscribe{CabinetId: 1, MatchId: "match-1"}}})
+	}
+	a.settle()
+	conn.events = nil
+	table.Remove("ann", "LEFT", "")
+	table.Remove("bob", "LEFT", "")
+	a.settle()
+	if a.cab(1).table != nil || len(conn.events) != 0 {
+		t.Fatal(conn.events)
+	}
+	a.wait(showEvery)
+	v := newView()
+	v.seeAll(t, conn, nil)
+	if v.refused != "" || v.matchID != "match-1" || !v.ended || a.cab(1).message().Watchers != 1 {
+		t.Fatal(v.refused, conn.events)
 	}
 }
 

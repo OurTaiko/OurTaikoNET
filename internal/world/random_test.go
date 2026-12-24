@@ -36,6 +36,8 @@ type crowd struct {
 	seed    uint64
 	players []*visitor
 	done    []string
+	// ruled are the rules of the last play at each cabinet.
+	ruled map[uint32]int32
 }
 
 // visitor is one of them, with whichever of their streams are open.
@@ -69,10 +71,12 @@ type seenPlay struct {
 	begun bool
 	sync  float64
 	have  [2]uint32
+	// asked is what they said they had when they last asked for it.
+	asked [2]uint32
 }
 
 func newCrowd(t *testing.T, seed uint64) *crowd {
-	c := &crowd{arena: newArena(t), r: rand.New(rand.NewPCG(seed, 99)), seed: seed}
+	c := &crowd{arena: newArena(t), r: rand.New(rand.NewPCG(seed, 99)), seed: seed, ruled: map[uint32]int32{}}
 	c.realTables()
 	c.h.deps.Logf = func(string, ...any) {}
 	for i := range 6 {
@@ -155,6 +159,9 @@ func (c *crowd) check() {
 	seats := 0
 	for _, cab := range c.h.cabinets {
 		id := cab.id()
+		if cab.play != nil {
+			c.ruled[id] = cab.play.begin.GetBegin().Rules
+		}
 		if (cab.table == nil) != (cab.seats == [2]*seat{}) {
 			c.fail("cabinet %d has the table %v and the seats %v", id, cab.table, cab.seats)
 		}
@@ -277,7 +284,18 @@ func (v *visitor) see(e *pb.WatchEvent) {
 		return v.seen[match]
 	}
 	if b := e.GetBegin(); b != nil {
-		of(b.Room.MatchId).begun = true
+		play := of(b.Room.MatchId)
+		play.begun, play.have = true, play.asked
+	}
+	if r := e.GetRefused(); r.GetCode() == errRulesMismatch.Code {
+		v.watching = slices.DeleteFunc(v.watching, func(cabinet uint32) bool { return cabinet == r.CabinetId })
+		rules := v.ruled[r.CabinetId]
+		if play := v.cab(int(r.CabinetId)).play; play != nil {
+			rules = play.begin.GetBegin().Rules
+		}
+		if v.watch.p.rules == rules {
+			v.fail("%s is refused a play by their own rules", v.id)
+		}
 	}
 	f := e.GetFrame()
 	if f == nil {
@@ -396,13 +414,20 @@ func (v *visitor) look(cabinet uint32) {
 	subscribe := &pb.Subscribe{CabinetId: cabinet}
 	if on := v.cab(int(cabinet)).play; on != nil && v.seen[on.matchID] != nil {
 		if watching := slices.Contains(v.watching, cabinet); !watching || v.once(2) {
-			have := v.seen[on.matchID].have
-			subscribe.MatchId, subscribe.Have = on.matchID, have[:]
+			play := v.seen[on.matchID]
+			play.asked = play.have
+			subscribe.MatchId, subscribe.Have = on.matchID, slices.Clone(play.asked[:])
 		}
 	}
 	v.note("%s subscribes to %v", v.id, subscribe)
 	v.watching = append(v.watching, cabinet)
-	v.watch.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Subscribe{Subscribe: subscribe}})
+	times := 1
+	if v.once(4) {
+		times += v.r.IntN(2 * showBurst)
+	}
+	for range times {
+		v.watch.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Subscribe{Subscribe: subscribe}})
+	}
 }
 
 // comes opens the Seat stream, with the last ticket or as one who was cut off.

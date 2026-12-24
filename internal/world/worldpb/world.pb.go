@@ -3044,8 +3044,9 @@ func (*WatchRequest_Clock) isWatchRequest_Kind() {}
 // Answered with `begin` when a play is on, also each time the next one starts, for as long as the
 // cabinet is subscribed. `have` names what the watcher holds of a match already (a stream made anew);
 // when that match is no longer the cabinet's, its `end` comes first, without stats. Without match_id
-// nothing comes of a cabinet that is subscribed already. What a play has had so far is sent on one
-// stream once in 2 s: asked for sooner it comes when they are over, and nothing of the play before it.
+// nothing comes of a cabinet that is subscribed already. A player is sent what a cabinet's play has had
+// so far 5 times in a row, on however many streams, and then once in 5 s: asked for more often it comes
+// late, and nothing of the play before it.
 type Subscribe struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CabinetId uint32                 `protobuf:"varint,1,opt,name=cabinet_id,json=cabinetId,proto3" json:"cabinet_id,omitempty"`

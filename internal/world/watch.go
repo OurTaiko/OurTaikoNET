@@ -33,27 +33,54 @@ type watcher struct {
 	conn WatchConn
 	// cabinets are those subscribed to.
 	cabinets []*cabinet
-	// shown says of each cabinet when the stream was last sent what a play has had so far.
-	shown map[*cabinet]*showing
+	// late are the plays the player asked for too often (Hall.mayShow): nothing of one is told until
+	// its time has come and it is sent so far.
+	late map[*cabinet]*latePlay
 }
 
-// showing is that a watcher was sent a play so far. While timer runs they have asked for it again too
-// soon, and are told nothing of the play until it is sent.
-type showing struct {
-	matchID string
-	at      time.Time
-	timer   *timer
+type latePlay struct {
+	play  *play
+	timer *timer
 }
 
 func newWatcher(p *person, conn WatchConn) *watcher {
-	return &watcher{h: p.h, p: p, conn: conn, shown: map[*cabinet]*showing{}}
+	return &watcher{h: p.h, p: p, conn: conn, late: map[*cabinet]*latePlay{}}
 }
 
-func (s *showing) cancel() {
-	if s != nil {
-		s.timer.cancel()
-		s.timer = nil
+// inTime forgets the play that is late at a cabinet, if any.
+func (w *watcher) inTime(c *cabinet) {
+	if late := w.late[c]; late != nil {
+		late.timer.cancel()
+		delete(w.late, c)
 	}
+}
+
+// showKey is an account that is sent plays so far at a cabinet, on however many streams.
+type showKey struct {
+	userID string
+	c      *cabinet
+}
+
+// mayShow says how long an account has to wait until it may be sent a play so far at a cabinet, and
+// counts it when that is nothing: showBurst times in a row, then once in showEvery.
+func (h *Hall) mayShow(key showKey) (wait time.Duration) {
+	now := h.now()
+	// shown is when all of showBurst are there again.
+	for k, full := range h.shown {
+		if !now.Before(full) {
+			delete(h.shown, k)
+		}
+	}
+	full, ok := h.shown[key]
+	if !ok {
+		full = now
+	}
+	full = full.Add(showEvery)
+	if wait = full.Sub(now) - showBurst*showEvery; wait > 0 {
+		return wait
+	}
+	h.shown[key] = full
+	return 0
 }
 
 // Watch is a stream that watches cabinets, of an account that has a place in the hall.
@@ -132,6 +159,9 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 	}
 	if m.GetMatchId() != "" {
 		// The rest of it is gone, and so are its results: only that it is over can be told.
+		if late := w.late[c]; late != nil && late.play.matchID == m.GetMatchId() {
+			w.inTime(c)
+		}
 		w.conn.Send(&pb.WatchEvent{Kind: &pb.WatchEvent_End{End: &pb.WatchEnd{CabinetId: c.id(), MatchId: m.GetMatchId()}}})
 	}
 	// Who watched already has been told of what is played now.
@@ -140,14 +170,12 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 	}
 }
 
-// show sends a play so far, at once or as soon after the last time as it may be sent again.
+// show sends a play so far, at once or as soon as the player may be sent another.
 func (w *watcher) show(p *play, have []uint32) {
-	if last := w.shown[p.c]; last != nil && last.matchID == p.matchID {
-		last.cancel()
-		if wait := showAgain - w.h.now().Sub(last.at); wait > 0 {
-			last.timer = w.h.after(wait, func() { p.show(w, have) })
-			return
-		}
+	w.inTime(p.c)
+	if wait := w.h.mayShow(showKey{w.p.UserID, p.c}); wait > 0 {
+		w.late[p.c] = &latePlay{p, w.h.after(wait, func() { w.show(p, have) })}
+		return
 	}
 	p.show(w, have)
 }
@@ -156,7 +184,7 @@ func (w *watcher) unsubscribe(c *cabinet) {
 	if !slices.Contains(w.cabinets, c) {
 		return
 	}
-	w.shown[c].cancel()
+	w.inTime(c)
 	w.cabinets = slices.DeleteFunc(w.cabinets, func(x *cabinet) bool { return x == c })
 	c.watchers, c.recounted = slices.DeleteFunc(slices.Clone(c.watchers), func(x *watcher) bool { return x == w }), true
 }
@@ -202,6 +230,7 @@ func newPlay(c *cabinet, room *duopb.Room, startMs float64, digests [2]string) *
 		p.seats = append(p.seats, &playSeat{seat: int(m.Seat) - 1, newsAt: max(startMs, c.h.deps.Tables.ClockMs())})
 	}
 	for _, w := range c.watchers {
+		w.inTime(c)
 		p.show(w, nil)
 	}
 	p.step()
@@ -211,13 +240,12 @@ func newPlay(c *cabinet, room *duopb.Room, startMs float64, digests [2]string) *
 // show tells one who begins to watch, or comes back, of the play so far. have is how many batches
 // of 1P and of 2P they hold.
 func (p *play) show(w *watcher, have []uint32) {
-	if w.p.rules != p.c.rules {
+	// The cabinet may have other players by now, or none.
+	if w.p.rules != p.begin.GetBegin().Rules {
 		w.refuse(p.c.id(), errRulesMismatch.Code, errRulesMismatch.Message)
 		w.unsubscribe(p.c)
 		return
 	}
-	w.shown[p.c].cancel()
-	w.shown[p.c] = &showing{matchID: p.matchID, at: w.h.now()}
 	w.conn.Send(p.begin)
 	u := &catchUp{cabinet: p.c.id(), matchID: p.matchID, sync: p.sync}
 	for _, s := range p.seats {
@@ -245,7 +273,7 @@ func (p *play) show(w *watcher, have []uint32) {
 
 func (p *play) tell(event *pb.WatchEvent) {
 	for _, w := range p.c.watchers {
-		if last := w.shown[p.c]; last == nil || last.timer == nil {
+		if w.late[p.c] == nil {
 			w.conn.Send(event)
 		}
 	}

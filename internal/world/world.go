@@ -54,11 +54,13 @@ const (
 
 	emotes = 6
 	// emoteAgain is the least time between two gestures of a player, inviteAgain between two questions
-	// of one of two players to the other whether to queue as two, and showAgain between two times one
-	// stream is sent what a play has had so far.
+	// of one of two players to the other whether to queue as two.
 	emoteAgain  = time.Second
 	inviteAgain = 10 * time.Second
-	showAgain   = 2 * time.Second
+	// A player is sent what a cabinet's play has had so far, which can be megabytes, showBurst times in
+	// a row, as lines that break again and again need it, and then once in showEvery.
+	showBurst = 5
+	showEvery = 5 * time.Second
 
 	// siteTimeout bounds one question to the site.
 	siteTimeout = 10 * time.Second

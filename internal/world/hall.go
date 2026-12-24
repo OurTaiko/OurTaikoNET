@@ -26,7 +26,9 @@ type Hall struct {
 	// removed are the accounts a moderator took out, and until when.
 	removed map[string]time.Time
 	// invited is when one of two last asked the other to queue as two, for inviteAgain.
-	invited  map[[2]string]time.Time
+	invited map[[2]string]time.Time
+	// shown is of who was sent plays so far a while ago (mayShow).
+	shown    map[showKey]time.Time
 	cabinets []*cabinet
 	invites  []*invite
 	// lastID is the last number given to an offer or an invitation.
@@ -49,7 +51,7 @@ type Hall struct {
 
 // NewHall makes an empty hall. Run makes it live.
 func NewHall(plan Plan, deps Deps) *Hall {
-	h := &Hall{deps: deps.withDefaults(), plan: plan, loop: newLoop(), byID: map[string]*person{}, byToken: map[string]*person{}, removed: map[string]time.Time{}, invited: map[[2]string]time.Time{}}
+	h := &Hall{deps: deps.withDefaults(), plan: plan, loop: newLoop(), byID: map[string]*person{}, byToken: map[string]*person{}, removed: map[string]time.Time{}, invited: map[[2]string]time.Time{}, shown: map[showKey]time.Time{}}
 	h.metrics.init()
 	for i := range plan.Cabinets {
 		h.cabinets = append(h.cabinets, &cabinet{h: h, index: i, rev: 1, state: pb.CabinetState_IDLE, since: h.now()})
