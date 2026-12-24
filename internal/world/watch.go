@@ -101,7 +101,7 @@ func (w *watcher) subscribe(m *pb.Subscribe) {
 			return
 		}
 		w.cabinets = append(w.cabinets, c)
-		c.watchers, c.changed = append(c.watchers, w), true
+		c.watchers, c.recounted = append(c.watchers, w), true
 	}
 	p := c.play
 	if p != nil && m.GetMatchId() == p.matchID {
@@ -122,7 +122,7 @@ func (w *watcher) unsubscribe(c *cabinet) {
 		return
 	}
 	w.cabinets = slices.DeleteFunc(w.cabinets, func(x *cabinet) bool { return x == c })
-	c.watchers, c.changed = slices.DeleteFunc(slices.Clone(c.watchers), func(x *watcher) bool { return x == w }), true
+	c.watchers, c.recounted = slices.DeleteFunc(slices.Clone(c.watchers), func(x *watcher) bool { return x == w }), true
 }
 
 /* ---------- what is watched ---------- */

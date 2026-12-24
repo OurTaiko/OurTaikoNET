@@ -283,7 +283,8 @@ message Cabinet {
   // 0: as many as they like (nobody queues).
   uint32 songs_per_turn = 8;
   // From WAITING_2P to RESULT: seats, setups, song, phase and match, as duo.v1 has them.
-  // `song.chart_json` is left out except from LOADING on.
+  // `song.chart_json` is there in LOADING and STARTING only, to get the song ready by: whoever wants to
+  // watch a play takes it from WatchBegin.room.
   ourtaiko.duo.v1.Room room = 9;
   // PLAYING: the server's clock at song time 0, once the start was agreed. 0 before.
   double start_server_ms = 10;

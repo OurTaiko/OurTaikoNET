@@ -2188,7 +2188,8 @@ type Cabinet struct {
 	// 0: as many as they like (nobody queues).
 	SongsPerTurn uint32 `protobuf:"varint,8,opt,name=songs_per_turn,json=songsPerTurn,proto3" json:"songs_per_turn,omitempty"`
 	// From WAITING_2P to RESULT: seats, setups, song, phase and match, as duo.v1 has them.
-	// `song.chart_json` is left out except from LOADING on.
+	// `song.chart_json` is there in LOADING and STARTING only, to get the song ready by: whoever wants to
+	// watch a play takes it from WatchBegin.room.
 	Room *duopb.Room `protobuf:"bytes,9,opt,name=room,proto3" json:"room,omitempty"`
 	// PLAYING: the server's clock at song time 0, once the start was agreed. 0 before.
 	StartServerMs float64 `protobuf:"fixed64,10,opt,name=start_server_ms,json=startServerMs,proto3" json:"start_server_ms,omitempty"`

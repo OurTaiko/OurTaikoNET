@@ -299,6 +299,17 @@ func TestCabinetIsToldTenTimesASecondAtMost(t *testing.T) {
 	if after == before || after-before > 12 || len(last.Room.Song.ChartJson) != 0 {
 		t.Fatal(after-before, last)
 	}
+	// Who comes to watch and goes again is counted once a second.
+	w, _ := us[1].watch(&pb.Subscribe{CabinetId: 1})
+	for range 10 {
+		a.wait(100 * time.Millisecond)
+		w.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Unsubscribe{Unsubscribe: &pb.Unsubscribe{CabinetId: 1}}})
+		w.Handle(&pb.WatchRequest{Kind: &pb.WatchRequest_Subscribe{Subscribe: &pb.Subscribe{CabinetId: 1}}})
+	}
+	a.wait(time.Second)
+	if recounted, last := count(); recounted-after > 3 || last.Watchers != 1 {
+		t.Fatal(recounted-after, last)
+	}
 }
 
 /* ---------- what waits to be written ---------- */

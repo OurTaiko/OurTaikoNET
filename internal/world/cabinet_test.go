@@ -285,6 +285,32 @@ func TestWhoMaySit(t *testing.T) {
 	bob.told("QUEUE_FIRST")
 }
 
+// What the hall is told of a song: its chart's description only while it is loaded.
+func TestChartIsToldWhileLoading(t *testing.T) {
+	a, table, eve := duet(t)
+	_, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
+	for _, phase := range []duopb.Phase{duopb.Phase_SETUP, duopb.Phase_LOADING, duopb.Phase_STARTING, duopb.Phase_PLAYING, duopb.Phase_RESULT} {
+		switch phase {
+		case duopb.Phase_PLAYING:
+			table.start()
+		case duopb.Phase_RESULT:
+			table.finish("ann", "bob")
+		default:
+			table.phase(phase)
+		}
+		room := a.cab(1).message().Room
+		if room.Phase != phase || room.Song.ChartId != "x" {
+			t.Fatal(phase, room)
+		}
+		if got, want := len(room.Song.ChartJson) > 0, phase == duopb.Phase_LOADING || phase == duopb.Phase_STARTING; got != want {
+			t.Fatal(phase, "has the chart's description:", got)
+		}
+	}
+	if len(conn.events[0].GetBegin().GetRoom().GetSong().GetChartJson()) == 0 {
+		t.Fatal("who watches is not told of it")
+	}
+}
+
 /* ---------- the eight rules of the queue ---------- */
 
 // 1. First come, first served; an entry is one player, or two together.

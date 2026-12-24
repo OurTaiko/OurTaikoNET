@@ -49,9 +49,10 @@ type cabinet struct {
 	// watchers are who subscribed, in the order they did.
 	watchers []*watcher
 
-	// changed: everybody is to be told; toldAt is when they last were.
-	changed bool
-	toldAt  time.Time
+	// changed: everybody is to be told, and recounted: of how many watch, which can wait longer;
+	// toldAt is when they last were.
+	changed, recounted bool
+	toldAt             time.Time
 }
 
 // seat is a place at a cabinet that was given to somebody.
@@ -106,10 +107,11 @@ func (c *cabinet) message() *pb.Cabinet {
 	return m
 }
 
-// forTheHall is a room as everybody is told of it. The chart's description, the largest part of it,
-// is of use only to who watches the play.
+// forTheHall is a room as everybody is told of it. The chart's description, by far the largest part of
+// it, is there while the song is loaded, for who is going to watch; the play itself comes with it
+// (WatchBegin).
 func forTheHall(r *duopb.Room) *duopb.Room {
-	if r.GetSong() == nil || r.Phase >= duopb.Phase_LOADING {
+	if r.GetSong() == nil || r.Phase == duopb.Phase_LOADING || r.Phase == duopb.Phase_STARTING {
 		return r
 	}
 	return &duopb.Room{

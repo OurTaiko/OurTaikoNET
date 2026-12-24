@@ -8,6 +8,10 @@ import (
 	pb "ourtaiko.dev/net/internal/world/worldpb"
 )
 
+// recountEvery is how often everybody is told at most that a cabinet has more watchers or fewer,
+// and nothing else about it: people come and go in front of one all the time.
+const recountEvery = time.Second
+
 // Hall is one hall: who is in it, its cabinets, and the plays that are watched. Everything in it
 // belongs to its loop; what is called from outside posts to it.
 type Hall struct {
@@ -162,14 +166,18 @@ func (h *Hall) flush() {
 	}
 	now := h.now()
 	for _, c := range h.cabinets {
-		if !c.changed {
+		if !c.changed && !c.recounted {
 			continue
 		}
-		if now.Sub(c.toldAt) < h.set().PositionInterval {
+		wait := h.set().PositionInterval
+		if !c.changed {
+			wait = max(wait, recountEvery)
+		}
+		if now.Sub(c.toldAt) < wait {
 			h.arm()
 			continue
 		}
-		c.changed, c.toldAt = false, now
+		c.changed, c.recounted, c.toldAt = false, false, now
 		c.rev++
 		h.tellAll(&pb.ServerMessage{Kind: &pb.ServerMessage_Cabinet{Cabinet: c.message()}}, nil)
 	}
