@@ -54,6 +54,25 @@ var Randoms = []string{"none", "kimagure", "detarame"}
 // the lane while playing: 良 and 可, 可 only, or none.
 var TimingDisplays = []string{"good_ok", "ok", "off"}
 
+// The names of the settings that are about the player's presence (package presence), which
+// reads them where they are kept.
+const (
+	PresenceVisibility = "presenceVisibility"
+	FriendOnlineNotice = "friendOnlineNotice"
+)
+
+// Who may see whether a player is online and what they are doing: everyone, the players who
+// follow them and whom they follow, or nobody.
+const (
+	VisibleToEveryone = "everyone"
+	VisibleToMutual   = "mutual"
+	VisibleToNobody   = "nobody"
+)
+
+// Visibilities are the choices of presenceVisibility, the one a player who has set none has
+// first.
+var Visibilities = []string{VisibleToEveryone, VisibleToMutual, VisibleToNobody}
+
 // PlayOptions are the 演奏オプション every song starts with. オート is not among them: it is only
 // ever chosen for the song at hand.
 type PlayOptions struct {
@@ -64,7 +83,9 @@ type PlayOptions struct {
 	Neiro   int    `json:"neiro" minimum:"-1" maximum:"99" doc:"The hit-sound set, from 0 in the game's order; -1 is silence. A game that has fewer sets treats one it lacks as it treats any it does not know."`
 }
 
-// Settings are the settings a player has set. One left out follows the device the player is on.
+// Settings are the settings a player has set. One left out follows the device the player is on;
+// the two about the player's presence are of the account alone, and left out they are as their
+// descriptions say.
 type Settings struct {
 	ScoreTableCourses    string       `json:"scoreTableCourses,omitempty" enum:"oni_ura,easy,normal,hard,oni,ura" doc:"The courses song select's score table counts the player's bests on: one course, or Oni and Ura together."`
 	ScoreTableScope      string       `json:"scoreTableScope,omitempty" enum:"folder,all" doc:"What song select's score table counts: the folder the player is in, or every song whatever folder is open."`
@@ -72,6 +93,8 @@ type Settings struct {
 	TimingDisplay        string       `json:"timingDisplay,omitempty" enum:"good_ok,ok,off" doc:"Which pressed judgments show their early/late offset beside the player's lane while playing: 良 and 可, 可 only, or none."`
 	JudgeCounter         *bool        `json:"judgeCounter,omitempty" doc:"Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing."`
 	PracticeTimingReview *bool        `json:"practiceTimingReview,omitempty" doc:"Whether a paused or finished practice attempt shows each note's offset and the misses."`
+	PresenceVisibility   string       "json:\"presenceVisibility,omitempty\" enum:\"everyone,mutual,nobody\" doc:\"Who may see whether the player is online and what they are doing (`GET /presence`): everyone, the players who follow them and whom they follow, or nobody. Not a device's setting: absent is `everyone`.\""
+	FriendOnlineNotice   *bool        `json:"friendOnlineNotice,omitempty" doc:"Whether the player is told when a player they follow, who follows them, comes online. Not a device's setting: absent is true."`
 }
 
 // Kept is what the routes answer: the settings as they are kept.
@@ -117,6 +140,14 @@ var readers = map[string]func(json.RawMessage) (any, error){
 		}
 		return display, nil
 	},
+	PresenceVisibility: func(raw json.RawMessage) (any, error) {
+		var visibility string
+		if json.Unmarshal(raw, &visibility) != nil || !slices.Contains(Visibilities, visibility) {
+			return nil, errors.New("presenceVisibility must be everyone, mutual or nobody")
+		}
+		return visibility, nil
+	},
+	FriendOnlineNotice:     readSwitch(FriendOnlineNotice),
 	"judgeCounter":         readSwitch("judgeCounter"),
 	"practiceTimingReview": readSwitch("practiceTimingReview"),
 	"playOptions": func(raw json.RawMessage) (any, error) {
@@ -198,6 +229,8 @@ func (Patch) Schema(r huma.Registry) *huma.Schema {
 			"timingDisplay":        nullable("timingDisplay"),
 			"judgeCounter":         nullable("judgeCounter"),
 			"practiceTimingReview": nullable("practiceTimingReview"),
+			PresenceVisibility:     nullable(PresenceVisibility),
+			FriendOnlineNotice:     nullable(FriendOnlineNotice),
 		},
 	}
 }

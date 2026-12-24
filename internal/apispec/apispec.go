@@ -27,6 +27,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"ourtaiko.dev/net/internal/battle"
 	"ourtaiko.dev/net/internal/gamesettings"
+	"ourtaiko.dev/net/internal/presence"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
 	"ourtaiko.dev/net/internal/site"
@@ -78,6 +79,14 @@ func Parts() []Part {
 		Declare: func(api huma.API) {
 			gamesettings.Store{}.Operations(true, nil)(api)
 			gamesettings.Store{}.Operations(false, nil)(api)
+		},
+	}, {
+		Dir: "internal/presence",
+		// Mounted at the root: the reports for the game and for the website, and what anyone asks.
+		Declare: func(api huma.API) {
+			presence.New(nil).Operations(true, nil)(api)
+			presence.New(nil).Operations(false, nil)(api)
+			presence.New(nil).ReadOperations(nil)(api)
 		},
 	}, {
 		Dir:     "internal/site",

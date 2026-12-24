@@ -34,6 +34,7 @@ import (
 	"ourtaiko.dev/net/internal/legacy"
 	"ourtaiko.dev/net/internal/multiplay"
 	"ourtaiko.dev/net/internal/netdb"
+	"ourtaiko.dev/net/internal/presence"
 	profile "ourtaiko.dev/net/internal/profile/httpapi"
 	"ourtaiko.dev/net/internal/rewards"
 	"ourtaiko.dev/net/internal/rewards/rules"
@@ -134,7 +135,10 @@ type App struct {
 	duoSite    *site.Duo
 	// rewards tells players what they were given (Handler); shared is the pool it listens on (Start).
 	rewards rewards.Store
-	shared  *pgxpool.Pool
+	// presence is who of the players is online (package presence); it lives in this program's
+	// memory.
+	presence *presence.Service
+	shared   *pgxpool.Pool
 	// v1 and v2 are what each version of the API needs (packages apiv1, apiv2).
 	v1 apiv1.Config
 	v2 apiv2.Config
@@ -221,6 +225,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		officialSite = "/official"
 	}
 	a.rewards = rewards.NewStore(shared)
+	a.presence = presence.New(shared)
 	a.shared = shared
 	// Version 1 gives full addresses, a mainland visitor's on the mirror (package apiv1).
 	_, bucket := cfg.FanmadeObjects.(*objectstore.S3)
@@ -233,6 +238,13 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 			{ID: "official", Name: "OurTaiko Database", Site: officialSite, Categories: songs.Official.CategoryBits()},
 		},
 	})
+	a.presence.People = func(ctx context.Context, ids []string) map[string]presence.Person {
+		people := map[string]presence.Person{}
+		for id, p := range a.Players.People(ctx, ids) {
+			people[id] = presence.Person{Nickname: p.Nickname, AvatarPath: p.AvatarPath}
+		}
+		return people
+	}
 	// A reward of a Don part is described from the catalog the players' part reads.
 	a.rewards.Describe = a.Players.DescribeReward
 
@@ -333,7 +345,7 @@ func (a *App) Handler() http.Handler {
 	routes.Handle("/readyz", ready)
 	// The website and new clients use version 2; released games, version 1. The old hosts
 	// (a.legacy) only ever had version 1.
-	api := a.withRewards(a.withBattle(a.withGameSettings(current)))
+	api := a.withRewards(a.withBattle(a.withGameSettings(a.withPresence(current))))
 	v1 := apiv1.Handler(api, a.v1)
 	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
 	// Every answer, the old domains' too, says how many rewards its player has not seen.
@@ -395,6 +407,18 @@ func (a *App) withGameSettings(next http.Handler) http.Handler {
 	store := gamesettings.Store{DB: a.shared}
 	store.Routes(mux, true, a.Fanmade.Signed)
 	store.Routes(mux, false, a.Players.Signed)
+	mux.Handle("/", next)
+	return mux
+}
+
+// withPresence serves the players' presence (package presence) in front of an API: the game
+// reports with its token, which either source knows, the website with its session, which the
+// players' part knows; anyone may ask who is online, and the players' part says who asks.
+func (a *App) withPresence(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	a.presence.Routes(mux, true, a.Fanmade.Signed)
+	a.presence.Routes(mux, false, a.Players.Signed)
+	a.presence.Readers(mux, a.Players.Viewer)
 	mux.Handle("/", next)
 	return mux
 }
@@ -482,6 +506,7 @@ func (a *App) Start(ctx context.Context) error {
 		go a.sso.RunProfileRefresh(ctx)
 	}
 	go a.Players.RunVisitUpkeep(ctx)
+	go a.presence.Run(ctx)
 	go a.Fanmade.RunDifficultyConstants(ctx)
 	go a.Fanmade.RunNotificationPrune(ctx)
 	go a.Official.RunNotificationPrune(ctx)
