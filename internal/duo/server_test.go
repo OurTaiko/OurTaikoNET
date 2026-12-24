@@ -77,7 +77,12 @@ type client struct {
 
 func connect(t *testing.T, s *Server, token string) *client {
 	t.Helper()
-	conn, err := grpc.NewClient(s.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	return dial(t, s.Addr().String(), token)
+}
+
+func dial(t *testing.T, addr, token string) *client {
+	t.Helper()
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,6 +261,9 @@ func TestWhoMayConnect(t *testing.T) {
 	refused := connect(t, s, aliceToken)
 	refused.say(byCode("12345"))
 	refused.closedWith("ROOM_NOT_FOUND")
+	seated := connect(t, s, aliceToken)
+	seated.say(withTicket("0123"))
+	seated.closedWith("PROTOCOL_ERROR")
 	twice := connect(t, s, aliceToken)
 	twice.say(private(), private())
 	twice.closedWith("PROTOCOL_ERROR")

@@ -53,7 +53,7 @@ func (m *Manager) OpenTable(cfg TableConfig) *Table {
 	}
 	t := &Table{m: m}
 	t.room = m.newRoom(t, observer, cfg.Protocol, cfg.Rules)
-	t.room.idle()
+	t.room.closeIdle()
 	if m.closed {
 		t.room.close("DRAINING", "The server is restarting")
 	}
@@ -61,10 +61,10 @@ func (m *Manager) OpenTable(cfg TableConfig) *Table {
 }
 
 // Invite gives out a ticket (Join.seat_ticket) for a seat, 0 for 1P or 1 for 2P: good once,
-// for TicketLife, and in place of the seat's and the player's last one here. Empty when the player cannot have the
-// seat: another sits there, or the table waits for nobody any more. A player whose seat it is
-// already gets a ticket at any time; with it a game that was started again comes back, as one
-// that joins without a token does (duo.proto).
+// for TicketLife, and in place of the seat's and the player's last one here. Empty when the
+// player cannot have the seat: another sits there, or the table waits for nobody any more. A
+// player whose seat it is already gets a ticket at any time; with it a game that was started
+// again comes back, as one that joins without a token does (duo.proto).
 func (t *Table) Invite(userID string, seat int) string {
 	t.m.mu.Lock()
 	defer t.m.unlock()

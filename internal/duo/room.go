@@ -295,8 +295,13 @@ func (r *Room) setPhaseTimer(d time.Duration, f func()) {
 
 // idle (again) gives the players all the time a phase that waits for one of them has.
 func (r *Room) idle() {
-	r.setPhaseTimer(r.t().Idle, func() { r.close("IDLE", "Nothing happened in the room for too long") })
+	r.closeIdle()
 	r.changed()
+}
+
+// closeIdle closes the room when nothing happens from now on.
+func (r *Room) closeIdle() {
+	r.setPhaseTimer(r.t().Idle, func() { r.close("IDLE", "Nothing happened in the room for too long") })
 }
 
 // selectSong begins the next song: its chooser picks. It is for who is here still.

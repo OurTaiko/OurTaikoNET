@@ -71,7 +71,9 @@ Two players, each at their own machine, play songs together, one after another; 
 - **Limits.** 300 messages a second from a client on average (600 at once); more are read later, not refused. Ten room numbers a minute and account that let it in nowhere, then every number is `ROOM_NOT_FOUND` until the minute is over. 512 KiB a message, 256 inputs a batch, 100 000 inputs and 65 536 batches a player and match, 150 rooms (then `RESOURCE_EXHAUSTED` `SERVER_FULL`). A player for whom more than 4 MiB wait to be sent is dropped (`SLOW_CONSUMER`) and may come back; the replay of what they missed of a play does not count.
 - **Being replaced.** `ourtaiko-duo drain` lets the songs under way end and begins none: a new `join` is refused and a waiting room closed with `DRAINING`, while two who are between songs are told with a notice. A dropped player still comes back.
 
-`manager.go`, `room.go` and `play.go` do no I/O and are tested on a clock the tests move; `server.go` is the gRPC service around them, tested over loopback connections that break.
+A room (`room.go`, `play.go`) has one seat or two and plays one song after another; how players come to it and what becomes of it when one goes is its host's. `pairs.go` is the pairs of this service. `table.go` is for world mode (`internal/world`), which shares the package and not the process: it opens tables, gives their seats itself (`seat_ticket`, which this service refuses) and watches them through an `Observer`, and serves the seats' streams with the same `Streams`.
+
+These and `manager.go` do no I/O and are tested on a clock the tests move. `streams.go` and `server.go` are the gRPC service around them, tested over loopback connections that break. `testdata/*.golden` is what whole rooms of pairs are sent, message for message: released games go by it, so a change there is a change for them (`go test ./internal/duo -run TestWhatTheGamesAreTold -update` writes it anew).
 
 ## 演奏バトル progress (the game's RPG save)
 
