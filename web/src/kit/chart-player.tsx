@@ -144,6 +144,8 @@ export default function ChartPlayer({
   const replayData = replay ? JSON.stringify(replay.replay) : ''
   const secondData = second ? JSON.stringify(second.replay) : ''
   const secondCourse = second ? slotKey(second.score) : ''
+  // Played on a machine each: nothing in it was hit jointly, shown with the partner's or alone.
+  const remote = !!replay?.score.remote
 
   // Asked while the player is being made. A list that cannot be read: the chart without its files.
   const address = endpoints.resources(chartId)
@@ -241,13 +243,14 @@ export default function ChartPlayer({
         text: source,
         ...slotFromKey(course),
         replay: replayData || null,
+        remote,
         ...(secondData && { second: { ...slotFromKey(secondCourse), replay: secondData } }),
         // The stage the chart names, as the game plays it on; none, or one the stage's catalog
         // does not have, is a random one.
         scene: scenePreset,
         files,
       },
-      JSON.stringify([chartId, scenePreset, replayData, secondCourse, secondData, files]),
+      JSON.stringify([chartId, scenePreset, replayData, secondCourse, secondData, remote, files]),
       seat,
       {
         onOpened: (judged) => setResults(judged.map(judgedAgain)),
@@ -264,6 +267,7 @@ export default function ChartPlayer({
     replayData,
     secondData,
     secondCourse,
+    remote,
     seat,
     files,
     strikersKnown,

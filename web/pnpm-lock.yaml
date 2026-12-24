@@ -143,8 +143,8 @@ importers:
         specifier: ^3.1.4
         version: 3.1.4
       otview:
-        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.16.0/otview-0.16.0.tgz
-        version: https://github.com/OurTaiko/OTView/releases/download/v0.16.0/otview-0.16.0.tgz(three@0.186.1)
+        specifier: https://github.com/OurTaiko/OTView/releases/download/v0.17.0/otview-0.17.0.tgz
+        version: https://github.com/OurTaiko/OTView/releases/download/v0.17.0/otview-0.17.0.tgz(three@0.186.1)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -2356,9 +2356,9 @@ packages:
     resolution: {integrity: sha512-weP+BZ8MVNnlCm8c0Qdc1WSWq4Qn7I+9CJGm7Qali6g44e/PUzbjNqJX5NJ9ljlNMosfJvg1fKEGILklK9cwnw==}
     engines: {node: '>=18'}
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.16.0/otview-0.16.0.tgz:
-    resolution: {integrity: sha512-BaWDlPQd/5XIpb9P5sK2y3IKOE9q8MzNXU/mcPdz3ANCh9rsxdh7o1lkuJx7iLwu99qlvAK+9g1t+hO/M2bNsQ==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.16.0/otview-0.16.0.tgz}
-    version: 0.16.0
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.17.0/otview-0.17.0.tgz:
+    resolution: {integrity: sha512-ZwGe0S6rxzdBYwBSAK6/JiABR7ljIXxtaCIA4UUC2b0dOAuZLVEYzn/x29pgDjqY6uqeIj1DCk8OkJunF0S6vA==, tarball: https://github.com/OurTaiko/OTView/releases/download/v0.17.0/otview-0.17.0.tgz}
+    version: 0.17.0
     peerDependencies:
       three: '>=0.186.0'
     peerDependenciesMeta:
@@ -5156,7 +5156,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  otview@https://github.com/OurTaiko/OTView/releases/download/v0.16.0/otview-0.16.0.tgz(three@0.186.1):
+  otview@https://github.com/OurTaiko/OTView/releases/download/v0.17.0/otview-0.17.0.tgz(three@0.186.1):
     dependencies:
       '@wasm-audio-decoders/ogg-vorbis': 0.1.20
       mediabunny: 1.66.8
