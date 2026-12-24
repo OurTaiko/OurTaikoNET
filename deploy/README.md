@@ -436,7 +436,7 @@ at `http://net:8086` (`WORLD_INTERNAL_ADDR`), the container at `http://world:808
 `WORLD_INTERNAL_ADDR` on the service `net` is the entrance, and it is commented out until the
 owner opens the mode: the site answers `404 WORLD_UNAVAILABLE` at `/api/v2/game/world`, the game
 does not try, and the container, which then cannot ask whose a session is, lets nobody in. The
-game itself hides the mode behind a code in its settings.
+game itself keeps the mode's entrance behind a secret code.
 
 ### The first time
 
