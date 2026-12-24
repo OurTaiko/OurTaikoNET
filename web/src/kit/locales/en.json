@@ -1142,6 +1142,7 @@
     "rewardCentre": "Reward centre",
     "player": "OurTaikoPlay",
     "signIn": "Sign in",
+    "openingSignIn": "Loading",
     "signOut": "Sign out",
     "closeMenu": "Close menu",
     "search": "Search songs",

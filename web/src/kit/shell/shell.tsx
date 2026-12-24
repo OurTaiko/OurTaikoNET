@@ -57,6 +57,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
+import { BottomLink, SignInTab } from './bottom-link'
 import { useTellBuddy } from './buddy'
 import { FrameFooter } from './footer'
 import { setBellSlot, signOut, useTold } from './frame'
@@ -92,9 +93,6 @@ const groupsKey = 'ourtaiko-net-menu-groups'
 // Wide enough to keep the menu beside the page (Tailwind's lg).
 const wideQuery = '(min-width: 1024px)'
 
-const signInAddress = () =>
-  `/api/v2/auth/sso/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`
-
 function readGroups(): Partial<Record<GroupId, boolean>> {
   try {
     const kept = JSON.parse(localStorage.getItem(groupsKey) ?? '{}')
@@ -108,6 +106,7 @@ function readGroups(): Partial<Record<GroupId, boolean>> {
 export function Frame({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { area, path, user, loading, uploadsHere } = useTold()
+  const signInAddress = `/api/v2/auth/sso/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`
   const base = area ? `/${area}` : ''
   const here = base + (path === '/' ? '/' : path)
   const roles = useSiteRoles(user?.id)
@@ -490,7 +489,7 @@ export function Frame({ children }: { children: ReactNode }) {
         </div>
       ) : (
         <a
-          href={signInAddress()}
+          href={signInAddress}
           className="flex items-center gap-3 hover:bg-accent p-2 rounded-[20px] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40"
         >
           <span className="flex justify-center items-center bg-primary rounded-full size-10 text-primary-foreground shrink-0">
@@ -604,13 +603,9 @@ export function Frame({ children }: { children: ReactNode }) {
     songs[1],
     { ...players[0], label: t('shell.players') },
     // Your charts and your messages are under You in the menu, so they light You here.
-    // Signed out, the same place offers signing in, which is otherwise at the foot of the menu;
-    // while the session is still being read it stays empty rather than offer it to a player.
     ...(user
       ? [{ ...you[0], label: t('shell.you'), also: [`/${source}/me/charts`, '/chats'] }]
-      : loading
-        ? []
-        : [{ key: 'sign-in', href: signInAddress(), label: t('shell.signIn'), icon: SignInIcon }]),
+      : []),
   ]
 
   return (
@@ -735,26 +730,16 @@ export function Frame({ children }: { children: ReactNode }) {
         className="lg:hidden right-3 bottom-3 left-3 z-40 fixed flex items-center bg-card shadow-elev-3 px-2 py-1.5 rounded-[28px]"
       >
         {bar.map((item) => (
-          <FrameLink
+          <BottomLink
             key={item.key}
             href={item.href}
-            aria-current={lit(item) ? 'page' : undefined}
-            className={cn(
-              'flex flex-col flex-1 justify-center items-center gap-0.5 rounded-2xl outline-none min-w-0 min-h-14 font-semibold text-[0.6875rem] text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40',
-              lit(item) && 'text-secondary-foreground',
-            )}
-          >
-            <span
-              className={cn(
-                'flex justify-center items-center rounded-full w-14 h-8 transition-colors duration-200 ease-emphasized',
-                lit(item) && 'bg-secondary',
-              )}
-            >
-              <item.icon className="size-5" aria-hidden="true" />
-            </span>
-            <span className="px-1 max-w-full truncate">{item.label}</span>
-          </FrameLink>
+            current={lit(item)}
+            icon={item.icon}
+            label={item.label}
+          />
         ))}
+        {/* Only after the session is known. A different return address starts idle. */}
+        {!user && !loading && <SignInTab key={signInAddress} href={signInAddress} />}
       </nav>
 
       <SettingsSheet open={settings} onOpenChange={setSettings} area={area} />

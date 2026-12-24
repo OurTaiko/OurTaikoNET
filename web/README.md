@@ -17,7 +17,12 @@ The site has three areas, told apart by how the address starts: the two song sou
 | `../contracts/validation.json`                | Upload rules the backend runs too: one file for both, at the repository's root                                                                                                                        |
 | `../contracts/chart-text.json`                | How `chartText` picks a song's name by language; the server's link cards run the same cases                                                                                                           |
 
-The API of a source is under `/api/v1/sources/<source>/`. Signing in is the whole site's: `/api/v1/auth/…`.
+The API of a source is under `/api/v1/sources/<source>/`.
+
+The mobile sign-in link sends the browser to
+`/api/v2/auth/sso/login` with the current page as its return address. While the account
+centre opens, the bottom bar shows a loading label and ignores repeated taps. Coming back
+restores the link. Opening it in another tab leaves this page alone.
 
 ## Finding charts
 
@@ -134,6 +139,12 @@ Under it is the player's play report (`src/players/components/player-report.tsx`
 /api/v2/users/<id>/report`): this month, last month, this year or last year (calendar periods
 in UTC, `src/players/report.ts`), with the plays, the days played, the crowns of the period and
 the five charts played most. It saves as a picture like a play does.
+
+Visitors who are signed out see a welcome card until they dismiss it in that browser.
+On phones the two chart links share a row and OurTaikoPlay fills the row below.
+To check the layout, open the home page in a fresh browser at 320 CSS pixels and increase
+the default font size. Longer labels should wrap inside their buttons and the title should
+stay clear of the close button.
 
 The home page shows someone signed in their own last plays under the newest charts, three chart
 blocks at most, grouped as on their page (`src/players/components/my-recent.tsx`).
