@@ -7,6 +7,7 @@ import {
   mute,
   plainOptions,
   playScreenSwitches,
+  presenceVisibilities,
   scoreTableCourses,
   scoreTableScopes,
   soundChoices,
@@ -88,6 +89,26 @@ describe('a player’s game settings', () => {
         s.practiceTimingReview,
         s.on,
         s.off,
+      ])
+        expect(text).toBeTruthy()
+    }
+  })
+
+  it('offers who may see the player’s presence, as the server names it, the default first', () => {
+    expect(presenceVisibilities).toEqual(['everyone', 'mutual', 'nobody'])
+  })
+
+  it('names the presence settings in every language', () => {
+    for (const words of [zh, en, ja, ko]) {
+      const s = words.gameSettings
+      for (const text of [
+        s.presence,
+        s.presenceHint,
+        s.presenceVisibility,
+        s.presenceEveryone,
+        s.presenceMutual,
+        s.presenceNobody,
+        s.friendOnlineNotice,
       ])
         expect(text).toBeTruthy()
     }

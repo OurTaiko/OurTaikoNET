@@ -18,6 +18,7 @@ import { Crown, TwoPlayerMark } from '@sitekit/components/score-marks'
 import { ChoiceSelect } from '@players/components/choice-select'
 import { LevelBox } from '@sitekit/components/difficulty-badges'
 import { UserAvatar } from '@sitekit/components/user-avatar'
+import { PresenceLine, WithPresence } from '@sitekit/components/presence'
 import { Badge } from '@sitekit/components/ui/badge'
 import { Button } from '@sitekit/components/ui/button'
 import { MessageButton } from '@sitekit/chat-center'
@@ -95,14 +96,17 @@ export function UserPage() {
     <div className="space-y-6">
       <Card className="rounded-3xl">
         <CardContent className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <UserAvatar
-            nickname={profile.user.nickname || '?'}
-            avatarPath={profile.user.avatarPath}
-            className="size-20"
-            fallbackClassName="text-2xl"
-          />
+          <WithPresence userId={id}>
+            <UserAvatar
+              nickname={profile.user.nickname || '?'}
+              avatarPath={profile.user.avatarPath}
+              className="size-20"
+              fallbackClassName="text-2xl"
+            />
+          </WithPresence>
           <div className="min-w-0 flex-1 space-y-3">
             <Nameplate plate={plate} />
+            <PresenceLine userId={id} />
             <Seen totals={profile.user} />
             {!profile.profilesAvailable && (
               <Notice kind="info">{t('profile.accountCenterDown')}</Notice>

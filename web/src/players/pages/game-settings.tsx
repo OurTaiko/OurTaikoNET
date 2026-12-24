@@ -8,6 +8,7 @@ import {
   mute,
   plainOptions,
   playScreenSwitches,
+  presenceVisibilities,
   randomModes,
   scoreTableCourses,
   scoreTableScopes,
@@ -18,6 +19,7 @@ import {
   type GameSettings,
   type GameSettingsPatch,
   type PlayOptions,
+  type PresenceVisibility,
   type RandomMode,
   type ScoreTableCourses,
   type ScoreTableScope,
@@ -177,6 +179,11 @@ export function GameSettingsPage() {
     ok: t('gameSettings.timingDisplayOk'),
     off: t('gameSettings.off'),
   }
+  const visibilityNames: Record<PresenceVisibility, string> = {
+    everyone: t('gameSettings.presenceEveryone'),
+    mutual: t('gameSettings.presenceMutual'),
+    nobody: t('gameSettings.presenceNobody'),
+  }
   const switchNames = {
     judgeCounter: t('gameSettings.judgeCounter'),
     practiceTimingReview: t('gameSettings.practiceTimingReview'),
@@ -291,6 +298,32 @@ export function GameSettingsPage() {
                       </Row>
                     )
                   })}
+                </Rows>
+              </Group>
+
+              {/* Of the account, not a device's default: there is no device to follow. */}
+              <Group title={t('gameSettings.presence')} hint={t('gameSettings.presenceHint')}>
+                <Rows testId="presence-settings">
+                  <Row label={t('gameSettings.presenceVisibility')}>
+                    <ChoiceSelect
+                      label={t('gameSettings.presenceVisibility')}
+                      value={settings.presenceVisibility ?? presenceVisibilities[0]}
+                      disabled={busy}
+                      onValueChange={(value) =>
+                        change({ presenceVisibility: value as PresenceVisibility })
+                      }
+                      items={presenceVisibilities.map((value) => ({
+                        value,
+                        label: visibilityNames[value],
+                      }))}
+                    />
+                  </Row>
+                  <CheckRow
+                    label={t('gameSettings.friendOnlineNotice')}
+                    checked={settings.friendOnlineNotice ?? true}
+                    disabled={busy}
+                    onChange={(friendOnlineNotice) => change({ friendOnlineNotice })}
+                  />
                 </Rows>
               </Group>
             </>

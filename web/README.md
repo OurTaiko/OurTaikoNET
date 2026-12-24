@@ -151,6 +151,19 @@ the player, the score with its crown, the judgements and where it stands, drawn 
 on a 1200 by 630 canvas and saved as a PNG. It has no cover on it: a picture from another
 address would bar the canvas from being saved.
 
+The site says who is online (the backend's "Presence"). While a player is signed in and the page
+is shown, the frame reports what the page is (`src/kit/presence.ts`): the website, a chart's page
+with the chart, or the editor, never the address. Each tab is a session under a name made up when
+it loads; it reports as often as the server's answer asks and when the page becomes another
+kind, is silent while hidden, and says it left when it is closed. What is shown
+(`src/kit/components/presence.tsx`, read through `src/kit/queries/presence.ts`, which asks of the
+players of one moment together and again each minute): a dot on the avatar of a player who is
+online, on their page, in the player list, the search and the chats; a line on their page and
+over a chat, saying where they are and what they are doing, with the chart linked where its
+title can be read, or when they were last seen; and how many are online, in the footer. A player
+chooses who sees theirs, and whether the game tells them of friends coming online, among their
+game settings (`/me/game-settings`). The website itself shows no news of friends coming online.
+
 ## Running
 
 ```sh

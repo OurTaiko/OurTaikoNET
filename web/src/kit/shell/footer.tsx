@@ -3,6 +3,7 @@
 // Moesekai's footer: the site and where to find its people, the main places, the community,
 // feedback, and the small print.
 import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowSquareOutIcon,
@@ -10,6 +11,7 @@ import {
   CloudArrowDownIcon,
   EyeIcon,
   GithubLogoIcon,
+  UsersIcon,
 } from '@phosphor-icons/react'
 import { cn } from '../lib/utils'
 import type { SourceId } from '../source'
@@ -23,6 +25,7 @@ import {
   sourceCodeAddress,
 } from './community'
 import { useVisitSummary } from './visits'
+import { presenceQueries } from '../queries/presence'
 import { refreshSource, useDistributionSource } from '../distribution'
 
 const licenseAddress = 'https://www.gnu.org/licenses/agpl-3.0.html'
@@ -65,6 +68,8 @@ export function FrameFooter({ source }: { source: SourceId }) {
   const { t, i18n } = useTranslation()
   // How much the site is visited; the line is left out until that is known.
   const visits = useVisitSummary()
+  // How many players are at the game or the website now; left out until that is known.
+  const online = useQuery(presenceQueries.summary).data
   // Where this visitor's public files (avatars, art, the web player) come from.
   const files = useDistributionSource()
   const number = new Intl.NumberFormat(i18n.language)
@@ -173,6 +178,18 @@ export function FrameFooter({ source }: { source: SourceId }) {
                   total: number.format(visits.total.views),
                   today: number.format(visits.today.views),
                   visitors: number.format(visits.today.visitors),
+                })}
+              </span>
+            </p>
+          )}
+          {online && (
+            <p className="flex items-center gap-1.5" data-testid="site-online">
+              <UsersIcon className="size-4 shrink-0" aria-hidden="true" />
+              <span>
+                {t('shell.footer.online', {
+                  count: online.online,
+                  game: number.format(online.game),
+                  web: number.format(online.web),
                 })}
               </span>
             </p>

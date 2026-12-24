@@ -1167,6 +1167,7 @@
       "feedback": "フィードバック・不具合の報告",
       "nonProfit": "非営利のコミュニティプロジェクト",
       "visits": "累計 {{total}} PV · 今日 {{today}} PV、訪問者 {{visitors}} 人",
+      "online_other": "現在 {{count}} 人がオンライン（ゲーム {{game}}、サイト {{web}}）",
       "source": "ファイルの配信元：{{name}}（{{host}}）",
       "sourceMirror": "中国本土ミラー",
       "sourceCanonical": "グローバル CDN",
@@ -1186,6 +1187,32 @@
     "danCode": "段位コード {{code}}",
     "tryInstead": "こちらで検索",
     "models": "人物モデル"
+  },
+  "presence": {
+    "inGame": "ゲーム中",
+    "onWebsite": "サイトを閲覧中",
+    "lastSeen": "最終オンライン",
+    "activity": {
+      "menu": "メインメニュー",
+      "song_select": "選曲中",
+      "playing": "演奏中",
+      "playingLocal": "ローカル譜面を演奏中",
+      "result": "リザルトを確認中",
+      "dan": "段位道場",
+      "battle": "RPGモード",
+      "story": "ストーリーモード",
+      "multi_room": "マルチプレイルーム",
+      "remote_room": "リモート2人プレイルーム",
+      "viewing_chart": "譜面を閲覧中",
+      "editing": "譜面エディターを使用中"
+    },
+    "mode": {
+      "double": "2人プレイ",
+      "practice": "練習",
+      "ghost": "ゴースト対戦",
+      "multi": "マルチプレイ",
+      "remote": "リモート2人プレイ"
+    }
   },
   "chat": {
     "title": "メッセージ",
