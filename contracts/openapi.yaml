@@ -7440,6 +7440,19 @@ components:
         - items
         - total
       type: object
+    SetChartOwnersInputBody:
+      additionalProperties: false
+      properties:
+        userIds:
+          description: The chart's owners from now on, the first of them in the uploader's place. Each must have signed in to the site before.
+          items:
+            type: string
+          minItems: 1
+          type: array
+          uniqueItems: true
+      required:
+        - userIds
+      type: object
     SetChartStatusInputBody:
       additionalProperties: false
       properties:
@@ -7578,16 +7591,6 @@ components:
         - id
         - nickname
         - avatarPath
-      type: object
-    TransferChartInputBody:
-      additionalProperties: false
-      properties:
-        userId:
-          description: The user the chart is given to; must have signed in to the site before.
-          pattern: ^[0-9a-f]{32}$
-          type: string
-      required:
-        - userId
       type: object
     UpdateTagInputBody:
       additionalProperties: false
@@ -12436,10 +12439,10 @@ paths:
       summary: Get a chart block's leaderboard
       tags:
         - Scores
-  /sources/{source}/charts/{id}/owner:
+  /sources/{source}/charts/{id}/owners:
     put:
-      description: 'Only a manager of the source, for a chart of any status that is not deleted. The user takes the place of the chart''s uploader (the first of `ownerIds`), who owns the chart no more; the chart''s collaborators stay, and a collaborator it is given to becomes the first owner. Nothing else of the chart changes: its files, scores, comments and event entry stay as they are, and nobody is notified. Official charts belong to the system account and are not transferred. Answers the chart as `GET /sources/{source}/charts/{id}` does.'
-      operationId: transferChart
+      description: 'Only a manager of the source, for a chart of any status that is not deleted. `userIds` replaces the chart''s `ownerIds`: a user left out owns the chart no more, a user added owns it at once, without an invitation, and the first is in the uploader''s place. Nothing else of the chart changes: its files, scores, comments and event entry stay as they are, and nobody is notified. Naming the owners the chart has changes nothing. Official charts belong to the system account and keep it. Answers the chart as `GET /sources/{source}/charts/{id}` does.'
+      operationId: setChartOwners
       parameters:
         - $ref: '#/components/parameters/Source'
         - $ref: '#/components/parameters/CsrfToken'
@@ -12454,7 +12457,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TransferChartInputBody'
+              $ref: '#/components/schemas/SetChartOwnersInputBody'
         required: true
       responses:
         "200":
@@ -12462,13 +12465,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Chart'
-          description: The chart with its new owners
+          description: The chart with its owners now
         "400":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`USER_INVALID` (`userId` is not a user ID, or is the system account)'
+          description: '`USER_INVALID` (no owner, one named twice, not a user ID, or the system account)'
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -12482,16 +12485,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`CHART_NOT_FOUND`, `USER_NOT_FOUND` (the user has never signed in to the site)'
+          description: '`CHART_NOT_FOUND`, `USER_NOT_FOUND` (one of the users has never signed in to the site)'
         "409":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`OFFICIAL_CHART`, `ALREADY_OWNER` (the user is the chart''s first owner already)'
+          description: '`OFFICIAL_CHART`'
       security:
         - session: []
-      summary: Give a chart to another user
+      summary: Name a chart's owners
       tags:
         - Charts
   /sources/{source}/charts/{id}/owners/me:

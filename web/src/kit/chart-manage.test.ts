@@ -58,18 +58,18 @@ it("gives the source's manager the chart without its owners' own choices", () =>
     'editor',
     'information',
     'cover',
-    'transfer',
+    'owners',
     'hidden',
     'hidden-by-admin',
     'delete',
   ])
 })
 
-it("lets only a manager give a chart to someone else, and never the built-in account's", () => {
+it("lets only a manager name a chart's owners, and never those of the built-in account's", () => {
   const official = chart('published', { ownerId: '0'.repeat(32) })
-  expect(manageActions(chart(), owner)).not.toContain('transfer')
-  expect(manageActions(chart('hidden-by-admin'), manager)).toContain('transfer')
-  expect(manageActions(official, manager)).not.toContain('transfer')
+  expect(manageActions(chart(), owner)).not.toContain('owners')
+  expect(manageActions(chart('hidden-by-admin'), manager)).toContain('owners')
+  expect(manageActions(official, manager)).not.toContain('owners')
 })
 
 it('has no editor to open for a chart without files', () => {
@@ -77,7 +77,7 @@ it('has no editor to open for a chart without files', () => {
     'files',
     'information',
     'cover',
-    'transfer',
+    'owners',
     'hidden',
     'hidden-by-admin',
     'delete',

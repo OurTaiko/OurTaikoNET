@@ -12,7 +12,7 @@ import { endpoints } from './api/endpoints'
 import type { ChartBase, UserBase } from './api/types'
 import { chartOwners, isChartOwner } from './chart-owners'
 import { statusMoves, useStatusChange, type StatusMove } from './chart-status'
-import { TransferDialog, transferable } from './chart-transfer'
+import { ChartOwnersDialog, ownersChangeable } from './chart-owners-dialog'
 import { CollaborationDialog } from './collaborations'
 import { CoverDialog } from './components/chart-cover'
 import { Button } from './components/ui/button'
@@ -43,7 +43,7 @@ export type ManageAction =
   | 'cover'
   | 'collaborators'
   | 'leave'
-  | 'transfer'
+  | 'owners'
   | ManagedStatusMove
   | 'delete'
 
@@ -63,8 +63,8 @@ export function manageActions(
     // Inviting a co-owner and giving up one's own share are an owner's, not a manager's.
     ...(owner ? (['collaborators'] as const) : []),
     ...(owner && chartOwners(chart).length > 1 ? (['leave'] as const) : []),
-    // Giving the chart to someone else is a manager's alone.
-    ...(user?.isAdmin && transferable(chart) ? (['transfer'] as const) : []),
+    // Naming the chart's owners outright is a manager's alone.
+    ...(user?.isAdmin && ownersChangeable(chart) ? (['owners'] as const) : []),
     ...statusMoves(chart.status, !!user?.isAdmin).filter(
       (move): move is ManagedStatusMove => move !== 'published',
     ),
@@ -77,7 +77,7 @@ const itemClassName =
 
 /** The dialog on show: the list, or what one of its choices opened. */
 type Open =
-  'list' | 'information' | 'cover' | 'collaborators' | 'leave' | 'transfer' | 'delete' | null
+  'list' | 'information' | 'cover' | 'collaborators' | 'leave' | 'owners' | 'delete' | null
 
 /**
  * The manage button of a chart's page with its dialogs; nothing for a viewer who manages nothing
@@ -184,10 +184,10 @@ export function ChartManage({
             {t('collaboration.leave')}
           </button>
         )
-      case 'transfer':
+      case 'owners':
         return (
-          <button type="button" className={itemClassName} onClick={() => setOpen('transfer')}>
-            {t('chartTransfer.open')}
+          <button type="button" className={itemClassName} onClick={() => setOpen('owners')}>
+            {t('chartOwners.open')}
             {caret}
           </button>
         )
@@ -272,8 +272,8 @@ export function ChartManage({
         />
       )}
       {shown === 'collaborators' && <CollaborationDialog chart={chart} onDismiss={dismiss} />}
-      {shown === 'transfer' && (
-        <TransferDialog
+      {shown === 'owners' && (
+        <ChartOwnersDialog
           chart={chart}
           onDismiss={dismiss}
           onSaved={(saved) => {

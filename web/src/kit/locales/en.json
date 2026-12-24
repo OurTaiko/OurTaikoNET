@@ -672,15 +672,19 @@
     "leavingNow": "Working…",
     "left": "You are no longer an owner of this chart."
   },
-  "chartTransfer": {
-    "open": "Transfer ownership",
-    "title": "Transfer this chart's ownership",
-    "description": "The user you choose takes the place of the current uploader, {{name}}, as the chart's first owner; {{name}} no longer owns it, and its co-creators stay. The chart's files, scores, comments and event entry do not change, and neither side is notified.",
-    "current": "Current owner",
-    "confirm": "Transfer",
-    "confirmTo": "Transfer to {{name}}",
-    "working": "Transferring…",
-    "done": "The chart now belongs to {{name}}."
+  "chartOwners": {
+    "open": "Change owners",
+    "title": "Change this chart's owners",
+    "description": "Saving makes the list below the chart's owners: anyone taken out no longer owns it, and anyone added owns it at once, without being asked. The first owner is shown as the uploader. The chart's files, scores, comments and event entry do not change, and nobody is notified.",
+    "chosen": "Owners",
+    "none": "A chart needs at least one owner.",
+    "first": "First owner",
+    "makeFirst": "Make first",
+    "makeFirstLabel": "Make {{name}} the first owner",
+    "remove": "Remove {{name}}",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "The chart's owners were updated."
   },
   "playlists": {
     "plaza": "Playlists",
