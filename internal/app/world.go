@@ -9,6 +9,7 @@ import (
 	"ourtaiko.dev/net/internal/chat"
 	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	"ourtaiko.dev/net/internal/site"
+	"ourtaiko.dev/net/internal/world"
 	"ourtaiko.dev/net/internal/worldadmin"
 )
 
@@ -27,9 +28,6 @@ type World struct {
 	PublicURL string
 }
 
-// The versions of world mode's protocol (world.proto, Enter.protocol) cmd/world speaks.
-const minWorldProtocol, worldProtocol = 1, 1
-
 func (a *App) configureWorld(cfg Config) error {
 	if cfg.World.InternalAddr == "" {
 		return nil
@@ -43,7 +41,7 @@ func (a *App) configureWorld(cfg Config) error {
 	}
 	a.worldAPI = roomsAPIServer(cfg.World.InternalAddr, roomsapi.WorldHandler(newRoomSongs(a.Fanmade, a.Official), gamePlayer(a.Fanmade), blocks))
 	a.worldAdmin = worldadmin.NewClient(cfg.World.AdminURL)
-	a.worldSite = &site.World{URL: cfg.World.PublicURL, Protocol: minWorldProtocol, MaxProtocol: worldProtocol, Halls: a.worldHalls}
+	a.worldSite = &site.World{URL: cfg.World.PublicURL, Protocol: world.MinProtocol, MaxProtocol: world.Protocol, Halls: a.worldHalls}
 	if a.worldSite.URL == "" {
 		a.worldSite.URL, a.worldSite.AtSite = strings.TrimRight(cfg.Origin, "/"), true
 	}
