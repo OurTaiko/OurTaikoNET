@@ -56,7 +56,7 @@ func (s *Server) rulesAfterDanAttempt(ctx context.Context, tx pgx.Tx, user strin
 
 // rulesAfterChartChange judges, once it is saved, the rules that go by the source's charts as a
 // whole (rules.ChartsChanged): after a chart is published or uploaded again, deleted, put in
-// other categories, or joined by a collaborator.
+// other categories, joined by a collaborator, or given other owners by a manager.
 func (s *Server) rulesAfterChartChange(ctx context.Context) {
 	if _, err := rules.ChartsChanged(context.WithoutCancel(ctx), s.DB, s.source().schema()); err != nil {
 		log.Printf("rules after a change of charts: %v", err)

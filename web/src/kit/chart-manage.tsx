@@ -12,6 +12,7 @@ import { endpoints } from './api/endpoints'
 import type { ChartBase, UserBase } from './api/types'
 import { chartOwners, isChartOwner } from './chart-owners'
 import { statusMoves, useStatusChange, type StatusMove } from './chart-status'
+import { ChartOwnersDialog, ownersChangeable } from './chart-owners-dialog'
 import { CollaborationDialog } from './collaborations'
 import { CoverDialog } from './components/chart-cover'
 import { Button } from './components/ui/button'
@@ -42,6 +43,7 @@ export type ManageAction =
   | 'cover'
   | 'collaborators'
   | 'leave'
+  | 'owners'
   | ManagedStatusMove
   | 'delete'
 
@@ -61,6 +63,8 @@ export function manageActions(
     // Inviting a co-owner and giving up one's own share are an owner's, not a manager's.
     ...(owner ? (['collaborators'] as const) : []),
     ...(owner && chartOwners(chart).length > 1 ? (['leave'] as const) : []),
+    // Naming the chart's owners outright is a manager's alone.
+    ...(user?.isAdmin && ownersChangeable(chart) ? (['owners'] as const) : []),
     ...statusMoves(chart.status, !!user?.isAdmin).filter(
       (move): move is ManagedStatusMove => move !== 'published',
     ),
@@ -72,7 +76,8 @@ const itemClassName =
   'flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left text-sm text-foreground transition-colors hover:text-link focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 
 /** The dialog on show: the list, or what one of its choices opened. */
-type Open = 'list' | 'information' | 'cover' | 'collaborators' | 'leave' | 'delete' | null
+type Open =
+  'list' | 'information' | 'cover' | 'collaborators' | 'leave' | 'owners' | 'delete' | null
 
 /**
  * The manage button of a chart's page with its dialogs; nothing for a viewer who manages nothing
@@ -179,6 +184,13 @@ export function ChartManage({
             {t('collaboration.leave')}
           </button>
         )
+      case 'owners':
+        return (
+          <button type="button" className={itemClassName} onClick={() => setOpen('owners')}>
+            {t('chartOwners.open')}
+            {caret}
+          </button>
+        )
       case 'hidden':
       case 'hidden-by-admin':
         return (
@@ -260,6 +272,16 @@ export function ChartManage({
         />
       )}
       {shown === 'collaborators' && <CollaborationDialog chart={chart} onDismiss={dismiss} />}
+      {shown === 'owners' && (
+        <ChartOwnersDialog
+          chart={chart}
+          onDismiss={dismiss}
+          onSaved={(saved) => {
+            setChart(saved)
+            setOpen(null)
+          }}
+        />
+      )}
       {shown === 'leave' && (
         <Modal
           title={t('collaboration.leaveTitle')}

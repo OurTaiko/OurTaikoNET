@@ -7440,6 +7440,19 @@ components:
         - items
         - total
       type: object
+    SetChartOwnersInputBody:
+      additionalProperties: false
+      properties:
+        userIds:
+          description: The chart's owners from now on, the first of them in the uploader's place. Each must have signed in to the site before.
+          items:
+            type: string
+          minItems: 1
+          type: array
+          uniqueItems: true
+      required:
+        - userIds
+      type: object
     SetChartStatusInputBody:
       additionalProperties: false
       properties:
@@ -12426,6 +12439,64 @@ paths:
       summary: Get a chart block's leaderboard
       tags:
         - Scores
+  /sources/{source}/charts/{id}/owners:
+    put:
+      description: 'Only a manager of the source, for a chart of any status that is not deleted. `userIds` replaces the chart''s `ownerIds`: a user left out owns the chart no more, a user added owns it at once, without an invitation, and the first is in the uploader''s place. Nothing else of the chart changes: its files, scores, comments and event entry stay as they are, and nobody is notified. Naming the owners the chart has changes nothing. Official charts belong to the system account and keep it. Answers the chart as `GET /sources/{source}/charts/{id}` does.'
+      operationId: setChartOwners
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetChartOwnersInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chart'
+          description: The chart with its owners now
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`USER_INVALID` (no owner, one named twice, not a user ID, or the system account)'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not a manager)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`, `USER_NOT_FOUND` (one of the users has never signed in to the site)'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`OFFICIAL_CHART`'
+      security:
+        - session: []
+      summary: Name a chart's owners
+      tags:
+        - Charts
   /sources/{source}/charts/{id}/owners/me:
     delete:
       description: Only an owner of the chart may call it. Removes the signed-in user from the chart's owners. The last owner cannot leave; a sole owner deletes the chart instead.
