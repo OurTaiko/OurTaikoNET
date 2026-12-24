@@ -357,6 +357,39 @@ func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
 	}
 }
 
+// 0056 says of a match whether it was played on two machines: those from before were all on one,
+// and a score of no match is of neither.
+func TestMatchesFromBeforeRemotePlaysAreOfOneMachine(t *testing.T) {
+	ctx := context.Background()
+	pool, url := netdbtest.NewURL(t, "fanmade")
+	if _, err := pool.Exec(ctx, `ALTER TABLE net.scores DROP COLUMN match_remote;
+DELETE FROM net.schema_migrations WHERE version>=56;
+INSERT INTO net.users(id) VALUES (repeat('a',32)), (repeat('b',32));
+INSERT INTO fanmade.chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES
+ (repeat('1',64)||'.tja','a.tja',repeat('1',64),10,'tja'), (repeat('2',64)||'.ogg','a.ogg',repeat('2',64),10,'ogg');
+INSERT INTO fanmade.charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file)
+ SELECT repeat('f',32), ARRAY[repeat('a',32)], 'Song', 120, 60, 10, min(id), max(id) FROM fanmade.chart_resources;
+INSERT INTO fanmade.chart_difficulties(id,chart_id,course,side,level,content_hash) OVERRIDING SYSTEM VALUE VALUES (5,repeat('f',32),'Oni','single',8,'v2:'||repeat('0',64));
+INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,payload_digest,difficulty_id,match_id,match_seat) VALUES
+ ('fanmade','first',repeat('a',32),10,0,0,1000,0,10,repeat('d',64),5,repeat('e',32),1),
+ ('fanmade','second',repeat('b',32),10,0,0,1000,0,10,repeat('d',64),5,repeat('e',32),2),
+ ('fanmade','alone',repeat('a',32),10,0,0,1000,0,10,repeat('d',64),5,NULL,NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	var kept string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', id, match_id IS NOT NULL, match_seat, match_remote), ', ' ORDER BY id) FROM net.scores`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != "alone f f, first t 1 f, second t 2 f" {
+		t.Fatal(kept)
+	}
+}
+
 // The players' part reads both sources' scores and the sources ask it for awards, all inside
 // one program; from outside, the award route does not exist.
 func TestPlayersAcrossSources(t *testing.T) {
@@ -430,13 +463,13 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	}
 
 	// What two-player plays added is version 2's: version 1 and the old hosts answer as before.
-	for path, field := range map[string]string{"/users/" + player + "/scores": `"twoPlayer":false`, "/sources/fanmade/users/" + player + "/scores": `"twoPlayer":false`,
-		"/sources/fanmade/scores/" + strings.Repeat("1", 32): `"partner":null`, "/sources/fanmade/game/catalog": `"scoreMatchVersion":1`, "/game/sources": `"scoreMatchVersion":1`} {
+	for path, field := range map[string]string{"/users/" + player + "/scores": `"twoPlayer":false,"remote":false`, "/sources/fanmade/users/" + player + "/scores": `"twoPlayer":false,"remote":false`,
+		"/sources/fanmade/scores/" + strings.Repeat("1", 32): `"partner":null`, "/sources/fanmade/game/catalog": `"scoreMatchVersion":1,"remoteScoreMatchVersion":1`, "/game/sources": `"scoreMatchVersion":1,"remoteScoreMatchVersion":1`} {
 		if w := get("GET", "net.ourtaiko.org", "/api/v2"+path); w.Code != 200 || !strings.Contains(w.Body.String(), field) {
 			t.Errorf("version 2 of %s: %d %s", path, w.Code, w.Body.String())
 		}
 		w := get("GET", "net.ourtaiko.org", "/api/v1"+path)
-		for _, name := range []string{"twoPlayer", "partner", `"seat"`, "scoreMatchVersion"} {
+		for _, name := range []string{"twoPlayer", `"remote"`, "partner", `"seat"`, "scoreMatchVersion", "remoteScoreMatchVersion"} {
 			if w.Code != 200 || strings.Contains(w.Body.String(), name) {
 				t.Errorf("version 1 of %s: %d %s", path, w.Code, w.Body.String())
 			}

@@ -334,8 +334,9 @@ export type Score = {
   submittedAt: string
   /** The play's recording is kept and can be watched. */
   hasReplay: boolean
-  /** The play was one of two made together on one machine. */
+  /** The play was one of two made together: on one machine, or `remote`, on a machine each. */
   twoPlayer: boolean
+  remote: boolean
   /**
    * The rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a play
    * the site did not work out.

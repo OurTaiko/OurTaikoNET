@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from './api/request'
 import type { ChartBase, Score, ScoreDetail, ScoreReplay } from './api/types'
 import { i18n } from './i18n'
 import { NotificationProvider } from './notifications'
@@ -48,6 +49,7 @@ const score = (id: string, fields: Partial<Score> = {}): Score => ({
   submittedAt: '2026-12-23T12:00:00Z',
   hasReplay: true,
   twoPlayer: true,
+  remote: false,
   scoreRank: 3,
   ...fields,
 })
@@ -64,10 +66,21 @@ const recording = (id: string, course: string): ScoreReplay => ({
   replay: {},
 })
 
-/** The page of the play `second`, made by Don; `recordings` have been read. */
-function page(fields: Partial<ScoreDetail>, search = '', recordings: ScoreReplay[] = []) {
+/**
+ * The page of the play `second`, made by Don; `recordings` have been read, and reading the
+ * partner's ended in `failure`.
+ */
+function page(
+  fields: Partial<ScoreDetail>,
+  search = '',
+  recordings: ScoreReplay[] = [],
+  failure: Error | null = null,
+) {
   setArea('fanmade')
-  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+  const client = new QueryClient({
+    // What failed is not asked for as the page is made, which would show it as still to come.
+    defaultOptions: { queries: { gcTime: Infinity, retryOnMount: false } },
+  })
   const data: ScoreDetail = {
     score: score('second'),
     player: { id: 'u-second', nickname: 'Don', avatarPath: '' },
@@ -97,6 +110,11 @@ function page(fields: Partial<ScoreDetail>, search = '', recordings: ScoreReplay
     difficulties: [],
   } as unknown as ChartBase)
   for (const one of recordings) client.setQueryData(scoreKeys.replay(one.score.id), one)
+  if (failure)
+    client
+      .getQueryCache()
+      .build(client, { queryKey: scoreKeys.replay('first') })
+      .setState({ status: 'error', error: failure })
   const html = renderToStaticMarkup(
     h(
       QueryClientProvider,
@@ -118,12 +136,16 @@ function page(fields: Partial<ScoreDetail>, search = '', recordings: ScoreReplay
 }
 
 /** What the page of that play, its recording open, gives the player; null while it has no player. */
-async function watched(fields: Partial<ScoreDetail>, recordings: ScoreReplay[]) {
+async function watched(
+  fields: Partial<ScoreDetail>,
+  recordings: ScoreReplay[],
+  failure: Error | null = null,
+) {
   // The player's code comes after the page: it is there the second time.
-  page(fields, '?play=1', recordings)
+  page(fields, '?play=1', recordings, failure)
   await vi.dynamicImportSettled()
   player.given = null
-  page(fields, '?play=1', recordings)
+  page(fields, '?play=1', recordings, failure)
   return player.given as Record<string, unknown> | null
 }
 
@@ -179,6 +201,16 @@ it("names each play's link by what it shows", () => {
   expect(first).toMatch(/<span[^>]*aria-hidden="true"[^>]*>K<\/span>/)
 })
 
+it('says on the card whether the two played on one machine or on two', () => {
+  const kind = (fields: Partial<ScoreDetail>) =>
+    together(fields).match(/<h2.*?<\/svg>([^<]*)<.*?<\/svg>([^<]*)<.*?<\/h2>/s)?.[2]
+  const remote = score('second', { remote: true })
+  expect(kind({})).toBe(i18n.t('plays.twoPlayer'))
+  expect(kind({ score: remote })).toBe(i18n.t('plays.remoteTwoPlayer'))
+  // One score is enough to know.
+  expect(kind({ score: remote, partner: null })).toBe(i18n.t('plays.remoteTwoPlayer'))
+})
+
 it('has no such card for a play by one', () => {
   expect(
     together({ seat: null, partner: null, score: score('second', { twoPlayer: false }) }),
@@ -216,18 +248,32 @@ it("plays the two recordings together, the hands this play's", async () => {
   })
 })
 
-it("plays this one alone, and says so, where the partner's recording cannot be shown", async () => {
+it('plays the two recordings of a remote play together as well', async () => {
+  const remote = {
+    score: score('second', { remote: true }),
+    partner: { ...partner!, score: score('first', { remote: true }) },
+  }
+  const shown = { replay: theirs, second: own, seat: 2, note: undefined }
+  expect(await watched(remote, [own, theirs])).toMatchObject(shown)
+})
+
+it("plays this one alone, and says why, where the partner's recording cannot be shown", async () => {
   const beside = (fields: Partial<Score>) => ({
     partner: { ...partner!, score: score('first', fields) },
   })
-  const note = i18n.t('plays.partnerReplayUnavailable')
-  const alone = { course: 'Oni', replay: own, second: null, note }
-  expect(await watched({ partner: null }, [own])).toMatchObject(alone)
-  expect(await watched(beside({ hasReplay: false }), [own])).toMatchObject(alone)
-  expect(await watched(beside({ isLatest: false }), [own, theirs])).toMatchObject(alone)
+  const why = (reason: 'absent' | 'noReplay' | 'outdated' | 'unread') => ({
+    ...{ course: 'Oni', replay: own, second: null },
+    note: i18n.t(`plays.partnerReplay.${reason}`),
+  })
+  expect(await watched({ partner: null }, [own])).toMatchObject(why('absent'))
+  expect(await watched(beside({ hasReplay: false }), [own])).toMatchObject(why('noReplay'))
+  expect(await watched(beside({ isLatest: false }), [own, theirs])).toMatchObject(why('outdated'))
+  expect(await watched({}, [own], new ApiError('down', 0, 503))).toMatchObject(why('unread'))
+  // Deleted since the page was read.
+  expect(await watched({}, [own], new ApiError('gone', 0, 404))).toMatchObject(why('absent'))
   // A play by one has nobody missing.
   const single = { seat: null, partner: null, score: score('second', { twoPlayer: false }) }
-  expect(await watched(single, [own])).toMatchObject({ ...alone, note: undefined })
+  expect(await watched(single, [own])).toMatchObject({ ...why('absent'), note: undefined })
 })
 
 it('waits for the recording of the partner, and to know who that is now', async () => {

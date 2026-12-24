@@ -62,9 +62,10 @@ type Score struct {
 	// ScoreRank is the rank against the block's kiwami line (net.score_rank): 0 none, 1–6 白粋 to
 	// 紫雅, 7 極; nil for a score the site did not work out (block not scored, content replaced).
 	ScoreRank *int `json:"scoreRank" nullable:"true" minimum:"0" maximum:"7" doc:"Rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play)."`
-	// TwoPlayer: the play is one of two on one machine (match_id); the other player's score may
-	// not have arrived.
-	TwoPlayer bool `json:"twoPlayer" doc:"The play is one of a two-player play on one machine; the other player's score may not have arrived yet."`
+	// TwoPlayer: the play is one of two (match_id); the other player's score may not have
+	// arrived. Remote: the two played on a machine each.
+	TwoPlayer bool `json:"twoPlayer" doc:"The play is one of a two-player play, on one machine or on two; the other player's score may not have arrived yet."`
+	Remote    bool "json:\"remote\" doc:\"The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.\""
 }
 
 func (v *scoreSubmission) valid() bool {
@@ -103,7 +104,7 @@ func (v *scoreSubmission) adLibValue() []int64 {
 }
 
 // scoreSelect reads scores, aliased sc, with the block each was played on.
-const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank,sc.match_id IS NOT NULL`
+const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank,sc.match_id IS NOT NULL,sc.match_remote`
 const scoreSelect = `SELECT ` + scoreColumns + ` FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id`
 
 func readScore(row pgx.Row) (Score, error) {
@@ -114,7 +115,7 @@ func readScore(row pgx.Row) (Score, error) {
 
 // fields are the scan targets of scoreColumns, in order.
 func (v *Score) fields() []any {
-	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer}
+	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer, &v.Remote}
 }
 
 func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*submitGameScoreOutput, error) {
@@ -176,7 +177,7 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 			// The score kept the first time may have come without its match (a game that did not
 			// know yet that the site takes one): the retry says it. A match once kept stays.
 			if match != nil && !result.TwoPlayer {
-				if result.TwoPlayer, err = s.linkMatch(ctx, tx, result.ID, match); err != nil {
+				if err = s.linkMatch(ctx, tx, &result, match); err != nil {
 					return nil, err
 				}
 				if err = tx.Commit(ctx); err != nil {
@@ -210,7 +211,7 @@ func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*su
 		return nil, err
 	}
 	if match != nil {
-		if result.TwoPlayer, err = s.linkMatch(ctx, tx, result.ID, match); err != nil {
+		if err = s.linkMatch(ctx, tx, &result, match); err != nil {
 			return nil, err
 		}
 	}

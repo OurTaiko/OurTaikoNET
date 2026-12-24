@@ -21,7 +21,7 @@ import (
 // The game API, as OurTaikoPlay speaks it: chart blocks as slots of course × side
 // (chartSlotVersion 1), resource manifests (resourceDownloadVersion 1) and scores with an
 // input recording (scoreReplayVersion 1) and the two-player play they are of (scoreMatchVersion
-// 1). The game sends its account-center session as a
+// 1; on two machines, remoteScoreMatchVersion 1). The game sends its account-center session as a
 // bearer token to the game routes, where a browser cookie authorizes nothing; on every other
 // route only the website's session counts, so a token kept in a game cannot do what the
 // website can.
@@ -129,7 +129,7 @@ func (s *Server) gameCatalog(ctx context.Context, _ *struct{}) (*operations.Answ
 	}
 	body := GameCatalog{
 		Categories: categories, Charts: charts, ChartCount: len(charts), Playlists: playlists, PlaylistVersion: 1,
-		ChartSlotVersion: 1, ResourceDownloadVersion: 1, ScoreReplayVersion: 1, ScoreMatchVersion: 1, DanVersion: 1, DanResultsVersion: 1,
+		ChartSlotVersion: 1, ResourceDownloadVersion: 1, ScoreReplayVersion: 1, ScoreMatchVersion: 1, RemoteScoreMatchVersion: 1, DanVersion: 1, DanResultsVersion: 1,
 		GenreFrame: s.source().GenreFrame, Tags: tags,
 	}
 	// Where charts carry their preview clip (audioPreview).
@@ -154,6 +154,7 @@ type GameCatalog struct {
 	ResourceDownloadVersion int            `json:"resourceDownloadVersion" const:"1" doc:"Version of the resource manifest format."`
 	ScoreReplayVersion      int            "json:\"scoreReplayVersion\" const:\"1\" doc:\"Says scores take an input recording (`replay_data`).\""
 	ScoreMatchVersion       int            "json:\"scoreMatchVersion\" const:\"1\" doc:\"Says scores take the two-player play they are of (`match`); a server without it refuses the field.\""
+	RemoteScoreMatchVersion int            "json:\"remoteScoreMatchVersion\" const:\"1\" doc:\"Says a `match` may be of two machines (its `remote`); a server without it drops such a match and keeps the score alone.\""
 	DanVersion              int            `json:"danVersion" const:"1" doc:"Version of the dan course format."`
 	DanResultsVersion       int            "json:\"danResultsVersion\" const:\"1\" doc:\"Says the server takes `POST /sources/{source}/game/dan-results`.\""
 	AudioPreviewVersion     int            "json:\"audioPreviewVersion,omitempty\" const:\"1\" doc:\"Present where charts carry their preview clip (`audioPreview`); the `fanmade` source only.\""
@@ -244,7 +245,7 @@ func (s *Server) gameOperations(api huma.API) {
 		DefaultStatus: http.StatusCreated,
 		MaxBodyBytes:  maxScoreRequestBytes,
 		Summary:       "Submit a score",
-		Description:   "Records one play of one block (`difficultyId`, from the chart's blocks in the catalog) for\nthe signed-in player. The site works the score and its rank out from the counts; a `score`\nsent by the game is ignored. The answer is the score as kept. It does not say what the\nplay earned: the answer's `X-Pending-Rewards` header counts the rewards to fetch at\n`GET /game/rewards`.\n\n**Body.** `Content-Type: application/json`; one JSON object and nothing after it, at most\n8 MiB + 8192 bytes, with no field this schema does not name. `good`, `ok`, `bad`,\n`drumroll` and `max_combo` must all be present, zero included.\n\n**Recording.** `replay_data` is optional. One that is not valid (see `ScoreReplay`), or is\nover 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never\nrefuses a score.\n\n**Two players.** `match` is optional: the two scores of one play by two players on one\nmachine, each sent under its own account, carry the same `id` and a `seat` each. The second\nto arrive is linked to the first. A match that is not valid, or that the score does not fit\n(another song, the same player, a seat that is taken), is dropped and the score is still\nkept (`twoPlayer` false).\n\n**Retries.** With an `Idempotency-Key`, sending the same score again under the same key\nanswers 200 with the score first kept instead of making another; a different score under\na used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's\nfiles were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up\nbefore the block is, so a retry of a kept score succeeds even if the chart has gone since.\n`match` is no part of what is compared: a retry with one links a score kept without; a match\nonce kept is neither changed nor removed.\nWithout the header every request makes a new score.\n\nMust be sent without an `Origin` header.",
+		Description:   "Records one play of one block (`difficultyId`, from the chart's blocks in the catalog) for\nthe signed-in player. The site works the score and its rank out from the counts; a `score`\nsent by the game is ignored. The answer is the score as kept. It does not say what the\nplay earned: the answer's `X-Pending-Rewards` header counts the rewards to fetch at\n`GET /game/rewards`.\n\n**Body.** `Content-Type: application/json`; one JSON object and nothing after it, at most\n8 MiB + 8192 bytes, with no field this schema does not name. `good`, `ok`, `bad`,\n`drumroll` and `max_combo` must all be present, zero included.\n\n**Recording.** `replay_data` is optional. One that is not valid (see `ScoreReplay`), or is\nover 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never\nrefuses a score.\n\n**Two players.** `match` is optional: the two scores of one play by two players,\neach sent under its own account, carry the same `id` and a `seat` each, and `remote` when\nthe two played on a machine each. The second to arrive is linked to the first. A match that\nis not valid, or that the score does not fit (another song, the same player, a seat that is\ntaken, only one of the two `remote`), is dropped and the score is still kept (`twoPlayer`\nfalse).\n\n**Retries.** With an `Idempotency-Key`, sending the same score again under the same key\nanswers 200 with the score first kept instead of making another; a different score under\na used key is 409 `IDEMPOTENCY_CONFLICT`; a key whose score was cleared because the song's\nfiles were replaced is 409 `SCORE_REMOVED` (do not send it again). The key is looked up\nbefore the block is, so a retry of a kept score succeeds even if the chart has gone since.\n`match` is no part of what is compared: a retry with one links a score kept without; a match\nonce kept is neither changed nor removed.\nWithout the header every request makes a new score.\n\nMust be sent without an `Origin` header.",
 		Security:      operations.GameToken,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "A retry; the score kept the first time under this `Idempotency-Key`.",

@@ -150,6 +150,9 @@ func main() {
 			log.Fatal("MULTIPLAY_MIN_PLAYERS must be a number from 1 up")
 		}
 	}
+	// Remote two-player play, the program cmd/duo, which asks this one at DUO_INTERNAL_ADDR. Off
+	// without it.
+	cfg.Duo = app.Duo{InternalAddr: os.Getenv("DUO_INTERNAL_ADDR"), PublicURL: strings.TrimRight(os.Getenv("DUO_PUBLIC_URL"), "/")}
 	devUser := os.Getenv("DEV_USER_ID")
 	if os.Getenv("SSO_ISSUER") != "" {
 		if devUser != "" {
@@ -169,6 +172,9 @@ func main() {
 		}
 		if cfg.Multiplay.InternalAddr != "" && !loopback(cfg.Multiplay.InternalAddr) {
 			log.Fatal("DEV_USER_ID needs a loopback MULTIPLAY_INTERNAL_ADDR")
+		}
+		if cfg.Duo.InternalAddr != "" && !loopback(cfg.Duo.InternalAddr) {
+			log.Fatal("DEV_USER_ID needs a loopback DUO_INTERNAL_ADDR")
 		}
 		cfg.DevUserID = devUser
 		log.Printf("development sign-in enabled for user %s; never use this outside local development", devUser)

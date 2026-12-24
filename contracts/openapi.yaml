@@ -880,13 +880,13 @@ components:
         - type: object
           properties:
             match:
-              description: The play by two players on one machine the score is of; optional, and only for a server whose catalog has `scoreMatchVersion`. One that is not valid, or that the score does not fit, is dropped without refusing the score.
+              description: The play by two players the score is of; optional, and only for a server whose catalog has `scoreMatchVersion`. One that is not valid, or that the score does not fit, is dropped without refusing the score.
               oneOf:
                 - $ref: "#/components/schemas/ScoreMatch"
                 - type: "null"
     ScoreMatch:
       type: object
-      description: One play by two players on one machine, as each player's score names it. No answer gives `id`.
+      description: One play by two players, as each player's score names it. No answer gives `id`.
       required:
         - id
         - seat
@@ -901,6 +901,10 @@ components:
             - 1
             - 2
           description: The player's seat, 1 (1P) or 2 (2P).
+        remote:
+          type: boolean
+          default: false
+          description: The two played on a machine each, not together on one; the same on both scores. Only for a server whose catalog has `remoteScoreMatchVersion`.
     SourceAnswer:
       type: object
       required:
@@ -3720,6 +3724,9 @@ components:
           description: Best view only (absent in `view=all`); how many plays were considered.
           format: int64
           type: integer
+        remote:
+          description: Whether the two players of a two-player play were each on a machine of their own.
+          type: boolean
         score:
           format: int64
           type: integer
@@ -3746,7 +3753,7 @@ components:
           description: The song's title in other languages, as the chart stores it.
           type: object
         twoPlayer:
-          description: Whether the play is one of a two-player play on one machine.
+          description: Whether the play is one of a two-player play, on one machine or on two.
           type: boolean
       required:
         - id
@@ -3771,6 +3778,7 @@ components:
         - scoreUrl
         - hasReplay
         - twoPlayer
+        - remote
       type: object
     SourceStats:
       additionalProperties: false
@@ -5573,6 +5581,11 @@ components:
           items:
             $ref: '#/components/schemas/GamePlaylist'
           type: array
+        remoteScoreMatchVersion:
+          const: 1
+          description: Says a `match` may be of two machines (its `remote`); a server without it drops such a match and keeps the score alone.
+          format: int64
+          type: integer
         resourceDownloadVersion:
           const: 1
           description: Version of the resource manifest format.
@@ -5606,6 +5619,7 @@ components:
         - resourceDownloadVersion
         - scoreReplayVersion
         - scoreMatchVersion
+        - remoteScoreMatchVersion
         - danVersion
         - danResultsVersion
         - genreFrame
@@ -5825,7 +5839,7 @@ components:
         score:
           $ref: '#/components/schemas/Score'
         seat:
-          description: The player's seat in a two-player play on one machine, 1 (1P) or 2 (2P); null for any other play.
+          description: The player's seat in a two-player play, 1 (1P) or 2 (2P); null for any other play.
           format: int64
           maximum: 2
           minimum: 1
@@ -6018,6 +6032,9 @@ components:
           description: Place on the block's leaderboard, from 1; equal scores share a rank.
           format: int64
           type: integer
+        remote:
+          description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -6043,7 +6060,7 @@ components:
           format: date-time
           type: string
         twoPlayer:
-          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          description: The play is one of a two-player play, on one machine or on two; the other player's score may not have arrived yet.
           type: boolean
         userId:
           description: The player.
@@ -6072,6 +6089,7 @@ components:
         - hasReplay
         - scoreRank
         - twoPlayer
+        - remote
       type: object
     LeaveChartResponse:
       additionalProperties: false
@@ -6884,6 +6902,9 @@ components:
           description: 可 count.
           format: int64
           type: integer
+        remote:
+          description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -6917,7 +6938,7 @@ components:
           description: The title's translations, an object keyed by language.
           type: object
         twoPlayer:
-          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          description: The play is one of a two-player play, on one machine or on two; the other player's score may not have arrived yet.
           type: boolean
         userId:
           description: The player.
@@ -6949,6 +6970,7 @@ components:
         - hasReplay
         - scoreRank
         - twoPlayer
+        - remote
       type: object
     ReportChartTagInputBody:
       additionalProperties: false
@@ -7120,6 +7142,9 @@ components:
           description: 可 count.
           format: int64
           type: integer
+        remote:
+          description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -7145,7 +7170,7 @@ components:
           format: date-time
           type: string
         twoPlayer:
-          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          description: The play is one of a two-player play, on one machine or on two; the other player's score may not have arrived yet.
           type: boolean
         userId:
           description: The player.
@@ -7171,6 +7196,7 @@ components:
         - hasReplay
         - scoreRank
         - twoPlayer
+        - remote
       type: object
     ScoreChart:
       additionalProperties: false
@@ -7207,7 +7233,7 @@ components:
       type: object
     ScorePartner:
       additionalProperties: false
-      description: The other player's score of a two-player play on one machine.
+      description: The other player's score of a two-player play.
       properties:
         level:
           description: The level of the block the other player played.
@@ -7481,6 +7507,9 @@ components:
           description: Only with `view=best`; how many plays the row stands for.
           format: int64
           type: integer
+        remote:
+          description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -7513,7 +7542,7 @@ components:
           description: The title's translations, an object keyed by language.
           type: object
         twoPlayer:
-          description: The play is one of a two-player play on one machine; the other player's score may not have arrived yet.
+          description: The play is one of a two-player play, on one machine or on two; the other player's score may not have arrived yet.
           type: boolean
         userId:
           description: The player.
@@ -7542,6 +7571,7 @@ components:
         - hasReplay
         - scoreRank
         - twoPlayer
+        - remote
       type: object
     VoteChartTagInputBody:
       additionalProperties: false
@@ -7718,6 +7748,25 @@ components:
           $ref: '#/components/schemas/GameSettings'
       required:
         - settings
+      type: object
+    Duo:
+      additionalProperties: false
+      properties:
+        maxProtocol:
+          description: The newest version of the protocol the server speaks.
+          format: int64
+          type: integer
+        protocol:
+          description: The oldest version of the protocol a game may speak.
+          format: int64
+          type: integer
+        url:
+          description: 'The address to dial for the gRPC service (https: TLS, http: clear text).'
+          type: string
+      required:
+        - url
+        - protocol
+        - maxProtocol
       type: object
   responses:
     Problem:
@@ -11413,12 +11462,12 @@ paths:
               - Oni
               - Edit
             type: string
-        - description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+        - description: '`true`: only plays that are one of a two-player play, on one machine or on two; `false`: only the others. With `view=best` the best of those.'
           explode: false
           in: query
           name: twoPlayer
           schema:
-            description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+            description: '`true`: only plays that are one of a two-player play, on one machine or on two; `false`: only the others. With `view=best` the best of those.'
             enum:
               - "true"
               - "false"
@@ -14019,11 +14068,12 @@ paths:
         over 4 MiB, is dropped and the score is still kept (`hasReplay` false): a recording never
         refuses a score.
 
-        **Two players.** `match` is optional: the two scores of one play by two players on one
-        machine, each sent under its own account, carry the same `id` and a `seat` each. The second
-        to arrive is linked to the first. A match that is not valid, or that the score does not fit
-        (another song, the same player, a seat that is taken), is dropped and the score is still
-        kept (`twoPlayer` false).
+        **Two players.** `match` is optional: the two scores of one play by two players,
+        each sent under its own account, carry the same `id` and a `seat` each, and `remote` when
+        the two played on a machine each. The second to arrive is linked to the first. A match that
+        is not valid, or that the score does not fit (another song, the same player, a seat that is
+        taken, only one of the two `remote`), is dropped and the score is still kept (`twoPlayer`
+        false).
 
         **Retries.** With an `Idempotency-Key`, sending the same score again under the same key
         answers 200 with the score first kept instead of making another; a different score under
@@ -15885,12 +15935,12 @@ paths:
             format: int64
             minimum: 1
             type: integer
-        - description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+        - description: '`true`: only plays that are one of a two-player play, on one machine or on two; `false`: only the others. With `view=best` the best of those.'
           explode: false
           in: query
           name: twoPlayer
           schema:
-            description: '`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.'
+            description: '`true`: only plays that are one of a two-player play, on one machine or on two; `false`: only the others. With `view=best` the best of those.'
             enum:
               - "true"
               - "false"
@@ -16250,3 +16300,29 @@ paths:
       summary: Change your game settings
       tags:
         - Game settings
+  /game/duo:
+    get:
+      description: |-
+        Where the game finds remote two-player play (遠隔ふたり): a gRPC service of its own
+        (`ourtaiko.duo.v1.Duo`), not part of this API. The game asks before it connects, and sends its
+        game token there as `authorization: Bearer <token>` metadata. A game that speaks only protocol
+        versions older than `protocol` asks its player to update; one that knows versions newer than
+        `maxProtocol` joins with `maxProtocol`. The answer is `Cache-Control: no-store`.
+      operationId: getGameDuo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Duo'
+          description: Where and how to connect.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`DUO_UNAVAILABLE` this server does not run the service'
+      security: []
+      summary: Find remote two-player play
+      tags:
+        - Game

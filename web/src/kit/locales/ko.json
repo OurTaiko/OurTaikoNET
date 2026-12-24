@@ -1281,9 +1281,16 @@
     "crownColumn": "왕관",
     "playedColumn": "시간",
     "twoPlayer": "2인 플레이",
+    "remoteTwoPlayer": "원격 2인 플레이",
     "together": "함께 플레이",
     "partnerAbsent": "다른 플레이어의 점수가 아직 도착하지 않았거나 삭제되었습니다.",
-    "partnerReplayUnavailable": "다른 플레이어의 리플레이를 사용할 수 없습니다."
+    "partnerReplay": {
+      "absent": "다른 플레이어의 점수가 아직 도착하지 않았거나 삭제되어 이 점수만 재생합니다.",
+      "noReplay": "다른 플레이어의 점수에 리플레이가 없어 이 점수만 재생합니다.",
+      "outdated": "다른 플레이어의 점수는 이전 버전의 채보에서 기록된 것이라 이 점수만 재생합니다.",
+      "unread": "다른 플레이어의 리플레이를 불러오지 못해 이 점수만 재생합니다. 리플레이를 닫았다가 다시 열면 재시도할 수 있습니다.",
+      "unplayable": "두 리플레이를 함께 재생할 수 없어 이 점수만 재생합니다."
+    }
   },
   "rewards": {
     "heading": "새 보상을 받았습니다",

@@ -4,11 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"math/rand/v2"
+	"net"
+	"net/http"
 	apiv1 "ourtaiko.dev/net/internal/api/v1"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/multiplay"
+	"ourtaiko.dev/net/internal/multiplay/roomsapi"
 	songs "ourtaiko.dev/net/internal/songs/httpapi"
 )
 
@@ -31,6 +37,25 @@ type Multiplay struct {
 	// MinPlayers is the fewest players a round needs; zero is the default (2). One lets a
 	// developer try a round alone.
 	MinPlayers int
+}
+
+// roomsAPIServer answers a rooms program at an address of its own (package roomsapi).
+func roomsAPIServer(addr string, catalog multiplay.Catalog, identify multiplay.Authenticator) *http.Server {
+	return &http.Server{Addr: addr, Handler: roomsapi.Handler(catalog, identify), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+}
+
+// serveInternal has a server listen and serves in the background; name is for messages.
+func serveInternal(name string, server *http.Server) (net.Addr, error) {
+	l, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot listen on %s: %w", name, server.Addr, err)
+	}
+	go func() {
+		if err := server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("%s stopped: %v", name, err)
+		}
+	}()
+	return l.Addr(), nil
 }
 
 // gamePlayer answers for a game session as the game routes of a source do: both sources go

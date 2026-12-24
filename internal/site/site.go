@@ -5,7 +5,8 @@
 // source's old site had; the two are being merged into one. Everything else under /api/
 // is about players, whichever source they play: titles, nameplates, all their scores.
 // /api/game/sources is what the game loads from every source, in one answer (game.go).
-// /api/game/multiplay is where the game finds the online rooms (multiplay.go).
+// /api/game/multiplay is where the game finds the online rooms (multiplay.go), /api/game/duo
+// remote two-player play (duo.go).
 package site
 
 import (
@@ -14,6 +15,7 @@ import (
 
 	"ourtaiko.dev/net/internal/api/mount"
 	"ourtaiko.dev/net/internal/web"
+	"ourtaiko.dev/net/internal/web/operations"
 )
 
 // Source is one song source and the handler of its API, which expects paths under /api/.
@@ -47,6 +49,7 @@ func Handler(sources []Source, players http.Handler, opts ...Option) http.Handle
 	})
 	mux.HandleFunc("GET /api/game/sources", gameSources(sources))
 	mux.HandleFunc("GET /api/game/multiplay", gameMultiplay(o.multiplay))
+	Operations(o.duo)(operations.New(mux, operations.Config{}))
 	mux.HandleFunc("/api/sources/{source}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		api, ok := byID[r.PathValue("source")]
 		if !ok {

@@ -1281,9 +1281,16 @@
     "crownColumn": "皇冠",
     "playedColumn": "时间",
     "twoPlayer": "双人",
+    "remoteTwoPlayer": "远程双人",
     "together": "一起游玩",
     "partnerAbsent": "同伴的成绩还没有传到，或已被删除。",
-    "partnerReplayUnavailable": "同伴的回放不可用。"
+    "partnerReplay": {
+      "absent": "同伴的成绩还没有传到，或已被删除，因此只播放这条成绩。",
+      "noReplay": "同伴的成绩没有保存回放，因此只播放这条成绩。",
+      "outdated": "同伴的成绩是在旧版谱面上打的，因此只播放这条成绩。",
+      "unread": "同伴的回放读取失败，因此只播放这条成绩。收起回放再打开可以重试。",
+      "unplayable": "这两条回放无法一起播放，因此只播放这条成绩。"
+    }
   },
   "rewards": {
     "heading": "获得了新奖励",

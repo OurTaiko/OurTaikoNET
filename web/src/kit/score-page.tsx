@@ -37,7 +37,14 @@ import { LevelBox } from './components/difficulty-badges'
 import { ReadProblem } from './components/page-problem'
 import { PlayerLink } from './components/player-link'
 import { ProfilePlate } from './components/profile-plate'
-import { accuracy, Crown, ScoreRankIcon, trend, useCrownName } from './components/score-marks'
+import {
+  accuracy,
+  Crown,
+  ScoreRankIcon,
+  trend,
+  TwoPlayerMark,
+  useCrownName,
+} from './components/score-marks'
 import { SourceTag } from './components/source-tag'
 import { Button } from './components/ui/button'
 import { UserAvatar } from './components/user-avatar'
@@ -115,11 +122,26 @@ export function ScorePage() {
         {t('plays.loading')}
       </p>
     )
-  return <ScoreView key={data.score.id} data={data} reading={read.isFetching} />
+  return (
+    <ScoreView
+      key={data.score.id}
+      data={data}
+      reading={read.isFetching}
+      onRead={() => void read.refetch()}
+    />
+  )
 }
 
-// `reading`: what is shown is being read again.
-function ScoreView({ data, reading }: { data: ScoreDetail; reading: boolean }) {
+// `reading`: what is shown is being read again; `onRead` asks for that.
+function ScoreView({
+  data,
+  reading,
+  onRead,
+}: {
+  data: ScoreDetail
+  reading: boolean
+  onRead: () => void
+}) {
   const { t, i18n } = useTranslation()
   const { notify } = useNotification()
   const locale = formatLocale(i18n.resolvedLanguage)
@@ -136,7 +158,9 @@ function ScoreView({ data, reading }: { data: ScoreDetail; reading: boolean }) {
   // ?play=1 opens the recording: a link from a list's replay button, or this page's own.
   const [query, setQuery] = useSearchParams()
   const watching = playable && query.get('play') === '1'
-  const watch = (on: boolean) =>
+  const watch = (on: boolean) => {
+    // The partner's play may have come in since the page was read.
+    if (on && partnerMissing(data)) onRead()
     setQuery(
       (current) => {
         if (on) current.set('play', '1')
@@ -145,6 +169,7 @@ function ScoreView({ data, reading }: { data: ScoreDetail; reading: boolean }) {
       },
       { replace: true },
     )
+  }
   const copy = () => {
     navigator.clipboard
       .writeText(location.origin + location.pathname)
@@ -508,9 +533,16 @@ export function lanes(own: ScoreReplay, theirs: ScoreReplay | null, seat: ScoreD
   return { course: slotKey(replay.score), replay, second }
 }
 
-/** The partner of a play whose recording can be shown beside this one's: it fits the same files. */
-const watchablePartner = ({ partner }: ScoreDetail) =>
-  partner?.score.hasReplay && partner.score.isLatest ? partner : null
+/**
+ * What a play by two lacks of its partner's for their recordings to be shown together, which must
+ * fit the same files; null where nothing does, and for a play by one, who has no partner.
+ */
+function partnerMissing({ score, partner }: ScoreDetail) {
+  if (!score.twoPlayer) return null
+  if (!partner) return 'absent'
+  if (!partner.score.hasReplay) return 'noReplay'
+  return partner.score.isLatest ? null : 'outdated'
+}
 
 // The recording, played over the chart it was made on; with the partner's, on two lanes, for a
 // play by two, the same whichever of the two it was opened from. `chart` is null until it has
@@ -531,7 +563,8 @@ function Replay({
   // otherwise start it anew.
   const [opened, setOpened] = useState(reading ? null : data)
   if (!opened && !reading) setOpened(data)
-  const partner = opened && watchablePartner(opened)
+  const missing = opened && partnerMissing(opened)
+  const partner = (!missing && opened?.partner) || null
   const beside = useQuery({
     ...scoreQueries.partnerReplay(partner?.score.id ?? ''),
     enabled: partner !== null,
@@ -540,6 +573,16 @@ function Replay({
   const [unplayable, setUnplayable] = useState(false)
   const theirs = (partner && !unplayable && beside.data) || null
   const waiting = !opened || (partner !== null && beside.isPending)
+  // Why a play by two is shown as if it were one's.
+  const alone =
+    missing ??
+    (!partner || theirs
+      ? null
+      : unplayable
+        ? 'unplayable'
+        : isMissing(beside.error)
+          ? 'absent'
+          : 'unread')
   const tja = useChartTja(chart)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -587,9 +630,7 @@ function Replay({
             chart={chart}
             source={tja.titled}
             seat={opened.seat ?? 1}
-            note={
-              opened.score.twoPlayer && !theirs ? t('plays.partnerReplayUnavailable') : undefined
-            }
+            note={alone ? t(`plays.partnerReplay.${alone}`) : undefined}
             onSecondFailed={() => setUnplayable(true)}
             onReload={reload}
             {...lanes(recording.data, theirs, opened.seat)}
@@ -630,9 +671,10 @@ function Together({ data, seat, locale }: { data: ScoreDetail; seat: 1 | 2; loca
       aria-labelledby="score-together"
       data-testid="score-together"
     >
-      <h2 id="score-together" className={heading}>
-        <UsersIcon className="size-5" aria-hidden="true" />
+      <h2 id="score-together" className={cn(heading, 'flex-wrap')}>
+        <UsersIcon className="size-5 shrink-0" aria-hidden="true" />
         {t('plays.together')}
+        <TwoPlayerMark play={score} />
       </h2>
       <ol className="-mx-3 grid grid-cols-1 gap-x-3 gap-y-0.5 @3xl:grid-cols-2">
         {([1, 2] as const).map((number) => {

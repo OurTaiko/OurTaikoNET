@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -13,8 +14,8 @@ import (
 	"ourtaiko.dev/net/internal/web/operations"
 )
 
-// Two players on one machine: each sends their own score, and the game says with both which
-// play they are of (net.scores.match_id, match_seat).
+// Two players, on one machine or on two: each one's score is sent under their own account, and
+// the game says with both which play they are of (net.scores.match_id, match_seat, match_remote).
 
 // gameScoreSubmission is what the score routes take: a score, and beside it the two-player play
 // it is of. The match is no part of the score: a request is the same request with and without
@@ -34,6 +35,24 @@ func (gameScoreSubmission) Schema(huma.Registry) *huma.Schema {
 type scoreMatch struct {
 	ID   string `json:"id"`
 	Seat int    `json:"seat"`
+	// The two played on a machine each. Left out, as games from before that do, it is one machine.
+	Remote remoteFlag `json:"remote"`
+}
+
+// remoteFlag is true or false and nothing else: decoding a bool takes null for one left out,
+// which would link a play of two machines as one of one.
+type remoteFlag bool
+
+func (v *remoteFlag) UnmarshalJSON(raw []byte) error {
+	switch string(raw) {
+	case "true":
+		*v = true
+	case "false":
+		*v = false
+	default:
+		return errors.New("remote is not a boolean")
+	}
+	return nil
 }
 
 var matchIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -53,20 +72,27 @@ func readScoreMatch(raw json.RawMessage) *scoreMatch {
 	return &match
 }
 
-// linkMatch puts a kept score in a match, and says whether it did. It does not when the score is
+// linkMatch puts a kept score in a match, and says so in it. It does not when the score is
 // already in one, or does not fit beside the match's other score: another song, the same player,
-// or a seat that is taken (so a third score never fits). The match's lock is held until tx ends,
-// so that of two scores arriving together the later sees the earlier.
-func (s *Server) linkMatch(ctx context.Context, tx pgx.Tx, score string, match *scoreMatch) (bool, error) {
+// a seat that is taken (so a third score never fits), or one of the two on one machine and the
+// other not. The match's lock is held until tx ends, so that of two scores arriving together the
+// later sees the earlier.
+func (s *Server) linkMatch(ctx context.Context, tx pgx.Tx, score *Score, match *scoreMatch) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "score-match:"+s.source().schema()+":"+match.ID); err != nil {
-		return false, err
+		return err
 	}
-	linked, err := tx.Exec(ctx, `UPDATE scores sc SET match_id=$2,match_seat=$3 FROM chart_difficulties d
+	linked, err := tx.Exec(ctx, `UPDATE scores sc SET match_id=$2,match_seat=$3,match_remote=$4 FROM chart_difficulties d
 	 WHERE sc.id=$1 AND d.id=sc.difficulty_id AND sc.match_id IS NULL AND NOT EXISTS(
 	  SELECT 1 FROM scores other JOIN chart_difficulties od ON od.id=other.difficulty_id
-	   WHERE other.source=sc.source AND other.match_id=$2 AND (other.match_seat=$3 OR other.user_id=sc.user_id OR od.chart_id<>d.chart_id))`,
-		score, match.ID, match.Seat)
-	return linked.RowsAffected() == 1, err
+	   WHERE other.source=sc.source AND other.match_id=$2 AND (other.match_seat=$3 OR other.match_remote<>$4 OR other.user_id=sc.user_id OR od.chart_id<>d.chart_id))`,
+		score.ID, match.ID, match.Seat, bool(match.Remote))
+	if err != nil {
+		return err
+	}
+	if linked.RowsAffected() == 1 {
+		score.TwoPlayer, score.Remote = true, bool(match.Remote)
+	}
+	return nil
 }
 
 // ScorePartner is the other player's score of a two-player play.
@@ -78,7 +104,7 @@ type ScorePartner struct {
 }
 
 func init() {
-	operations.Describe(ScorePartner{}, "The other player's score of a two-player play on one machine.")
+	operations.Describe(ScorePartner{}, "The other player's score of a two-player play.")
 }
 
 // scorePartner is the score beside the given one in its match, without its player's name and

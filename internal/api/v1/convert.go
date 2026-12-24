@@ -103,7 +103,11 @@ func (c *converter) object(m map[string]any) {
 		}
 	}()
 	delete(m, "scoreMatchVersion")
-	delete(m, "twoPlayer")
+	delete(m, "remoteScoreMatchVersion")
+	if _, play := m["twoPlayer"]; play {
+		delete(m, "twoPlayer")
+		delete(m, "remote")
+	}
 	if _, detail := m["personalBest"]; detail {
 		// A play's page: the player's seat and the other player's score.
 		delete(m, "seat")

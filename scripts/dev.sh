@@ -5,6 +5,10 @@
 #
 # Starts the local PostgreSQL first when it is not running and its data directory is where
 # Homebrew puts it (PGDATA_DIR to say otherwise).
+#
+# DUO=1 runs remote two-player play (cmd/duo) beside it, on http://127.0.0.1:50062, and has the
+# site send games there. Besides the site's own player (DEV_USER_ID) it lets in those of
+# DUO_DEV_PLAYERS, by default the two tools/duo-smoke plays as.
 set -eu
 cd "$(dirname "$0")/.."
 [ -f .env ] || { echo "dev.sh: no .env here; see README, \"Local development\"" >&2; exit 1; }
@@ -22,4 +26,14 @@ if ! pg_isready -q -h /tmp; then
   echo "dev.sh: starting PostgreSQL in $data (stop it with: pg_ctl -D $data stop)"
   LC_ALL=en_US.UTF-8 pg_ctl -D "$data" -l "$data/server.log" -w start >/dev/null
 fi
-exec go run ./cmd/server
+[ "${DUO:-}" = 1 ] || exec go run ./cmd/server
+
+mkdir -p .data
+go build -o .data/ourtaiko-duo ./cmd/duo
+export DUO_INTERNAL_ADDR=127.0.0.1:50063 DUO_PUBLIC_URL="${DUO_PUBLIC_URL:-http://127.0.0.1:50062}"
+DUO_LISTEN_ADDR=127.0.0.1:50062 DUO_SITE_INTERNAL_URL="http://$DUO_INTERNAL_ADDR" \
+  DUO_DEV_PLAYERS="${DUO_DEV_PLAYERS:-d0000000000000000000000000000001,d0000000000000000000000000000002}" \
+  .data/ourtaiko-duo &
+trap 'kill $! 2>/dev/null' EXIT
+trap 'exit 130' INT TERM
+go run ./cmd/server

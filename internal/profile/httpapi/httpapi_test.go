@@ -736,8 +736,8 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 	if ids(merged) != "official:d1" || merged.Items[0].BestClearStatus == nil || *merged.Items[0].BestClearStatus != 3 || *merged.Items[0].PlayCount != 2 {
 		t.Fatalf("best of a block: %s %+v", ids(merged), merged.Items)
 	}
-	// Two-player plays, and the others: the best of a block is the best of the plays asked for.
-	if _, err := pool.Exec(ctx, `UPDATE net.scores SET match_id=repeat('e',32),match_seat=1 WHERE id IN ('d2','f1')`); err != nil {
+	// Two-player plays, on one machine (f1) and on two (d2), and the others: the best of a block is the best of the plays asked for.
+	if _, err := pool.Exec(ctx, `UPDATE net.scores SET match_id=repeat('e',32),match_seat=1,match_remote=(id='d2') WHERE id IN ('d2','f1')`); err != nil {
 		t.Fatal(err)
 	}
 	for query, want := range map[string]string{
@@ -749,7 +749,7 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 			t.Fatalf("%s: %s, want %s", query, ids(merged), want)
 		}
 		for _, item := range merged.Items {
-			if item.TwoPlayer != (item.ID == "d2" || item.ID == "f1") {
+			if item.TwoPlayer != (item.ID == "d2" || item.ID == "f1") || item.Remote != (item.ID == "d2") {
 				t.Fatalf("%s: %+v", query, item)
 			}
 		}

@@ -61,7 +61,8 @@ type SourceScore struct {
 	// leaderboard and, when HasReplay, its recording.
 	ScoreURL  string `json:"scoreUrl" doc:"The address of the play's own page on the website."`
 	HasReplay bool   `json:"hasReplay" doc:"Whether the play has a recording."`
-	TwoPlayer bool   `json:"twoPlayer" doc:"Whether the play is one of a two-player play on one machine."`
+	TwoPlayer bool   `json:"twoPlayer" doc:"Whether the play is one of a two-player play, on one machine or on two."`
+	Remote    bool   `json:"remote" doc:"Whether the two players of a two-player play were each on a machine of their own."`
 }
 
 const scorePageSize = 50
@@ -80,7 +81,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 	list := &sourceList{rows: []SourceScore{}}
 	schema := pgx.Identifier{source.ID}.Sanitize()
 	args := []any{user, source.ID}
-	plays := `SELECT sc.id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.replay_data IS NOT NULL AS has_replay,sc.match_id IS NOT NULL AS two_player,
+	plays := `SELECT sc.id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.replay_data IS NOT NULL AS has_replay,sc.match_id IS NOT NULL AS two_player,sc.match_remote AS remote,
  c.title,c.title_translations,d.level
  FROM net.scores sc JOIN ` + schema + `.chart_difficulties d ON d.id=sc.difficulty_id JOIN ` + schema + `.charts c ON c.id=d.chart_id
  WHERE sc.source=$2 AND sc.user_id=$1 AND c.status='published'`
@@ -92,7 +93,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 		args = append(args, twoPlayer == "true")
 		plays += fmt.Sprintf(` AND (sc.match_id IS NOT NULL)=$%d`, len(args))
 	}
-	columns := `id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,has_replay,two_player,title,title_translations,level`
+	columns := `id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,has_replay,two_player,remote,title,title_translations,level`
 	var sql string
 	if view == "all" {
 		sql = `SELECT ` + columns + `,NULL::int,NULL::int FROM (` + plays + `) p`
@@ -114,7 +115,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 		var row SourceScore
 		var chart string
 		var translations []byte
-		if err = rows.Scan(&row.ID, &chart, &row.DifficultyID, &row.Course, &row.Side, &row.Good, &row.OK, &row.Bad, &row.Score, &row.Drumroll, &row.MaxCombo, &row.ClearStatus, &row.IsLatest, &row.SubmittedAt, &row.HasReplay, &row.TwoPlayer,
+		if err = rows.Scan(&row.ID, &chart, &row.DifficultyID, &row.Course, &row.Side, &row.Good, &row.OK, &row.Bad, &row.Score, &row.Drumroll, &row.MaxCombo, &row.ClearStatus, &row.IsLatest, &row.SubmittedAt, &row.HasReplay, &row.TwoPlayer, &row.Remote,
 			&row.Title, &translations, &row.Level, &row.BestClearStatus, &row.PlayCount); err != nil {
 			break
 		}
@@ -158,7 +159,7 @@ type listUserScoresInput struct {
 	View      string "query:\"view\" enum:\"best,all\" default:\"best\""
 	Sort      string "query:\"sort\" enum:\"level,score,recent\" doc:\"`level`: highest level first, then score. `score`: highest score first, then latest. `recent`: latest first. Default `level` for `view=best`, `recent` for `view=all`.\""
 	Course    string `query:"course" enum:"Easy,Normal,Hard,Oni,Edit" doc:"Only plays of this course."`
-	TwoPlayer string "query:\"twoPlayer\" enum:\"true,false\" doc:\"`true`: only plays that are one of a two-player play on one machine; `false`: only the others. With `view=best` the best of those.\""
+	TwoPlayer string "query:\"twoPlayer\" enum:\"true,false\" doc:\"`true`: only plays that are one of a two-player play, on one machine or on two; `false`: only the others. With `view=best` the best of those.\""
 	Source    string "query:\"source\" default:\"all\" doc:\"A source's ID (`fanmade`, `official`), or `all`.\""
 	operations.Page
 }

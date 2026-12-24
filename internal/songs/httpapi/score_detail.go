@@ -39,9 +39,9 @@ type getScoreResponse struct {
 	Score  Score       `json:"score"`
 	Player ScorePlayer `json:"player"`
 	Chart  ScoreChart  `json:"chart"`
-	// Seat and Partner are of a two-player play on one machine (score_match.go); null for any
+	// Seat and Partner are of a two-player play (score_match.go); null for any
 	// other. Partner is null too while the other player's score has not arrived, or is gone.
-	Seat    *int          `json:"seat" nullable:"true" minimum:"1" maximum:"2" doc:"The player's seat in a two-player play on one machine, 1 (1P) or 2 (2P); null for any other play."`
+	Seat    *int          `json:"seat" nullable:"true" minimum:"1" maximum:"2" doc:"The player's seat in a two-player play, 1 (1P) or 2 (2P); null for any other play."`
 	Partner *ScorePartner `json:"partner" null:"true" doc:"The other player's score of a two-player play; null for any other play, and while that score has not arrived or is gone."`
 	// The play options of the recording (speed in tenths, inverse, display, random), without
 	// the notes ランダム flipped; null for a play without a version 2 recording.
