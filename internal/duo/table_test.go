@@ -447,6 +447,72 @@ func TestComingBackToATable(t *testing.T) {
 	w.refusedSeat(1, withTicket(ticket), "DRAINING")
 }
 
+// The first of two who were invited leaves before the other has come: the table waits for the other.
+func TestATableWaitsForWhoIsInvited(t *testing.T) {
+	for goes := range 2 {
+		w := newWorld(t)
+		table, o := w.table()
+		goer, ticket := w.sits(table, 1, goes), table.Invite(account(2).UserID, 1-goes)
+		goer.say(&pb.Leave{})
+		goer.closedWith("LEFT")
+		o.told(t, fmt.Sprintf("gone 1 %d LEFT", goes))
+		if room := o.rooms[len(o.rooms)-1]; room.Phase != pb.Phase_WAITING || len(room.Members) != 0 {
+			t.Fatalf("%v", room)
+		}
+		b := &user{w, 2, nil, &fakeConn{}}
+		var err error
+		if b.place, err = w.m.Sit(account(2), withTicket(ticket), b.conn); err != nil {
+			t.Fatal(err)
+		}
+		b.phase(pb.Phase_WAITING)
+		table.Begin()
+		w.plays(b)
+		b.say(&pb.Leave{})
+		o.seen = o.seen[len(o.seen)-1:]
+		o.told(t, "emptied")
+	}
+
+	// A ticket of one's own keeps nothing open, and is good for nothing after.
+	w := newWorld(t)
+	table, o := w.table()
+	a := w.sits(table, 1, 0)
+	table.Invite(account(1).UserID, 0)
+	a.say(&pb.Leave{})
+	o.told(t, "gone 1 0 LEFT", "emptied")
+	if len(w.m.rooms)+len(w.m.tickets)+len(w.clock.timers) != 0 {
+		t.Fatal("something is left")
+	}
+}
+
+// Everybody who watches a table is sent the flipped notes, so that how many there are is bounded by
+// what charts have. A pair's room goes on taking what it took.
+func TestFlippedNotesAtATable(t *testing.T) {
+	flips := func(last int32) *pb.Prepared {
+		p := preparedFor(2)
+		p.Flipped = []int32{1, last}
+		return p
+	}
+	w := newWorld(t)
+	table, _ := w.table()
+	a := w.sits(table, 1, 0)
+	table.Begin()
+	a.say(pick(1, songA))
+	a.say(readied(2))
+	a.phase(pb.Phase_LOADING)
+	w.refused(a.try(flips(1<<20)), "PROTOCOL_ERROR")
+	a.say(flips(65_534))
+	if len(a.me().Flipped) != 2 {
+		t.Fatalf("%v", a.me())
+	}
+
+	c, d := newWorld(t).pair()
+	c.w.ready(c, d)
+	c.say(flips(1 << 20))
+	if len(c.me().Flipped) != 2 {
+		t.Fatalf("%v", c.me())
+	}
+}
+
 func TestATableIsRemovedFromClosedAndDrained(t *testing.T) {
 	w := newWorld(t)
 	table, o := w.table()

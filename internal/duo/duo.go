@@ -53,7 +53,7 @@ const (
 	// Of one player and match. maxInputs is what the game's own recording holds
 	// (PlayRecord.MaxInputs); maxBatches lets a game send 36 a second for the longest play:
 	// one for each strike of 25 a second without a pause, and the 10 a second that only say
-	// how far it is. Together they take 2 MB at the most (recording).
+	// how far it is. Together they take 2 MB at the most (Recording).
 	maxInputs  = 100_000
 	maxBatches = 65_536
 	// Of one batch.
@@ -169,7 +169,7 @@ type Conn interface {
 	// Send queues a message for the player.
 	Send(*pb.ServerMessage)
 	// Replay queues the batches of a play after number have.
-	Replay(of recording, have uint32)
+	Replay(of Recording, have uint32)
 	// Close sends `closed` and ends the stream. Nothing is sent after it.
 	Close(code, message string)
 }

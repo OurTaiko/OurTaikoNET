@@ -77,6 +77,9 @@ type Room struct {
 	matchID string
 	startMs float64
 
+	// maxNotes is how many notes a chart can have, for the ones flipped; 0: only their number
+	// is bounded (maxFlipped).
+	maxNotes int32
 	// deadline is when phaseTimer fires.
 	deadline   time.Time
 	phaseTimer *timer
@@ -92,6 +95,9 @@ type host interface {
 	// partnerLeft is called when one of two has gone for good while no play was on, and again
 	// when the one who stays asks for another song after a play the other has left.
 	partnerLeft(r *Room, stays *member)
+	// awaits is called when the last player has gone for good: whether the room waits on for
+	// somebody who has yet to come. The host forgets what it kept for the one who has gone.
+	awaits(gone *member) bool
 	// dissolved is called when the room is no more.
 	dissolved(r *Room)
 }
@@ -223,7 +229,7 @@ func (r *Room) disconnected(self *member, conn Conn) {
 
 // leave ends a player's place for good, and their connection, if any, with the code. During a
 // play the other plays on; otherwise the host says what becomes of the room. With nobody left
-// it is closed.
+// it is closed, unless the host awaits somebody.
 func (r *Room) leave(self *member, code, message string) {
 	if r.closed || self.gone {
 		return
@@ -232,6 +238,11 @@ func (r *Room) leave(self *member, code, message string) {
 	r.giveUp(self)
 	partner := r.other(self)
 	if partner == nil || partner.gone {
+		if r.host.awaits(self) {
+			r.members[self.seat] = nil
+			r.idle()
+			return
+		}
 		r.close(code, message)
 		return
 	}
@@ -539,6 +550,9 @@ func (r *Room) prepare(self *member, prepared *pb.Prepared) error {
 	for _, i := range prepared.GetFlipped() {
 		if i <= last {
 			return broken("the flipped notes are not ascending")
+		}
+		if r.maxNotes > 0 && i >= r.maxNotes {
+			return broken("prepared flips a note no chart has")
 		}
 		last = i
 	}

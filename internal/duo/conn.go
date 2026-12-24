@@ -57,7 +57,7 @@ type queued struct {
 
 // replay is what a play holds after the batch `sent`.
 type replay struct {
-	of   recording
+	of   Recording
 	sent uint32
 }
 
@@ -96,7 +96,7 @@ func (c *streamConn) Send(m *pb.ServerMessage) {
 	c.stir()
 }
 
-func (c *streamConn) Replay(of recording, have uint32) {
+func (c *streamConn) Replay(of Recording, have uint32) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ended || have >= of.last() {

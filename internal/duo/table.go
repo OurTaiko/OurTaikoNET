@@ -10,6 +10,12 @@ import (
 // TicketLife is how long a ticket (Table.Invite) is good.
 const TicketLife = 30 * time.Second
 
+// tableNotes is how many notes a chart played at a table can have. The room does not know the
+// chart's own number: the catalog has none (multiplay.Song). The most of any chart in the
+// development copy of the site is 65,535, the next 7,456. It bounds the flipped notes, which all who watch the table are sent;
+// a pair's room, which only two are told of, takes any index as released games send them.
+const tableNotes = 65_536
+
 // TableConfig is what a table is opened with.
 type TableConfig struct {
 	// What the games that sit down must speak (Join.protocol and Join.rules).
@@ -24,8 +30,9 @@ type TableConfig struct {
 // that is on to its end, or picks the next one alone.
 //
 // A table is open from OpenTable until its last player has gone, or Close, or nobody has done
-// anything for Timings.Idle, also when nobody ever came. Its methods take the manager's mutex,
-// and do nothing once it is closed.
+// anything for Timings.Idle, also when nobody ever came. One whose first player goes while
+// another's ticket is still good waits for that other. Its methods take the manager's mutex, and
+// do nothing once it is closed.
 type Table struct {
 	m    *Manager
 	room *Room
@@ -53,6 +60,7 @@ func (m *Manager) OpenTable(cfg TableConfig) *Table {
 	}
 	t := &Table{m: m}
 	t.room = m.newRoom(t, observer, cfg.Protocol, cfg.Rules)
+	t.room.maxNotes = tableNotes
 	t.room.closeIdle()
 	if m.closed {
 		t.room.close("DRAINING", "The server is restarting")
@@ -154,6 +162,11 @@ func (t *Table) partnerLeft(r *Room, stays *member) {
 		return
 	}
 	r.selectSong()
+}
+
+func (t *Table) awaits(gone *member) bool {
+	t.uninvite(gone.UserID)
+	return t.room.phase == pb.Phase_WAITING && t.tickets[1-gone.seat] != nil
 }
 
 func (t *Table) dissolved(r *Room) {

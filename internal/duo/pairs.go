@@ -153,6 +153,9 @@ func (pairs) partnerLeft(r *Room, stays *member) {
 	}
 }
 
+// awaits nobody: a room waits for whoever comes, but only as long as somebody is there.
+func (pairs) awaits(*member) bool { return false }
+
 func (pairs) dissolved(r *Room) { r.m.notWaiting(r) }
 
 // ErrServerFull: no room is left. It has no code in the protocol; the stream ends with a gRPC

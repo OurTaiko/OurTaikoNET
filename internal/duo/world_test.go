@@ -81,7 +81,7 @@ func (c *fakeConn) Send(m *pb.ServerMessage) {
 	}
 }
 
-func (c *fakeConn) Replay(of recording, have uint32) {
+func (c *fakeConn) Replay(of Recording, have uint32) {
 	for n := have + 1; n <= of.last(); n++ {
 		c.Send(inputs(of.batch(n)))
 	}

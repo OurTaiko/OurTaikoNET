@@ -439,7 +439,7 @@ func TestWhatARoomTakesAtTheMost(t *testing.T) {
 	for _, u := range []*user{a, b} {
 		fill(&u.place.self.play)
 		c := newStreamConn()
-		c.Replay(u.place.self.play.recording, 0)
+		c.Replay(u.place.self.play.Recording, 0)
 		for n := uint32(1); ; n++ {
 			// Not shared with anything, as after the next song began.
 			m := inputs(batch(strings.Repeat("m", 32), n))

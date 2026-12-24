@@ -1079,7 +1079,8 @@ type Prepared struct {
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// Of the audio file the client will play; the server compares the two (AUDIO_MISMATCH).
 	AudioHash string `protobuf:"bytes,4,opt,name=audio_hash,json=audioHash,proto3" json:"audio_hash,omitempty"`
-	// Indexes of the notes ランダム flipped in the client's own chart, ascending.
+	// Indexes of the notes ランダム flipped in the client's own chart, ascending. At a seat taken with a
+	// seat_ticket each is below 65536.
 	Flipped       []int32 `protobuf:"varint,5,rep,packed,name=flipped,proto3" json:"flipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
