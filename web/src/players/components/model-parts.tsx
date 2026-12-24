@@ -1,19 +1,26 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircleIcon, CubeFocusIcon, PersonIcon, UsersIcon } from '@phosphor-icons/react'
+import {
+  CheckCircleIcon,
+  ClockCounterClockwiseIcon,
+  CubeFocusIcon,
+  PersonIcon,
+  UsersIcon,
+} from '@phosphor-icons/react'
 import { ModelStage } from '@players/components/model-stage'
 import { NoteField, VisibilityMark } from '@players/components/title-form'
 import { Notice } from '@players/notice'
 import { playerDistributionRoots } from '@sitekit/chart-player-assets'
 import { PlayerLink } from '@sitekit/components/player-link'
 import { Button } from '@sitekit/components/ui/button'
+import { Checkbox } from '@sitekit/components/ui/checkbox'
 import { DialogClose } from '@sitekit/components/ui/dialog'
 import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
-import { modelFile, type PlayerModel } from '@sitekit/player-model'
+import { modelFile, type ModelFile, type PlayerModel } from '@sitekit/player-model'
 
 // What the pages that show the players' models share.
 
@@ -56,6 +63,72 @@ export function ModelFields({
   )
 }
 
+const maxBytes = 8 * 1024 * 1024
+/** How a model has to be built, in the chart player's repository. */
+const guide = 'https://github.com/OurTaiko/OTView/blob/main/hands/README.md'
+
+/**
+ * Picks a model's file, which is shown striking before it is sent, and has the visitor say that
+ * they may share it. The server checks the file.
+ */
+export function ModelFileFields({
+  file,
+  onPick,
+  mayShare,
+  onMayShare,
+  disabled,
+  children,
+}: {
+  file: File | null
+  onPick: (file: File | null) => void
+  mayShare: boolean
+  onMayShare: (may: boolean) => void
+  disabled: boolean
+  /** What else is asked, between the file and the last word. */
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [large, setLarge] = useState(false)
+  return (
+    <>
+      <div className="space-y-1 text-sm text-muted-foreground">
+        <p>{t('models.rules')}</p>
+        <a href={guide} target="_blank" rel="noreferrer" className="text-link hover:underline">
+          {t('models.guide')}
+        </a>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={id}>{t('models.file')}</Label>
+        <Input
+          id={id}
+          type="file"
+          accept=".glb,model/gltf-binary"
+          disabled={disabled}
+          onChange={(e) => {
+            const picked = e.target.files?.[0] ?? null
+            const over = !!picked && picked.size > maxBytes
+            setLarge(over)
+            onPick(over ? null : picked)
+          }}
+        />
+      </div>
+      {large && <Notice>{t('errors.FILE_TOO_LARGE')}</Notice>}
+      {file && <ModelStage person={file} />}
+      {children}
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={mayShare}
+          disabled={disabled}
+          onCheckedChange={(checked) => onMayShare(Boolean(checked))}
+        />
+        {t('models.mayShare')}
+      </label>
+    </>
+  )
+}
+
 /** As many cards of models across as fit. */
 export const modelGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3'
 
@@ -66,19 +139,24 @@ export const modelGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%
 export function ModelCard({
   model,
   inUse,
+  usedVersion,
   mark,
   children,
   actions,
   onPreview,
+  onVersions,
 }: {
   model: PlayerModel | null
   /** Whether it strikes in the visitor's own plays. */
   inUse: boolean
+  /** The version that does, where it is not the one shown. */
+  usedVersion?: number
   /** What state it is in, where the models shown are not all in the same. */
   mark?: ReactNode
   children?: ReactNode
   actions?: ReactNode
   onPreview: () => void
+  onVersions?: () => void
 }) {
   const { t } = useTranslation()
   const name = model?.name ?? t('models.builtIn')
@@ -105,6 +183,7 @@ export function ModelCard({
           <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
             <CheckCircleIcon weight="fill" aria-hidden="true" className="size-3.5" />
             {t('models.inUse')}
+            {usedVersion && ` · ${t('models.version', { number: usedVersion })}`}
           </span>
         )}
       </button>
@@ -118,7 +197,7 @@ export function ModelCard({
         </p>
       )}
       {children}
-      {model && <ModelFacts model={model} />}
+      {model && <ModelFacts model={model} onVersions={onVersions} />}
       {actions && <div className="mt-auto flex flex-wrap gap-2 pt-1">{actions}</div>}
     </li>
   )
@@ -147,8 +226,41 @@ export function UseButton({
   )
 }
 
-/** How many use a model, who made it known here and how large it is. */
-function ModelFacts({ model }: { model: PlayerModel }) {
+/**
+ * What a model's card and row let one do about using it: use the version shown, change to it from
+ * another, or stop.
+ */
+export function UseModel({
+  model,
+  chosen,
+  busy,
+  choose,
+}: {
+  model: PlayerModel
+  chosen: PlayerModel | null
+  busy: boolean
+  choose: (hash: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const inUse = chosen?.id === model.id
+  return (
+    <>
+      {inUse && chosen.hash !== model.hash && (
+        <Button size="sm" disabled={busy} onClick={() => choose(model.hash)}>
+          {t('models.changeTo', { number: model.version })}
+        </Button>
+      )}
+      <UseButton inUse={inUse} busy={busy} onUse={(use) => choose(use ? model.hash : null)} />
+    </>
+  )
+}
+
+/** The version in use of a model whose newest is another, for its card (usedVersion). */
+export const versionInUse = (model: PlayerModel, chosen: PlayerModel | null) =>
+  chosen?.id === model.id && chosen.version !== model.version ? chosen.version : undefined
+
+/** How many use a model, who made it known here, how large it is and which version it is. */
+function ModelFacts({ model, onVersions }: { model: PlayerModel; onVersions?: () => void }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -159,20 +271,34 @@ function ModelFacts({ model }: { model: PlayerModel }) {
       <PlayerLink id={model.creatorId} className="text-link hover:underline">
         {model.creatorName || t('profile.unknownPlayer')}
       </PlayerLink>
-      <span>{(model.size / 1048576).toFixed(1)} MB</span>
+      <span>{megabytes(model.size)}</span>
+      {onVersions && model.latestVersion > 1 && (
+        <button
+          type="button"
+          onClick={onVersions}
+          className="flex items-center gap-1 rounded text-link outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/40"
+        >
+          <ClockCounterClockwiseIcon aria-hidden="true" className="size-3.5" />
+          {t('models.version', { number: model.version })} · {t('models.versions')}
+        </button>
+      )}
     </div>
   )
 }
+
+export const megabytes = (size: number) => `${(size / 1048576).toFixed(1)} MB`
 
 /** A model's name, state, size, creator and description; what can be done with it at the right. */
 export function ModelRow({
   model,
   pending = false,
+  onVersions,
   children,
   actions,
 }: {
   model: PlayerModel
   pending?: boolean
+  onVersions?: () => void
   children?: ReactNode
   actions?: ReactNode
 }) {
@@ -183,7 +309,7 @@ export function ModelRow({
           <p className="font-semibold break-words">{model.name}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <VisibilityMark title={model} pending={pending} />
-            <ModelFacts model={model} />
+            <ModelFacts model={model} onVersions={onVersions} />
           </div>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">{actions}</div>
@@ -253,7 +379,7 @@ export function ModelPreview({
   model,
   onDismiss,
 }: {
-  model: PlayerModel | null
+  model: (ModelFile & { name: string }) | null
   onDismiss: () => void
 }) {
   const { t } = useTranslation()

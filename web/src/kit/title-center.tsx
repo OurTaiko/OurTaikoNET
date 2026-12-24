@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
+  ArrowsClockwiseIcon,
   ArrowUUpLeftIcon,
   PaperPlaneTiltIcon,
   SealCheckIcon,
@@ -41,7 +42,12 @@ type NoticeTitle = {
   style?: string
   layers?: TitleLayers
 }
-type NoticeReview = { id: string; kind?: 'publish' | 'change'; request: string; reply: string }
+type NoticeReview = {
+  id: string
+  kind?: 'publish' | 'change' | 'update'
+  request: string
+  reply: string
+}
 export type TitleNotice = {
   id: number
   kind: string
@@ -128,6 +134,7 @@ const kinds = [
   'model_review_approved',
   'model_review_returned',
   'model_removed',
+  'model_updated',
 ] as const
 type Kind = (typeof kinds)[number]
 const known = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind)
@@ -140,7 +147,10 @@ function useNoticeText() {
     const title = n.data.title
     const name =
       title?.nameTranslations?.[normalizeLanguage(i18n.resolvedLanguage)] || title?.name || ''
-    const kind = n.data.review?.kind ?? 'publish'
+    const asked = n.data.review?.kind
+    const kind = asked === 'change' ? 'change' : 'publish'
+    // A request about a model is to make it public, or to give a public one another file.
+    const update = asked === 'update'
     const model = n.data.model?.name ?? ''
     switch (n.kind) {
       case 'review_requested':
@@ -155,16 +165,22 @@ function useNoticeText() {
       case 'title_removed':
         return t('titleCenter.removed', { title: name })
       case 'model_review_requested':
-        return t('titleCenter.model.requested', {
+        return t(update ? 'titleCenter.model.requestedUpdate' : 'titleCenter.model.requested', {
           user: n.data.userName || t('messages.unknownMember'),
           model,
         })
       case 'model_review_approved':
-        return t('titleCenter.model.approved', { model })
+        return t(update ? 'titleCenter.model.approvedUpdate' : 'titleCenter.model.approved', {
+          model,
+        })
       case 'model_review_returned':
-        return t('titleCenter.model.returned', { model })
+        return t(update ? 'titleCenter.model.returnedUpdate' : 'titleCenter.model.returned', {
+          model,
+        })
       case 'model_removed':
         return t('titleCenter.model.removed', { model })
+      case 'model_updated':
+        return t('titleCenter.model.updated', { model })
     }
   }
 }
@@ -183,6 +199,7 @@ const icons: Record<Kind, ReactNode> = {
   model_review_approved: <SealCheckIcon weight="fill" />,
   model_review_returned: <ArrowUUpLeftIcon weight="bold" />,
   model_removed: <TrashIcon weight="fill" />,
+  model_updated: <ArrowsClockwiseIcon weight="bold" />,
 }
 
 /** The round mark of 称号中心, as an avatar among the chats. */
@@ -208,6 +225,7 @@ const leads: Partial<Record<string, Lead>> = {
   model_review_requested: { to: '/manage/models', label: 'toReviews' },
   model_review_approved: { to: '/me/models', label: 'model.toMine' },
   model_review_returned: { to: '/me/models', label: 'model.toMine' },
+  model_updated: { to: '/me/models', label: 'model.toMine' },
 }
 
 /**

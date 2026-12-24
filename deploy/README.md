@@ -426,8 +426,9 @@ leaves the container as it is.
 ## Players' models
 
 Players upload models (`.glb`, at most 8 MB) of who strikes the drum in their recorded plays
-(`net.player_models`). Each is stored once, as `<SHA-256>.glb` under `PLAYER_MODELS_S3_PREFIX`,
-and never changes; a model that is deleted takes its file with it. Before uploads can be turned
+(`net.player_models`). Each file is stored once, as `<SHA-256>.glb` under
+`PLAYER_MODELS_S3_PREFIX`, and never changes. A model that is updated keeps the files it had, as
+older versions, so do not clear them away; only a model that is deleted takes its files with it. Before uploads can be turned
 on, in this order:
 
 1. a key that may read, write and delete under that prefix. On the production server that is

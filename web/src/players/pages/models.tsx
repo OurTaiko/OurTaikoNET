@@ -10,7 +10,10 @@ import {
   ModelPreview,
   Pages,
   UseButton,
+  UseModel,
+  versionInUse,
 } from '@players/components/model-parts'
+import { ModelVersions } from '@players/components/model-versions'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
 import { useSession } from '@players/session'
@@ -78,6 +81,7 @@ export function ModelsPage() {
   // What is typed is searched for a moment later; the list waits dimmed meanwhile.
   const [typing, setTyping] = useState(false)
   const [shown, setShown] = useState<{ model: PlayerModel | null } | null>(null)
+  const [versionsOf, setVersionsOf] = useState<PlayerModel | null>(null)
   const { data: list, error } = useQuery(playerQueries.models(at, query))
   const chosen = mine?.chosen ?? null
   const withBuiltIn = !query && at === 1
@@ -155,21 +159,16 @@ export function ModelsPage() {
             />
           )}
           {list.items.map((model) => {
-            const inUse = chosen?.hash === model.hash
             return (
               <ModelCard
-                key={model.hash}
+                key={model.id}
                 model={model}
-                inUse={inUse}
+                inUse={chosen?.id === model.id}
+                usedVersion={versionInUse(model, chosen)}
                 onPreview={() => setShown({ model })}
+                onVersions={() => setVersionsOf(model)}
                 actions={
-                  mine && (
-                    <UseButton
-                      inUse={inUse}
-                      busy={busy}
-                      onUse={(use) => choose(use ? model.hash : null)}
-                    />
-                  )
+                  mine && <UseModel model={model} chosen={chosen} busy={busy} choose={choose} />
                 }
               />
             )
@@ -177,6 +176,7 @@ export function ModelsPage() {
         </ul>
       )}
       <Pages page={at} of={list} onChange={setAt} />
+      {versionsOf && <ModelVersions model={versionsOf} onDismiss={() => setVersionsOf(null)} />}
       {shown && <ModelPreview model={shown.model} onDismiss={() => setShown(null)} />}
     </section>
   )

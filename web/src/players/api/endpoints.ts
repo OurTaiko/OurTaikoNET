@@ -46,13 +46,16 @@ export const endpoints = {
   myTitle: (id: string) => `${API_ROOT}/me/titles/${encodeURIComponent(id)}`,
   myTitleReviews: (id: string) => `${API_ROOT}/me/titles/${encodeURIComponent(id)}/reviews`,
   myTitleReview: (id: string) => `${API_ROOT}/me/title-reviews/${encodeURIComponent(id)}`,
-  // The people who strike in the virtual hands of recorded plays: the public ones, the player's
-  // own (GET, POST a file; PUT or DELETE one), which one they use (PUT), and the requests to make
-  // one public: ask (POST), take back (DELETE).
+  // The people who strike in the virtual hands of recorded plays: the public ones, the versions of
+  // one, the player's own (GET, POST a file; PUT or DELETE one; POST another file for one), which
+  // one they use (PUT), and the requests to make one public: ask (POST), take back (DELETE).
   playerModels: (page: number, q: string) =>
     `${API_ROOT}/player-models?${new URLSearchParams({ page: String(page), ...(q && { q }) })}`,
+  playerModelVersions: (hash: string, page: number) =>
+    `${API_ROOT}/player-models/${hash}/versions?page=${page}`,
   myPlayerModels: `${API_ROOT}/me/player-models`,
   myPlayerModel: (hash: string) => `${API_ROOT}/me/player-models/${hash}`,
+  myPlayerModelVersions: (hash: string) => `${API_ROOT}/me/player-models/${hash}/versions`,
   myPlayerModelReviews: (hash: string) => `${API_ROOT}/me/player-models/${hash}/reviews`,
   myPlayerModelReview: (id: string) => `${API_ROOT}/me/player-model-reviews/${id}`,
   chosenPlayerModel: `${API_ROOT}/me/player-model`,
@@ -76,6 +79,7 @@ export const endpoints = {
   adminPlayerModels: (page: number, q: string) =>
     `${API_ROOT}/admin/player-models?${new URLSearchParams({ page: String(page), ...(q && { q }) })}`,
   adminPlayerModel: (hash: string) => `${API_ROOT}/admin/player-models/${hash}`,
+  adminPlayerModelVersions: (hash: string) => `${API_ROOT}/admin/player-models/${hash}/versions`,
   adminPlayerModelReviews: (status: 'pending' | 'decided', page: number) =>
     `${API_ROOT}/admin/player-model-reviews?status=${status}&page=${page}`,
   adminPlayerModelReview: (id: string) => `${API_ROOT}/admin/player-model-reviews/${id}`,

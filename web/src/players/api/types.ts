@@ -1,6 +1,6 @@
 import type { TitleLayers } from '@sitekit/nameplate-layers'
 import type { PlayerTotals, TitleTexts } from '@sitekit/api/types'
-import type { PlayerModel } from '@sitekit/player-model'
+import type { ModelFile, PlayerModel } from '@sitekit/player-model'
 
 export type { PlayerTotals }
 
@@ -100,11 +100,31 @@ export type MyTitles = { titles: OwnTitle[]; limit: number; used: number }
 /** A review as the title managers see it: who asked, who decided, and the title as it is now. */
 export type QueuedReview = Review & { userName: string; reviewerName: string; title: Title }
 export type ReviewPage = { items: QueuedReview[]; total: number; page: number; pageSize: number }
-/** A player's request that the title managers make their private model public. */
+/** A file a model has or had; any of them may be used. */
+export type ModelVersion = ModelFile & {
+  number: number
+  /** What whoever uploaded it says is new. */
+  note: string
+  /** private: its model is private, or was until after this version was replaced. */
+  visibility: 'private' | 'public'
+  users: number
+  uploaderId: string
+  uploaderName: string
+  createdAt: string
+}
+/**
+ * A player's request that the title managers make their private model public, or give their
+ * public one another file.
+ */
 export type ModelReview = Pick<
   Review,
   'id' | 'userId' | 'request' | 'status' | 'reply' | 'createdAt' | 'decidedAt'
-> & { modelHash: string }
+> & {
+  modelHash: string
+  kind: 'publish' | 'update'
+  /** The file an update asks for; null once it was returned or withdrawn. */
+  file: ModelFile | null
+}
 export type OwnModel = PlayerModel & { review: ModelReview | null }
 /** The models the player uploaded, and the one they use (null: the one who comes with the player). */
 export type MyModels = {

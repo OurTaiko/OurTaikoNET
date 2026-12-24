@@ -24,14 +24,26 @@ import (
 // upload sends a model as the website does. out may be nil.
 func (c *client) upload(file []byte, name string, status int, out any) (code string) {
 	c.t.Helper()
+	return c.sendModel("/api/me/player-models", file, map[string]string{"name": name, "description": " a description "}, status, out)
+}
+
+// update sends another file for the model hash, to the creator's route or (admin) the managers'.
+func (c *client) update(part, hash string, file []byte, note string, status int, out any) (code string) {
+	c.t.Helper()
+	return c.sendModel("/api/"+part+"/player-models/"+hash+"/versions", file, map[string]string{"note": note}, status, out)
+}
+
+func (c *client) sendModel(path string, file []byte, fields map[string]string, status int, out any) (code string) {
+	c.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	form.WriteField("name", name)
-	form.WriteField("description", " a description ")
+	for name, value := range fields {
+		form.WriteField(name, value)
+	}
 	part, _ := form.CreateFormFile("model", "me.glb")
 	part.Write(file)
 	form.Close()
-	r := httptest.NewRequest("POST", "/api/me/player-models", &body)
+	r := httptest.NewRequest("POST", path, &body)
 	r.Header.Set("Content-Type", form.FormDataContentType())
 	r.Header.Set("Origin", origin)
 	r.Header.Set("X-CSRF-Token", c.csrf)
@@ -39,7 +51,7 @@ func (c *client) upload(file []byte, name string, status int, out any) (code str
 	w := httptest.NewRecorder()
 	c.handler.ServeHTTP(w, r)
 	if w.Code != status {
-		c.t.Fatalf("upload %s: want %d got %d %s", name, status, w.Code, w.Body.String())
+		c.t.Fatalf("send to %s: want %d got %d %s", path, status, w.Code, w.Body.String())
 	}
 	var problem struct{ Code string }
 	json.Unmarshal(w.Body.Bytes(), &problem)

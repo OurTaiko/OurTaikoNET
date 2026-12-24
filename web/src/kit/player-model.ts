@@ -9,8 +9,10 @@ import { queryClient } from './query/client'
  * Whoever chose none is played by the one who comes with the chart player.
  */
 export type PlayerModel = {
-  /** SHA-256 of the file: the model's ID. */
+  /** SHA-256 of the file: the ID of this version of the model, and what a player chooses. */
   hash: string
+  /** The model's ID, the same for all its versions. */
+  id: string
   /** The .glb under the distribution root. */
   path: string
   size: number
@@ -20,11 +22,19 @@ export type PlayerModel = {
   creatorId: string
   /** Empty when the site never saw them. */
   creatorName: string
-  /** How many players use it now. */
+  /** How many players use it now, in any version. */
   users: number
   createdAt: string
   publishedAt: string | null
+  version: number
+  /** The model's newest version; whoever uses one before it keeps that until they choose anew. */
+  latestVersion: number
+  /** When this version was added; null for the first. */
+  updatedAt: string | null
 }
+
+/** What it takes to fetch a model's file. */
+export type ModelFile = Pick<PlayerModel, 'path' | 'size' | 'hash'>
 
 const key = ['player-model'] as const
 
@@ -49,6 +59,6 @@ export const forgetPlayerModels = () => queryClient.invalidateQueries({ queryKey
 
 /** A model's file for the chart player to fetch, on the visitor's root and then the canonical one. */
 export const modelFile = (
-  { path, size, hash }: Pick<PlayerModel, 'path' | 'size' | 'hash'>,
+  { path, size, hash }: ModelFile,
   roots: readonly string[],
 ): RemoteFile => ({ urls: roots.map((root) => root + path), size, sha256: hash })

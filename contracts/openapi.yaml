@@ -2313,7 +2313,7 @@ components:
       additionalProperties: false
       properties:
         model:
-          description: The model chosen; null for the person who comes with the player.
+          description: The model chosen, in the version chosen; null for the person who comes with the player.
           oneOf:
             - $ref: '#/components/schemas/PlayerModel'
             - type: "null"
@@ -2592,7 +2592,7 @@ components:
       additionalProperties: false
       properties:
         chosen:
-          description: The model the player uses, their own or a public one; null for the person who comes with the player.
+          description: The model the player uses, their own or a public one, in the version they chose; null for the person who comes with the player.
           oneOf:
             - $ref: '#/components/schemas/PlayerModel'
             - type: "null"
@@ -2674,6 +2674,30 @@ components:
           type: object
       required:
         - nameplates
+      type: object
+    ListPlayerModelVersionsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          description: Newest first.
+          items:
+            $ref: '#/components/schemas/PlayerModelVersion'
+          type: array
+        page:
+          format: int64
+          type: integer
+        pageSize:
+          description: Always 20.
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
       type: object
     ListPlayerModelsResponse:
       additionalProperties: false
@@ -2951,6 +2975,7 @@ components:
       description: A model the player uploaded, with the latest request for its review.
       properties:
         createdAt:
+          description: When the model was added.
           format: date-time
           type: string
         creatorId:
@@ -2961,8 +2986,15 @@ components:
         description:
           type: string
         hash:
-          description: 'SHA-256 of the file (64 lowercase hex digits): the model''s ID.'
+          description: 'SHA-256 of the file (64 lowercase hex digits): the ID of this version of the model.'
           type: string
+        id:
+          description: 'The model''s ID, the same for all its versions: the hash of the first.'
+          type: string
+        latestVersion:
+          description: The number of the model's newest version.
+          format: int64
+          type: integer
         name:
           type: string
         path:
@@ -2983,8 +3015,18 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        updatedAt:
+          description: When this version was added; null for the first.
+          format: date-time
+          type:
+            - string
+            - "null"
         users:
-          description: How many players use it now.
+          description: How many players use it now, in any version.
+          format: int64
+          type: integer
+        version:
+          description: Which version of the model this is, from 1.
           format: int64
           type: integer
         visibility:
@@ -2996,6 +3038,7 @@ components:
       required:
         - review
         - hash
+        - id
         - path
         - size
         - name
@@ -3006,6 +3049,9 @@ components:
         - users
         - createdAt
         - publishedAt
+        - version
+        - latestVersion
+        - updatedAt
       type: object
     OwnTitle:
       additionalProperties: false
@@ -3100,6 +3146,7 @@ components:
       description: A person who strikes the drum in the virtual hands of a recorded play, uploaded by a player.
       properties:
         createdAt:
+          description: When the model was added.
           format: date-time
           type: string
         creatorId:
@@ -3110,8 +3157,15 @@ components:
         description:
           type: string
         hash:
-          description: 'SHA-256 of the file (64 lowercase hex digits): the model''s ID.'
+          description: 'SHA-256 of the file (64 lowercase hex digits): the ID of this version of the model.'
           type: string
+        id:
+          description: 'The model''s ID, the same for all its versions: the hash of the first.'
+          type: string
+        latestVersion:
+          description: The number of the model's newest version.
+          format: int64
+          type: integer
         name:
           type: string
         path:
@@ -3127,8 +3181,18 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        updatedAt:
+          description: When this version was added; null for the first.
+          format: date-time
+          type:
+            - string
+            - "null"
         users:
-          description: How many players use it now.
+          description: How many players use it now, in any version.
+          format: int64
+          type: integer
+        version:
+          description: Which version of the model this is, from 1.
           format: int64
           type: integer
         visibility:
@@ -3139,6 +3203,7 @@ components:
           type: string
       required:
         - hash
+        - id
         - path
         - size
         - name
@@ -3149,10 +3214,32 @@ components:
         - users
         - createdAt
         - publishedAt
+        - version
+        - latestVersion
+        - updatedAt
+      type: object
+    PlayerModelFile:
+      additionalProperties: false
+      description: A model's file.
+      properties:
+        hash:
+          description: SHA-256 of the file.
+          type: string
+        path:
+          description: Path of the .glb under the distribution root.
+          type: string
+        size:
+          description: The file's size in bytes.
+          format: int64
+          type: integer
+      required:
+        - hash
+        - path
+        - size
       type: object
     PlayerModelReview:
       additionalProperties: false
-      description: A creator's request that the title managers make their private model public.
+      description: A creator's request that the title managers make their private model public, or give their public one another file.
       properties:
         createdAt:
           format: date-time
@@ -3163,9 +3250,21 @@ components:
           type:
             - string
             - "null"
+        file:
+          description: The file an update asks for; null when it was returned or withdrawn, as the file is not kept then, and for publish.
+          oneOf:
+            - $ref: '#/components/schemas/PlayerModelFile'
+            - type: "null"
         id:
           type: string
+        kind:
+          description: 'publish: make the private model public as it is. update: give the public model another file.'
+          enum:
+            - publish
+            - update
+          type: string
         modelHash:
+          description: The model's ID.
           type: string
         reply:
           description: The manager's reply; empty until decided.
@@ -3186,6 +3285,8 @@ components:
       required:
         - id
         - modelHash
+        - kind
+        - file
         - userId
         - request
         - status
@@ -3207,6 +3308,59 @@ components:
           type: string
       required:
         - name
+      type: object
+    PlayerModelVersion:
+      additionalProperties: false
+      description: A file a player model has or had.
+      properties:
+        createdAt:
+          description: When the model was given it.
+          format: date-time
+          type: string
+        hash:
+          description: SHA-256 of the file.
+          type: string
+        note:
+          description: What whoever uploaded it says changed; empty for the first.
+          type: string
+        number:
+          description: Counts on from 1, the file the model was added with.
+          format: int64
+          type: integer
+        path:
+          description: Path of the .glb under the distribution root.
+          type: string
+        size:
+          description: The file's size in bytes.
+          format: int64
+          type: integer
+        uploaderId:
+          description: The model's creator, or the manager who updated it.
+          type: string
+        uploaderName:
+          description: The uploader's nickname as the site keeps it; empty when never seen.
+          type: string
+        users:
+          description: How many players use this version now.
+          format: int64
+          type: integer
+        visibility:
+          description: 'public: anyone may use it. private: its model is private, or was until after this version was replaced.'
+          enum:
+            - private
+            - public
+          type: string
+      required:
+        - number
+        - note
+        - visibility
+        - users
+        - uploaderId
+        - uploaderName
+        - createdAt
+        - hash
+        - path
+        - size
       type: object
     PlayerReport:
       additionalProperties: false
@@ -3977,13 +4131,13 @@ components:
           type: string
         data:
           additionalProperties: true
-          description: 'What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`; of a player model `{review: PlayerModelReview, model: PlayerModel}` with the same additions, `model_removed` → `{model: PlayerModel}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.'
+          description: 'What to show, as it was then, depending on `kind`: `review_requested` → `{review: TitleReview, title: Title, userId, userName}`; `review_approved` / `review_returned` → `{review: TitleReview, title: Title}`; `title_removed` → `{title: Title}`; of a player model `{review: PlayerModelReview, model: PlayerModel}` with the same additions, `model_removed` / `model_updated` → `{model: PlayerModel}`. Stored when the notice was written and returned as it is, so older notices may differ in detail.'
           type: object
         id:
           format: int64
           type: integer
         kind:
-          description: 'What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title. `model_…`: the same of a player model.'
+          description: 'What happened. `review_requested` (to every title manager): a maker asks for a review. `review_approved`, `review_returned` (to the maker): a manager decided their request. `title_removed` (to the maker): a manager removed their title. `model_…`: the same of a player model. `model_updated` (to its creator): a manager gave their model another file.'
           enum:
             - review_requested
             - review_approved
@@ -3993,6 +4147,7 @@ components:
             - model_review_approved
             - model_review_returned
             - model_removed
+            - model_updated
           type: string
         read:
           type: boolean
@@ -4108,7 +4263,7 @@ components:
       additionalProperties: false
       properties:
         hash:
-          description: A public model or one of the player's own; null for the person who comes with the player.
+          description: The hash of a version of a public model or of one of the player's own; null for the person who comes with the player.
           type:
             - string
             - "null"
@@ -9244,7 +9399,7 @@ paths:
       tags:
         - Player models
       summary: Upload a player model
-      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a side. Its SHA-256 is the model's ID, so a file someone has uploaded is not uploaded again.
+      description: The signed-in player adds a person who strikes the drum in the virtual hands of recorded plays. It is private, theirs alone to use, until a review makes it public. A player keeps at most three private models. The file is a self-contained glTF 2.0 `.glb` with the skeleton the chart player moves (the person's model in OTView's `hands/README.md`), at most 8 MiB, 150 000 triangles and 32 textures of 4096 pixels a side. Its SHA-256 is the ID of the model and of its first version, so a file someone has uploaded is not uploaded again.
       security:
         - session: []
       parameters:
@@ -9332,6 +9487,102 @@ paths:
       summary: List the models I uploaded
       tags:
         - Player models
+  /me/player-models/{hash}/versions:
+    post:
+      operationId: createMyPlayerModelVersion
+      tags:
+        - Player models
+      summary: Give my player model another file
+      description: The creator adds a version to a model they uploaded. A private model has it at once, but not while a review of the model is pending. A public one is used by others, so this asks the title managers, and the model stays as it is until one approves. The new version is what the model is listed as from then on; whoever uses a former one keeps it until they choose another. The file has to be as for a new model (`createMyPlayerModel`).
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - name: hash
+          in: path
+          required: true
+          description: The model, by the hash of any of its versions.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+              properties:
+                model:
+                  type: string
+                  format: binary
+                  description: The .glb file.
+                note:
+                  type: string
+                  maxLength: 500
+                  description: What is new about it. Trimmed. For a public model it is what the managers are told, and required.
+      responses:
+        "201":
+          description: The model with the new file, or as it was and the request made
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - model
+                  - review
+                properties:
+                  model:
+                    $ref: "#/components/schemas/PlayerModel"
+                  review:
+                    description: The request, for a public model; null for a private one, which has the file already.
+                    anyOf:
+                      - $ref: "#/components/schemas/PlayerModelReview"
+                      - type: "null"
+        "400":
+          description: "`REQUEST_INVALID` (not multipart, or not exactly one `model` file)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`CSRF_INVALID` (the `X-CSRF-Token` header is missing or stale)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: "`PLAYER_MODEL_NOT_FOUND` (no such model uploaded by the caller)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "`PLAYER_MODEL_REVIEW_PENDING` (a review of the model is pending), `PLAYER_MODEL_VERSION_EXISTS` (this file is a version of the model already), `PLAYER_MODEL_PUBLIC` or `PLAYER_MODEL_EXISTS` (this file is a version of another model, or waits for a review)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: "`FILE_TOO_LARGE` (over 8 MiB)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "`REVIEW_INVALID` (`note` over 500 characters, or empty for a public model), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: "`FILES_READ_ONLY` (this server cannot store the models' files)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /game/sources:
     get:
       operationId: getGameSources
@@ -10369,7 +10620,7 @@ paths:
         - Nameplates
   /me/player-model:
     put:
-      description: The signed-in player uses a public model or one of their own, or (`null`) the person who comes with the player.
+      description: The signed-in player uses a public model or one of their own, in the version whose hash is given, or (`null`) the person who comes with the player. A newer version does not take its place by itself. A version from before its model was public is for its creator and the title managers.
       operationId: chooseMyPlayerModel
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -10399,7 +10650,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`PLAYER_MODEL_UNAVAILABLE` (no such model, or another player''s private one)'
+          description: '`PLAYER_MODEL_UNAVAILABLE` (no such version, or one that is private and another player''s)'
       security:
         - session: []
       summary: Choose who strikes in my plays
@@ -10407,7 +10658,7 @@ paths:
         - Player models
   /me/player-model-reviews/{id}:
     delete:
-      description: The creator takes back a request that is still pending; its status becomes `withdrawn`.
+      description: The creator takes back a request that is still pending; its status becomes `withdrawn`. The file of an update is deleted.
       operationId: withdrawMyPlayerModelReview
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -10439,6 +10690,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: '`REVIEW_NOT_FOUND` (no such pending request of the caller''s)'
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`FILES_READ_ONLY` (this server cannot change the models'' files)'
       security:
         - session: []
       summary: Withdraw a pending model review
@@ -10446,16 +10703,16 @@ paths:
         - Player models
   /me/player-models/{hash}:
     delete:
-      description: The creator removes a private model, its file, and a pending request for its review. A public model, which others may use, is removed only by a manager.
+      description: The creator removes a private model, all its versions with their files, and a pending request for its review. A public model, which others may use, is removed only by a manager.
       operationId: deleteMyPlayerModel
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
-        - description: The model's hash.
+        - description: The model, by the hash of any of its versions.
           in: path
           name: hash
           required: true
           schema:
-            description: The model's hash.
+            description: The model, by the hash of any of its versions.
             type: string
       responses:
         "200":
@@ -10494,12 +10751,12 @@ paths:
       operationId: updateMyPlayerModel
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
-        - description: The model's hash.
+        - description: The model, by the hash of any of its versions.
           in: path
           name: hash
           required: true
           schema:
-            description: The model's hash.
+            description: The model, by the hash of any of its versions.
             type: string
       requestBody:
         content:
@@ -10551,12 +10808,12 @@ paths:
       operationId: createMyPlayerModelReview
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
-        - description: The model's hash.
+        - description: The model, by the hash of any of its versions.
           in: path
           name: hash
           required: true
           schema:
-            description: The model's hash.
+            description: The model, by the hash of any of its versions.
             type: string
       requestBody:
         content:
@@ -11040,6 +11297,52 @@ paths:
       summary: List the public player models
       tags:
         - Player models
+  /player-models/{hash}/versions:
+    get:
+      description: Every file a model has had, newest first, 20 a page. Any of them may be chosen (`chooseMyPlayerModel`). Versions replaced while the model was private are answered only to its creator and the title managers, as is a private model.
+      operationId: listPlayerModelVersions
+      parameters:
+        - description: The model, by the hash of any of its versions.
+          in: path
+          name: hash
+          required: true
+          schema:
+            description: The model, by the hash of any of its versions.
+            type: string
+        - description: The page, from 1.
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: The page, from 1.
+            format: int64
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPlayerModelVersionsResponse'
+          description: One page of versions
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`QUERY_INVALID` (`page` invalid)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`PLAYER_MODEL_NOT_FOUND` (no such model, or another player''s private one)'
+      security: []
+      summary: List a player model's versions
+      tags:
+        - Player models
   /title/items:
     get:
       description: 'Every part a title can be made of (bands, effects, icons) and every preset look a title''s maker can start from, each in the order they were added. Readable from any website (`Access-Control-Allow-Origin: *`).'
@@ -11346,7 +11649,7 @@ paths:
         - Nameplates
   /users/{id}/player-model:
     get:
-      description: 'Who strikes the drum in the virtual hands of the player''s recorded plays: the model they chose, or `null` for the person who comes with the player (also for an ID no player has). A private model of theirs is answered too. Readable from any website (`Access-Control-Allow-Origin: *`).'
+      description: 'Who strikes the drum in the virtual hands of the player''s recorded plays: the model they chose, in the version they chose, or `null` for the person who comes with the player (also for an ID no player has). A private model of theirs is answered too. Readable from any website (`Access-Control-Allow-Origin: *`).'
       operationId: getUserPlayerModel
       parameters:
         - description: The player's account ID (32 lowercase hexadecimal digits).
