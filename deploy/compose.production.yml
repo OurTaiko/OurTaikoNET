@@ -43,9 +43,9 @@ services:
       # WORLD_INTERNAL_ADDR, asks it who is in its halls at WORLD_ADMIN_URL, and tells the game to
       # dial WORLD_PUBLIC_URL, by default the site's address.
       #
-      # Closed until it is opened (deploy/README.md, "World mode"): with the next line commented
-      # out the site answers 404 at /api/v2/game/world and the game does not try.
-      # WORLD_INTERNAL_ADDR: 0.0.0.0:8086
+      # To close it, see deploy/README.md, "World mode": with the next line commented out the site
+      # answers 404 at /api/v2/game/world and the game does not try.
+      WORLD_INTERNAL_ADDR: 0.0.0.0:8086
       WORLD_ADMIN_URL: http://world:8087
     # On this server 8080 is Fanmade's, 8081 Database's, 8090 the account center's, 8093
     # Profile's and 8094-8095 another site's. 8096 is the API and the website; 8097 is
