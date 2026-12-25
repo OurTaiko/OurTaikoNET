@@ -2,6 +2,7 @@ package duo
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ import (
 type watcher struct {
 	seen  []string
 	rooms []*pb.Room
+	// started are the rooms of Started.
+	started []*pb.Room
 }
 
 func (o *watcher) add(format string, args ...any) {
@@ -25,6 +28,7 @@ func (o *watcher) add(format string, args ...any) {
 
 func (o *watcher) Room(room *pb.Room) { o.rooms = append(o.rooms, room) }
 func (o *watcher) Started(room *pb.Room, startServerMs float64, digests [2]string) {
+	o.started = append(o.started, room)
 	o.add("started %v %v %q", room.Phase, startServerMs, digests)
 }
 func (o *watcher) Batch(matchID string, seat int, b *pb.InputBatch) {
@@ -180,6 +184,20 @@ func TestTheRoundOfOnePlayerFallsBackAsAPairs(t *testing.T) {
 	a.phase(pb.Phase_SETUP)
 	// Nobody agreed on a start: there was no match.
 	o.told(t)
+}
+
+// Who watches a table draws the stage its players do.
+func TestTheObserverIsToldTheStageSeed(t *testing.T) {
+	w := newWorld(t)
+	table, o := w.table()
+	a, b := w.sits(table, 1, 0), w.sits(table, 2, 1)
+	match := w.plays(a, b)
+	a.say(finished(match, 0))
+	b.say(finished(match, 0))
+	want := seeds(t, each(a.conn, (*pb.ServerMessage).GetRoom))
+	if got := seeds(t, append(o.rooms, o.started...)); len(want) != 1 || len(o.started) != 1 || !maps.Equal(got, want) {
+		t.Fatalf("the observer was told %v, the players %v", got, want)
+	}
 }
 
 func TestTwoAtATableTakeTurns(t *testing.T) {

@@ -2048,7 +2048,12 @@ type Room struct {
 	// The match of STARTING, PLAYING and RESULT; empty in other phases.
 	MatchId string `protobuf:"bytes,9,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
 	// Songs completed in this room.
-	Completed     int32 `protobuf:"varint,10,opt,name=completed,proto3" json:"completed,omitempty"`
+	Completed int32 `protobuf:"varint,10,opt,name=completed,proto3" json:"completed,omitempty"`
+	// LOADING, STARTING, PLAYING and RESULT: what everybody who shows this round draws its stage with where
+	// the chart names none, so that the players and those who watch them see the same one. Drawn anew for
+	// every round, never 0 there; 0 in other phases, and from a server that sends none (each then draws
+	// its own).
+	StageSeed     uint32 `protobuf:"varint,11,opt,name=stage_seed,json=stageSeed,proto3" json:"stage_seed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2149,6 +2154,13 @@ func (x *Room) GetMatchId() string {
 func (x *Room) GetCompleted() int32 {
 	if x != nil {
 		return x.Completed
+	}
+	return 0
+}
+
+func (x *Room) GetStageSeed() uint32 {
+	if x != nil {
+		return x.StageSeed
 	}
 	return 0
 }
@@ -2919,7 +2931,7 @@ const file_ourtaiko_duo_v1_duo_proto_rawDesc = "" +
 	"\bprotocol\x18\x04 \x01(\x05R\bprotocol\x12\x1f\n" +
 	"\vacked_batch\x18\x05 \x01(\rR\n" +
 	"ackedBatch\x12!\n" +
-	"\freconnect_ms\x18\x06 \x01(\x05R\vreconnectMs\"\xed\x02\n" +
+	"\freconnect_ms\x18\x06 \x01(\x05R\vreconnectMs\"\x8c\x03\n" +
 	"\x04Room\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12,\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x16.ourtaiko.duo.v1.PhaseR\x05phase\x12\x14\n" +
@@ -2932,7 +2944,9 @@ const file_ourtaiko_duo_v1_duo_proto_rawDesc = "" +
 	"\x04song\x18\b \x01(\v2\x15.ourtaiko.duo.v1.SongR\x04song\x12\x19\n" +
 	"\bmatch_id\x18\t \x01(\tR\amatchId\x12\x1c\n" +
 	"\tcompleted\x18\n" +
-	" \x01(\x05R\tcompleted\"\x86\x03\n" +
+	" \x01(\x05R\tcompleted\x12\x1d\n" +
+	"\n" +
+	"stage_seed\x18\v \x01(\rR\tstageSeed\"\x86\x03\n" +
 	"\x06Member\x12)\n" +
 	"\x04seat\x18\x01 \x01(\x0e2\x15.ourtaiko.duo.v1.SeatR\x04seat\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1a\n" +

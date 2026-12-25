@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -143,6 +144,7 @@ type world struct {
 	log     []string
 	pending []func()
 	ids     int
+	seeds   int
 }
 
 func newWorld(t *testing.T) *world {
@@ -150,8 +152,16 @@ func newWorld(t *testing.T) *world {
 	w := &world{t: t, clock: &fakeClock{now: time.UnixMilli(1_800_000_000_000)}, catalog: &twoSongs{}}
 	w.m = NewManager(Deps{
 		Catalog: w.catalog, Now: func() time.Time { return w.clock.now }, AfterFunc: w.clock.AfterFunc,
-		// Room numbers come one after another: 10001, 10002, …
-		Intn: func(int) int { w.ids++; return w.ids },
+		// Room numbers come one after another: 10001, 10002, … Stage seeds do too, on a count of
+		// their own: 1, 2, …
+		Intn: func(n int) int {
+			if n == math.MaxUint32 {
+				w.seeds++
+				return w.seeds - 1
+			}
+			w.ids++
+			return w.ids
+		},
 		Go:   func(f func()) { w.pending = append(w.pending, f) },
 		Logf: func(format string, args ...any) { w.log = append(w.log, fmt.Sprintf(format, args...)) },
 	})

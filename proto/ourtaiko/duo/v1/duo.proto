@@ -326,6 +326,11 @@ message Room {
   string match_id = 9;
   // Songs completed in this room.
   int32 completed = 10;
+  // LOADING, STARTING, PLAYING and RESULT: what everybody who shows this round draws its stage with where
+  // the chart names none, so that the players and those who watch them see the same one. Drawn anew for
+  // every round, never 0 there; 0 in other phases, and from a server that sends none (each then draws
+  // its own).
+  uint32 stage_seed = 11;
 }
 
 message Member {

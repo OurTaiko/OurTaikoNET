@@ -111,7 +111,7 @@ type Deps struct {
 	// Now is the wall clock; its monotonic reading, counted from the manager's making, is the
 	// clock both games measure themselves against (ClockPong).
 	Now func() time.Time
-	// Intn is a random number in [0, n), for room numbers.
+	// Intn is a random number in [0, n), for room numbers and stage seeds.
 	Intn func(n int) int
 	// Hex is n random bytes nobody can guess, in lower-case hex: match ids and resume tokens.
 	Hex func(n int) string

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -73,6 +74,9 @@ type Room struct {
 	// lookUp runs, which there is one of at most.
 	wanted  *wish
 	looking bool
+	// stageSeed is what everybody who shows the round draws its stage with: from LOADING to RESULT,
+	// 0 otherwise.
+	stageSeed uint32
 	// matchID names the start of STARTING, the play of PLAYING and its RESULT.
 	matchID string
 	startMs float64
@@ -327,7 +331,7 @@ func (r *Room) selectSong() {
 		r.wantNothing()
 	}
 	r.song, r.songMessage = nil, nil
-	r.forgetMatch()
+	r.forgetPlay()
 	for p := range r.seated() {
 		p.setup, p.ready, p.prepared, p.loaded, p.again = nil, false, nil, nil, false
 	}
@@ -335,8 +339,9 @@ func (r *Room) selectSong() {
 	r.idle()
 }
 
-func (r *Room) forgetMatch() {
-	r.matchID, r.startMs = "", 0
+// forgetPlay takes away what LOADING and STARTING gave the round, and how it was played.
+func (r *Room) forgetPlay() {
+	r.stageSeed, r.matchID, r.startMs = 0, "", 0
 	for p := range r.seated() {
 		p.answered, p.play = false, play{}
 	}
@@ -345,7 +350,7 @@ func (r *Room) forgetMatch() {
 // setUp is the song's SETUP, of a new round: nobody is ready.
 func (r *Room) setUp() {
 	r.round++
-	r.forgetMatch()
+	r.forgetPlay()
 	for p := range r.seated() {
 		p.ready, p.prepared, p.loaded = false, nil, nil
 	}
@@ -504,6 +509,8 @@ func (r *Room) maybeLoad() {
 	if r.phase != pb.Phase_SETUP || r.m.draining || !r.all(func(p *member) bool { return p.ready && connected(p) }) {
 		return
 	}
+	// The games choose their stage while they load, before the match has its id.
+	r.stageSeed = uint32(1 + r.m.deps.Intn(math.MaxUint32))
 	r.setPhase(pb.Phase_LOADING)
 	r.setPhaseTimer(r.t().Loading, func() {
 		r.fallBack("LOAD_TIMEOUT", "The song was not loaded in time", r.missing(func(p *member) bool { return p.loaded != nil }))
@@ -716,6 +723,7 @@ func (r *Room) snapshot() *pb.Room {
 	room := &pb.Room{
 		Code: r.code, Phase: r.phase, Round: r.round, DeadlineMs: r.deadline.UnixMilli(), ServerTimeMs: r.m.deps.Now().UnixMilli(),
 		Chooser: pb.Seat(r.chooser + 1), Song: r.songMessage, MatchId: r.matchID, Completed: r.completed,
+		StageSeed: r.stageSeed,
 	}
 	for p := range r.seated() {
 		room.Members = append(room.Members, &pb.Member{
