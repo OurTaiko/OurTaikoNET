@@ -29,6 +29,7 @@ import (
 	"ourtaiko.dev/net/internal/gamesettings"
 	"ourtaiko.dev/net/internal/groups"
 	"ourtaiko.dev/net/internal/inproc"
+	"ourtaiko.dev/net/internal/kit/chartoffset"
 	"ourtaiko.dev/net/internal/kit/distribution"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/legacy"
@@ -73,6 +74,8 @@ type Config struct {
 	// PlayerModels keeps the files of the players' models (profile.Config.Models). Nil: none can
 	// be uploaded.
 	PlayerModels objectstore.Store
+	// Offsets is the OTOffset tool, which measures charts' OFFSET against their audio.
+	Offsets chartoffset.CLI
 	// SSO is the site's client of the account center, used by every part. Nil when there is
 	// none: sign-in is then unavailable.
 	SSO *account.Client
@@ -283,12 +286,12 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.Fanmade = songs.New(fanmadePool, songs.Config{
 		Source: songs.Fanmade, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "fanmade"), Objects: cfg.FanmadeObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
-		Profile: fanmadeProfile, Awards: sourceAwards{a.Players, "fanmade"}, SessionCookie: SessionCookie, Manager: in(groups.FanmadeManager),
+		Profile: fanmadeProfile, Awards: sourceAwards{a.Players, "fanmade"}, SessionCookie: SessionCookie, Manager: in(groups.FanmadeManager), Offsets: cfg.Offsets,
 	})
 	a.Official = songs.New(officialPool, songs.Config{
 		Source: songs.Official, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "official"), Objects: cfg.OfficialObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
-		Profile: officialProfile, Awards: sourceAwards{a.Players, "official"}, SessionCookie: SessionCookie, Manager: in(groups.OfficialManager),
+		Profile: officialProfile, Awards: sourceAwards{a.Players, "official"}, SessionCookie: SessionCookie, Manager: in(groups.OfficialManager), Offsets: cfg.Offsets,
 	})
 	if err = errors.Join(a.Fanmade.EnsureStorage(), a.Official.EnsureStorage()); err != nil {
 		a.Close()
@@ -518,21 +521,23 @@ func (a *App) Start(ctx context.Context) error {
 			a.Official.RunScoringBackfill(ctx, false)
 		}()
 	}
-	// Deleting replaced files, renaming them and writing missing preview clips is the work of
-	// the server that owns the files. One that only reads them goes by a copy of the database
-	// that falls behind, and must do none of it.
+	// Deleting replaced files, renaming them, writing missing preview clips and measuring songs
+	// is the work of the server that owns the files. One that only reads them goes by a copy of
+	// the database that falls behind, and must do none of it.
 	if a.Fanmade.ReadOnlyFiles() {
-		log.Print("fanmade files are read-only: no file cleanup, rekey or preview backfill")
+		log.Print("fanmade files are read-only: no file cleanup, rekey, preview or measurement backfill")
 	} else {
 		go a.Fanmade.RunFileCleanup(ctx)
 		go a.Fanmade.RunPreviewBackfill(ctx)
+		go a.Fanmade.RunMeasurementBackfill(ctx)
 		go a.Fanmade.RunFileRekey(ctx)
 	}
 	if a.Official.ReadOnlyFiles() {
-		log.Print("official files are read-only: no file cleanup or preview backfill")
+		log.Print("official files are read-only: no file cleanup, preview or measurement backfill")
 	} else {
 		go a.Official.RunFileCleanup(ctx)
 		go a.Official.RunPreviewBackfill(ctx)
+		go a.Official.RunMeasurementBackfill(ctx)
 	}
 	// The rewards' counts are kept while it listens on a connection of the shared pool.
 	go a.rewards.Run(ctx, func(ctx context.Context) (rewards.Listener, func(), error) {

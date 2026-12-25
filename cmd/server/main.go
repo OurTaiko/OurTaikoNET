@@ -24,6 +24,7 @@ import (
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/app"
 	"ourtaiko.dev/net/internal/kit/charthash"
+	"ourtaiko.dev/net/internal/kit/chartoffset"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/web"
@@ -210,10 +211,15 @@ func main() {
 		log.Fatal(err)
 	}
 	toolCtx, cancelTool := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelTool()
 	version, err := tja.Inspector.(charthash.CLI).Version(toolCtx)
-	cancelTool()
 	if err != nil {
 		log.Fatalf("tjaparser is not usable: %v", err)
+	}
+	// So does OTOffset for every song's audio.
+	cfg.Offsets = chartoffset.CLI{Bin: env("OTOFFSET_BIN", "otoffset")}
+	if err = cfg.Offsets.Check(toolCtx); err != nil {
+		log.Fatalf("otoffset is not usable: %v", err)
 	}
 	log.Printf("tjaparser hash algorithm %s", version)
 

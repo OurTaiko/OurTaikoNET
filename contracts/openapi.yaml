@@ -4426,6 +4426,27 @@ components:
         - added
         - itemCount
       type: object
+    AudioLevel:
+      additionalProperties: false
+      properties:
+        loudness:
+          description: Integrated loudness in LUFS (ITU-R BS.1770-4); left out for a track that is silent or under 400 ms.
+          format: double
+          type: number
+        meterVersion:
+          description: Version of the measurement. A client that measures by itself uses a level only of its own version.
+          format: int64
+          type: integer
+        peak:
+          description: Sample peak, 0 to 1.
+          format: double
+          maximum: 1
+          minimum: 0
+          type: number
+      required:
+        - meterVersion
+        - peak
+      type: object
     AudioPreview:
       additionalProperties: false
       description: 'Fanmade source only. The range of the chart''s whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.'
@@ -5907,8 +5928,14 @@ components:
     GetChartResourcesResponse:
       additionalProperties: false
       properties:
+        audioLevel:
+          $ref: '#/components/schemas/AudioLevel'
+          description: How loud the audio is; left out until it has been measured, minutes after an upload at most.
         chartId:
           type: string
+        measuredOffset:
+          $ref: '#/components/schemas/MeasuredOffset'
+          description: How far the TJA's OFFSET is from the audio; left out until it has been measured, minutes after the chart's files changed at most.
         resources:
           $ref: '#/components/schemas/ChartResources'
           description: The chart's files by role. `tja` and `audio` are always there; the others only when the chart has them.
@@ -6597,6 +6624,28 @@ components:
           type:
             - array
             - "null"
+      type: object
+    MeasuredOffset:
+      additionalProperties: false
+      properties:
+        analyzerVersion:
+          description: 'Version of the measurement: 1 is OTOffset v0.1.0.'
+          format: int64
+          type: integer
+        confidence:
+          description: How far to believe it. The game corrects a chart only by a high one.
+          enum:
+            - high
+            - medium
+            - unreliable
+          type: string
+        deltaMs:
+          description: 'How many milliseconds later than written the notes are in the audio (negative: earlier); the corrected OFFSET is the written one minus deltaMs / 1000. Left out when nothing could be measured.'
+          format: double
+          type: number
+      required:
+        - analyzerVersion
+        - confidence
       type: object
     MergeTagInputBody:
       additionalProperties: false
@@ -12973,7 +13022,7 @@ paths:
         - Charts
   /sources/{source}/charts/{id}/resources:
     get:
-      description: The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload). A client downloads them from the distribution root and never sends its API credentials there.
+      description: The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload), and what the server has measured of its audio. A client downloads them from the distribution root and never sends its API credentials there.
       operationId: getChartResources
       parameters:
         - $ref: '#/components/parameters/Source'

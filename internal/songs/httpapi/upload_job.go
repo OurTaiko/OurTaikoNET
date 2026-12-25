@@ -430,14 +430,16 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 	if err = s.releaseFiles(ctx, retired); err != nil {
 		log.Printf("replaced chart file cleanup pending: %v", err)
 	}
+	source := ""
+	if af != nil {
+		source = af.path
+	}
 	// The game's preview clip follows a new audio or range.
 	if j.existingID == "" || af != nil || demoStart != current.DemoStart || demoEnd != current.DemoEnd {
-		source := ""
-		if af != nil {
-			source = af.path
-		}
 		s.previewAfter(ctx, id, source)
 	}
+	// What the game is told of the audio follows the files.
+	s.measureAfter(ctx, id, source)
 	chart, err := s.chart(ctx, id)
 	if err != nil {
 		return failed(err)

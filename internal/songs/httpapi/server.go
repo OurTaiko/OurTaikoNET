@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/kit/chartoffset"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/web"
@@ -49,6 +50,8 @@ type Config struct {
 	// SessionCookie names the cookie a website session is kept in; empty is this site's own
 	// name. OurTaikoNet gives every part the same name: one sign-in for the whole site.
 	SessionCookie string
+	// Offsets is the OTOffset tool, which measures charts' OFFSET against their audio.
+	Offsets chartoffset.CLI
 }
 
 func (s *Server) sessionCookie() string {

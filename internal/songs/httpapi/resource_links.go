@@ -73,6 +73,9 @@ func (r *ChartResources) role(kind string) **resourceLink {
 type getChartResourcesResponse struct {
 	ChartID   string         `json:"chartId"`
 	Resources ChartResources "json:\"resources\" doc:\"The chart's files by role. `tja` and `audio` are always there; the others only when the chart has them.\""
+	// Beside the files rather than in them: released games read only the kinds they know there.
+	AudioLevel     *AudioLevel     `json:"audioLevel,omitempty" doc:"How loud the audio is; left out until it has been measured, minutes after an upload at most."`
+	MeasuredOffset *MeasuredOffset `json:"measuredOffset,omitempty" doc:"How far the TJA's OFFSET is from the audio; left out until it has been measured, minutes after the chart's files changed at most."`
 }
 
 // resourceLinks lists a chart's current files, each with what a client checks it by. A client
@@ -139,13 +142,17 @@ func (s *Server) resourceLinks(ctx context.Context, in *ChartRef) (*operations.A
 		e = add("lyrics", c.LyricsKey, c.LyricsHash+"."+c.LyricsFormat, lyricsMediaType, c.LyricsHash, c.LyricsSize)
 		resources.Lyrics.Format = c.LyricsFormat
 	}
+	answer := getChartResourcesResponse{ChartID: c.ID, Resources: resources}
+	if e == nil {
+		answer.AudioLevel, answer.MeasuredOffset, e = measurements(ctx, tx, c.TJAHash, c.AudioHash)
+	}
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
 		return nil, e
 	}
-	return operations.With(getChartResourcesResponse{c.ID, resources}), nil
+	return operations.With(answer), nil
 }
 
 // withCoverPaths fills each playlist's SongListCoverPath.
@@ -163,7 +170,7 @@ func (s *Server) resourceOperations(api huma.API) {
 		Path:        "/charts/{id}/resources",
 		Tags:        []string{"Chart files"},
 		Summary:     "Get a chart's resource manifest",
-		Description: "The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload). A client downloads them from the distribution root and never sends its API credentials there.",
+		Description: "The chart's current files, each with its path under the distribution root, SHA-256, size and media type, read in one snapshot (all of one committed upload), and what the server has measured of its audio. A client downloads them from the distribution root and never sends its API credentials there.",
 		Security:    operations.Public,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The manifest"},

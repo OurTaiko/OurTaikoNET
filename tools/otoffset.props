@@ -1,0 +1,8 @@
+<!-- How the image builds OTOffset's command-line tool (Dockerfile): one self-contained file. -->
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'otoffset'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+  </PropertyGroup>
+</Project>

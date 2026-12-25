@@ -15,39 +15,8 @@ func checkMP3(path string) error {
 	if err != nil {
 		return err
 	}
-	if len(b) >= 128 && string(b[len(b)-128:len(b)-125]) == "TAG" {
-		b = b[:len(b)-128]
-	}
-	if len(b) >= 32 && string(b[len(b)-32:len(b)-24]) == "APETAGEX" {
-		footer := b[len(b)-32:]
-		size := int64(binary.LittleEndian.Uint32(footer[12:16]))
-		if size < 32 || size > int64(len(b)) {
-			return fmt.Errorf("invalid APE tag length")
-		}
-		b = b[:int64(len(b))-size]
-		if len(b) >= 32 && string(b[len(b)-32:len(b)-24]) == "APETAGEX" {
-			b = b[:len(b)-32]
-		}
-	}
-	for bytes.HasPrefix(b, []byte("ID3")) {
-		if len(b) < 10 || b[3] < 2 || b[3] > 4 || b[4] == 255 {
-			return fmt.Errorf("invalid ID3 header")
-		}
-		size := 0
-		for _, n := range b[6:10] {
-			if n&128 != 0 {
-				return fmt.Errorf("invalid ID3 size")
-			}
-			size = size<<7 | int(n)
-		}
-		size += 10
-		if b[3] == 4 && b[5]&16 != 0 {
-			size += 10 // ID3v2.4 footer is not included in the tag size.
-		}
-		if size > len(b) {
-			return fmt.Errorf("truncated ID3 tag")
-		}
-		b = b[size:]
+	if b, err = mp3Frames(b); err != nil {
+		return err
 	}
 	frames, stream := 0, byte(0)
 	for len(b) > 0 {
@@ -88,4 +57,107 @@ func checkMP3(path string) error {
 		return fmt.Errorf("missing MP3 audio frames")
 	}
 	return nil
+}
+
+// mp3Frames is an MP3 file without the tags around its frames: ID3v2 before them, ID3v1 and APE
+// after them.
+func mp3Frames(b []byte) ([]byte, error) {
+	if len(b) >= 128 && string(b[len(b)-128:len(b)-125]) == "TAG" {
+		b = b[:len(b)-128]
+	}
+	if len(b) >= 32 && string(b[len(b)-32:len(b)-24]) == "APETAGEX" {
+		footer := b[len(b)-32:]
+		size := int64(binary.LittleEndian.Uint32(footer[12:16]))
+		if size < 32 || size > int64(len(b)) {
+			return nil, fmt.Errorf("invalid APE tag length")
+		}
+		b = b[:int64(len(b))-size]
+		if len(b) >= 32 && string(b[len(b)-32:len(b)-24]) == "APETAGEX" {
+			b = b[:len(b)-32]
+		}
+	}
+	for bytes.HasPrefix(b, []byte("ID3")) {
+		if len(b) < 10 || b[3] < 2 || b[3] > 4 || b[4] == 255 {
+			return nil, fmt.Errorf("invalid ID3 header")
+		}
+		size := 0
+		for _, n := range b[6:10] {
+			if n&128 != 0 {
+				return nil, fmt.Errorf("invalid ID3 size")
+			}
+			size = size<<7 | int(n)
+		}
+		size += 10
+		if b[3] == 4 && b[5]&16 != 0 {
+			size += 10 // ID3v2.4 footer is not included in the tag size.
+		}
+		if size > len(b) {
+			return nil, fmt.Errorf("truncated ID3 tag")
+		}
+		b = b[size:]
+	}
+	return b, nil
+}
+
+// decoderDelay is how many samples late a Layer III decoder's output is by its own working.
+const decoderDelay = 529
+
+// mp3Lead is how many samples into what FFmpeg decodes of an MP3, dropping nothing, the game's
+// playback of it starts; negative when the game plays silence before it. BASS, which the game
+// decodes with, drops the decoder's delay from every MP3, and the encoder's too when the file
+// says it. FFmpeg by itself does so only for encoders it knows by name, and is 529 samples
+// (12 ms) late against the game for the other files. What BASS does was read off version 2.4.18,
+// sample by sample:
+//
+//   - a Xing (or Info) header with the LAME extension, which LAME, FFmpeg and others write: the
+//     delay it says and the decoder's, whatever encoder it names; one that names none says
+//     nothing;
+//   - a VBRI header, which Fraunhofer's encoders write: the delay it says, the decoder's
+//     included, but at least the decoder's; and the frame that holds the header is played, as
+//     silence, where FFmpeg passes over it.
+func mp3Lead(path string) (int, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	if b, err = mp3Frames(b); err != nil {
+		return 0, err
+	}
+	if len(b) < 4 {
+		return 0, fmt.Errorf("missing MP3 audio frames")
+	}
+	mpeg1, mono := (b[1]>>3)&3 == 3, b[3]>>6 == 3
+	if at := 4 + 32; len(b) >= at+8 && string(b[at:at+4]) == "VBRI" {
+		frame := 576
+		if mpeg1 {
+			frame = 1152
+		}
+		return max(decoderDelay, int(binary.BigEndian.Uint16(b[at+6:]))) - frame, nil
+	}
+	// A Xing header stands after the side information, whose size goes by the MPEG version and
+	// whether the frame is mono.
+	at := 4 + 17
+	switch {
+	case mpeg1 && !mono:
+		at = 4 + 32
+	case !mpeg1 && mono:
+		at = 4 + 9
+	}
+	if len(b) < at+8 || (string(b[at:at+4]) != "Xing" && string(b[at:at+4]) != "Info") {
+		return decoderDelay, nil
+	}
+	// Its optional fields: frame count, byte count, seek table, quality.
+	flags := binary.BigEndian.Uint32(b[at+4:])
+	at += 8
+	for bit, size := range []int{4, 4, 100, 4} {
+		if flags&(1<<bit) != 0 {
+			at += size
+		}
+	}
+	// The extension: the encoder's name (9 bytes), 12 bytes of other things, then the delay and
+	// the padding, 12 bits each.
+	if len(b) < at+24 || b[at] == 0 {
+		return decoderDelay, nil
+	}
+	return decoderDelay + int(b[at+21])<<4 + int(b[at+22])>>4, nil
 }

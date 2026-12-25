@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -188,6 +189,7 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg Config) *Server {
 			t.Fatal(e)
 		}
 	}
+	cfg.Offsets.Bin = os.Getenv("OTOFFSET_BIN")
 	return New(pool, cfg)
 }
 
