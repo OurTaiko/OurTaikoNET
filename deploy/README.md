@@ -433,10 +433,10 @@ site ask one another on the private network `rooms`, over two ports nothing maps
 at `http://net:8086` (`WORLD_INTERNAL_ADDR`), the container at `http://world:8087`
 (`WORLD_ADMIN_URL`), which has who is in the halls, taking a player out, and draining.
 
-`WORLD_INTERNAL_ADDR` on the service `net` is the entrance, and it is commented out until the
-owner opens the mode: the site answers `404 WORLD_UNAVAILABLE` at `/api/v2/game/world`, the game
-does not try, and the container, which then cannot ask whose a session is, lets nobody in. The
-game itself keeps the mode's entrance behind a secret code.
+`WORLD_INTERNAL_ADDR` on the service `net` is the entrance. With it commented out the site answers
+`404 WORLD_UNAVAILABLE` at `/api/v2/game/world`, the game does not try, and the container, which
+then cannot ask whose a session is, lets nobody in. It is set: the mode is open ("Closing it"
+below). The game itself keeps the mode's entrance behind a secret code.
 
 ### The first time
 
@@ -466,8 +466,8 @@ Nothing here is done on a server without the owner's go-ahead.
      net.ourtaiko.org:443 ourtaiko.world.v1.World/Connect
    ```
 
-6. **Open it:** take the `#` off `WORLD_INTERNAL_ADDR` in `deploy/compose.production.yml` and
-   release that. Only the site's container is replaced.
+6. **Open it:** set `WORLD_INTERNAL_ADDR` in `deploy/compose.production.yml` (it was commented
+   out until the owner opened the mode) and release that. Only the site's container is replaced.
    `curl https://net.ourtaiko.org/api/v2/game/world` answers
    `{"url":"https://net.ourtaiko.org","protocol":1,"maxProtocol":1,"lobbies":[…]}` with a hall in
    it: an empty list means the site cannot reach `http://world:8087`. Two accounts can then enter
