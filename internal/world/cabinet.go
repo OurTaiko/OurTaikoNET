@@ -115,7 +115,7 @@ func (c *cabinet) message() *pb.Cabinet {
 func forTheHall(r *duopb.Room) *duopb.Room {
 	told := &duopb.Room{
 		Code: r.Code, Phase: r.Phase, Round: r.Round, DeadlineMs: r.DeadlineMs, ServerTimeMs: r.ServerTimeMs, Chooser: r.Chooser,
-		Song: r.Song, MatchId: r.MatchId, Completed: r.Completed,
+		Song: r.Song, MatchId: r.MatchId, Completed: r.Completed, StageSeed: r.StageSeed,
 	}
 	if s := r.Song; s != nil && r.Phase != duopb.Phase_LOADING && r.Phase != duopb.Phase_STARTING {
 		told.Song = &duopb.Song{Source: s.Source, ChartId: s.ChartId, Title: s.Title, Subtitle: s.Subtitle}

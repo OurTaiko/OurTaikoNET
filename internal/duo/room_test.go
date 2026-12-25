@@ -3,6 +3,7 @@ package duo
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -531,6 +532,73 @@ func TestAStartNotAgreedOnIsVoid(t *testing.T) {
 				t.Fatal("inputs of a void match were passed on")
 			}
 		})
+	}
+}
+
+// seeds checks the stage seeds of snapshots: one for each round that came to LOADING, from then to
+// its RESULT, and none in the other phases. It returns them by round.
+func seeds(t *testing.T, rooms []*pb.Room) map[int32]uint32 {
+	t.Helper()
+	of := map[int32]uint32{}
+	for _, r := range rooms {
+		switch r.Phase {
+		case pb.Phase_LOADING, pb.Phase_STARTING, pb.Phase_PLAYING, pb.Phase_RESULT:
+			if seed, known := of[r.Round]; r.StageSeed == 0 || known && r.StageSeed != seed {
+				t.Fatalf("round %d has the stage seed %d in %v, and had %d", r.Round, r.StageSeed, r.Phase, seed)
+			}
+			of[r.Round] = r.StageSeed
+		default:
+			if r.StageSeed != 0 {
+				t.Fatalf("a stage seed in %v", r.Phase)
+			}
+		}
+	}
+	return of
+}
+
+func TestEveryRoundHasAStageSeedOfItsOwn(t *testing.T) {
+	w := newWorld(t)
+	a, b := w.pair()
+	var toldB []*pb.Room
+	// comesBack loses b's line and takes the place up again: the first room b is told is the round's.
+	comesBack := func(match string) {
+		t.Helper()
+		seed := a.room().StageSeed
+		toldB = append(toldB, each(b.conn, (*pb.ServerMessage).GetRoom)...)
+		b.drop()
+		b.back(match, 0)
+		if got := b.room().StageSeed; seed == 0 || got != seed {
+			t.Fatalf("back in %v with the stage seed %d, want %d", b.room().Phase, got, seed)
+		}
+	}
+
+	// A round given up while it loads, then two songs to their end.
+	round := w.ready(a, b)
+	comesBack("")
+	a.say(&pb.Loaded{Round: round, Error: "no disk"})
+	a.phase(pb.Phase_SETUP)
+	a.say(&pb.UnpickSong{Round: a.room().Round})
+	a.phase(pb.Phase_SELECT)
+	for range 2 {
+		match := w.playing(a, b)
+		comesBack(match)
+		a.say(finished(match, 0))
+		b.say(finished(match, 0))
+		a.phase(pb.Phase_RESULT)
+		comesBack(match)
+		a.say(&pb.Again{Round: a.room().Round, Ready: true})
+		b.say(&pb.Again{Round: a.room().Round, Ready: true})
+		a.phase(pb.Phase_SELECT)
+	}
+	toldB = append(toldB, each(b.conn, (*pb.ServerMessage).GetRoom)...)
+
+	ofA, ofB := seeds(t, each(a.conn, (*pb.ServerMessage).GetRoom)), seeds(t, toldB)
+	if len(ofA) != 3 || !maps.Equal(ofA, ofB) {
+		t.Fatalf("the players were told %v and %v", ofA, ofB)
+	}
+	// The world's random numbers are all different, and so must the rounds' be.
+	if distinct := slices.Compact(slices.Sorted(maps.Values(ofA))); len(distinct) != 3 {
+		t.Fatalf("two rounds share a stage seed: %v", ofA)
 	}
 }
 

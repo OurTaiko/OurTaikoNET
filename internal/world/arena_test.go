@@ -460,6 +460,12 @@ func (t *fakeTable) join(users ...string) {
 
 func (t *fakeTable) phase(p duopb.Phase) {
 	t.room.Phase = p
+	switch p {
+	case duopb.Phase_SELECT, duopb.Phase_SETUP:
+		t.room.StageSeed = 0
+	case duopb.Phase_LOADING:
+		t.room.StageSeed = uint32(t.room.Round) * 100
+	}
 	if p == duopb.Phase_SELECT {
 		t.room.Members = slices.DeleteFunc(t.room.Members, func(m *duopb.Member) bool { return !m.Connected })
 		t.room.Chooser = t.room.Members[0].Seat

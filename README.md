@@ -77,6 +77,8 @@ Two players, each at their own machine, play songs together, one after another; 
 
 A room (`room.go`, `play.go`) has one seat or two and plays one song after another; how players come to it and what becomes of it when one goes is its host's. `pairs.go` is the pairs of this service. `table.go` is for world mode (`internal/world`), which shares the package and not the process: it opens tables, gives their seats itself (`seat_ticket`, which this service refuses) and watches them through an `Observer`, and serves the seats' streams with the same `Streams`.
 
+The background of a play is each game's own to choose where the chart names none. So that both players, and whoever watches at a cabinet, see the same one, the room draws a random `Room.stage_seed` for every round as it goes to LOADING, when the games choose and download it, and keeps it until the RESULT is over. It decides nothing but the picture.
+
 These and `manager.go` do no I/O and are tested on a clock the tests move. `streams.go` and `server.go` are the gRPC service around them, tested over loopback connections that break. `testdata/*.golden` is what whole rooms of pairs are sent, message for message: released games go by it, so a change there is a change for them (`go test ./internal/duo -run TestWhatTheGamesAreTold -update` writes it anew).
 
 ## World mode (gRPC)

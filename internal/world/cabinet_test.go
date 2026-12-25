@@ -314,6 +314,35 @@ func TestChartIsToldWhileLoading(t *testing.T) {
 	}
 }
 
+// Everybody in the hall, and who watches, can draw the stage the players do.
+func TestStageSeedIsToldToTheHallAndToWatchers(t *testing.T) {
+	a, table, eve := duet(t)
+	_, conn := eve.watch(&pb.Subscribe{CabinetId: 1})
+	told := func(phase duopb.Phase, want bool) uint32 {
+		t.Helper()
+		room := a.cab(1).message().Room
+		if room.Phase != phase || room.StageSeed != table.room.StageSeed || room.StageSeed != 0 != want {
+			t.Fatal(phase, room, table.room.StageSeed)
+		}
+		return room.StageSeed
+	}
+	table.phase(duopb.Phase_SETUP)
+	told(duopb.Phase_SETUP, false)
+	table.phase(duopb.Phase_LOADING)
+	told(duopb.Phase_LOADING, true)
+	table.start()
+	seed := told(duopb.Phase_PLAYING, true)
+	if got := conn.events[0].GetBegin().GetRoom().GetStageSeed(); got != seed {
+		t.Fatalf("who watches is told %d, the hall %d", got, seed)
+	}
+	table.finish("ann", "bob")
+	if got := told(duopb.Phase_RESULT, true); got != seed {
+		t.Fatalf("the seed went from %d to %d", seed, got)
+	}
+	table.again("ann", "bob")
+	told(duopb.Phase_SELECT, false)
+}
+
 // What only the players' own games need of one another, however long, is not told to the hall.
 func TestFlippedNotesAreNotToldToTheHall(t *testing.T) {
 	a, table, eve := duet(t)
