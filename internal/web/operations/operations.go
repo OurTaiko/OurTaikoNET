@@ -41,6 +41,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -206,6 +207,15 @@ func Problem(description string) *huma.Response {
 		Description: description,
 		Content:     map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/Problem"}}},
 	}
+}
+
+// RetryAfter is an answer that says in its Retry-After header when to try again.
+func RetryAfter(answer *huma.Response, seconds int) *huma.Response {
+	answer.Headers = map[string]*huma.Header{"Retry-After": {
+		Description: fmt.Sprintf("Seconds to wait before trying again (%d).", seconds),
+		Schema:      &huma.Schema{Type: "integer"},
+	}}
+	return answer
 }
 
 // The security of a route, as the document names its schemes.

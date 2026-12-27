@@ -103,7 +103,7 @@ func (s *Server) commentOperations(api huma.API) {
 			"400": operations.Problem("`COMMENT_INVALID` empty, over 10000 characters or with control characters, `COMMENT_TOO_DEEP` the parent is already 999 levels deep"),
 			"404": operations.Problem("`CHART_NOT_FOUND`, `COMMENT_NOT_FOUND` the parent does not exist or is on another thread"),
 			"409": operations.Problem("`COMMENT_DELETED` the parent was deleted or removed"),
-			"429": operations.Problem("`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`"),
+			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` more than 8 comments in the last minute"), 60),
 		},
 	}, true), h.Create(chartSubject))
 	operations.Register(api, huma.Operation{

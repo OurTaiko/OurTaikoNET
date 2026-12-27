@@ -216,7 +216,7 @@ func (s *Server) gameOperations(api huma.API) {
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Signed in."},
 			"401": operations.Problem("`LOGIN_INVALID` wrong user name or password"),
-			"429": retryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`")),
+			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center"), 600),
 			"503": operations.Problem("`LOGIN_UNAVAILABLE` this server has no account center"),
 		},
 	}, s.gameLogin)
@@ -368,13 +368,4 @@ func init() {
 	operations.Describe(GameCatalog{}, "A source's song list for the game (`GET /sources/{source}/game/catalog`).")
 	operations.Describe(GamePlaylist{}, "A folder of the game's song select, as IDs of charts in the catalog.")
 	operations.Describe(GameTag{}, "A tag as the game's catalog names it.")
-}
-
-// retryAfter is answer with its Retry-After header described.
-func retryAfter(answer *huma.Response) *huma.Response {
-	answer.Headers = map[string]*huma.Header{"Retry-After": {
-		Description: "Seconds to wait before trying again (600).",
-		Schema:      &huma.Schema{Type: "integer"},
-	}}
-	return answer
 }

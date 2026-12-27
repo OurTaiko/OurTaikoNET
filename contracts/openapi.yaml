@@ -10527,7 +10527,7 @@ paths:
       tags:
         - Comments
     post:
-      description: 'Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author''s own upvote is counted from the start. A player may post 8 comments a minute (429 `RATE_LIMITED` with `Retry-After: 60` beyond that). The body may be at most 64 KiB.'
+      description: Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author's own upvote is counted from the start. A player may post 8 comments a minute. The body may be at most 64 KiB.
       operationId: createAnnouncementComment
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -10577,6 +10577,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: '`COMMENT_DELETED` the parent was deleted or removed'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 8 comments in the last minute'
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again (60).
+              schema:
+                type: integer
       security:
         - session: []
       summary: Comment on an announcement
@@ -11827,7 +11838,7 @@ paths:
       tags:
         - Comments
     post:
-      description: Posts a comment under a published 段位 course, or with `parentId` a reply to one of its comments, as under an announcement. The course's maker is told of a top-level comment, the parent's author of a reply.
+      description: Posts a comment under a published 段位 course, or with `parentId` a reply to one of its comments, as under an announcement (8 comments a minute over both). The course's maker is told of a top-level comment, the parent's author of a reply.
       operationId: createDanComment
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -11877,6 +11888,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: '`COMMENT_DELETED` the parent was deleted or removed'
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`RATE_LIMITED` more than 8 comments in the last minute'
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again (60).
+              schema:
+                type: integer
       security:
         - session: []
       summary: Comment on a dan course
@@ -14267,7 +14289,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`RATE_LIMITED` more than 8 comments in the last minute; `Retry-After: 60`'
+          description: '`RATE_LIMITED` more than 8 comments in the last minute'
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again (60).
+              schema:
+                type: integer
       security:
         - session: []
       summary: Comment on a chart
@@ -15576,7 +15603,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: '`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`'
+          description: '`RATE_LIMITED` too many attempts at the account center'
           headers:
             Retry-After:
               description: Seconds to wait before trying again (600).

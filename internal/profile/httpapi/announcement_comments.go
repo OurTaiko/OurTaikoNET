@@ -110,12 +110,13 @@ func (s *Server) commentOperations(api huma.API) {
 		DefaultStatus: http.StatusCreated,
 		Tags:          []string{"Comments"},
 		Summary:       "Comment on an announcement",
-		Description:   "Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author's own upvote is counted from the start. A player may post 8 comments a minute (429 `RATE_LIMITED` with `Retry-After: 60` beyond that). The body may be at most 64 KiB.",
+		Description:   "Posts a comment under the announcement, or with `parentId` a reply to one of its comments. The author's own upvote is counted from the start. A player may post 8 comments a minute. The body may be at most 64 KiB.",
 		Responses: map[string]*huma.Response{
 			"201": {Description: "The comment as posted."},
 			"400": operations.Problem("`COMMENT_INVALID` empty, too long or with control characters, `COMMENT_TOO_DEEP` the parent is at depth 999"),
 			"404": operations.Problem("`ANNOUNCEMENT_NOT_FOUND`, `COMMENT_NOT_FOUND` no such parent under this announcement"),
 			"409": operations.Problem("`COMMENT_DELETED` the parent was deleted or removed"),
+			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` more than 8 comments in the last minute"), 60),
 		},
 	}, true), h.Create(announcementThread))
 	operations.Register(api, huma.Operation{
@@ -140,12 +141,13 @@ func (s *Server) commentOperations(api huma.API) {
 		DefaultStatus: http.StatusCreated,
 		Tags:          []string{"Comments"},
 		Summary:       "Comment on a dan course",
-		Description:   "Posts a comment under a published 段位 course, or with `parentId` a reply to one of its comments, as under an announcement. The course's maker is told of a top-level comment, the parent's author of a reply.",
+		Description:   "Posts a comment under a published 段位 course, or with `parentId` a reply to one of its comments, as under an announcement (8 comments a minute over both). The course's maker is told of a top-level comment, the parent's author of a reply.",
 		Responses: map[string]*huma.Response{
 			"201": {Description: "The comment as posted."},
 			"400": operations.Problem("`COMMENT_INVALID` empty, too long or with control characters, `COMMENT_TOO_DEEP` the parent is at depth 999"),
 			"404": operations.Problem("`DAN_NOT_FOUND`, `COMMENT_NOT_FOUND` no such parent under this course"),
 			"409": operations.Problem("`COMMENT_DELETED` the parent was deleted or removed"),
+			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` more than 8 comments in the last minute"), 60),
 		},
 	}, true), h.Create(dans.Thread))
 	// A player's own page lists what they said of the courses: only that kind of thread.
