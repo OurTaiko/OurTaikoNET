@@ -267,6 +267,19 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 			"id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "title": map[string]string{"en": "Tenth", "ko": "십단"}, "owner": "Ka",
 			"songs": []map[string]any{{"title": "A"}, {"title": "", "hidden": true}, {"title": "C"}},
 		},
+		"/api/v2/dan-packs/ffffffffffffffffffffffffffffffff": map[string]any{
+			"id": "ffffffffffffffffffffffffffffffff", "title": map[string]string{"en": "Dojo 2026", "zh": "段位道场 2026"}, "description": map[string]string{"en": "All ten.\n"},
+			"published": true, "dans": []map[string]any{{"id": "a"}, {"id": "b"}},
+		},
+		"/api/v2/dan-packs/abababababababababababababababab": map[string]any{
+			"id": "abababababababababababababababab", "title": map[string]string{"ja": "段位パック"}, "description": map[string]string{},
+			"published": true, "dans": []map[string]any{{"id": "a"}, {"id": "b"}},
+		},
+		// The API tells a visitor nothing of one that is not published; were it to, nor would the page.
+		"/api/v2/dan-packs/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd": map[string]any{
+			"id": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "title": map[string]string{"zh": "还没发布"}, "description": map[string]string{},
+			"published": false, "dans": []map[string]any{{"id": "a"}},
+		},
 		"/api/v2/sources/fanmade/scores/5c0re": map[string]any{
 			"score":  map[string]any{"id": "5c0re", "course": "Edit", "side": "p2", "score": 1004320},
 			"player": map[string]any{"id": "de000000000000000000000000000001", "nickname": "Wada"},
@@ -335,6 +348,16 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 			"title":       "Tenth | OurTaikoNET",
 			"description": "段位道场「Tenth」，由 Ka 制作：3 首歌曲。",
 		},
+		"/dans/packs/ffffffffffffffffffffffffffffffff": {
+			"title":       "段位道场 2026 | OurTaikoNET",
+			"description": "All ten.",
+			"canonical":   "https://net.ourtaiko.org/dans/packs/ffffffffffffffffffffffffffffffff",
+			"og:type":     "website",
+		},
+		"/dans/packs/abababababababababababababababab": {
+			"title":       "段位パック | OurTaikoNET",
+			"description": "段位包「段位パック」，共 2 个段位，可以在游戏中挑战。",
+		},
 		"/players/de000000000000000000000000000001": {
 			"title":        "Wada | OurTaikoNET",
 			"description":  "Wada 在 OurTaikoNET 的玩家主页：成绩、作品、歌单、段位与称号。",
@@ -373,6 +396,7 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 	// index.html as it is.
 	for _, address := range []string{
 		"/fanmade/playlists/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "/fanmade/charts/404", "/official/dans/new", "/dans", "/dans/new", "/dans/packs",
+		"/dans/packs/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "/dans/packs/404",
 		"/fanmade/charts/123/edit", "/fanmade/me/playlists", "/players", "/fanmade/", "/titles", "/elsewhere/charts/123",
 	} {
 		w, _ := pageTags(t, h, address)

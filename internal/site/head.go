@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"ourtaiko.dev/net/internal/files"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,7 +25,7 @@ import (
 // What a page says about itself to the readers that do not run the website's script: the
 // link-card makers of QQ, WeChat, Discord, X, Telegram. The website writes the same tags in
 // the browser (web/src/kit/head.tsx, usePageMeta); here the server writes them into index.html
-// before sending it, for a song, a playlist, a 段位 course, a player and a play. The values are the
+// before sending it, for a song, a playlist, a 段位 course or pack, a player and a play. The values are the
 // ones the website writes for a visitor whose language is the site's own, Chinese (an address
 // says no language), with the languages their browser asks for (Accept-Language) as their
 // system's: a song is named as chartText names it, which looks there for a name the chart has
@@ -62,6 +63,7 @@ var headWords = map[string]string{
 	"meta.playlist":                          "歌单「{{name}}」：{{songs}}。在 OurTaikoNET 试听与游玩。",
 	"meta.playlistBy":                        "{{owner}} 整理的歌单「{{name}}」：{{songs}}。在 OurTaikoNET 试听与游玩。",
 	"meta.dan":                               "段位道场「{{title}}」，由 {{owner}} 制作：{{songs}}。",
+	"meta.danPack":                           "段位包「{{title}}」，共 {{count}} 个段位，可以在游戏中挑战。",
 	"meta.player":                            "{{name}} 在 OurTaikoNET 的玩家主页：成绩、作品、歌单、段位与称号。",
 	"meta.scoreTitle":                        "{{player}} 的成绩 · {{title}}",
 	"meta.score":                             "{{player}} 在「{{title}}」（{{course}}）取得 {{score}} 分。在 OurTaikoNET 查看判定、排行榜名次与回放。",
@@ -216,6 +218,8 @@ func lookupFor(p string) (pageLookup, bool) {
 		return pageLookup{"players", "/api/v2/users/" + url.PathEscape(parts[1]) + "/nameplate", func(b []byte, _ []string) (pageMeta, bool) { return playerMeta(b) }}, true
 	case parts[0] == "dans" && (len(parts) == 2 || (len(parts) == 4 && parts[2] == "comments")) && parts[1] != "new" && parts[1] != "packs":
 		return pageLookup{"players", "/api/v2/dans/" + url.PathEscape(parts[1]), danMeta}, true
+	case len(parts) == 3 && parts[0] == "dans" && parts[1] == "packs":
+		return pageLookup{"players", "/api/v2/dan-packs/" + url.PathEscape(parts[2]), func(b []byte, _ []string) (pageMeta, bool) { return danPackMeta(b) }}, true
 	case parts[0] != "fanmade" && parts[0] != "official" || len(parts) < 3:
 		return pageLookup{}, false
 	}
@@ -393,28 +397,7 @@ func danMeta(body []byte, languages []string) (pageMeta, bool) {
 	if json.Unmarshal(body, &d) != nil || d.ID == "" {
 		return pageMeta{}, false
 	}
-	// dan-title.ts's danTitle for Chinese: the Chinese name, else the Japanese, else any (in
-	// the order of the answer, whose keys Go writes sorted).
-	title := d.Title["zh"]
-	if title == "" {
-		title = d.Title["ja"]
-	}
-	if title == "" {
-		keys := make([]string, 0, len(d.Title))
-		for k := range d.Title {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			if d.Title[k] != "" {
-				title = d.Title[k]
-				break
-			}
-		}
-	}
-	if title == "" {
-		title = "—"
-	}
+	title := danTitle(d.Title)
 	owner := d.Owner
 	if owner == "" {
 		owner = word("dans.unknownOwner")
@@ -431,6 +414,46 @@ func danMeta(body []byte, languages []string) (pageMeta, bool) {
 		songs = word("playlists.songCount_other", "count", strconv.Itoa(len(d.Songs)))
 	}
 	return pageMeta{title: title, description: word("meta.dan", "title", title, "owner", owner, "songs", songs)}, true
+}
+
+// danPackMeta is what dans/packs.tsx's DanPackPage says of a published pack; one that is not is
+// told to no visitor.
+func danPackMeta(body []byte) (pageMeta, bool) {
+	var p struct {
+		ID          string            `json:"id"`
+		Title       map[string]string `json:"title"`
+		Description map[string]string `json:"description"`
+		Published   bool              `json:"published"`
+		Dans        []struct{}        `json:"dans"`
+	}
+	if json.Unmarshal(body, &p) != nil || p.ID == "" || !p.Published {
+		return pageMeta{}, false
+	}
+	title := danTitle(p.Title)
+	description := localText(p.Description)
+	if description == "" {
+		description = word("meta.danPack", "title", title, "count", strconv.Itoa(len(p.Dans)))
+	}
+	return pageMeta{title: title, description: description}, true
+}
+
+// localText is dan-title.ts's for Chinese: the Chinese text, else the Japanese, else any (in the
+// order of the answer, whose keys Go writes sorted); empty for none.
+func localText(texts map[string]string) string {
+	for _, k := range append([]string{"zh", "ja"}, slices.Sorted(maps.Keys(texts))...) {
+		if texts[k] != "" {
+			return texts[k]
+		}
+	}
+	return ""
+}
+
+// danTitle is dan-title.ts's: the name of a course or a pack.
+func danTitle(title map[string]string) string {
+	if name := localText(title); name != "" {
+		return name
+	}
+	return "—"
 }
 
 // playerMeta is what players/pages/user.tsx's UserPage says.
