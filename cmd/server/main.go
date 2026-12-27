@@ -119,6 +119,9 @@ func main() {
 	// What X-Real-IP is believed from; when the proxy's address is not here, every visitor is the
 	// proxy (no mirror for mainland visitors, one rate limit for all).
 	log.Printf("trusted proxies: %v", cfg.TrustedProxies)
+	// A 段位 course takes songs of both sources only once this is on: games from before the 段位
+	// packs never see such a course.
+	cfg.DanMixedSources = os.Getenv("DAN_MIXED_SOURCES") == "true"
 	cfg.DonMirrorCatalogURL = os.Getenv("DON_MIRROR_CATALOG_URL")
 	// The regional Don mirror needs a good catalog address and the IP country database.
 	if cfg.DonMirrorCatalogURL != "" {

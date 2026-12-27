@@ -14,6 +14,7 @@ import {
   categoryName,
   chartIdOf,
   courseNames,
+  danIdOf,
   danVerdicts,
   defaultBattleSeries,
   isBattleSeries,
@@ -21,7 +22,7 @@ import {
   ruleKinds,
   ruleSources,
 } from '@players/reward-rules'
-import type { ChartBase, ChartList, Dan } from '@sitekit/api/types'
+import type { ChartBase, ChartList } from '@sitekit/api/types'
 import { chartText } from '@sitekit/chart-language'
 import { SearchInput } from '@sitekit/components/search-input'
 import { danTitle } from '@sitekit/dan-title'
@@ -35,6 +36,7 @@ import {
 } from '@sitekit/components/ui/dropdown-menu'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
+import { danQueries } from '@sitekit/queries/dans'
 
 type Kind = RewardRule['kind']
 type SourceId = (typeof ruleSources)[number]
@@ -126,7 +128,7 @@ export function conditionOf(
   }
   const plays = form.kind === 'chart_clear' || form.kind === 'category_clear'
   const condition: RuleCondition = { kind: form.kind }
-  if (plays || form.kind === 'dan_clear') condition.source = form.source
+  if (plays) condition.source = form.source
   if (form.kind === 'chart_clear') {
     if (!form.chart) return { condition: null, missing: 'chart' }
     condition.chartId = form.chart.id
@@ -402,13 +404,11 @@ function ChartSearch({
   )
 }
 
-/** Finds a 段位 course of a source by its name or code: only a fixed one can be named by a rule. */
+/** Finds a 段位 course by its name or code: only a fixed one can be named by a rule. */
 function DanSearch({
-  source,
   onChoose,
   onDismiss,
 }: {
-  source: SourceId
   onChoose: (dan: { id: string; name: string }) => void
   onDismiss: () => void
 }) {
@@ -416,14 +416,12 @@ function DanSearch({
   const language = i18n.resolvedLanguage ?? 'zh-Hans'
   const [text, setText] = useState('')
   const [typing, setTyping] = useState(false)
-  const read = useQuery({
-    queryKey: [source, 'reward-rule-dans'],
-    queryFn: ({ signal }) =>
-      api<{ dans: Dan[] }>(`${sourceApi(source)}/dans`, { signal }).then((a) => a.dans),
-  })
+  const read = useQuery(danQueries.list())
   const words = text.trim().toLowerCase()
-  const pasted = /[0-9a-f]{32}/.test(text) ? chartIdOf(text) : ''
-  const fixed = (read.data ?? []).filter(
+  const pasted = danIdOf(text)
+  const named = read.data?.dans.find((dan) => dan.id === pasted)
+  const pastedName = named ? danTitle(named.title, language) : pasted
+  const fixed = (read.data?.dans ?? []).filter(
     (dan) =>
       dan.fixedAt !== null &&
       (!words ||
@@ -431,7 +429,7 @@ function DanSearch({
         Object.values(dan.title).some((name) => name.toLowerCase().includes(words))),
   )
   return (
-    <Modal title={t('rules.findDan', { source: t(`shell.${source}`) })} onDismiss={onDismiss}>
+    <Modal title={t('rules.findDan')} onDismiss={onDismiss}>
       <div className="space-y-3">
         <SearchInput
           value={text}
@@ -444,11 +442,11 @@ function DanSearch({
           <button
             type="button"
             className={row}
-            onClick={() => onChoose({ id: pasted, name: pasted })}
+            onClick={() => onChoose({ id: pasted, name: pastedName })}
           >
             <span className="min-w-0">
               <span className="block font-medium">{t('rules.usePasted')}</span>
-              <code className="block truncate text-xs text-muted-foreground">{pasted}</code>
+              <code className="block truncate text-xs text-muted-foreground">{pastedName}</code>
             </span>
           </button>
         ) : read.error ? (
@@ -543,10 +541,8 @@ export function RuleSentence({
       <Choice
         label={t('rules.source')}
         value={form.source}
-        // A song, a course and a category are their source's: another source, none chosen.
-        onChange={(source) =>
-          set({ source: source as SourceId, chart: null, dan: null, category: '' })
-        }
+        // A song and a category are their source's: another source, none chosen.
+        onChange={(source) => set({ source: source as SourceId, chart: null, category: '' })}
         options={ruleSources.map((source) => ({ value: source, label: t(`shell.${source}`) }))}
       />
     ),
@@ -640,7 +636,6 @@ export function RuleSentence({
       )}
       {finding === 'dan' && (
         <DanSearch
-          source={form.source}
           onDismiss={() => setFinding(null)}
           onChoose={(dan) => {
             set({ dan })

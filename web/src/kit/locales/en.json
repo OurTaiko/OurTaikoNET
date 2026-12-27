@@ -87,6 +87,9 @@
     "clearingATranslatedTitleRestoresTheFileSValueSubtitleCanBe": "Clearing a translated title restores the file's value; subtitle can be empty",
     "saving": "Saving…",
     "unsavedChanges": "Unsaved changes",
+    "leaveUnsavedTitle": "Leave this page?",
+    "leaveUnsaved": "Changes that are not saved will be lost.",
+    "leavePage": "Leave",
     "makeChangesToSave": "Make changes to save",
     "cancel": "Cancel",
     "confirmTitle": "Are you sure?",
@@ -494,14 +497,22 @@
     "OWN_PLAYLIST": "You cannot favorite your own playlist.",
     "FAVORITE_LIMIT": "You can favorite up to 200 playlists.",
     "DAN_TITLE_NOT_FOUND": "No such public title in the catalog.",
-    "DAN_LIMIT_REACHED": "Each player can publish up to 10 courses that are not official.",
+    "DAN_LIMIT_REACHED": "Each player can have up to 20 courses that are in no formal pack.",
     "DAN_CODE_TAKEN": "This course code is already taken.",
     "DAN_CODE_INVALID": "A course code is six capital letters or digits.",
     "EVENT_NOT_FOUND": "There is no such event.",
     "EVENT_EXISTS": "An event with this ID already exists.",
     "EVENT_HAS_ENTRIES": "An event that charts have entered cannot be deleted.",
     "STATUS_INVALID": "Invalid chart status",
-    "CHART_STATUS_INVALID": "A draft can only be published"
+    "CHART_STATUS_INVALID": "A draft can only be published",
+    "DAN_LOCKED": "This course is in a formal pack and locked: only the site administrator can change it.",
+    "DAN_SOURCES_MIXED": "For now, the songs of a course must all come from one source.",
+    "DAN_PACK_NOT_FOUND": "Dan pack not found.",
+    "DAN_PACK_INVALID": "The pack is not valid: name it in at least one language, set its release date, and put in up to 30 courses, each once.",
+    "DAN_PACK_RANK_TAKEN": "A formal pack takes one course for each dan.",
+    "DAN_PACK_NOT_FIXED": "A course needs fixed songs before it can go in a pack.",
+    "DAN_PACK_NOT_PLAYABLE": "A course has a song that cannot be played now, so it cannot go in a formal pack.",
+    "DAN_PACK_RANK_REQUIRED": "Every course in a formal pack must stand for a dan."
   },
   "interactions": {
     "upvote": "Upvote",
@@ -612,7 +623,8 @@
       "unknown": "You have a new notification",
       "playlist_removed": "An administrator deleted your playlist \"{{name}}\"",
       "dan_change_approved": "{{actor}} approved the change you asked for your course \"{{chart}}\"",
-      "dan_change_returned": "{{actor}} returned the change you asked for your course \"{{chart}}\": {{reply}}"
+      "dan_change_returned": "{{actor}} returned the change you asked for your course \"{{chart}}\": {{reply}}",
+      "dan_chart_changed": "Song {{n}}, “{{song}}”, of the Dan course “{{dan}}” in a formal pack has a changed chart"
     },
     "file": {
       "cover": "Cover",
@@ -626,7 +638,8 @@
       "dan_comment": "Someone comments on my dan course",
       "dan_upvotes": "Dan course upvote milestones",
       "comment_upvotes": "Upvote milestones on my comments",
-      "comment_removed": "My comments removed by administrators"
+      "comment_removed": "My comments removed by administrators",
+      "dan_chart_changed": "Changed charts in the formal packs I manage"
     },
     "more": "Show older"
   },
@@ -783,7 +796,6 @@
     "openFailed": "The editor could not open this chart: {{message}}"
   },
   "dans": {
-    "nav": "Dan Dojo",
     "heading": "Dan courses",
     "create": "Make a course",
     "createHeading": "Make a course",
@@ -798,8 +810,8 @@
     "show": "Which courses to show",
     "filters": {
       "all": "All",
-      "official": "Official",
-      "community": "Community"
+      "formal": "Formal",
+      "other": "Other"
     },
     "sort": "Sort",
     "sorts": {
@@ -814,8 +826,6 @@
     "codeCopied": "Copied the course code {{code}}",
     "unknownOwner": "Unknown user",
     "by": "Made by {{owner}}",
-    "official": "Official",
-    "community": "Community",
     "unavailable": "Unavailable",
     "unavailableExplained": "A song's chart changed in content or was withdrawn after the course was set up, so the game cannot play it for now. Save the course again to use the current chart.",
     "changed": "Chart changed",
@@ -829,7 +839,6 @@
     "removeSong": "Remove the song",
     "pickSong": "Pick a song",
     "noPlayableCourse": "This song has no chart block a course can use.",
-    "course": "Course",
     "side": "Block",
     "sides": {
       "single": "Single",
@@ -857,7 +866,7 @@
     "wholeExams": "Whole-course conditions",
     "redPass": "Red pass",
     "goldPass": "Gold pass",
-    "codeUse": "Enter it at the 外伝 entry of the game's 段位道場 to challenge the course.",
+    "codeUse": "Enter it in the game's 段位道場 to challenge the course.",
     "examTypes": {
       "gauge": "Soul gauge %",
       "good": "Good",
@@ -874,7 +883,6 @@
     },
     "rewards": "Rewards",
     "rewardDan": "Dan badge: {{dan}}",
-    "rewardDanNeedsOfficial": "(once marked official)",
     "noRewards": "No rewards.",
     "rewardDanLabel": "Dan badge",
     "noDan": "None",
@@ -884,13 +892,14 @@
     "languages": {
       "ja": "日本語",
       "en": "English",
-      "zh": "中文",
-      "ko": "한국어"
+      "zh": "简体中文",
+      "ko": "한국어",
+      "zh_tw": "繁體中文"
     },
     "color": "Color",
     "code": "Course code",
     "codePlaceholder": "Leave empty for a random one",
-    "codeHint": "Six capital letters or digits; left empty, one is drawn for you. Players enter it at the 外伝 entry of the game's 段位道場 to challenge the course.",
+    "codeHint": "Six capital letters or digits; left empty, one is drawn for you. Players enter it in the game's 段位道場 to challenge the course.",
     "codeChange": "Six capital letters or digits; left empty, the code stays. Once changed, the old code no longer finds this course and players need the new one; another course may take the old code.",
     "colorNamed": "{{name}} ({{number}})",
     "colors": {
@@ -903,22 +912,21 @@
     },
     "edit": "Edit",
     "delete": "Delete",
-    "confirmDelete": "Delete this course? Its attempts stay recorded.",
-    "markOfficial": "Mark official",
-    "unmarkOfficial": "Unmark official",
+    "confirmDelete": "Delete this course? It leaves every pack it is in. Its attempts stay recorded.",
     "save": "Save",
     "cancel": "Cancel",
     "signInToEdit": "Please sign in first.",
     "fixed": "Songs fixed",
-    "fixedExplained": "Changing the songs and conditions takes a request that the library managers review",
+    "fixedExplained": "Changing the songs and conditions takes a request that the source managers review",
     "fix": "Fix songs",
-    "confirmFix": "Once fixed, changing the songs and conditions takes a request that the library managers approve; the name, colour and hidden song names can still be changed directly. Only a course with fixed songs can be given title and other rewards by the title managers. Fix it?",
+    "confirmFix": "Once fixed, changing the songs and conditions takes a request that the source managers approve; the name, colour and hidden song names can still be changed directly. Only a course with fixed songs can go in a pack, or be given title and other rewards by the title managers. Fix it?",
     "unfix": "Unfix songs",
-    "confirmUnfix": "Once unfixed, the maker can change the songs directly, the rules that name this course give nothing until it is fixed again, and a request waiting for review is withdrawn. Unfix it?",
-    "fixedNotice": "This course's songs are fixed. Changes to the songs or conditions are sent as a request and take effect once the library managers approve it; the name, colour, hidden song names and Dan badge are saved directly.",
+    "confirmUnfix": "Once unfixed, the maker can change the songs directly. The course leaves every pack it is in, the rules that name it give nothing until it is fixed again, and a request waiting for review is withdrawn. Unfix it?",
+    "fixedNotice": "This course's songs are fixed. Changes to the songs or conditions are sent as a request and take effect once the source managers approve it; the name, colour, hidden song names and Dan badge are saved directly.",
     "changeReason": "Reason for the change",
     "changeReasonHint": "Say why the songs or conditions should change (1–500 characters); the managers see it when they review",
     "changeReasonRequired": "Changing the songs or conditions of a fixed course needs a reason.",
+    "savedNotAsked": "The name, colour, code and dan badge are saved, but the change request was not sent: {{error}}",
     "saveAndRequest": "Save and request the change",
     "changes": "Change requests",
     "noChanges": "No change requests yet.",
@@ -940,6 +948,37 @@
       "4": "Gold pass or better",
       "5": "Gold pass with full combo or better",
       "6": "Gold pass with all good"
+    },
+    "allHeading": "All courses",
+    "formal": "Formal",
+    "formalExplained": "In a published formal pack: passing it gives its dan badge",
+    "locked": "In a formal pack",
+    "lockedExplained": "Its name, colour, code, songs and conditions are all fixed; its maker and the source managers can no longer change or delete it.",
+    "lockedForAdmin": "Only you, the site administrator, can change or delete it; changes take effect at once, without a request.",
+    "notYours": "You cannot change this course",
+    "backToCourse": "Back to the course",
+    "oneSource": "The game cannot mix songs of both sources in one course yet, so only {{source}} songs can be added. To change the source, remove the songs already added.",
+    "rewardDanNeedsFormal": "(given once it is in a published formal pack)",
+    "rewardDanHint": "The dan badge is given only while the course is in a published formal pack.",
+    "packs": {
+      "heading": "Packs",
+      "of": "In packs",
+      "manage": "Manage packs",
+      "none": "No packs published yet.",
+      "givesBadges": "Gives badges",
+      "badgesExplained": "Pass a course in it to get the badge of its dan, worn on your nameplate.",
+      "releasedOn": "Released",
+      "unpublished": "Not published",
+      "notFound": "Dan pack not found",
+      "lockedDraft": "Its courses are locked; they give badges once the pack is published."
+    },
+    "lockedUnpublished": "In a formal pack not published yet",
+    "unavailableLocked": "A song or its chart has been withdrawn, so the game cannot play the course for now. It returns by itself once the song does.",
+    "chartChanges": {
+      "heading": "Charts have changed",
+      "explained": "Courses in a formal pack play the latest charts. Check that the conditions still fit.",
+      "seen": "Mark as seen",
+      "seenNamed": "Mark the chart changes of \"{{name}}\" as seen"
     }
   },
   "ourtaikoProfile": {
@@ -1215,7 +1254,8 @@
     "goTo": "Go straight to",
     "danCode": "Code {{code}}",
     "tryInstead": "Try searching",
-    "models": "Player models"
+    "models": "Player models",
+    "danPacks": "Manage Dan packs"
   },
   "presence": {
     "inGame": "In game",
@@ -1287,10 +1327,11 @@
     "players": "Players on OurTaikoNET: their scores, charts and titles.",
     "titles": "The titles of OurTaikoNET: every title there is to earn, and how.",
     "playlists": "Taiko playlists put together by players, and the site’s own.",
-    "dans": "Dan courses by the site and the community, to take on in the game.",
+    "dans": "Dan packs and courses made by players, to take on in the game.",
     "register": "Create an account",
     "editor": "OurTaikoEdit, the chart editor, in the browser: your projects stay in this browser.",
-    "announcements": "Announcements of OurTaikoNET: maintenance, events and updates."
+    "announcements": "Announcements of OurTaikoNET: maintenance, events and updates.",
+    "danPack": "The Dan pack \"{{title}}\": {{count}} courses to take on in the game."
   },
   "plays": {
     "crown": {

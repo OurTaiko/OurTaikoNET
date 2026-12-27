@@ -176,26 +176,26 @@ func TestARuleNamesAFixedDanCourse(t *testing.T) {
 		Granted int
 	}
 	const dan = "dddddddddddddddddddddddddddddddd"
-	if _, err := pool.Exec(ctx, `INSERT INTO fanmade.dan_courses(id,owner_id,title,exams,code) VALUES($1,$2,'{"ja":"十段"}','[]','DAN001')`, dan, player); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO net.dan_courses(id,owner_id,title,exams,code) VALUES($1,$2,'{"ja":"十段"}','[]','DAN001')`, dan, player); err != nil {
 		t.Fatal(err)
 	}
 	danRule := func(clear int) string {
-		return fmt.Sprintf(`{"kind":"dan_clear","source":"fanmade","danId":%q,"clear":%d}`, dan, clear)
+		return fmt.Sprintf(`{"kind":"dan_clear","danId":%q,"clear":%d}`, dan, clear)
 	}
 	var problemBody struct{ Code string }
 	c.json("POST", "/api/admin/titles/first/rules", danRule(4), 422, &problemBody)
 	if problemBody.Code != "RULE_DAN_NOT_FIXED" {
 		t.Fatal(problemBody)
 	}
-	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"dan_clear","source":"official","danId":%q,"clear":4}`, dan), 422, &problemBody)
+	c.json("POST", "/api/admin/titles/first/rules", strings.Replace(danRule(4), dan, strings.Repeat("e", 32), 1), 422, &problemBody)
 	if problemBody.Code != "RULE_DAN_NOT_FOUND" {
 		t.Fatal(problemBody)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE fanmade.dan_courses SET fixed_at=now() WHERE id=$1`, dan); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE net.dan_courses SET fixed_at=now() WHERE id=$1`, dan); err != nil {
 		t.Fatal(err)
 	}
 	c.json("POST", "/api/admin/titles/first/rules", danRule(7), 422, nil)
-	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"dan_clear","source":"fanmade","danId":%q,"clear":4,"courses":["Oni"]}`, dan), 422, nil)
+	c.json("POST", "/api/admin/titles/first/rules", fmt.Sprintf(`{"kind":"dan_clear","danId":%q,"clear":4,"courses":["Oni"]}`, dan), 422, nil)
 	c.json("POST", "/api/admin/titles/first/rules", danRule(6), 201, &made)
 	if made.Rule.Dan == nil || made.Rule.Dan.Code != "DAN001" || !made.Rule.Dan.Fixed || made.Rule.Dan.Gone || !strings.Contains(string(made.Rule.Dan.Title), "十段") || *made.Rule.Clear != 6 {
 		t.Fatal(made)

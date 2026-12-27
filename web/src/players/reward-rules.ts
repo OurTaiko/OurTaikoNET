@@ -31,9 +31,17 @@ export function battleStageOf(text: string): number | null {
   return text.trim() !== '' && Number.isInteger(stage) && stage >= 1 && stage <= 99 ? stage : null
 }
 
-/** A pasted chart or 段位 page address or a bare ID: the chart's or the course's ID. */
+/** A pasted chart page address or a bare ID: the chart's ID. */
 export const chartIdOf = (text: string) =>
   /[0-9a-f]{32}/.exec(text.trim())?.[0] ?? text.trim().split(/[/?#]/).filter(Boolean).pop() ?? ''
+
+/**
+ * The 段位 course a pasted text names: its page's address, as it is now (/dans/…) or as it was
+ * while the courses were a source's (/fanmade/dans/…), or its bare ID. '' for anything else, a
+ * pack's address among it.
+ */
+export const danIdOf = (text: string) =>
+  /^(?:.*\/dans\/)?([0-9a-f]{32})(?![0-9a-f])/.exec(text.trim())?.[1] ?? ''
 
 /** A category's name; an ID these pages have no word for stays as it is. */
 export const categoryName = (t: TFunction, source: string, category: string): string =>
@@ -58,18 +66,17 @@ export function ruleText(rule: RewardRule, t: TFunction, language: string): stri
     return t('rules.text.charts_uploaded', { count: rule.count ?? 0 })
   if (rule.kind === 'battle_boss')
     return t('rules.text.battle_boss', { series: rule.series ?? '', stage: rule.stage ?? 0 })
-  const source = rule.source ? t(`shell.${rule.source}`) : ''
   if (rule.kind === 'dan_clear') {
     const dan = rule.dan
     const title = dan ? danTitle(dan.title, language) || dan.code : (rule.danId ?? '')
     const verdict = danVerdicts.find((v) => Number(v) === rule.clear) ?? '1'
     return (
-      t('rules.text.dan_clear', { source, title, verdict: t(`rules.verdicts.${verdict}`) }) +
+      t('rules.text.dan_clear', { title, verdict: t(`rules.verdicts.${verdict}`) }) +
       (!dan || dan.gone ? t('rules.danGone') : dan.fixed ? '' : t('rules.danNotFixed'))
     )
   }
   const words = {
-    source,
+    source: rule.source ? t(`shell.${rule.source}`) : '',
     clear: t(`rules.clears.${clearOf(rule.clear)}`),
     course: rule.courses.length
       ? t('rules.onCourses', { courses: courseNames(rule.courses, t, language) })

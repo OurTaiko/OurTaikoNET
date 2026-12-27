@@ -472,7 +472,7 @@ func (s *Server) finishUpload(j *uploadJob, result uploadResult) {
 	if !j.async {
 		return
 	}
-	if err := notify(ctx, s.DB, Notice{Recipient: j.user, Kind: "upload_result", ChartID: chartID, DedupeKey: "upload:" + j.key, Data: data}); err != nil {
+	if err := s.notices().Notify(ctx, s.DB, Notice{Recipient: j.user, Kind: "upload_result", SubjectID: chartID, DedupeKey: "upload:" + j.key, Data: data}); err != nil {
 		log.Printf("upload notification failed: %v", err)
 	}
 }
@@ -493,7 +493,7 @@ func (s *Server) FailInterruptedUploads(ctx context.Context) error {
 		return err
 	}
 	for _, v := range items {
-		if err = notify(ctx, s.DB, Notice{Recipient: v.user, Kind: "upload_result", ChartID: v.chart, DedupeKey: "upload:" + v.key,
+		if err = s.notices().Notify(ctx, s.DB, Notice{Recipient: v.user, Kind: "upload_result", SubjectID: v.chart, DedupeKey: "upload:" + v.key,
 			Data: map[string]any{"title": v.title, "status": "failed", "code": "UPLOAD_INTERRUPTED"}}); err != nil {
 			return err
 		}

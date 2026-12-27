@@ -16,3 +16,14 @@ it('keeps search counts in the requested library, including after a source switc
   expect(other.queryKey).toEqual(chartKeys.list(query, false))
   expect(other.queryKey).not.toEqual(chartKeys.list(query, true))
 })
+
+it('shows the page before while the next is read, but never the songs of the other source', () => {
+  const before = { items: [{ id: '1' }] } as never
+  const shown = (source: 'fanmade' | 'official') => {
+    const { placeholderData } = chartQueries.list({ q: 'b', page: 1 }, false, source)
+    const asked = { queryKey: chartKeys.list({ q: 'a', page: 1 }, false, 'fanmade') } as never
+    return typeof placeholderData === 'function' ? placeholderData(before, asked) : placeholderData
+  }
+  expect(shown('fanmade')).toBe(before)
+  expect(shown('official')).toBeUndefined()
+})

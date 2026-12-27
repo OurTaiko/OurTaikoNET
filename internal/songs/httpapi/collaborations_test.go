@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"ourtaiko.dev/net/internal/notices"
 )
 
 func TestChartCollaborations(t *testing.T) { bothSources(t, testChartCollaborations) }
@@ -53,7 +55,7 @@ func testChartCollaborations(t *testing.T, world interactionWorld) {
 	if items := list("owner", 200); len(items) != 1 || items[0].Status != "pending" || items[0].Recipient.ID != alice || items[0].Inviter.ID != "d46774d30dd13b92d9e536808da468a4" || items[0].RespondedAt != nil {
 		t.Fatalf("pending history %+v", items)
 	}
-	var notices NotificationPage
+	var notices notices.NotificationPage
 	if code := c.do("alice", "GET", "/api/me/notifications", "", &notices); code != 200 || len(notices.Items) != 1 {
 		t.Fatalf("notices %d %+v", code, notices)
 	}
@@ -329,9 +331,9 @@ func testRevokeCollaboration(t *testing.T, world interactionWorld) {
 		}
 		return h.Items
 	}
-	notice := func(user string) Notification {
+	notice := func(user string) notices.Notification {
 		t.Helper()
-		var page NotificationPage
+		var page notices.NotificationPage
 		if code := c.do(user, "GET", "/api/me/notifications", "", &page); code != 200 || len(page.Items) == 0 {
 			t.Fatal("notices", user, code)
 		}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"ourtaiko.dev/net/internal/dans"
 	"ourtaiko.dev/net/internal/web/operations"
 
 	"github.com/jackc/pgx/v5"
@@ -215,7 +216,7 @@ func (s *Server) gameOperations(api huma.API) {
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Signed in."},
 			"401": operations.Problem("`LOGIN_INVALID` wrong user name or password"),
-			"429": retryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center; `Retry-After: 600`")),
+			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center"), 600),
 			"503": operations.Problem("`LOGIN_UNAVAILABLE` this server has no account center"),
 		},
 	}, s.gameLogin)
@@ -224,9 +225,9 @@ func (s *Server) gameOperations(api huma.API) {
 		Method:       http.MethodPost,
 		Path:         "/game/dan-results",
 		Tags:         []string{"Game"},
-		MaxBodyBytes: maxDanAttemptBytes,
+		MaxBodyBytes: dans.MaxAttemptBytes,
 		Summary:      "Submit a dan attempt with its scores",
-		Description:  "Records one attempt at a 段位 course by the signed-in player, together with the scores of\nthe songs played: the scores and the attempt are kept in one step, both or neither. The\nbadge an official course earns is recorded with it (`profile`); titles and items are given\nby rule and are told through `X-Pending-Rewards` and `GET /game/rewards`. The result is\ntrusted as single scores are.\n\n**Body.** JSON, at most 3 × (8 MiB + 8192) + 8192 bytes, no unknown fields. `scores` is\nrequired (an empty array for an attempt that played nothing) and holds one entry per song\nplayed, in the course's song order, at most 3; an entry is `null` for a song without a\nscore. `songsPlayed` (the deprecated `dan-attempts` form) must not be sent.\n\n**Scores.** Each is a score as `POST /sources/{source}/game/scores` takes it, with the\nhashes of the chart block and audio it was played on. A score that is not valid refuses\nthe whole attempt (422 `SCORE_INVALID`). A score whose block is gone, whose chart is not\npublished, that the site cannot score, or whose `chartHash`/`audioHash` is no longer the\nchart's, is left out: the attempt is kept and that entry of `scores` and `scoreIds` in\nthe answer is `null`. A recording that is not valid is dropped, as for single scores.\n\n**Retries.** `Idempotency-Key` is required. The same request under the same key answers\nthe attempt first kept (200, nothing recorded twice); a different request under a used\nkey is 409 `IDEMPOTENCY_CONFLICT`. A request that failed is sent again with the same key.\n\nMust be sent without an `Origin` header.",
+		Description:  "Records one attempt at a 段位 course by the signed-in player, together with the scores of\nthe songs played: the scores and the attempt are kept in one step, both or neither. The\nbadge a formal course earns is recorded with it (`profile`); titles and items are given\nby rule and are told through `X-Pending-Rewards` and `GET /game/rewards`. The result is\ntrusted as single scores are.\n\n**Body.** JSON, at most 3 × (8 MiB + 8192) + 8192 bytes, no unknown fields. `scores` is\nrequired (an empty array for an attempt that played nothing) and holds one entry per song\nplayed, in the course's song order, at most 3; an entry is `null` for a song without a\nscore. `songsPlayed` (the deprecated `dan-attempts` form) must not be sent.\n\n**Scores.** Each is a score as `POST /sources/{source}/game/scores` takes it, with the\nhashes of the chart block and audio it was played on. A score that is not valid refuses\nthe whole attempt (422 `SCORE_INVALID`). A score whose block is gone, whose chart is not\npublished, that the site cannot score, or whose `chartHash`/`audioHash` is no longer the\nchart's, is left out: the attempt is kept and that entry of `scores` and `scoreIds` in\nthe answer is `null`. A recording that is not valid is dropped, as for single scores.\n\n**Retries.** `Idempotency-Key` is required. The same request under the same key answers\nthe attempt first kept (200, nothing recorded twice); a different request under a used\nkey is 409 `IDEMPOTENCY_CONFLICT`. A request that failed is sent again with the same key.\n\nMust be sent without an `Origin` header.",
 		Security:     operations.GameToken,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The attempt as kept, new or from an earlier request with this key."},
@@ -314,11 +315,11 @@ func (s *Server) gameOperations(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/game/dans",
 		Tags:        []string{"Game"},
-		Summary:     "List the official dan courses",
-		Description: "The source's official 段位 courses, for the game's list (at most 500, newest first). Songs\nare given whole, hidden ones included, since the game plays them. A song whose `available`\nis false can no longer be challenged. Other courses are reached by their code\n(`GET /sources/{source}/game/dans/{code}`).",
+		Summary:     "List the formal dan courses of a source",
+		Description: "For games from before the dan packs, which take `GET /game/dans` instead: the courses in a\npublished formal pack whose songs are all of this source (at most 500, newest first). Songs\nare given whole, hidden ones included, since the game plays them. A song whose `available`\nis false can no longer be challenged. Other courses are reached by their code\n(`GET /sources/{source}/game/dans/{code}`).",
 		Security:    operations.Public,
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The official courses."},
+			"200": {Description: "The formal courses."},
 		},
 	}, s.gameDans)
 	operations.Register(api, huma.Operation{
@@ -327,7 +328,7 @@ func (s *Server) gameOperations(api huma.API) {
 		Path:        "/game/dans/{code}",
 		Tags:        []string{"Game"},
 		Summary:     "Get a dan course by its code",
-		Description: "One published course, official or not, by the six-character code a player typed. The\ncode is read without regard to case or surrounding white space. A course with any song\nthat is no longer available is not found: the game only challenges courses it can play\nwhole.",
+		Description: "One published course whose songs are all of this source, by the six-character code a player\ntyped (`GET /game/dans/{code}` finds the others too). The code is read without regard to case or surrounding white space. A course with any song\nthat is no longer available is not found: the game only challenges courses it can play\nwhole.",
 		Security:    operations.Public,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The course."},
@@ -367,13 +368,4 @@ func init() {
 	operations.Describe(GameCatalog{}, "A source's song list for the game (`GET /sources/{source}/game/catalog`).")
 	operations.Describe(GamePlaylist{}, "A folder of the game's song select, as IDs of charts in the catalog.")
 	operations.Describe(GameTag{}, "A tag as the game's catalog names it.")
-}
-
-// retryAfter is answer with its Retry-After header described.
-func retryAfter(answer *huma.Response) *huma.Response {
-	answer.Headers = map[string]*huma.Header{"Retry-After": {
-		Description: "Seconds to wait before trying again (600).",
-		Schema:      &huma.Schema{Type: "integer"},
-	}}
-	return answer
 }

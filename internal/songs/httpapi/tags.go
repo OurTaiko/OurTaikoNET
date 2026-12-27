@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/netdb"
+	"ourtaiko.dev/net/internal/notices"
 	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -145,13 +146,13 @@ func (s *Server) chartTags(ctx context.Context, in *ChartRef) (*operations.Answe
 	if signedIn {
 		viewer = v.User.ID
 	}
-	tags, e := tagsOf(ctx, s.DB, subject.chartID, viewer)
+	tags, e := tagsOf(ctx, s.DB, subject.ID, viewer)
 	if e != nil {
 		return nil, e
 	}
 	reported := []string{}
 	if signedIn {
-		rows, e := s.DB.Query(ctx, `SELECT tag_id FROM chart_tag_reports WHERE chart_id=$1 AND user_id=$2 AND status='pending' ORDER BY tag_id`, subject.chartID, viewer)
+		rows, e := s.DB.Query(ctx, `SELECT tag_id FROM chart_tag_reports WHERE chart_id=$1 AND user_id=$2 AND status='pending' ORDER BY tag_id`, subject.ID, viewer)
 		if e == nil {
 			reported, e = pgx.CollectRows(rows, pgx.RowTo[string])
 		}
@@ -336,7 +337,7 @@ func (s *Server) voteTag(ctx context.Context, in *voteChartTagInput) (*operation
 	}
 	if *body.Vote == 1 {
 		var cast bool
-		cast, e = castVote(ctx, tx, subject.chartID, tag, v.User)
+		cast, e = castVote(ctx, tx, subject.ID, tag, v.User)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return nil, web.NewProblem(404, "TAG_NOT_FOUND", "标签不存在")
 		}
@@ -344,14 +345,14 @@ func (s *Server) voteTag(ctx context.Context, in *voteChartTagInput) (*operation
 			return nil, web.NewProblem(409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
 		}
 	} else {
-		if _, e = tx.Exec(ctx, `UPDATE chart_tag_votes SET vote=0,updated_at=now() WHERE chart_id=$1 AND tag_id=$2 AND user_id=$3 AND vote=1`, subject.chartID, tag, v.User.ID); e == nil {
+		if _, e = tx.Exec(ctx, `UPDATE chart_tag_votes SET vote=0,updated_at=now() WHERE chart_id=$1 AND tag_id=$2 AND user_id=$3 AND vote=1`, subject.ID, tag, v.User.ID); e == nil {
 			e = dropUnusedTag(ctx, tx, tag)
 		}
 	}
 	if e != nil {
 		return nil, e
 	}
-	return s.answerTags(ctx, tx, subject.chartID, v.User.ID)
+	return s.answerTags(ctx, tx, subject.ID, v.User.ID)
 }
 
 // addTag answers POST /charts/{id}/tags {"name": "…"}: the viewer says the chart has the tag of
@@ -398,14 +399,14 @@ func (s *Server) addTag(ctx context.Context, in *addChartTagInput) (*operations.
 			return nil, e
 		}
 	}
-	cast, e := castVote(ctx, tx, subject.chartID, tag, v.User)
+	cast, e := castVote(ctx, tx, subject.ID, tag, v.User)
 	if e != nil {
 		return nil, e
 	}
 	if !cast {
 		return nil, web.NewProblem(409, "TAG_REJECTED", "管理员已认定这首歌不属于这个标签")
 	}
-	return s.answerTags(ctx, tx, subject.chartID, v.User.ID)
+	return s.answerTags(ctx, tx, subject.ID, v.User.ID)
 }
 
 // reportTag answers POST /charts/{id}/tags/{tag}/reports {"reason": "…"}: the viewer says the tag
@@ -433,14 +434,14 @@ func (s *Server) reportTag(ctx context.Context, in *reportChartTagInput) (*struc
 	}
 	tag := in.Tag
 	var there bool
-	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_tag_votes WHERE chart_id=$1 AND tag_id=$2 AND vote=1)`, subject.chartID, tag).Scan(&there); e != nil {
+	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chart_tag_votes WHERE chart_id=$1 AND tag_id=$2 AND vote=1)`, subject.ID, tag).Scan(&there); e != nil {
 		return nil, e
 	}
 	if !there {
 		return nil, web.NewProblem(404, "TAG_NOT_ON_CHART", "这首歌没有这个标签")
 	}
 	if _, e = tx.Exec(ctx, `INSERT INTO chart_tag_reports(chart_id,tag_id,user_id,reason) VALUES($1,$2,$3,$4)
- ON CONFLICT (chart_id,tag_id,user_id) DO UPDATE SET reason=excluded.reason WHERE chart_tag_reports.status='pending'`, subject.chartID, tag, v.User.ID, reason); e == nil {
+ ON CONFLICT (chart_id,tag_id,user_id) DO UPDATE SET reason=excluded.reason WHERE chart_tag_reports.status='pending'`, subject.ID, tag, v.User.ID, reason); e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
@@ -486,7 +487,7 @@ const (
 
 // TagReporter is a player who reported a tag, with what they said.
 type TagReporter struct {
-	NotificationActor
+	notices.NotificationActor
 	Reason string `json:"reason" doc:"The reporter's reason; may be empty."`
 }
 
@@ -498,11 +499,11 @@ type TagReportGroup struct {
 	Count     int           `json:"count" doc:"Number of reports in the group."`
 	Reporters []TagReporter "json:\"reporters\" maxItems:\"5\" doc:\"The first reporters, earliest first; at most 5 even when `count` is higher.\""
 	// Votes is how many players' votes for the tag stand on the chart.
-	Votes     int                `json:"votes" doc:"How many players' votes for the tag stand on the chart."`
-	FirstAt   time.Time          `json:"firstAt" doc:"When the earliest report was made."`
-	LastAt    time.Time          `json:"lastAt" doc:"When the latest report was made."`
-	DecidedAt *time.Time         `json:"decidedAt" nullable:"true" doc:"When the group was last decided; null while pending."`
-	DecidedBy *NotificationActor `json:"decidedBy" null:"true" doc:"The manager who decided it; null while pending."`
+	Votes     int                        `json:"votes" doc:"How many players' votes for the tag stand on the chart."`
+	FirstAt   time.Time                  `json:"firstAt" doc:"When the earliest report was made."`
+	LastAt    time.Time                  `json:"lastAt" doc:"When the latest report was made."`
+	DecidedAt *time.Time                 `json:"decidedAt" nullable:"true" doc:"When the group was last decided; null while pending."`
+	DecidedBy *notices.NotificationActor `json:"decidedBy" null:"true" doc:"The manager who decided it; null while pending."`
 }
 
 type listTagsResponse struct {
@@ -589,9 +590,9 @@ func (s *Server) tagReports(ctx context.Context, in *listTagReportsInput) (*oper
 			TitleTranslations: c.TitleTranslations, SubtitleTranslations: c.SubtitleTranslations, SongCoverPath: c.SongCoverPath, CategoryIDs: c.CategoryIDs}
 	}
 	profiles := s.profiles(ctx, people)
-	actor := func(id string) NotificationActor {
+	actor := func(id string) notices.NotificationActor {
 		p := ownerProfile(profiles, id)
-		return NotificationActor{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
+		return notices.NotificationActor{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
 	}
 	items := make([]TagReportGroup, 0, len(found))
 	for _, x := range found {
@@ -641,14 +642,14 @@ func (s *Server) decideTagReport(ctx context.Context, in *decideTagReportInput) 
 		}
 		if e == nil {
 			_, e = tx.Exec(ctx, `INSERT INTO tag_rejections(chart_id,tag_id,rejected_by) VALUES($1,$2,$3)
- ON CONFLICT (chart_id,tag_id) DO UPDATE SET rejected_by=excluded.rejected_by,rejected_at=now()`, subject.chartID, body.Tag, v.User.ID)
+ ON CONFLICT (chart_id,tag_id) DO UPDATE SET rejected_by=excluded.rejected_by,rejected_at=now()`, subject.ID, body.Tag, v.User.ID)
 		}
 		if e == nil {
-			_, e = tx.Exec(ctx, `UPDATE chart_tag_votes SET vote=0,updated_at=now() WHERE chart_id=$1 AND tag_id=$2 AND vote=1`, subject.chartID, body.Tag)
+			_, e = tx.Exec(ctx, `UPDATE chart_tag_votes SET vote=0,updated_at=now() WHERE chart_id=$1 AND tag_id=$2 AND vote=1`, subject.ID, body.Tag)
 		}
 	}
 	if e == nil {
-		_, e = tx.Exec(ctx, `UPDATE chart_tag_reports SET status=$4,decided_by=$3,decided_at=now() WHERE chart_id=$1 AND tag_id=$2 AND status='pending'`, subject.chartID, body.Tag, v.User.ID, status)
+		_, e = tx.Exec(ctx, `UPDATE chart_tag_reports SET status=$4,decided_by=$3,decided_at=now() WHERE chart_id=$1 AND tag_id=$2 AND status='pending'`, subject.ID, body.Tag, v.User.ID, status)
 	}
 	// Last: it may delete the tag, and the reports just decided with it.
 	if e == nil && *body.Uphold {
@@ -660,7 +661,7 @@ func (s *Server) decideTagReport(ctx context.Context, in *decideTagReportInput) 
 	if e != nil {
 		return nil, e
 	}
-	return operations.With(decideTagReportResponse{subject.chartID, body.Tag, status}), nil
+	return operations.With(decideTagReportResponse{subject.ID, body.Tag, status}), nil
 }
 
 // tagNames cleans the names a manager gives a tag: only the site's languages, en among them, each

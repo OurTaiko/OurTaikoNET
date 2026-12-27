@@ -41,6 +41,7 @@ import {
   type CommentsRead,
 } from './queries/comments'
 import { queryClient } from './query/client'
+import { danAddress } from './search/catalogs'
 
 const maxCommentLength = 10000
 // Deeper replies continue on the comment's own page, as on Reddit; a phone has
@@ -59,10 +60,10 @@ const expandFold: FoldPolicy = { budget: 10, depth: 3, rootReplies: 10, replies:
 export const commentPath = (chartId: string, commentId: string) =>
   `/charts/${encodeURIComponent(chartId)}/comments/${encodeURIComponent(commentId)}`
 export const danCommentPath = (danId: string, commentId: string) =>
-  `/dans/${encodeURIComponent(danId)}/comments/${encodeURIComponent(commentId)}`
+  `${danAddress(danId)}/comments/${encodeURIComponent(commentId)}`
 
-// What a thread hangs on: a chart or a 段位 course of a song source, or an announcement of
-// the site. The pages and endpoints differ; the comments themselves do not.
+// What a thread hangs on: a chart of a song source, or a 段位 course or an announcement of the
+// site. The pages and endpoints differ; the comments themselves do not.
 export type CommentSubject = {
   /** Whose comments these are: a song source, or 'site'. It keeps their caches apart. */
   host: string
@@ -86,18 +87,16 @@ export type CommentSubject = {
     | 'interactions.announcementCommentPlaceholder'
 }
 
-// A song source's addresses for single comments, taken now: a later request may be made after
-// the visitor has moved to another area.
-function sourceComments() {
-  const { comment, commentVote, commentThread } = endpoints
-  return { host: SOURCE, comment, commentVote, commentThread }
-}
-
 export function chartSubject(chart: ChartBase): CommentSubject {
-  // Taken now: a later page may be asked for after the visitor has moved to another area.
+  // The source's addresses, taken now: a later request may be made after the visitor has moved
+  // to another area.
   const address = endpoints.newComment(chart.id)
+  const { comment, commentVote, commentThread } = endpoints
   return {
-    ...sourceComments(),
+    host: SOURCE,
+    comment,
+    commentVote,
+    commentThread,
     path: `/charts/${encodeURIComponent(chart.id)}`,
     commentCount: chart.commentCount,
     comments: (query) => withQuery(address, query),
@@ -108,12 +107,16 @@ export function chartSubject(chart: ChartBase): CommentSubject {
   }
 }
 
-export function danSubject(dan: Dan): CommentSubject {
-  // Taken now: a later page may be asked for after the visitor has moved to another area.
-  const address = `${endpoints.dan(dan.id)}/comments`
+/** `moderator`: whether the viewer manages the songs of a source, and so the courses. */
+export function danSubject(dan: Dan, moderator: boolean): CommentSubject {
+  const address = endpoints.danComments(dan.id)
   return {
-    ...sourceComments(),
-    path: `/dans/${encodeURIComponent(dan.id)}`,
+    host: 'site',
+    comment: endpoints.siteComment,
+    commentVote: endpoints.siteCommentVote,
+    commentThread: endpoints.siteCommentThread,
+    moderator,
+    path: danAddress(dan.id),
     commentCount: dan.commentCount,
     comments: (query) => withQuery(address, query),
     newComment: address,
@@ -121,18 +124,6 @@ export function danSubject(dan: Dan): CommentSubject {
     isOwner: (userId) => userId === dan.ownerId,
     placeholder: 'interactions.danCommentPlaceholder',
   }
-}
-
-// Where a comment outside its thread (a history, a notice) links to.
-export function commentSubjectPath(comment: Pick<Comment, 'chartId' | 'danId'>) {
-  return comment.danId
-    ? `/dans/${encodeURIComponent(comment.danId)}`
-    : `/charts/${encodeURIComponent(comment.chartId ?? '')}`
-}
-export function commentPermalink(comment: Pick<Comment, 'id' | 'chartId' | 'danId'>) {
-  return comment.danId
-    ? danCommentPath(comment.danId, comment.id)
-    : commentPath(comment.chartId ?? '', comment.id)
 }
 
 export function RelativeTime({ value }: { value: string }) {

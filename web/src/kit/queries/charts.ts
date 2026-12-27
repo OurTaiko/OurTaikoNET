@@ -1,6 +1,6 @@
 // What the song source being shown says of its charts. The address is taken when a query is made,
 // on a page of that source: by the time the answer comes the visitor may be in another area.
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { endpoints, type ChartQuery } from '../api/endpoints'
 import type { ChartBase, ChartList, ChartVersion } from '../api/types'
@@ -17,13 +17,16 @@ export const chartKeys = {
 }
 
 export const chartQueries = {
-  /** A page of the list; the page before stays on show until the next one comes. */
+  /**
+   * A page of the list; the page before stays on show until the next one comes, but not the other
+   * source's: a song picked from it would be taken for one of this source.
+   */
   list: (query: ChartQuery, mine = false, source = SOURCE) => {
     const address = endpoints.chartList(query, mine, source)
     return queryOptions({
       queryKey: chartKeys.list(query, mine, source),
       queryFn: ({ signal }) => api<ChartList>(address, { signal }),
-      placeholderData: keepPreviousData,
+      placeholderData: (before, asked) => (asked?.queryKey[0] === source ? before : undefined),
       // Shown at once, and asked again each time: charts are published from other pages and
       // finish processing on the server later.
       refetchOnMount: 'always',

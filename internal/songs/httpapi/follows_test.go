@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"testing"
+
+	"ourtaiko.dev/net/internal/notices"
 )
 
 func TestChartsOfFollowedPlayers(t *testing.T) {
@@ -56,7 +58,7 @@ func TestChartsOfFollowedPlayers(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		var inbox NotificationPage
+		var inbox notices.NotificationPage
 		w.c.do("alice", "GET", "/api/me/notifications", "", &inbox)
 		if len(inbox.Items) != 1 || inbox.Items[0].Kind != "followed_chart" || inbox.Items[0].Chart == nil || inbox.Items[0].Chart.ID != w.song ||
 			inbox.Items[0].Actor == nil || inbox.Items[0].Actor.ID != owner {

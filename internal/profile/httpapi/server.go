@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/chat"
+	"ourtaiko.dev/net/internal/dans"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/rewards/grants"
 	"ourtaiko.dev/net/internal/rewards/rules"
@@ -41,6 +42,8 @@ type Config struct {
 	// TITLE_MANAGER, and the account center's administrator manages players' groups under
 	// /api/admin/. Without it the administrator does the titles, as on the old site.
 	Groups bool
+	// DanMixedSources lets a 段位 course take songs of both sources (dans.Service.MixedSources).
+	DanMixedSources bool
 	// SessionCookie names the cookie a website session is kept in; empty is the players' site's
 	// own name. OurTaikoNet gives every part the same name: one sign-in for the whole site.
 	SessionCookie string
@@ -85,6 +88,8 @@ type Server struct {
 	rules *rules.API
 	// What the managers give by hand (package grants).
 	grants *grants.API
+	// The 段位 courses and their packs (package dans).
+	dans *dans.Service
 }
 type window struct {
 	since time.Time
@@ -94,6 +99,7 @@ type window struct {
 func New(pool *pgxpool.Pool, cfg Config) *Server {
 	s := &Server{DB: pool, Config: cfg, limits: map[string]window{}, visitLimits: map[string]window{}, visits: map[string]keptVisits{}, chats: &chat.Hub{}}
 	s.rules = &rules.API{DB: pool, Manager: s.ruleManager, DonItem: s.donItemExists}
+	s.dans = s.newDans()
 	s.grants = &grants.API{DB: pool, Rules: s.rules, Manager: s.ruleManager}
 	for _, source := range cfg.Sources {
 		s.rules.Sources = append(s.rules.Sources, rules.Source{ID: source.ID, Categories: source.Categories})

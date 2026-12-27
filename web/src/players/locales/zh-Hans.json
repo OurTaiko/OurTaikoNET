@@ -196,8 +196,6 @@
     "held": "已获得的称号",
     "showDan": "名牌上显示最高段位",
     "none": "还没有称号。",
-    "official": "官方",
-    "community": "社区",
     "byAdmin": "管理员授予",
     "wear": "佩戴",
     "takeOff": "取下",
@@ -559,7 +557,7 @@
       "category_all": "{{clear}}{{source}}曲源「{{category}}」分类的全部歌曲{{course}}",
       "category_count": "{{clear}}{{source}}曲源「{{category}}」分类的 {{count}} 首歌曲{{course}}",
       "charts_uploaded": "参与制作 {{count}} 张谱面",
-      "dan_clear": "在{{source}}曲源的段位《{{title}}》取得{{verdict}}",
+      "dan_clear": "在段位《{{title}}》取得{{verdict}}",
       "battle_boss": "在演奏バトル系列 {{series}} 打倒第 {{stage}} 关的 Boss"
     },
     "categories": {
@@ -618,7 +616,7 @@
       "gives": {
         "chart_clear": "当玩家[clear]了[source]曲源的[chart]，难度[course]，就得到[item]。",
         "category_clear": "当玩家在[source]曲源「[category]」分类里[clear]的歌曲数量达到[count]，难度[course]，就得到[item]。",
-        "dan_clear": "当玩家在[source]曲源的段位[dan]取得[verdict]，就得到[item]。",
+        "dan_clear": "当玩家在段位[dan]取得[verdict]，就得到[item]。",
         "battle_boss": "当玩家在演奏バトル系列[series]打倒第[stage]关的 Boss，就得到[item]。",
         "charts_uploaded": "当玩家参与制作的谱面达到[count]张，就得到[item]。",
         "site_login": "每位玩家第一次登录网站时，就得到[item]。",
@@ -627,7 +625,7 @@
       "who": {
         "chart_clear": "[clear]了[source]曲源的[chart]，难度[course]的玩家",
         "category_clear": "在[source]曲源「[category]」分类里[clear]的歌曲数量达到[count]，难度[course]的玩家",
-        "dan_clear": "在[source]曲源的段位[dan]取得[verdict]的玩家",
+        "dan_clear": "在段位[dan]取得[verdict]的玩家",
         "battle_boss": "在演奏バトル系列[series]打倒第[stage]关 Boss 的玩家",
         "charts_uploaded": "参与制作的谱面达到[count]张的玩家",
         "site_login": "登录过网站的玩家",
@@ -649,7 +647,7 @@
     "findChartHint": "只能选已发布的歌。也可以直接粘贴歌曲页的地址或 ID。",
     "noChart": "没有找到这首歌。",
     "usePasted": "用粘贴的这个 ID",
-    "findDan": "在 {{source}} 曲源里找一个段位",
+    "findDan": "找一个段位",
     "findDanLabel": "段位名或代码",
     "findDanPlaceholder": "输入段位名、代码，或粘贴段位页地址",
     "noDan": "没有固定了曲目的段位符合。",
@@ -699,7 +697,7 @@
   },
   "danAdmin": {
     "heading": "段位审核",
-    "intro": "已固定曲目的段位，修改曲目或合格条件需要提交申请，由该曲库的管理员处理。通过后段位改为申请的曲目和条件，固定时间不变，之前的挑战仍计入发放条件；退回需要写回复。创建者会收到通知。",
+    "intro": "已固定曲目的段位，修改曲目或合格条件需要提交申请，由两个曲源的管理员处理。通过后段位改为申请的曲目和条件，固定时间不变，之前的挑战仍计入发放条件；退回需要写回复。创建者会收到通知。",
     "empty": "没有等待审核的申请。",
     "asked": "{{owner}} 于 {{at}} 申请",
     "now": "现在",
@@ -1147,6 +1145,66 @@
       "side": "侧面",
       "cabinet": "机台",
       "player": "玩家视角"
+    }
+  },
+  "danPackAdmin": {
+    "heading": "段位包",
+    "intro": "把段位成套放进段位包，在网站和游戏里一起展示。普通段位包由两个曲源的管理员管理；正式段位包会发段位徽章，里面的段位整个固定，只有站点管理员能管理。",
+    "create": "新建段位包",
+    "empty": "还没有段位包。",
+    "edit": "修改",
+    "view": "查看",
+    "editNamed": "修改段位包「{{name}}」",
+    "viewNamed": "查看段位包「{{name}}」（只有站点管理员能改）",
+    "back": "全部段位包",
+    "open": "打开段位包页面",
+    "readOnly": "正式段位包会发段位徽章，只有站点管理员能修改。这里只能查看。",
+    "basics": "基本信息",
+    "descriptionIn": "简介（{{language}}，可不填）",
+    "dateHint": "段位包按这个日期排列，新的在前；游戏默认展示最新的正式段位包。",
+    "published": "发布",
+    "publishedHint": "未发布的段位包只有管理员看得到。",
+    "formal": "正式段位包",
+    "formalHint": "发布后，通过里面的段位会发对应段级的徽章。每个段级最多一个段位，每个段位都要有段级；段位进来后整个固定（没发布也一样），只有你能改。",
+    "formalAdminOnly": "正式段位包会发徽章，只有站点管理员能设置。",
+    "courses": "包内段位（{{n}} / {{max}}）",
+    "noCourses": "还没有段位，从下面添加。",
+    "sortByRank": "按段级从低到高排",
+    "moveUp": "上移「{{name}}」",
+    "moveDown": "下移「{{name}}」",
+    "remove": "从段位包移除「{{name}}」",
+    "problems": {
+      "gone": "已被删除，请从段位包移除",
+      "unfixed": "要先固定曲目才能放进段位包",
+      "noRank": "没有段级，正式段位包需要",
+      "rankTaken": "这个段级已经有别的段位了",
+      "unplayable": "有歌曲现在不可用"
+    },
+    "willFix": "保存后会自动固定",
+    "addHeading": "添加段位",
+    "addHint": "只能添加已固定曲目的段位。",
+    "addHintFormal": "放进正式段位包的段位会整个固定，创建者和曲源管理员不能再改；没固定的会自动固定。",
+    "add": "添加",
+    "addNamed": "添加「{{name}}」",
+    "full": "一个段位包最多 {{max}} 个段位。",
+    "moreFound": "还有 {{n}} 个，输入关键词缩小范围。",
+    "save": "保存",
+    "saved": "段位包已保存。",
+    "unsaved": "有改动还没保存",
+    "delete": "删除段位包",
+    "confirmDelete": "删除段位包「{{name}}」？里面的段位会保留。",
+    "confirmDeleteFormal": "删除正式段位包「{{name}}」？里面的段位会保留，但不在别的正式段位包里的，通过后不再发徽章。已经发出的徽章不收回。",
+    "missing": {
+      "title": "至少写一种语言的名称",
+      "date": "选好发布日期",
+      "courses": "先处理标红的段位"
+    },
+    "confirm": {
+      "title": "保存段位包",
+      "lock": "里面的段位会整个固定，创建者和曲源管理员不能再修改，没固定的会自动固定。",
+      "unlock": "不在别的正式段位包里的段位会解除锁定：曲目和条件仍固定，名称和颜色等恢复由创建者修改。",
+      "give": "保存后，通过里面的段位会发徽章。",
+      "stop": "不在别的已发布正式段位包里的段位，通过后不再发徽章；已经发出的徽章不收回。"
     }
   }
 }

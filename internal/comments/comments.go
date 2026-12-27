@@ -1,8 +1,8 @@
 // Package comments is the threaded comments of the site: replies under replies, an upvote or a
 // 何意味 on each, five orders, editing, deleting and an administrator's removal. Whatever has
 // comments keeps them in tables of its own, named comments and comment_votes in its schema, and
-// describes itself as a Host; each song source is one (comments under songs and 段位 courses),
-// and the site itself another (comments under announcements).
+// describes itself as a Host; each song source is one (comments under songs), and the site itself
+// another (comments under announcements and 段位 courses).
 package comments
 
 import (
@@ -31,7 +31,7 @@ const (
 func init() {
 	operations.Named(Page{}, "CommentPage")
 	operations.Named(Flat{}, "CommentList")
-	operations.Describe(Comment{}, "One node of a comment thread. A comment deleted by its author (`deleted`) or removed by a moderator (`removed`) keeps its place while replies remain, with `authorId`, `author`, `authorAvatarPath` and `body` empty. Exactly one of `chartId`, `danId` and `announcementId` says what it hangs on; the site's comments always carry `announcementId`.")
+	operations.Describe(Comment{}, "One node of a comment thread. A comment deleted by its author (`deleted`) or removed by a moderator (`removed`) keeps its place while replies remain, with `authorId`, `author`, `authorAvatarPath` and `body` empty. Exactly one of `chartId`, `danId` and `announcementId` says what it hangs on; a source's comments always carry `chartId`, the site's one of the other two.")
 	operations.Describe(VoteResult{}, "A comment's tally after the viewer's vote was applied.")
 }
 
@@ -51,8 +51,8 @@ type Comment struct {
 	// What the comment hangs on: one of these, the others empty. A song is named by its chart,
 	// which the website reads for its names in each language.
 	ChartID          string            `json:"chartId,omitempty" doc:"The chart of the song commented on (a source's comments only)."`
-	DanID            string            `json:"danId,omitempty" doc:"The dan course commented on (a source's comments only)."`
-	DanTitle         map[string]string `json:"danTitle,omitempty" doc:"The dan course's title by language; only on a source's comment read by itself or in a player's history."`
+	DanID            string            `json:"danId,omitempty" doc:"The dan course commented on (the site's comments only)."`
+	DanTitle         map[string]string `json:"danTitle,omitempty" doc:"The dan course's title by language; only on a comment read by itself or in a player's history."`
 	AnnouncementID   string            `json:"announcementId,omitempty" doc:"The announcement commented on (the site's comments only)."`
 	ParentID         *string           "json:\"parentId\" nullable:\"true\" doc:\"The comment replied to; `null` for a top-level comment.\""
 	Depth            int               `json:"depth" doc:"0 for a top-level comment, one more for each level of reply (at most 999)."`
@@ -101,8 +101,8 @@ type Loader func(ctx context.Context, id string, db RowScanner, lock string) (Th
 // Writer is the signed-in player who writes, edits, deletes or votes.
 type Writer struct {
 	ID, Nickname, AvatarPath string
-	// Moderator may remove other players' comments.
-	Moderator bool
+	// Moderates says whether they may remove other players' comments on things of a kind.
+	Moderates func(Kind) bool
 }
 
 // Profile is what is shown of a comment's author.
@@ -657,7 +657,7 @@ func (h *Host) Delete(ctx context.Context, in *ID) (*operations.Answer[Deleted],
 	}
 	column := "deleted_at"
 	if c.authorID != u.ID {
-		if !u.Moderator {
+		if !u.Moderates(c.thread) {
 			return nil, web.NewProblem(403, "FORBIDDEN", "只能删除自己的评论")
 		}
 		column = "removed_at"

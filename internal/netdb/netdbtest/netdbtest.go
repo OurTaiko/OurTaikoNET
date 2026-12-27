@@ -46,6 +46,31 @@ func NewShared(t *testing.T) *pgxpool.Pool {
 // An empty source gives a shared pool.
 func NewURL(t *testing.T, source string) (*pgxpool.Pool, string) {
 	t.Helper()
+	return create(t, source, func(ctx context.Context, conn *pgx.Conn, admin, name string) error {
+		template, err := ensureTemplate(ctx, conn, admin)
+		if err == nil {
+			_, err = conn.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE "+template)
+		}
+		return err
+	})
+}
+
+// NewAt is NewURL of a database as it was at an earlier version of the schema, for the tests of
+// a change: they put in what the change finds and then apply it (netdb.Migrate). It is built
+// change by change, which takes a second or two.
+func NewAt(t *testing.T, source string, version int) (*pgxpool.Pool, string) {
+	t.Helper()
+	return create(t, source, func(ctx context.Context, conn *pgx.Conn, admin, name string) error {
+		if _, err := conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+			return err
+		}
+		return build(ctx, withDatabase(admin, name), version)
+	})
+}
+
+// create makes a database with fill and opens it. The database is dropped when the test ends.
+func create(t *testing.T, source string, fill func(ctx context.Context, conn *pgx.Conn, admin, name string) error) (*pgxpool.Pool, string) {
+	t.Helper()
 	admin := os.Getenv("DATABASE_TEST_URL")
 	if admin == "" {
 		t.Skip("set DATABASE_TEST_URL to test against PostgreSQL")
@@ -55,19 +80,12 @@ func NewURL(t *testing.T, source string) (*pgxpool.Pool, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	template, err := ensureTemplate(ctx, conn, admin)
-	if err != nil {
-		conn.Close(ctx)
-		t.Fatal(err)
-	}
 	name := fmt.Sprintf("otn_test_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), serial.Add(1))
-	if _, err = conn.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE "+template); err != nil {
-		conn.Close(ctx)
-		t.Fatal(err)
-	}
 	target := withDatabase(admin, name)
 	var pool *pgxpool.Pool
-	if source == "" {
+	if err = fill(ctx, conn, admin, name); err != nil {
+		err = fmt.Errorf("making %s: %w", name, err)
+	} else if source == "" {
 		pool, err = netdb.OpenShared(ctx, target)
 	} else {
 		pool, err = netdb.Open(ctx, target, source)
@@ -126,20 +144,26 @@ func ensureTemplate(ctx context.Context, conn *pgx.Conn, admin string) (string, 
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		return "", err
 	}
-	build, err := pgx.Connect(ctx, withDatabase(admin, name))
-	if err != nil {
-		return "", err
-	}
-	_, err = build.PgConn().Exec(ctx, db.Baseline).ReadAll()
-	build.Close(ctx)
-	if err != nil {
-		return "", fmt.Errorf("baseline: %w", err)
-	}
-	if _, err = netdb.Migrate(ctx, withDatabase(admin, name)); err != nil {
+	if err := build(ctx, withDatabase(admin, name), db.Version()); err != nil {
 		return "", err
 	}
 	if _, err = conn.Exec(ctx, "ALTER DATABASE "+name+" IS_TEMPLATE true"); err != nil {
 		return "", err
 	}
 	return name, nil
+}
+
+// build makes an empty database ourtaiko_net at a version of the schema.
+func build(ctx context.Context, url string, version int) error {
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return err
+	}
+	_, err = conn.PgConn().Exec(ctx, db.Baseline).ReadAll()
+	conn.Close(ctx)
+	if err != nil {
+		return fmt.Errorf("baseline: %w", err)
+	}
+	_, err = netdb.MigrateTo(ctx, url, version)
+	return err
 }

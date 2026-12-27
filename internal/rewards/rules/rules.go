@@ -108,10 +108,10 @@ type Rule struct {
 	TitleID *string `json:"titleId" nullable:"true"`
 	DonPart *string "json:\"donPart\" nullable:\"true\" doc:\"The Don part's kind: `cos`, `head`, `body`, `puchi`, `paint` or `background`.\""
 	DonItem *int    `json:"donItem" nullable:"true" doc:"The Don part's number."`
-	Kind    string  "json:\"kind\" enum:\"chart_clear,category_clear,dan_clear,site_login,game_login,charts_uploaded,battle_boss\" doc:\"`chart_clear`: clear `chartId` of `source` on one of `courses` with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` of `source` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.\""
+	Kind    string  "json:\"kind\" enum:\"chart_clear,category_clear,dan_clear,site_login,game_login,charts_uploaded,battle_boss\" doc:\"`chart_clear`: clear `chartId` of `source` on one of `courses` with `clear` or better. `category_clear`: clear `count` charts (every one when null) of `category` in `source` likewise. `dan_clear`: pass the fixed 段位 course `danId` with verdict `clear` or better. `site_login` / `game_login`: be seen signed in on the website / in the game. `charts_uploaded`: have `count` published charts on the fanmade source. `battle_boss`: have beaten the boss of `stage` in the 演奏バトル series `series`.\""
 	Source  *string "json:\"source\" nullable:\"true\" doc:\"The source's ID (`fanmade`, `official`).\""
 	ChartID *string `json:"chartId" nullable:"true"`
-	// DanID is a DanClear rule's 段位 course in Source.
+	// DanID is a DanClear rule's 段位 course.
 	DanID        *string `json:"danId" nullable:"true"`
 	CategoryFlag *int    `json:"-"`
 	// Courses are the courses that count for a chart or category rule, each once and from the
@@ -236,7 +236,7 @@ func (r Rule) conditionsValid() bool {
 		return source && r.ChartID == nil && flag && course && clear && (r.Count == nil || count)
 	case DanClear:
 		verdict := r.Clear != nil && *r.Clear >= 1 && *r.Clear <= DanClearMax
-		return source && r.DanID != nil && *r.DanID != "" && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && verdict && r.Count == nil
+		return !source && r.DanID != nil && *r.DanID != "" && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && verdict && r.Count == nil
 	case ChartsUploaded:
 		return !source && r.ChartID == nil && r.CategoryFlag == nil && anyCourse && r.Clear == nil && count
 	case SiteLogin, GameLogin:
@@ -306,17 +306,16 @@ func (r Rule) met() (string, []any, error) {
 	case BattleBoss:
 		return `SELECT p.user_id FROM net.battle_progress p WHERE p.series=$2 AND ($1='' OR p.user_id=$1)
  AND CASE WHEN $3::int<63 THEN ((p.state->>'beaten')::bigint>>$3::int)&1=1 ELSE false END`, append(args, *r.Series, *r.Stage), nil
+	case DanClear:
+		return `SELECT DISTINCT a.user_id FROM net.dan_attempts a JOIN net.dan_courses d ON d.id=a.course_id
+ WHERE d.id=$3 AND d.status='published' AND d.fixed_at IS NOT NULL AND a.submitted_at>=d.fixed_at AND a.verdict>=$2 AND ($1='' OR a.user_id=$1)`,
+			append(args, *r.Clear, *r.DanID), nil
 	case ChartsUploaded:
 		// A chart counts for each of its owners (its collaborators too), but the built-in account.
 		return `SELECT o.user_id FROM ` + UploadSource + `.charts c CROSS JOIN LATERAL unnest(c.owner_ids) AS o(user_id)
  WHERE c.status='published' AND c.tja_file IS NOT NULL AND o.user_id<>'` + account.SystemUserID + `' AND ($1='' OR o.user_id=$1) GROUP BY o.user_id HAVING count(DISTINCT c.id)>=$2`, append(args, *r.Count), nil
 	}
 	s, _ := schema(*r.Source)
-	if r.Kind == DanClear {
-		return `SELECT DISTINCT a.user_id FROM ` + s + `.dan_attempts a JOIN ` + s + `.dan_courses d ON d.id=a.course_id
- WHERE d.id=$3 AND d.status='published' AND d.fixed_at IS NOT NULL AND a.submitted_at>=d.fixed_at AND a.verdict>=$2 AND ($1='' OR a.user_id=$1)`,
-			append(args, *r.Clear, *r.DanID), nil
-	}
 	plays := ` FROM ` + s + `.scores sc JOIN ` + s + `.chart_difficulties d ON d.id=sc.difficulty_id JOIN ` + s + `.charts c ON c.id=d.chart_id
  WHERE c.status='published' AND c.tja_file IS NOT NULL AND sc.is_latest AND ($1='' OR sc.user_id=$1) AND sc.clear_status>=$2 AND ` + courseCounts("d.course", 3)
 	if r.Kind == ChartClear {
@@ -366,8 +365,7 @@ func (r Rule) courseTitle(first int) (string, []any) {
 	if r.Kind != DanClear {
 		return `''`, nil
 	}
-	s, _ := schema(*r.Source)
-	return fmt.Sprintf(`COALESCE((SELECT COALESCE(d.title->>'ja',d.title->>'zh',d.title->>'en',d.title->>'ko',d.title->>'zh_tw') FROM %s.dan_courses d WHERE d.id=$%d::text),'')`, s, first), []any{*r.DanID}
+	return fmt.Sprintf(`COALESCE((SELECT COALESCE(d.title->>'ja',d.title->>'zh',d.title->>'en',d.title->>'ko',d.title->>'zh_tw') FROM net.dan_courses d WHERE d.id=$%d::text),'')`, first), []any{*r.DanID}
 }
 
 // earned is SQL to add to what the award of r says it granted, with its arguments from $first:
@@ -494,11 +492,11 @@ func Played(ctx context.Context, db DB, source, user, chart string) ([]string, e
 
 // DanAttempted judges the rules of a 段位 course a player just made an attempt at. Call it once
 // the attempt is saved, in its transaction or after. It returns the items the player got.
-func DanAttempted(ctx context.Context, db DB, source, user, course string) ([]string, error) {
-	if _, ok := schema(source); !ok || user == "" {
-		return nil, errors.New("rules: unknown source or no player")
+func DanAttempted(ctx context.Context, db DB, user, course string) ([]string, error) {
+	if user == "" {
+		return nil, errors.New("rules: no player")
 	}
-	rules, err := read(ctx, db, `r.kind='`+DanClear+`' AND r.source=$2 AND r.dan_id=$3`+unused, user, source, course)
+	rules, err := read(ctx, db, `r.kind='`+DanClear+`' AND r.dan_id=$2`+unused, user, course)
 	if err != nil || len(rules) == 0 {
 		return nil, err
 	}

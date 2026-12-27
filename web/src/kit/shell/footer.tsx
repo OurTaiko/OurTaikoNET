@@ -77,7 +77,7 @@ export function FrameFooter({ source }: { source: SourceId }) {
     { href: '/', label: t('shell.home') },
     { href: `/${source}/`, label: t('shell.browse') },
     { href: `/${source}/playlists`, label: t('shell.playlists') },
-    { href: `/${source}/dans`, label: t('shell.dans') },
+    { href: '/dans', label: t('shell.dans') },
     { href: '/titles', label: t('shell.titles') },
   ]
   return (

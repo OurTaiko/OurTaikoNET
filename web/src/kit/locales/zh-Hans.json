@@ -87,6 +87,9 @@
     "clearingATranslatedTitleRestoresTheFileSValueSubtitleCanBe": "清空译名会恢复文件中的原值；副标题可清空",
     "saving": "正在保存…",
     "unsavedChanges": "有尚未保存的修改",
+    "leaveUnsavedTitle": "离开这个页面？",
+    "leaveUnsaved": "有尚未保存的修改，离开后会丢失。",
+    "leavePage": "离开",
     "makeChangesToSave": "修改后即可保存",
     "cancel": "取消",
     "confirmTitle": "请确认",
@@ -492,14 +495,22 @@
     "OWN_PLAYLIST": "不能收藏自己的歌单。",
     "FAVORITE_LIMIT": "最多收藏 200 个歌单。",
     "DAN_TITLE_NOT_FOUND": "称号目录里没有这个公开称号。",
-    "DAN_LIMIT_REACHED": "每人最多发布 10 个非官方段位。",
+    "DAN_LIMIT_REACHED": "每人最多有 20 个不在正式段位包里的段位。",
     "DAN_CODE_TAKEN": "这个段位码已被使用。",
     "DAN_CODE_INVALID": "段位码需为 6 位大写字母或数字。",
     "EVENT_NOT_FOUND": "活动不存在。",
     "EVENT_EXISTS": "已经有这个 ID 的活动。",
     "EVENT_HAS_ENTRIES": "已经有谱面参与的活动不能删除。",
     "STATUS_INVALID": "谱面状态无效",
-    "CHART_STATUS_INVALID": "草稿只能发布"
+    "CHART_STATUS_INVALID": "草稿只能发布",
+    "DAN_LOCKED": "这个段位在正式段位包里，已整个固定，只有站点管理员能改。",
+    "DAN_SOURCES_MIXED": "一个段位的歌目前必须来自同一个曲源。",
+    "DAN_PACK_NOT_FOUND": "找不到这个段位包。",
+    "DAN_PACK_INVALID": "段位包的内容不对：至少写一种语言的名称，选好发布日期，段位不能重复，最多 30 个。",
+    "DAN_PACK_RANK_TAKEN": "正式段位包里每个段级只能有一个段位。",
+    "DAN_PACK_NOT_FIXED": "段位要先固定曲目才能放进段位包。",
+    "DAN_PACK_NOT_PLAYABLE": "有段位的歌曲现在不可用，不能放进正式段位包。",
+    "DAN_PACK_RANK_REQUIRED": "正式段位包里的每个段位都要有对应的段级。"
   },
   "interactions": {
     "upvote": "赞",
@@ -603,7 +614,8 @@
       "unknown": "你有一条新通知",
       "playlist_removed": "你的歌单“{{name}}”已被管理员删除",
       "dan_change_approved": "{{actor}} 通过了你的段位《{{chart}}》的修改申请",
-      "dan_change_returned": "{{actor}} 退回了你的段位《{{chart}}》的修改申请：{{reply}}"
+      "dan_change_returned": "{{actor}} 退回了你的段位《{{chart}}》的修改申请：{{reply}}",
+      "dan_chart_changed": "正式段位包里的段位「{{dan}}」第 {{n}} 首《{{song}}》谱面有变动"
     },
     "file": {
       "cover": "封面",
@@ -617,7 +629,8 @@
       "dan_comment": "有人评论我的段位",
       "dan_upvotes": "段位获赞里程碑",
       "comment_upvotes": "评论获赞里程碑",
-      "comment_removed": "我的评论被管理员移除"
+      "comment_removed": "我的评论被管理员移除",
+      "dan_chart_changed": "我管理的正式段位包里谱面变动"
     },
     "more": "显示更早的通知"
   },
@@ -772,7 +785,6 @@
     "openFailed": "编辑器无法打开这张谱面：{{message}}"
   },
   "dans": {
-    "nav": "段位道场",
     "heading": "段位道场",
     "create": "制作段位",
     "createHeading": "制作段位",
@@ -786,8 +798,8 @@
     "show": "显示哪些段位",
     "filters": {
       "all": "全部",
-      "official": "官方",
-      "community": "社区"
+      "formal": "正式",
+      "other": "其他"
     },
     "sort": "排序",
     "sorts": {
@@ -802,8 +814,6 @@
     "codeCopied": "已复制段位码 {{code}}",
     "unknownOwner": "未知用户",
     "by": "由 {{owner}} 制作",
-    "official": "官方",
-    "community": "社区",
     "unavailable": "暂不可玩",
     "unavailableExplained": "有歌曲在设置段位后更换了谱面内容或已下架，游戏里暂时不能挑战。请重新保存段位以使用当前谱面。",
     "changed": "谱面已变更",
@@ -817,7 +827,6 @@
     "removeSong": "移除歌曲",
     "pickSong": "选择歌曲",
     "noPlayableCourse": "这首歌没有可用于段位的谱面块。",
-    "course": "难度",
     "side": "谱面块",
     "sides": {
       "single": "单人",
@@ -845,7 +854,7 @@
     "wholeExams": "全程合格条件",
     "redPass": "赤合格",
     "goldPass": "金合格",
-    "codeUse": "在游戏「段位道場」的外传入口输入这个码即可挑战。",
+    "codeUse": "在游戏的「段位道場」里输入这个码即可挑战。",
     "examTypes": {
       "gauge": "魂槽 %",
       "good": "良",
@@ -862,7 +871,6 @@
     },
     "rewards": "奖励",
     "rewardDan": "段位徽章：{{dan}}",
-    "rewardDanNeedsOfficial": "（标记为官方后生效）",
     "noRewards": "没有奖励。",
     "rewardDanLabel": "段位徽章",
     "noDan": "无",
@@ -872,13 +880,14 @@
     "languages": {
       "ja": "日本語",
       "en": "English",
-      "zh": "中文",
-      "ko": "한국어"
+      "zh": "简体中文",
+      "ko": "한국어",
+      "zh_tw": "繁體中文"
     },
     "color": "颜色",
     "code": "段位码",
     "codePlaceholder": "留空自动生成",
-    "codeHint": "6 位大写字母或数字，留空则自动生成。玩家在游戏「段位道場」的外传入口输入这个码即可挑战。",
+    "codeHint": "6 位大写字母或数字，留空则自动生成。玩家在游戏的「段位道場」里输入这个码即可挑战。",
     "codeChange": "6 位大写字母或数字，留空则保持不变。改了之后旧码不再能找到这个段位，玩家要用新码挑战；旧码也可能被别的段位使用。",
     "colorNamed": "{{name}}（{{number}}）",
     "colors": {
@@ -891,22 +900,21 @@
     },
     "edit": "修改",
     "delete": "删除",
-    "confirmDelete": "删除这个段位？挑战记录会保留。",
-    "markOfficial": "标记为官方",
-    "unmarkOfficial": "取消官方",
+    "confirmDelete": "删除这个段位？它会从所有段位包里移出，挑战记录会保留。",
     "save": "保存",
     "cancel": "取消",
     "signInToEdit": "请先登录。",
     "fixed": "曲目已固定",
-    "fixedExplained": "修改曲目和合格条件需要提交申请，由曲库管理员审核",
+    "fixedExplained": "修改曲目和合格条件需要提交申请，由曲源管理员审核",
     "fix": "固定曲目",
-    "confirmFix": "固定后，修改曲目和合格条件需要提交申请，由曲库管理员审核通过后生效；名称、颜色和隐藏曲名仍可直接修改。只有固定了曲目的段位，称号管理员才能为它设置称号等奖励。确定固定？",
+    "confirmFix": "固定后，修改曲目和合格条件需要提交申请，由曲源管理员审核通过后生效；名称、颜色和隐藏曲名仍可直接修改。只有固定了曲目的段位才能放进段位包，称号管理员也才能为它设置称号等奖励。确定固定？",
     "unfix": "取消固定",
-    "confirmUnfix": "取消固定后，创建者可以直接修改曲目，指向这个段位的发放条件在重新固定前不会再发放奖励，等待审核的申请会被撤回。确定取消？",
-    "fixedNotice": "这个段位已固定曲目。修改曲目或合格条件会作为申请提交，由曲库管理员审核通过后生效；名称、颜色、隐藏曲名和段位徽章直接保存。",
+    "confirmUnfix": "取消固定后，创建者可以直接修改曲目；这个段位会从所有段位包里移出，指向它的发放条件在重新固定前不会再发放奖励，等待审核的申请会被撤回。确定取消？",
+    "fixedNotice": "这个段位已固定曲目。修改曲目或合格条件会作为申请提交，由曲源管理员审核通过后生效；名称、颜色、隐藏曲名和段位徽章直接保存。",
     "changeReason": "修改理由",
     "changeReasonHint": "说明为什么要修改曲目或合格条件（1–500 字），管理员审核时会看到",
     "changeReasonRequired": "修改已固定段位的曲目或合格条件需要填写理由。",
+    "savedNotAsked": "名称、颜色、段位码和段位徽章已经保存，但修改申请没有提交：{{error}}",
     "saveAndRequest": "保存并提交修改申请",
     "changes": "修改申请",
     "noChanges": "还没有修改申请。",
@@ -928,6 +936,37 @@
       "4": "金合格以上",
       "5": "金合格・全连以上",
       "6": "金合格・全良"
+    },
+    "allHeading": "全部段位",
+    "formal": "正式",
+    "formalExplained": "在已发布的正式段位包里，通过会发对应的段位徽章",
+    "locked": "已收录在正式段位包",
+    "lockedExplained": "名称、颜色、段位码、曲目和条件都已固定，创建者和曲源管理员不能再修改或删除。",
+    "lockedForAdmin": "只有你（站点管理员）能修改或删除，改动直接生效，不走申请。",
+    "notYours": "你不能修改这个段位",
+    "backToCourse": "回到这个段位",
+    "oneSource": "游戏目前还不能在一个段位里混用两个曲源的歌，所以只能选{{source}}曲源的歌。要换曲源，请先移除已添加的歌。",
+    "rewardDanNeedsFormal": "（收录在已发布的正式段位包后才发）",
+    "rewardDanHint": "段位徽章只在段位收录在已发布的正式段位包时发放。",
+    "packs": {
+      "heading": "段位包",
+      "of": "收录于",
+      "manage": "管理段位包",
+      "none": "还没有发布的段位包。",
+      "givesBadges": "通过发徽章",
+      "badgesExplained": "通过里面的段位，会得到对应段级的徽章，显示在名牌上。",
+      "releasedOn": "发布日期",
+      "unpublished": "未发布",
+      "notFound": "找不到这个段位包",
+      "lockedDraft": "段位已锁定，发布后才开始发徽章。"
+    },
+    "lockedUnpublished": "已收录在尚未发布的正式段位包",
+    "unavailableLocked": "有歌曲已下架，或它的谱面被移除了，游戏里暂时不能挑战；恢复后会自动可以挑战。",
+    "chartChanges": {
+      "heading": "谱面有变动",
+      "explained": "正式段位包里的段位直接使用最新的谱面。请确认合格条件仍然合适。",
+      "seen": "标记已看过",
+      "seenNamed": "把「{{name}}」的谱面变动标记为已看过"
     }
   },
   "ourtaikoProfile": {
@@ -1202,7 +1241,8 @@
     "goTo": "直接前往",
     "danCode": "段位码 {{code}}",
     "tryInstead": "试试搜索",
-    "models": "人物模型"
+    "models": "人物模型",
+    "danPacks": "段位包管理"
   },
   "presence": {
     "inGame": "游戏中",
@@ -1273,10 +1313,11 @@
     "players": "OurTaikoNET 的玩家列表，查看每位玩家的成绩、作品与称号。",
     "titles": "OurTaikoNET 的称号目录：可以获得的称号与获得方式。",
     "playlists": "玩家整理的太鼓谱面歌单，以及系统歌单。",
-    "dans": "官方与社区制作的段位道场，可以在游戏中挑战。",
+    "dans": "段位包与玩家制作的段位道场，可以在游戏中挑战。",
     "register": "注册",
     "editor": "在浏览器里使用谱面编辑器 OurTaikoEdit：项目保存在这个浏览器里。",
-    "announcements": "OurTaikoNET 的站点公告：维护通知、活动与更新。"
+    "announcements": "OurTaikoNET 的站点公告：维护通知、活动与更新。",
+    "danPack": "段位包「{{title}}」，共 {{count}} 个段位，可以在游戏中挑战。"
   },
   "plays": {
     "crown": {

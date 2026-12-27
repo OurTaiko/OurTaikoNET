@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"ourtaiko.dev/net/internal/notices"
 )
 
 const (
@@ -319,7 +321,7 @@ func TestPlaylistLifecycle(t *testing.T) {
 	if code := c.do("admin", "DELETE", path, `{}`, nil); code != 200 {
 		t.Fatal("admin delete", code)
 	}
-	var notices NotificationPage
+	var notices notices.NotificationPage
 	if code := c.do("owner", "GET", "/api/me/notifications", "", &notices); code != 200 || len(notices.Items) == 0 ||
 		notices.Items[0].Kind != "playlist_removed" || notices.Items[0].Data["name"] != "Mine" || notices.Items[0].Actor != nil {
 		t.Fatalf("removal notice %d %+v", code, notices)

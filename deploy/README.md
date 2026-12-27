@@ -54,8 +54,10 @@ by commit. It does not touch the database. A release that changes the schema app
 change as it starts (`db/README.md`, "Changing the schema"), and an image from before that
 change refuses the newer database: to go back past one, delete its row from
 `net.schema_migrations` first (the older program does not mind the columns it does not
-know). The website: one of the five builds the server keeps, by commit; builds published
-before the website moved into this repository are named by OurTaikoNetWeb's commits.
+know). `0061_unified_dans` is the exception: it drops tables the older program reads, so going
+back past it needs the backup from before it. The website: one of the five builds the server
+keeps, by commit; builds published before the website moved into this repository are named by
+OurTaikoNetWeb's commits.
 
 Publishing happens only while the repository variable `DEPLOY_ENABLED` is `true` (Settings >
 Variables); otherwise a push runs the tests and stops. It is `true` since 2026-11-14: **a push
@@ -512,6 +514,14 @@ the workflow is run by hand with `world`. `publish.sh` first runs `ourtaiko-worl
 "Closing it"; then the streams end with `DRAINING` and the games come back by themselves. Who was
 in the hall comes back to it anew: places in queues are gone, and so are removals by the
 administrator that had not run out. `rollback.yml` leaves the container as it is.
+
+## 段位 courses of both sources
+
+`DAN_MIXED_SOURCES=true` in `api.env` lets a 段位 course take songs of both sources (`README.md`,
+"段位 courses and packs"). It is off: a game from before the 段位 packs asks one source at a time
+and would never see such a course. Turn it on, and make the container again, once the game that
+knows the packs is what players have. Turned off later, the courses that mix already stay as they
+are and no new one can be made.
 
 ## Players' models
 

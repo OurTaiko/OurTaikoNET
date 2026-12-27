@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"ourtaiko.dev/net/internal/files"
+	"ourtaiko.dev/net/internal/notices"
 	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -358,7 +359,7 @@ type EventEntryChart struct {
 type EventEntry struct {
 	Chart EventEntryChart `json:"chart"`
 	// Player is who entered it, nil when the account is gone.
-	Player *NotificationActor `json:"player" null:"true" doc:"Who entered it; null when the account is gone."`
+	Player *notices.NotificationActor `json:"player" null:"true" doc:"Who entered it; null when the account is gone."`
 	// Accounts is the platform accounts the event asked for, as the player had them bound when
 	// they entered: the platform's ID of each by platform ("bilibili": the UID).
 	Accounts  map[string]string "json:\"accounts\" doc:\"The platform accounts the event asked for, as the player had them bound when they entered: the platform's own ID of each, by platform (`bilibili`: the UID).\""
@@ -413,7 +414,7 @@ func (s *Server) eventEntries(ctx context.Context, in *EventRef) (*operations.An
 	for i, player := range by {
 		if player != "" {
 			p := profiles[player]
-			items[i].Player = &NotificationActor{ID: player, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
+			items[i].Player = &notices.NotificationActor{ID: player, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)}
 		}
 	}
 	// The platform accounts are the players' own: for the holders, and kept nowhere on the way.

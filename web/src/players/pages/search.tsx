@@ -23,6 +23,7 @@ import { danAddress, titleAddress, type CatalogTitle } from '@sitekit/search/cat
 import { relaxedQueries } from '@sitekit/search/text'
 import { searchSources, useSiteSearch } from '@sitekit/search/use-site-search'
 import type { SourceId } from '@sitekit/source'
+import { danHex } from '@sitekit/dan-colors'
 import { danNames } from '@sitekit/dan-names'
 import { danTitle } from '@sitekit/dan-title'
 import { EventPhase, eventPage } from '@sitekit/events'
@@ -125,30 +126,27 @@ function RowMark({ children, color }: { children: ReactNode; color?: string }) {
   )
 }
 
-function DanRow({ source, dan }: { source: SourceId; dan: Dan }) {
+function DanRow({ dan }: { dan: Dan }) {
   const { t, i18n } = useTranslation()
   const rank = dan.rewards.dan === undefined ? undefined : danNames[dan.rewards.dan]
   return (
-    <a href={danAddress(source, dan.id)} data-accent={source} className={rowClass}>
-      <RowMark color={`#${dan.color.toString(16).padStart(6, '0')}`}>
+    <a href={danAddress(dan.id)} className={rowClass}>
+      <RowMark color={danHex(dan.color)}>
         <MedalIcon className="size-7" weight="fill" />
       </RowMark>
       <span className="min-w-0">
         <span className="block font-bold text-sm truncate">
           {danTitle(dan.title, i18n.resolvedLanguage)}
         </span>
-        <span className="flex items-center gap-2 mt-1 text-muted-foreground text-xs">
-          <SourceTag source={source} />
-          <span className="truncate">
-            {[
-              rank,
-              t('search.danSongs', { count: dan.songs.length }),
-              t('search.danCode', { code: dan.code }),
-              dan.owner,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
+        <span className="block mt-1 text-muted-foreground text-xs truncate">
+          {[
+            rank,
+            t('search.danSongs', { count: dan.songs.length }),
+            t('search.danCode', { code: dan.code }),
+            dan.owner,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </span>
     </a>
@@ -209,12 +207,10 @@ function Related({ query }: { query: string }) {
   const rows = [
     ...found.direct
       .filter((hit) => hit.kind === 'dan')
-      .map(({ source, dan }) => (
-        <DanRow key={`direct/${source}/${dan.id}`} source={source} dan={dan} />
-      )),
+      .map(({ dan }) => <DanRow key={`direct/${dan.id}`} dan={dan} />),
     ...found.dans
-      .filter(({ dan }) => !found.direct.some((hit) => hit.kind === 'dan' && hit.dan.id === dan.id))
-      .map(({ source, dan }) => <DanRow key={`${source}/${dan.id}`} source={source} dan={dan} />),
+      .filter((dan) => !found.direct.some((hit) => hit.kind === 'dan' && hit.dan.id === dan.id))
+      .map((dan) => <DanRow key={dan.id} dan={dan} />),
     ...found.titles.map((title) => <TitleRow key={title.id} title={title} />),
     ...found.events.map(({ source, event }) => (
       <EventRow key={`${source}/${event.id}`} source={source} event={event} />
@@ -286,10 +282,8 @@ export function SearchPage() {
     retry: false,
   })
   // The course a code names is shown once, among the hits, not again under the courses.
-  const directDans = new Set(
-    site.direct.flatMap((hit) => (hit.kind === 'dan' ? [`${hit.source}/${hit.dan.id}`] : [])),
-  )
-  const dans = site.dans.filter(({ source, dan }) => !directDans.has(`${source}/${dan.id}`))
+  const directDans = new Set(site.direct.flatMap((hit) => (hit.kind === 'dan' ? [hit.dan.id] : [])))
+  const dans = site.dans.filter((dan) => !directDans.has(dan.id))
   const found: Record<Tab, number | undefined> = {
     official: charts[0]?.total,
     fanmade: charts[1]?.total,
@@ -444,13 +438,7 @@ export function SearchPage() {
                 {directDans.size > 0 && (
                   <div className={rowsClass}>
                     {site.direct.map((hit) =>
-                      hit.kind === 'dan' ? (
-                        <DanRow
-                          key={`${hit.source}/${hit.dan.id}`}
-                          source={hit.source}
-                          dan={hit.dan}
-                        />
-                      ) : null,
+                      hit.kind === 'dan' ? <DanRow key={hit.dan.id} dan={hit.dan} /> : null,
                     )}
                   </div>
                 )}
@@ -506,8 +494,8 @@ export function SearchPage() {
           {shows('dans') && dans.length > 0 && (
             <Section title={labels.dans} count={site.dans.length}>
               <div className={rowsClass} data-testid="search-dans">
-                {some(dans).map(({ source, dan }) => (
-                  <DanRow key={`${source}/${dan.id}`} source={source} dan={dan} />
+                {some(dans).map((dan) => (
+                  <DanRow key={dan.id} dan={dan} />
                 ))}
               </div>
             </Section>

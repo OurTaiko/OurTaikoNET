@@ -87,6 +87,9 @@
     "clearingATranslatedTitleRestoresTheFileSValueSubtitleCanBe": "번역 곡명을 비우면 파일의 원래 값으로 복원됩니다. 부제는 비울 수 있습니다",
     "saving": "저장 중…",
     "unsavedChanges": "저장하지 않은 변경 사항이 있습니다",
+    "leaveUnsavedTitle": "이 페이지를 떠날까요?",
+    "leaveUnsaved": "저장하지 않은 변경 사항이 사라집니다.",
+    "leavePage": "떠나기",
     "makeChangesToSave": "수정 후 저장할 수 있습니다",
     "cancel": "취소",
     "confirmTitle": "확인해 주세요",
@@ -492,14 +495,22 @@
     "OWN_PLAYLIST": "자신의 플레이리스트는 즐겨찾기에 추가할 수 없습니다.",
     "FAVORITE_LIMIT": "플레이리스트는 최대 200개까지 즐겨찾기에 추가할 수 있습니다.",
     "DAN_TITLE_NOT_FOUND": "칭호 목록에 이 공개 칭호가 없습니다.",
-    "DAN_LIMIT_REACHED": "공식이 아닌 단위는 한 사람당 10개까지입니다.",
+    "DAN_LIMIT_REACHED": "정식 팩에 들지 않은 단위는 한 사람당 20개까지입니다.",
     "DAN_CODE_TAKEN": "이 단위 코드는 이미 사용 중입니다.",
     "DAN_CODE_INVALID": "단위 코드는 영문 대문자와 숫자 6자리입니다.",
     "EVENT_NOT_FOUND": "없는 이벤트입니다.",
     "EVENT_EXISTS": "이 ID의 이벤트가 이미 있습니다.",
     "EVENT_HAS_ENTRIES": "채보가 참가한 이벤트는 삭제할 수 없습니다.",
     "STATUS_INVALID": "채보 상태가 올바르지 않습니다",
-    "CHART_STATUS_INVALID": "초안은 공개만 할 수 있습니다"
+    "CHART_STATUS_INVALID": "초안은 공개만 할 수 있습니다",
+    "DAN_LOCKED": "이 단위는 정식 팩에 들어 있어 전체가 고정되었습니다. 사이트 관리자만 바꿀 수 있습니다.",
+    "DAN_SOURCES_MIXED": "지금은 한 단위의 곡이 모두 같은 소스에서 나와야 합니다.",
+    "DAN_PACK_NOT_FOUND": "단위 팩을 찾을 수 없습니다.",
+    "DAN_PACK_INVALID": "팩 내용이 올바르지 않습니다. 이름을 한 언어 이상으로 쓰고, 공개일을 고르고, 단위는 중복 없이 30개까지 넣어 주세요.",
+    "DAN_PACK_RANK_TAKEN": "정식 팩에는 단급마다 단위를 하나만 넣을 수 있습니다.",
+    "DAN_PACK_NOT_FIXED": "단위는 먼저 곡을 고정해야 팩에 넣을 수 있습니다.",
+    "DAN_PACK_NOT_PLAYABLE": "지금 플레이할 수 없는 곡이 있는 단위는 정식 팩에 넣을 수 없습니다.",
+    "DAN_PACK_RANK_REQUIRED": "정식 팩의 모든 단위에는 단급이 있어야 합니다."
   },
   "interactions": {
     "upvote": "추천",
@@ -603,7 +614,8 @@
       "unknown": "새 알림이 있습니다",
       "playlist_removed": "회원님의 플레이리스트 \"{{name}}\"이(가) 관리자에 의해 삭제되었습니다",
       "dan_change_approved": "{{actor}} 님이 회원님의 단위 \"{{chart}}\" 변경 신청을 승인했습니다",
-      "dan_change_returned": "{{actor}} 님이 회원님의 단위 \"{{chart}}\" 변경 신청을 반려했습니다: {{reply}}"
+      "dan_change_returned": "{{actor}} 님이 회원님의 단위 \"{{chart}}\" 변경 신청을 반려했습니다: {{reply}}",
+      "dan_chart_changed": "정식 팩의 단위 “{{dan}}” {{n}}번째 곡 “{{song}}”의 보면이 바뀌었습니다"
     },
     "file": {
       "cover": "커버",
@@ -617,7 +629,8 @@
       "dan_comment": "누군가 내 단위에 댓글을 남김",
       "dan_upvotes": "단위 추천 마일스톤",
       "comment_upvotes": "내 댓글 추천 달성",
-      "comment_removed": "관리자가 내 댓글을 숨김"
+      "comment_removed": "관리자가 내 댓글을 숨김",
+      "dan_chart_changed": "내가 관리하는 정식 팩의 보면 변경"
     },
     "more": "이전 알림 보기"
   },
@@ -772,7 +785,6 @@
     "openFailed": "에디터에서 이 채보를 열 수 없습니다: {{message}}"
   },
   "dans": {
-    "nav": "단위 도장",
     "heading": "단위 도장",
     "create": "단위 만들기",
     "createHeading": "단위 만들기",
@@ -786,8 +798,8 @@
     "show": "표시할 단위",
     "filters": {
       "all": "전체",
-      "official": "공식",
-      "community": "커뮤니티"
+      "formal": "정식",
+      "other": "기타"
     },
     "sort": "정렬",
     "sorts": {
@@ -802,8 +814,6 @@
     "codeCopied": "단위 코드 {{code}} 복사됨",
     "unknownOwner": "알 수 없는 사용자",
     "by": "만든 사람: {{owner}}",
-    "official": "공식",
-    "community": "커뮤니티",
     "unavailable": "플레이 불가",
     "unavailableExplained": "단위를 만든 뒤 보면 내용이 바뀌었거나 내려간 곡이 있어 지금은 게임에서 도전할 수 없습니다. 단위를 다시 저장하면 현재 보면을 사용합니다.",
     "changed": "보면 변경됨",
@@ -817,7 +827,6 @@
     "removeSong": "곡 빼기",
     "pickSong": "곡 선택",
     "noPlayableCourse": "이 곡에는 단위에 쓸 수 있는 보면이 없습니다.",
-    "course": "난이도",
     "side": "보면",
     "sides": {
       "single": "싱글",
@@ -845,7 +854,7 @@
     "wholeExams": "전체 합격 조건",
     "redPass": "적합격",
     "goldPass": "금합격",
-    "codeUse": "게임 단위도장의 「외전」에서 이 코드를 입력하면 도전할 수 있습니다.",
+    "codeUse": "게임의 단위도장에서 이 코드를 입력하면 도전할 수 있습니다.",
     "examTypes": {
       "gauge": "혼 게이지 %",
       "good": "양",
@@ -862,7 +871,6 @@
     },
     "rewards": "보상",
     "rewardDan": "단위 배지: {{dan}}",
-    "rewardDanNeedsOfficial": "(공식으로 표시하면 적용)",
     "noRewards": "보상이 없습니다.",
     "rewardDanLabel": "단위 배지",
     "noDan": "없음",
@@ -872,13 +880,14 @@
     "languages": {
       "ja": "日本語",
       "en": "English",
-      "zh": "中文",
-      "ko": "한국어"
+      "zh": "简体中文",
+      "ko": "한국어",
+      "zh_tw": "繁體中文"
     },
     "color": "색",
     "code": "단위 코드",
     "codePlaceholder": "비워 두면 자동 생성",
-    "codeHint": "영문 대문자와 숫자 6자리. 비워 두면 자동으로 생성됩니다. 게임 단위도장의 「외전」에서 이 코드를 입력하면 도전할 수 있습니다.",
+    "codeHint": "영문 대문자와 숫자 6자리. 비워 두면 자동으로 생성됩니다. 게임의 단위도장에서 이 코드를 입력하면 도전할 수 있습니다.",
     "codeChange": "영문 대문자와 숫자 6자리. 비워 두면 바뀌지 않습니다. 바꾸면 이전 코드로는 이 단위를 찾을 수 없어 새 코드로 도전해야 하며, 이전 코드는 다른 단위가 쓸 수 있습니다.",
     "colorNamed": "{{name}} ({{number}})",
     "colors": {
@@ -891,22 +900,21 @@
     },
     "edit": "수정",
     "delete": "삭제",
-    "confirmDelete": "이 단위를 삭제할까요? 도전 기록은 남습니다.",
-    "markOfficial": "공식으로 표시",
-    "unmarkOfficial": "공식 해제",
+    "confirmDelete": "이 단위를 삭제할까요? 들어 있는 모든 단위 팩에서 빠집니다. 도전 기록은 남습니다.",
     "save": "저장",
     "cancel": "취소",
     "signInToEdit": "먼저 로그인해 주세요.",
     "fixed": "곡 고정됨",
-    "fixedExplained": "곡과 합격 조건을 바꾸려면 신청하고 곡 관리자의 심사를 받아야 합니다",
+    "fixedExplained": "곡과 합격 조건을 바꾸려면 신청하고 소스 관리자의 심사를 받아야 합니다",
     "fix": "곡 고정",
-    "confirmFix": "고정하면 곡과 합격 조건을 바꿀 때 신청하여 곡 관리자의 승인을 받아야 합니다. 이름, 색상, 곡명 숨기기는 계속 바로 바꿀 수 있습니다. 곡을 고정한 단위에만 칭호 관리자가 칭호 등의 보상을 설정할 수 있습니다. 고정할까요?",
+    "confirmFix": "고정하면 곡과 합격 조건을 바꿀 때 신청하여 소스 관리자의 승인을 받아야 합니다. 이름, 색상, 곡명 숨기기는 계속 바로 바꿀 수 있습니다. 곡을 고정한 단위만 팩에 넣을 수 있고 칭호 관리자가 칭호 등의 보상을 설정할 수 있습니다. 고정할까요?",
     "unfix": "고정 해제",
-    "confirmUnfix": "해제하면 제작자가 곡을 바로 바꿀 수 있고, 이 단위를 가리키는 지급 조건은 다시 고정될 때까지 보상을 주지 않으며, 심사 대기 중인 신청은 철회됩니다. 해제할까요?",
-    "fixedNotice": "이 단위는 곡이 고정되어 있습니다. 곡이나 합격 조건의 변경은 신청으로 제출되며 곡 관리자가 승인하면 반영됩니다. 이름, 색상, 곡명 숨기기, 단위 배지는 바로 저장됩니다.",
+    "confirmUnfix": "해제하면 제작자가 곡을 바로 바꿀 수 있습니다. 이 단위는 들어 있는 모든 단위 팩에서 빠지고, 이 단위를 가리키는 지급 조건은 다시 고정될 때까지 보상을 주지 않으며, 심사 대기 중인 신청은 철회됩니다. 해제할까요?",
+    "fixedNotice": "이 단위는 곡이 고정되어 있습니다. 곡이나 합격 조건의 변경은 신청으로 제출되며 소스 관리자가 승인하면 반영됩니다. 이름, 색상, 곡명 숨기기, 단위 배지는 바로 저장됩니다.",
     "changeReason": "변경 이유",
     "changeReasonHint": "곡이나 합격 조건을 바꾸는 이유(1–500자). 관리자가 심사할 때 봅니다",
     "changeReasonRequired": "고정된 단위의 곡이나 합격 조건을 바꾸려면 이유를 적어야 합니다.",
+    "savedNotAsked": "이름, 색, 단위 코드, 단위 배지는 저장했지만 수정 신청은 제출되지 않았습니다: {{error}}",
     "saveAndRequest": "저장하고 변경 신청",
     "changes": "변경 신청",
     "noChanges": "아직 변경 신청이 없습니다.",
@@ -928,6 +936,37 @@
       "4": "금합격 이상",
       "5": "금합격・풀콤보 이상",
       "6": "금합격・전량"
+    },
+    "allHeading": "모든 단위",
+    "formal": "정식",
+    "formalExplained": "공개된 정식 팩의 단위. 합격하면 해당 단위 배지를 받습니다",
+    "locked": "정식 팩에 수록됨",
+    "lockedExplained": "이름, 색상, 단위 코드, 곡, 조건이 모두 고정되어 제작자와 소스 관리자는 더 이상 수정하거나 삭제할 수 없습니다.",
+    "lockedForAdmin": "사이트 관리자인 회원님만 수정하거나 삭제할 수 있으며, 변경은 신청 없이 바로 적용됩니다.",
+    "notYours": "이 단위는 수정할 수 없습니다",
+    "backToCourse": "단위로 돌아가기",
+    "oneSource": "아직 게임에서 한 단위에 두 소스의 곡을 섞을 수 없어 {{source}} 소스의 곡만 고를 수 있습니다. 소스를 바꾸려면 먼저 추가한 곡을 빼 주세요.",
+    "rewardDanNeedsFormal": "(공개된 정식 팩에 수록되면 지급)",
+    "rewardDanHint": "단위 배지는 단위가 공개된 정식 팩에 수록되어 있을 때만 지급됩니다.",
+    "packs": {
+      "heading": "단위 팩",
+      "of": "수록된 팩",
+      "manage": "팩 관리",
+      "none": "아직 공개된 팩이 없습니다.",
+      "givesBadges": "합격하면 배지 지급",
+      "badgesExplained": "수록된 단위에 합격하면 해당 단급의 배지를 받아 네임플레이트에 표시됩니다.",
+      "releasedOn": "공개일",
+      "unpublished": "미공개",
+      "notFound": "단위 팩을 찾을 수 없습니다",
+      "lockedDraft": "수록 단위는 이미 고정되었으며, 배지는 팩을 공개한 뒤부터 지급됩니다."
+    },
+    "lockedUnpublished": "아직 공개되지 않은 정식 팩에 수록됨",
+    "unavailableLocked": "곡이나 보면이 내려가 지금은 게임에서 도전할 수 없습니다. 다시 올라오면 자동으로 도전할 수 있습니다.",
+    "chartChanges": {
+      "heading": "보면이 바뀌었습니다",
+      "explained": "정식 팩의 단위는 최신 보면을 그대로 사용합니다. 합격 조건이 여전히 맞는지 확인해 주세요.",
+      "seen": "확인 완료로 표시",
+      "seenNamed": "\"{{name}}\"의 보면 변경을 확인 완료로 표시"
     }
   },
   "ourtaikoProfile": {
@@ -1202,7 +1241,8 @@
     "goTo": "바로 가기",
     "danCode": "단위 코드 {{code}}",
     "tryInstead": "이렇게 검색해 보세요",
-    "models": "인물 모델"
+    "models": "인물 모델",
+    "danPacks": "단위 팩 관리"
   },
   "presence": {
     "inGame": "게임 중",
@@ -1273,10 +1313,11 @@
     "players": "OurTaikoNET 플레이어 목록: 기록, 채보, 칭호를 볼 수 있습니다.",
     "titles": "OurTaikoNET 칭호 목록: 얻을 수 있는 칭호와 조건.",
     "playlists": "플레이어가 만든 태고 채보 플레이리스트와 사이트 플레이리스트.",
-    "dans": "공식과 커뮤니티의 단위 도장. 게임에서 도전할 수 있습니다.",
+    "dans": "단위 팩과 플레이어가 만든 단위 도장. 게임에서 도전할 수 있습니다.",
     "register": "회원가입",
     "editor": "브라우저에서 채보 에디터 OurTaikoEdit을 사용합니다. 프로젝트는 이 브라우저에 저장됩니다.",
-    "announcements": "OurTaikoNET 공지: 점검, 이벤트, 업데이트 소식."
+    "announcements": "OurTaikoNET 공지: 점검, 이벤트, 업데이트 소식.",
+    "danPack": "단위 팩 \"{{title}}\": 단위 {{count}}개에 게임에서 도전할 수 있습니다."
   },
   "plays": {
     "crown": {

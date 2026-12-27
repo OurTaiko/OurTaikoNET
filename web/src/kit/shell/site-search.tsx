@@ -36,9 +36,7 @@ const pause = 250
 
 /** Where a thing a search names is. */
 export const directAddress = (hit: DirectHit) =>
-  hit.kind === 'chart'
-    ? `/${hit.source}/charts/${hit.chart.id}`
-    : danAddress(hit.source, hit.dan.id)
+  hit.kind === 'chart' ? `/${hit.source}/charts/${hit.chart.id}` : danAddress(hit.dan.id)
 
 /** Where the whole site is searched for a text. */
 export const searchAddress = (text: string) =>
@@ -87,12 +85,7 @@ export function SiteSearch({
     : []
   const dans = current
     ? found.dans
-        .filter(
-          ({ source, dan }) =>
-            !direct.some(
-              (hit) => hit.kind === 'dan' && hit.source === source && hit.dan.id === dan.id,
-            ),
-        )
+        .filter((dan) => !direct.some((hit) => hit.kind === 'dan' && hit.dan.id === dan.id))
         .slice(0, perKind)
     : []
   const titles = current ? found.titles.slice(0, perKind) : []
@@ -247,10 +240,9 @@ export function SiteSearch({
                   />
                 ) : (
                   <Option
-                    key={`direct/${hit.source}/${hit.dan.id}`}
+                    key={`direct/${hit.dan.id}`}
                     href={directAddress(hit)}
                     icon={MedalIcon}
-                    source={hit.source}
                     name={danTitle(hit.dan.title, i18n.resolvedLanguage)}
                     detail={t('shell.danCode', { code: hit.dan.code })}
                     onClick={left}
@@ -268,12 +260,11 @@ export function SiteSearch({
                 />
               ))}
               {dans.length > 0 && <Heading>{t('shell.dans')}</Heading>}
-              {dans.map(({ source, dan }) => (
+              {dans.map((dan) => (
                 <Option
-                  key={`${source}/${dan.id}`}
-                  href={danAddress(source, dan.id)}
+                  key={dan.id}
+                  href={danAddress(dan.id)}
                   icon={MedalIcon}
-                  source={source}
                   name={danTitle(dan.title, i18n.resolvedLanguage)}
                   detail={dan.owner}
                   onClick={left}

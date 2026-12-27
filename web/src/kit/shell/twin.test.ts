@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { twinPath } from './twin'
 
 describe('the page the source switch goes to', () => {
-  it.each(['/', '/playlists', '/dans', '/dans/new', '/me/playlists', '/me/profile', '/login'])(
+  it.each(['/', '/playlists', '/me/playlists', '/me/profile', '/login'])(
     'keeps %s, which both sources have',
     (path) => {
       expect(twinPath(path, false)).toBe(path)
@@ -22,8 +22,6 @@ describe('the page the source switch goes to', () => {
   })
   it.each([
     ['/playlists/0123456789abcdef0123456789abcdef', '/playlists'],
-    ['/dans/0123456789abcdef0123456789abcdef', '/dans'],
-    ['/dans/0123456789abcdef0123456789abcdef/edit', '/dans'],
     ['/charts/0123456789abcdef0123456789abcdef', '/'],
     ['/charts/0123456789abcdef0123456789abcdef/update', '/'],
     ['/charts/0123456789abcdef0123456789abcdef/comments/abc', '/'],
@@ -62,7 +60,6 @@ describe('switching sources during a chart search', () => {
     ['/charts/abc', '/'],
     ['/me/charts', '/me/charts'],
     ['/playlists', '/playlists'],
-    ['/dans', '/dans'],
   ])('does not leak %s parameters to discovery', (path, target) => {
     expect(twinPath(path, true, '?q=abc&level=5')).toBe(target)
   })

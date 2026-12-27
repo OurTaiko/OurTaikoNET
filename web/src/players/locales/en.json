@@ -196,8 +196,6 @@
     "held": "Titles earned",
     "showDan": "Show my highest dan rank on the nameplate",
     "none": "No titles yet.",
-    "official": "Official",
-    "community": "Community",
     "byAdmin": "Granted by an admin",
     "wear": "Wear",
     "takeOff": "Take off",
@@ -559,7 +557,7 @@
       "category_all": "{{clear}}: every song in {{category}} ({{source}}{{course}})",
       "category_count": "{{clear}}: {{count}} songs in {{category}} ({{source}}{{course}})",
       "charts_uploaded": "Be an author of {{count}} charts",
-      "dan_clear": "Reach {{verdict}} in the {{source}} Dan course \"{{title}}\"",
+      "dan_clear": "Reach {{verdict}} in the Dan course \"{{title}}\"",
       "battle_boss": "Beat the boss of stage {{stage}} in the Enso Battle series {{series}}"
     },
     "categories": {
@@ -618,7 +616,7 @@
       "gives": {
         "chart_clear": "When a player gets[clear]on[chart]of the[source]source, at[course], they get[item].",
         "category_clear": "When a player gets[clear]on[count]songs of the[source]category[category], at[course], they get[item].",
-        "dan_clear": "When a player reaches[verdict]on the[source]Dan course[dan], they get[item].",
+        "dan_clear": "When a player reaches[verdict]in the Dan course[dan], they get[item].",
         "battle_boss": "When a player beats the boss of stage[stage]in the Enso Battle series[series], they get[item].",
         "charts_uploaded": "When a player has taken part in[count]charts, they get[item].",
         "site_login": "Every player gets[item]on their first sign-in on the website.",
@@ -627,7 +625,7 @@
       "who": {
         "chart_clear": "Players who got[clear]on[chart]of the[source]source, at[course]",
         "category_clear": "Players who got[clear]on[count]songs of the[source]category[category], at[course]",
-        "dan_clear": "Players who reached[verdict]on the[source]Dan course[dan]",
+        "dan_clear": "Players who reached[verdict]in the Dan course[dan]",
         "battle_boss": "Players who beat the boss of stage[stage]in the Enso Battle series[series]",
         "charts_uploaded": "Players who have taken part in[count]charts",
         "site_login": "Players who have signed in on the website",
@@ -649,7 +647,7 @@
     "findChartHint": "Only published songs can be chosen. A song page address or ID can be pasted as it is.",
     "noChart": "No such song found.",
     "usePasted": "Use this pasted ID",
-    "findDan": "Find a Dan course of the {{source}} source",
+    "findDan": "Find a Dan course",
     "findDanLabel": "Course name or code",
     "findDanPlaceholder": "Type a name or code, or paste the course page address",
     "noDan": "No course with fixed songs matches.",
@@ -699,7 +697,7 @@
   },
   "danAdmin": {
     "heading": "Review Dan courses",
-    "intro": "Changing the songs or conditions of a course with fixed songs takes a request, which the managers of its library decide. Approving gives the course what was asked; it stays fixed from when it was, and earlier attempts still count for rules. Returning needs a reply. The maker is notified either way.",
+    "intro": "Changing the songs or conditions of a course with fixed songs takes a request, which the managers of either source decide. Approving gives the course what was asked; it stays fixed from when it was, and earlier attempts still count for rules. Returning needs a reply. The maker is notified either way.",
     "empty": "No requests waiting.",
     "asked": "Asked by {{owner}} on {{at}}",
     "now": "Now",
@@ -1149,6 +1147,66 @@
       "side": "Side",
       "cabinet": "Cabinet",
       "player": "Player's eyes"
+    }
+  },
+  "danPackAdmin": {
+    "heading": "Dan packs",
+    "intro": "Packs show Dan courses as a set, on the website and in the game. The managers of either source keep the ordinary ones. A formal pack gives Dan badges and locks its courses, so only the site administrator manages it.",
+    "create": "New pack",
+    "empty": "No packs yet.",
+    "edit": "Edit",
+    "view": "View",
+    "editNamed": "Edit the pack \"{{name}}\"",
+    "viewNamed": "View the pack \"{{name}}\" (only the site administrator can change it)",
+    "back": "All packs",
+    "open": "Open its page",
+    "readOnly": "A formal pack gives Dan badges, so only the site administrator can change it. You can view it here.",
+    "basics": "Basics",
+    "descriptionIn": "Description ({{language}}, optional)",
+    "dateHint": "Packs are listed by this date, the newest first. The game opens on the newest formal pack.",
+    "published": "Published",
+    "publishedHint": "Only managers see a pack that is not published.",
+    "formal": "Formal pack",
+    "formalHint": "Once published, passing its courses gives the badge of their dan. It takes one course for each dan, and every course must stand for one. Its courses are locked, even before it is published: only you can change them.",
+    "formalAdminOnly": "A formal pack gives badges, so only the site administrator can set this.",
+    "courses": "Courses in it ({{n}} / {{max}})",
+    "noCourses": "No courses yet: add some below.",
+    "sortByRank": "Sort from the lowest dan",
+    "moveUp": "Move \"{{name}}\" up",
+    "moveDown": "Move \"{{name}}\" down",
+    "remove": "Take \"{{name}}\" out of the pack",
+    "problems": {
+      "gone": "Deleted: take it out of the pack",
+      "unfixed": "Its songs must be fixed first",
+      "noRank": "It stands for no dan, which a formal pack needs",
+      "rankTaken": "Another course has this dan already",
+      "unplayable": "A song of it cannot be played now"
+    },
+    "willFix": "Will be fixed when the pack is saved",
+    "addHeading": "Add courses",
+    "addHint": "Only courses with fixed songs can be added.",
+    "addHintFormal": "A course put in a formal pack is locked: its maker and the source managers can no longer change it. One not fixed yet is fixed by itself.",
+    "add": "Add",
+    "addNamed": "Add \"{{name}}\"",
+    "full": "A pack takes up to {{max}} courses.",
+    "moreFound": "{{n}} more: type to narrow them down.",
+    "save": "Save",
+    "saved": "Pack saved.",
+    "unsaved": "Changes not saved yet",
+    "delete": "Delete the pack",
+    "confirmDelete": "Delete the pack \"{{name}}\"? Its courses stay.",
+    "confirmDeleteFormal": "Delete the formal pack \"{{name}}\"? Its courses stay, but those in no other formal pack stop giving badges. Badges already given are kept.",
+    "missing": {
+      "title": "Name it in at least one language",
+      "date": "Set the release date",
+      "courses": "See to the courses marked in red first"
+    },
+    "confirm": {
+      "title": "Save the pack",
+      "lock": "Its courses are locked: their makers and the source managers can no longer change them, and those not fixed yet are fixed.",
+      "unlock": "Courses in no other formal pack are unlocked: their songs and conditions stay fixed, and their makers can change the name, colour and so on again.",
+      "give": "Once saved, passing its courses gives badges.",
+      "stop": "Courses in no other published formal pack stop giving badges. Badges already given are kept."
     }
   }
 }

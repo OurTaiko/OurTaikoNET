@@ -1,5 +1,5 @@
 // The pages that belong to no song source: home, players (their scores on both sources, titles,
-// 段位 badges and nameplate), the title catalog and the signed-in player's own titles, the site's
+// 段位 badges and nameplate), the 段位 dojo, the title catalog and the signed-in player's own titles, the site's
 // announcements, messages (chats with other players, the site's notices and 称号中心), and for
 // those who manage the site the manage panel.
 import type { ReactNode } from 'react'
@@ -8,6 +8,10 @@ import { useTranslation } from 'react-i18next'
 import { DocumentLanguage, LanguageProvider } from '@sitekit/language'
 import { PageMeta } from '@sitekit/head'
 import { ChatsPage } from '@sitekit/chat-center'
+import { DanEditorPage } from '@sitekit/dans/editor'
+import { DansPage } from '@sitekit/dans/list'
+import { DanPackPage } from '@sitekit/dans/packs'
+import { DanPage } from '@sitekit/dans/page'
 import { EditorPage } from '@sitekit/editor-frame'
 import { NotificationProvider } from '@sitekit/notifications'
 import { RouterBridge } from '@sitekit/navigation'
@@ -36,6 +40,7 @@ import { GameSettingsPage } from './pages/game-settings'
 import { VisitsPage } from './pages/visits'
 import { ComplaintsAdminPage } from './pages/complaints-admin'
 import { DanChangesPage } from './pages/dan-changes'
+import { DanPackEditorPage, DanPacksAdminPage } from './pages/dan-packs-admin'
 import { TagsPage } from './pages/tags'
 import '../styles.css'
 
@@ -98,6 +103,13 @@ function App() {
               <Route path="search" element={<SearchPage />} />
               <Route path="players/users/:id" element={<OldUserAddress />} />
               <Route path="players/:id" element={<UserPage />} />
+              <Route path="dans" element={<DansPage />} />
+              <Route path="dans/new" element={<DanEditorPage />} />
+              <Route path="dans/packs" element={<Navigate to="/dans" replace />} />
+              <Route path="dans/packs/:id" element={<DanPackPage />} />
+              <Route path="dans/:id" element={<DanPage />} />
+              <Route path="dans/:id/comments/:commentId" element={<DanPage />} />
+              <Route path="dans/:id/edit" element={<DanEditorPage />} />
               <Route
                 path="titles"
                 element={
@@ -231,6 +243,23 @@ function App() {
                   element={
                     <Private title={t('danAdmin.heading')}>
                       <DanChangesPage />
+                    </Private>
+                  }
+                />
+                <Route
+                  path="dan-packs"
+                  element={
+                    <Private title={t('danPackAdmin.heading')}>
+                      <DanPacksAdminPage />
+                    </Private>
+                  }
+                />
+                {/* `new`, or the pack's ID. */}
+                <Route
+                  path="dan-packs/:id"
+                  element={
+                    <Private title={t('danPackAdmin.heading')}>
+                      <DanPackEditorPage />
                     </Private>
                   }
                 />
