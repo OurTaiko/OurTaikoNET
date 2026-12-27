@@ -1,4 +1,5 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -185,6 +186,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
   const [draft, setDraft] = useState(() => draftOf(pack))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const coursesTitle = useRef<HTMLDivElement>(null)
   const editable = !pack || mayChangePack(pack, session.user)
   const locked = busy || !editable
   const write = (change: Partial<PackDraft>) => {
@@ -378,7 +380,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
 
       <Card className="rounded-3xl">
         <CardHeader>
-          <CardTitle>
+          <CardTitle ref={coursesTitle} tabIndex={-1}>
             {t('danPackAdmin.courses', { n: draft.dans.length, max: maxPackDans })}
           </CardTitle>
         </CardHeader>
@@ -392,6 +394,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
               editable={editable}
               busy={busy}
               willFix={draft.formal}
+              emptied={coursesTitle}
               onChange={(dans) => write({ dans })}
             />
           )}
@@ -516,6 +519,17 @@ function Named({
   )
 }
 
+/**
+ * Makes a change that moves or takes away the button that was pressed, and puts the focus on the
+ * first of `next` that can have it: without it who uses the keyboard would start over from the top.
+ */
+function keepingFocus(change: () => void, next: () => (HTMLElement | null | undefined)[]) {
+  flushSync(change)
+  next()
+    .find((element) => element && !element.matches(':disabled'))
+    ?.focus()
+}
+
 // Where a course that stands for no 段位 sorts: after them all.
 const unranked = Number.MAX_SAFE_INTEGER
 
@@ -525,6 +539,7 @@ function PackCourses({
   editable,
   busy,
   willFix,
+  emptied,
   onChange,
 }: {
   dans: Dan[]
@@ -532,14 +547,32 @@ function PackCourses({
   editable: boolean
   busy: boolean
   willFix: boolean
+  /** What has the focus once the last course is out. */
+  emptied: RefObject<HTMLElement | null>
   onChange: (dans: Dan[]) => void
 }) {
   const { t, i18n } = useTranslation()
+  const list = useRef<HTMLOListElement>(null)
+  // The buttons of the course at a place: up, down, remove.
+  const buttonsAt = (index: number) => [
+    ...(list.current?.children[index]?.querySelectorAll('button') ?? []),
+  ]
   const move = (index: number, offset: number) => {
     const next = [...dans]
     ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
-    onChange(next)
+    keepingFocus(
+      () => onChange(next),
+      () => {
+        const [up, down] = buttonsAt(index + offset)
+        return offset < 0 ? [up, down] : [down, up]
+      },
+    )
   }
+  const remove = (index: number) =>
+    keepingFocus(
+      () => onChange(dans.filter((_, i) => i !== index)),
+      () => [buttonsAt(Math.min(index, dans.length - 2))[2], emptied.current],
+    )
   // From the lowest 段位 up, those of none last; others keep the order they are in.
   const byRank = [...dans].sort((a, b) => (a.rewards.dan ?? unranked) - (b.rewards.dan ?? unranked))
   return (
@@ -555,7 +588,7 @@ function PackCourses({
           {t('danPackAdmin.sortByRank')}
         </Button>
       )}
-      <ol className="divide-y" data-testid="pack-courses">
+      <ol ref={list} className="divide-y" data-testid="pack-courses">
         {dans.map((dan, index) => {
           const name = danTitle(dan.title, i18n.resolvedLanguage)
           return (
@@ -592,7 +625,7 @@ function PackCourses({
                     className="text-destructive hover:text-destructive"
                     disabled={busy}
                     aria-label={t('danPackAdmin.remove', { name })}
-                    onClick={() => onChange(dans.filter((_, i) => i !== index))}
+                    onClick={() => remove(index)}
                   >
                     <XIcon aria-hidden="true" />
                   </Button>
@@ -631,18 +664,35 @@ function AddCourses({
     (dan) => !taken.has(dan.id) && danMatches(dan, query, session.user?.id === dan.ownerId),
   )
   const full = chosen.length >= maxPackDans
+  const list = useRef<HTMLUListElement>(null)
+  const searchBox = useRef<HTMLDivElement>(null)
+  // On to the course that took the place of the one added, or another that can be, or a new search.
+  const add = (dan: Dan, index: number) =>
+    keepingFocus(
+      () => onAdd(dan),
+      () => {
+        const buttons = [...(list.current?.querySelectorAll('button') ?? [])]
+        return [
+          ...buttons.slice(index),
+          ...buttons.slice(0, index).reverse(),
+          searchBox.current?.querySelector('input'),
+        ]
+      },
+    )
   return (
     <>
       <p className="text-sm text-muted-foreground">
         {t(formal ? 'danPackAdmin.addHintFormal' : 'danPackAdmin.addHint')}
       </p>
-      <SearchInput
-        value={query}
-        onSearch={search}
-        onPendingChange={noPending}
-        label={t('dans.search')}
-        placeholder={t('dans.searchPlaceholder')}
-      />
+      <div ref={searchBox}>
+        <SearchInput
+          value={query}
+          onSearch={search}
+          onPendingChange={noPending}
+          label={t('dans.search')}
+          placeholder={t('dans.searchPlaceholder')}
+        />
+      </div>
       {read.error && !read.data && <Notice>{read.error.message}</Notice>}
       {full && (
         <p className="text-sm text-muted-foreground">
@@ -652,8 +702,8 @@ function AddCourses({
       {read.data && found.length === 0 && (
         <p className="py-4 text-center text-sm text-muted-foreground">{t('dans.noMatch')}</p>
       )}
-      <ul className="divide-y" data-testid="pack-found">
-        {found.slice(0, foundShown).map((dan) => {
+      <ul ref={list} className="divide-y" data-testid="pack-found">
+        {found.slice(0, foundShown).map((dan, index) => {
           // Only what this course itself would bring; whether its 段位 is taken shows here too.
           const problems = packProblems({ formal, dans: [...chosen, dan] }).get(dan.id)
           return (
@@ -668,7 +718,7 @@ function AddCourses({
                 aria-label={t('danPackAdmin.addNamed', {
                   name: danTitle(dan.title, i18n.resolvedLanguage),
                 })}
-                onClick={() => onAdd(dan)}
+                onClick={() => add(dan, index)}
               >
                 <PlusIcon aria-hidden="true" />
                 {t('danPackAdmin.add')}
