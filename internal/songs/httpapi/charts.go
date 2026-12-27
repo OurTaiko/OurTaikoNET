@@ -384,7 +384,7 @@ func (s *Server) chartOperations(api huma.API) {
 		Path:        "/charts/{id}",
 		Tags:        []string{"Charts"},
 		Summary:     "Delete a chart",
-		Description: "Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.",
+		Description: "Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again. Nobody is told: a manager removing a chart that breaks the rules calls `POST /sources/{source}/charts/{id}/removal` instead.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Deleted"},
 			"403": operations.Problem("`CSRF_INVALID`, `FORBIDDEN` (neither an owner nor a manager)"),
@@ -727,12 +727,11 @@ func (s *Server) remove(ctx context.Context, in *ChartRef) (*operations.Answer[o
 	if !canManage(u.User, c) {
 		return nil, notManaged(c, "只有所有者或管理员可以删除谱面")
 	}
-	// The row lock waits for a score being submitted, which holds the row FOR SHARE.
-	tag, e := s.DB.Exec(ctx, `UPDATE charts c SET status='deleted' WHERE c.id=$1 AND `+liveChart, c.ID)
+	deleted, e := markDeleted(ctx, s.DB, c.ID)
 	if e != nil {
 		return nil, e
 	}
-	if tag.RowsAffected() == 0 {
+	if !deleted {
 		return nil, web.NewProblem(404, "CHART_NOT_FOUND", "谱面不存在")
 	}
 	s.rulesAfterChartChange(ctx)

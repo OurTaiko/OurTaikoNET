@@ -262,6 +262,7 @@ export type NotificationKind =
   | 'dan_upvotes'
   | 'comment_upvotes'
   | 'comment_removed'
+  | 'chart_removed'
   | 'dan_change_result'
   | 'dan_chart_changed'
 export type AppNotification = {
@@ -282,6 +283,9 @@ export type AppNotification = {
     title?: string
     code?: string
     failedFiles?: { file: string; code: string }[]
+    /** chart_removed: the rule the chart broke, and the managers' note, beside its title. */
+    reason?: string
+    note?: string
     /** playlist_removed: the deleted playlist's name. */
     name?: string
     /** dan_change_result: whether the change was approved, and the manager's reply. */

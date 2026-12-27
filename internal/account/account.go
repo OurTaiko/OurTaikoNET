@@ -220,6 +220,20 @@ func (c *Client) Call(ctx context.Context, path string, in, out any) error {
 	return nil
 }
 
+// MailText is a mail in one language, plain text.
+type MailText struct {
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
+
+// SendMail has the account center send a mail to a player's confirmed address, which it does
+// not tell: in the player's language, the texts being by its codes of languages. id is the
+// mail's own; the account center sends one id once, so a call without an answer may be made
+// again. An Error of 404 is a player it does not have, of 409 one without a confirmed address.
+func (c *Client) SendMail(ctx context.Context, id, player string, texts map[string]MailText) error {
+	return c.Call(ctx, "users/mail", map[string]any{"id": id, "userId": player, "texts": texts}, nil)
+}
+
 // Accept only this user's content-addressed avatar on the issuer or configured CDN.
 func (c *Client) AvatarURL(u User) string {
 	bases := []string{strings.TrimRight(c.Config.Issuer, "/") + "/avatars"}

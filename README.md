@@ -18,6 +18,7 @@ Status: the database layer and a first backend exist and pass their tests locall
 | `internal/moderation` | What can be done about a player who bothers others: blocks, reports and taking them out of world mode. See "Blocks and reports" below |
 | `internal/dans` | The 段位 courses, the packs they are shown in, and the attempts at them. The sources keep the attempts' scores. See "段位 courses and packs" below |
 | `internal/notices` | A player's notices, kept wherever they are hosted: each song source's of its songs, the site's of its 段位 courses and the comments under them |
+| `internal/mail` | The site's mails to players: queued in the database with what they tell of, then sent by the account center, which alone knows the addresses. See "Mail to players" below |
 | `internal/comments` | Threaded comments, kept wherever they are hosted: replies under replies, an upvote or a 何意味 on each, five orders, editing, deleting, an administrator's removal. Each song source hosts the comments under its songs in its own `comments` and `comment_votes` tables; the site hosts the comments under its announcements and 段位 courses in the tables of those names in `net`. A host says what a thread hangs on, who may write and whom to tell. The server keeps a comment's text as written; the website shows it as Markdown, as an announcement's (`web/src/kit/markdown.tsx` with `by="member"`: pictures shown, fetched without a referrer, every link marked `nofollow ugc`, HTML never run), and shows it as plain text with linked addresses until the parser has loaded. |
 | `internal/battle` | The game's 演奏バトル (RPG mode) progress, kept for a signed-in player in each series so that it follows them to another device (`net.battle_progress`). The game settles a battle itself; the server checks the save's shape and keeps it. See "演奏バトル progress" below |
 | `internal/gamesettings` | A player's own settings for the game, kept on their account so that they follow them to any device (`net.game_settings`). Each stands in for the device's default; the game only reads them, the website changes them. See "A player's game settings" below |
@@ -274,6 +275,8 @@ A chart is `published`, a `draft`, `hidden`, `hidden-by-admin` or `deleted` (`ch
 
 `DELETE …/charts/{id}`, for the chart's owners (its collaborators too) and the source's managers, only sets `charts.status` to `deleted`. Every reader shows `published` charts alone (`netdb.PublishedChart`), so the chart, its leaderboard, the plays on it, its comments and notices are gone from the site and the game, it counts for no one's totals or rules, a 段位 course with it says the song is unavailable, and its uploader may enter an event again. Nothing else changes: its files, scores, replays, comments, votes, places in playlists and event entry stay, for good. It gives up its Nijiiro ID (the unique index `charts_nijiiro_id` leaves deleted charts out, migration `0047_kept_deleted_charts`). The files' own addresses at the storage keep answering whoever has them.
 
+**Removing a chart that breaks the rules.** A manager who deletes someone else's chart on the website is asked which rule it breaks: `POST …/charts/{id}/removal` with a `reason` (`official_content`, `not_own_work`, `inappropriate`, `not_playable`, or `other`, which needs the `note`) and a `note` of up to 500 characters (`internal/songs/httpapi/removal.go`). The chart is deleted all the same, and in the same transaction each owner gets a notice of kind `chart_removed`, which cannot be muted, and a mail (`removal_mail.go`; next section). Neither says which manager it was. The manager may also choose to tell nobody, which is the plain `DELETE`.
+
 There is no route to bring a chart back: an administrator does it in the database, in the source's schema (`fanmade` or `official`). `update_at` is when it was deleted, unless something touched it since.
 
 ```sql
@@ -282,6 +285,16 @@ UPDATE fanmade.charts SET status = 'published' WHERE id = '<id>' AND status = 'd
 ```
 
 All of it is there again at once. A chart deleted as a draft (`published_at` NULL) comes back as a draft (`status = 'draft'`; the constraint `charts_published_at` refuses `published`), and one that was hidden is best brought back hidden, as it was. Two things to look at: the update is refused (`charts_nijiiro_id`) when another chart has taken its Nijiiro ID, until its `nijiiro_id` is set to NULL; and when its uploader has meanwhile entered another chart in an event that takes one of each, one of the two rows of `chart_events` has to be deleted by hand.
+
+## Mail to players
+
+The site knows no player's email address; the account center does, and sends the site's mails (`POST /internal/v1/users/mail`, its `accounts/service_mail.py`), in the player's preferred language with the English text below. The site's Application there needs 「允许给用户发通知邮件」 (`allow_mail`) for it.
+
+What tells a player something by mail queues it with `mail.Queue` (`internal/mail`, table `net.mails`, migration `0062_mails`) in its own transaction, in the account center's four languages. The server looks at the queue every 15 seconds. A mail the account center did not take is tried again after a minute, then twice as long each time up to an hour, for about three days: it may be away, or not yet allow the site to send. One it refuses for good (no such player, no confirmed address) is given up at once. The mail's ID is the same in every attempt, and the account center sends one ID once. A preview beside the site (read-only files) sends nothing, as its copy of the database has the site's own mails. To see what was not sent:
+
+```sql
+SELECT id, user_id, created_at, attempts, next_attempt_at, failure FROM net.mails WHERE sent_at IS NULL ORDER BY created_at DESC;
+```
 
 ## Fanmade's categories
 

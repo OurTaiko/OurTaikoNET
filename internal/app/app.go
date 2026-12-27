@@ -30,6 +30,7 @@ import (
 	"ourtaiko.dev/net/internal/kit/distribution"
 	"ourtaiko.dev/net/internal/kit/objectstore"
 	"ourtaiko.dev/net/internal/legacy"
+	"ourtaiko.dev/net/internal/mail"
 	"ourtaiko.dev/net/internal/moderation"
 	"ourtaiko.dev/net/internal/multiplay"
 	"ourtaiko.dev/net/internal/multiplay/roomsapi"
@@ -507,12 +508,16 @@ func (a *App) Start(ctx context.Context) error {
 	// is the work of the server that owns the files. One that only reads them goes by a copy of
 	// the database that falls behind, and must do none of it.
 	if a.Fanmade.ReadOnlyFiles() {
-		log.Print("fanmade files are read-only: no file cleanup, rekey, preview or measurement backfill")
+		log.Print("fanmade files are read-only: no file cleanup, rekey, preview or measurement backfill, and no mails")
 	} else {
 		go a.Fanmade.RunFileCleanup(ctx)
 		go a.Fanmade.RunPreviewBackfill(ctx)
 		go a.Fanmade.RunMeasurementBackfill(ctx)
 		go a.Fanmade.RunFileRekey(ctx)
+		// A copy of the database has mails the site itself sends.
+		if a.sso != nil {
+			go mail.Sender{DB: a.shared, Send: a.sso.SendMail}.Run(ctx)
+		}
 	}
 	if a.Official.ReadOnlyFiles() {
 		log.Print("official files are read-only: no file cleanup, preview or measurement backfill")
