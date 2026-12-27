@@ -1,7 +1,7 @@
 // The search of the whole site, as both its page (/search) and the suggestions under the top
 // bar's box ask it: each source's songs by the server's search, the 段位 courses, events and
 // titles by the matchers of ./catalogs, and what the text may be the very name of.
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import type { ChartBase, ChartList, Dan, SiteEvent } from '../api/types'
 import { chartQueries } from '../queries/charts'
 import { useSession } from '../session'
@@ -16,10 +16,31 @@ import {
   titleMatches,
   type CatalogTitle,
 } from './catalogs'
-import { directQuery } from './text'
+import { directQuery, isNamed } from './text'
 
 // The official songs first: a name typed here is most often one of theirs.
 export const searchSources: SourceId[] = ['official', 'fanmade']
+
+const songsQuery = (source: SourceId, q: string, songs: number) =>
+  chartQueries.list({ q, page: 1, pageSize: songs, order: 'relevance' }, false, source)
+
+/**
+ * Whether a song of either source is called exactly `query`, in any language: read from the same
+ * first `songs` a search shows, where a song of that very name leads. A source that cannot be read
+ * has none.
+ */
+export async function isSongName(client: QueryClient, query: string, songs: number) {
+  const lists = await Promise.all(
+    searchSources.map((source) =>
+      client.fetchQuery(songsQuery(source, query.trim(), songs)).catch(() => null),
+    ),
+  )
+  return lists.some((list) =>
+    list?.items.some((chart) =>
+      isNamed([chart.title, ...Object.values(chart.titleTranslations ?? {})], query),
+    ),
+  )
+}
 
 /** What a search is the very name of: a chart by its number or ID, or a 段位 course by its code. */
 export type DirectHit =
@@ -51,7 +72,7 @@ export function useSiteSearch(
   const user = useSession().user
   const charts = useQueries({
     queries: searchSources.map((source) => ({
-      ...chartQueries.list({ q, page: 1, pageSize: songs, order: 'relevance' }, false, source),
+      ...songsQuery(source, q, songs),
       enabled: on,
       // Never another search's songs under this one's name.
       placeholderData: undefined,

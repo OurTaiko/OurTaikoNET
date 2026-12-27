@@ -48,6 +48,12 @@ export function textMatches(
   return texts.some((text) => text.replaceAll(' ', '').includes(whole))
 }
 
+/** Whether `query` is the whole of one of the names, spaces left out: not merely in it. */
+export function isNamed(names: readonly (string | null | undefined)[], query: string): boolean {
+  const whole = normalizeSearch(query).replaceAll(' ', '')
+  return !!whole && names.some((name) => normalizeSearch(name ?? '').replaceAll(' ', '') === whole)
+}
+
 // The kinds of character a search is cut between when it finds nothing as it was typed.
 const runs = /[0-9]+|[a-z]+|[ぁ-ゟ゠-ヿ]+|[㐀-鿿豈-﫿]+/giu
 

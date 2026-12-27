@@ -28,10 +28,14 @@ export function rememberSource(source: SourceId) {
  * songs or players of.
  */
 export function useRememberedSource(): SourceId {
-  return useSyncExternalStore((watcher) => {
-    sourceWatchers.add(watcher)
-    return () => void sourceWatchers.delete(watcher)
-  }, rememberedSource)
+  return useSyncExternalStore(
+    (watcher) => {
+      sourceWatchers.add(watcher)
+      return () => void sourceWatchers.delete(watcher)
+    },
+    rememberedSource,
+    rememberedSource,
+  )
 }
 
 export type SiteRoles = {
@@ -59,3 +63,7 @@ export function useSiteRoles(userId: string | undefined): SiteRoles {
     [account, userId],
   )
 }
+
+/** Whether a player may upload to a source: anyone to Fanmade, the official source's managers to it. */
+export const mayUploadTo = (source: SourceId, roles: SiteRoles) =>
+  source === 'fanmade' || roles.groups.includes('OFFICIAL_MANAGER')

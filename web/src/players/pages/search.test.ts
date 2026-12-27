@@ -182,6 +182,18 @@ it('finds the courses that hold a song, with the songs of both sources', () => {
   expect(html).not.toContain('href="/dans/nine"')
 })
 
+it('finds the pages of the site, those the visitor may open, under the tab of everything', () => {
+  const found = { official: 0, fanmade: 0 }
+  const html = page('q=编辑器', found)
+  expect(html).toContain('data-testid="search-pages"')
+  expect(html).toContain('href="/edit"')
+  expect(html).toContain('谱面编辑器')
+  expect(html).not.toContain('没有找到')
+  expect(page('q=编辑器&tab=titles', found)).not.toContain('search-pages')
+  // Signed out: none of their own pages.
+  expect(page('q=改名牌', found)).toContain('没有找到')
+})
+
 it('finds titles and events', () => {
   const html = page('q=夏祭', {
     official: 0,

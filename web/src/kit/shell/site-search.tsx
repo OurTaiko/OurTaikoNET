@@ -1,8 +1,10 @@
 // The top bar's search box: it searches the whole site (the /search page) and, as the text is
 // typed, offers what it is the very name of (a chart's number or ID, a 段位 course's code), the
-// songs of both sources, and the 段位 courses, titles and events that match; while it is empty,
-// what was searched before. Enter goes straight to the one thing the text names, else the page.
+// site's own pages, the songs of both sources, and the 段位 courses, titles and events that match;
+// while it is empty, what was searched before. Enter goes straight to the one thing the text names,
+// else the page.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowRightIcon,
@@ -12,7 +14,6 @@ import {
   MedalIcon,
   TagIcon,
   XIcon,
-  type Icon,
 } from '@phosphor-icons/react'
 import { chartText } from '../chart-language'
 import type { ChartBase } from '../api/types'
@@ -24,14 +25,17 @@ import { cn } from '../lib/utils'
 import { visit } from '../navigation'
 import { clearSearchHistory, readSearchHistory, rememberSearch } from '../search-history'
 import { danAddress, titleAddress } from '../search/catalogs'
+import { findPages, pageNamed, type SitePage } from '../search/pages'
 import { relaxedQueries } from '../search/text'
-import { searchSources, useSiteSearch, type DirectHit } from '../search/use-site-search'
+import { isSongName, searchSources, useSiteSearch, type DirectHit } from '../search/use-site-search'
 import type { SourceId } from '../source'
 import { titleName } from '../title-name'
 
 const perSource = 4
 // How many courses, titles and events are offered under the songs.
 const perKind = 3
+// And of the site's pages, over them.
+const perPages = 5
 const pause = 250
 
 /** Where a thing a search names is. */
@@ -47,10 +51,13 @@ const optionClassName =
 
 export function SiteSearch({
   expanded,
+  pages,
   onClose,
 }: {
   /** On a narrow screen the box takes the whole top bar while it is open. */
   expanded: boolean
+  /** The site's pages this visitor may open. */
+  pages: SitePage[]
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -65,6 +72,7 @@ export function SiteSearch({
     const timer = setTimeout(() => setAsked(text.trim()), pause)
     return () => clearTimeout(timer)
   }, [text])
+  const queryClient = useQueryClient()
   const typed = text.trim()
   const found = useSiteSearch(asked, { enabled: open, songs: perSource })
   // What is shown answers what is in the box now, not what was typed a moment ago.
@@ -90,9 +98,17 @@ export function SiteSearch({
     : []
   const titles = current ? found.titles.slice(0, perKind) : []
   const events = current ? found.events.slice(0, perKind) : []
+  // Known here, so offered at once.
+  const foundPages = findPages(pages, typed).slice(0, perPages)
   const answered = current && found.settled
   const empty =
-    answered && !direct.length && !songs.length && !dans.length && !titles.length && !events.length
+    answered &&
+    !foundPages.length &&
+    !direct.length &&
+    !songs.length &&
+    !dans.length &&
+    !titles.length &&
+    !events.length
   // Nothing for the whole text: its parts, each a search of its own.
   const parts = empty ? relaxedQueries(asked) : []
 
@@ -106,6 +122,18 @@ export function SiteSearch({
     setAsked('')
     close()
     visit(address)
+  }
+  // Enter on a page's own name opens it, unless a song is called the same: then every result, for
+  // the visitor to choose. The songs may have to be asked for first; by then the box may hold
+  // something else, or be gone.
+  const enterPage = async (page: SitePage) => {
+    const song = await isSongName(queryClient, typed, perSource)
+    if (input.current?.value.trim() !== typed) return
+    if (song) go(typed)
+    else if (page.external) {
+      window.open(page.href, '_blank', 'noopener,noreferrer')
+      left()
+    } else go(typed, page.href)
   }
   // Leaving by a suggestion's own link: the search is remembered, the box emptied.
   const left = () => {
@@ -143,8 +171,10 @@ export function SiteSearch({
       // scripts did not load.
       onSubmit={(event) => {
         event.preventDefault()
+        const page = pageNamed(pages, typed)
+        if (page) return void enterPage(page)
         // The one thing the text names is where it leads; else every result.
-        const only = asked === text.trim() && found.settled && found.direct.length === 1
+        const only = answered && found.direct.length === 1
         go(text, only ? directAddress(found.direct[0]) : undefined)
       }}
       onKeyDown={onKeyDown}
@@ -249,7 +279,23 @@ export function SiteSearch({
                   />
                 ),
               )}
-              {direct.length > 0 && songs.length > 0 && <Heading>{t('shell.songs')}</Heading>}
+              {foundPages.length > 0 && <Heading>{t('shell.pages')}</Heading>}
+              {foundPages.map(({ page, alias }) => (
+                <Option
+                  key={`page/${page.key}`}
+                  href={page.href}
+                  external={page.external}
+                  icon={page.icon}
+                  source={page.source}
+                  name={page.label}
+                  // An alias says why the page is here.
+                  detail={alias ?? page.section}
+                  onClick={left}
+                />
+              ))}
+              {(direct.length > 0 || foundPages.length > 0) && songs.length > 0 && (
+                <Heading>{t('shell.songs')}</Heading>
+              )}
               {songs.map(({ source, chart }) => (
                 <ChartOption
                   key={`${source}/${chart.id}`}
@@ -338,6 +384,7 @@ function Heading({ children }: { children: string }) {
 
 function Option({
   href,
+  external,
   icon: Mark,
   source,
   name,
@@ -345,14 +392,21 @@ function Option({
   onClick,
 }: {
   href: string
-  icon: Icon
+  external?: boolean
+  icon: SitePage['icon']
   source?: SourceId
   name: string
   detail?: string
   onClick: () => void
 }) {
   return (
-    <a href={href} data-option className={optionClassName} onClick={onClick}>
+    <a
+      href={href}
+      {...(external && { target: '_blank', rel: 'noopener noreferrer' })}
+      data-option
+      className={optionClassName}
+      onClick={onClick}
+    >
       {source ? (
         <SourceTag source={source} />
       ) : (

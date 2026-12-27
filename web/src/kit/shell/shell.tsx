@@ -10,40 +10,16 @@
 // The frame's links are plain links to whole addresses, which the root follows in place: by the
 // area's router when they stay in it, by swapping the area when they leave it.
 import { useEffect, useState } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CaretDownIcon,
-  ChartBarIcon,
-  CompassIcon,
-  ConfettiIcon,
-  FlagIcon,
-  FolderIcon,
-  GameControllerIcon,
   GearSixIcon,
-  GiftIcon,
-  HouseIcon,
-  ChatsCircleIcon,
-  SealCheckIcon,
-  HashIcon,
-  IdentificationCardIcon,
   ListIcon,
   MagnifyingGlassIcon,
-  MedalIcon,
-  MegaphoneIcon,
-  LockSimpleIcon,
-  PencilRulerIcon,
-  PersonIcon,
-  PlaylistIcon,
-  ShieldStarIcon,
-  StarIcon,
   SignInIcon,
   SignOutIcon,
-  SlidersHorizontalIcon,
-  TagIcon,
   UserIcon,
-  UsersThreeIcon,
-  UsersIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import { cn } from '../lib/utils'
@@ -62,33 +38,15 @@ import { BottomLink, SignInTab } from './bottom-link'
 import { useTellBuddy } from './buddy'
 import { FrameFooter } from './footer'
 import { setBellSlot, signOut, useTold } from './frame'
+import { searchPages, siteMenu, type GroupId, type MenuItem } from './menu'
 import { SettingsSheet } from './settings'
-import { managesSongs, useSessionRefresh } from '../session'
-import { packRoles } from '../dans/rules'
-import { rememberSource, useRememberedSource, useSiteRoles } from './site'
+import { useSessionRefresh } from '../session'
+import { mayUploadTo, rememberSource, useRememberedSource, useSiteRoles } from './site'
 import { twinPath } from './twin'
 import { SiteSearch } from './site-search'
 import { useCountVisit } from './visits'
 import { usePresenceReport } from '../presence'
 import { RewardsDialog } from '../rewards/rewards-dialog'
-
-type Item = {
-  key: string
-  href: string
-  label: string
-  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
-  /** Addresses that light the item besides its own. */
-  also?: string[]
-  /** An address under href that is another item's. */
-  except?: string
-  /** Lit only at exactly its address. */
-  exact?: boolean
-  external?: boolean
-  /** Listed nowhere but on its own page for now: that is being tried out, and has only its address. */
-  hidden?: boolean
-}
-
-type GroupId = 'songs' | 'players' | 'you' | 'manage' | 'more'
 
 const menuKey = 'ourtaiko-net-menu'
 const groupsKey = 'ourtaiko-net-menu-groups'
@@ -122,10 +80,8 @@ export function Frame({ children }: { children: ReactNode }) {
   const source = area || remembered
   // The player's Don, drawn above the areas so that it keeps moving across them.
   useTellBuddy(user, loading, source)
-  // Anyone uploads to Fanmade; the official source's songs are its managers'. On a source's
-  // own pages, the source's session says.
-  const canUpload = (of: SourceId) =>
-    of === area ? uploadsHere : of === 'fanmade' || roles.groups.includes('OFFICIAL_MANAGER')
+  // On a source's own pages, the source's session says.
+  const canUpload = (of: SourceId) => (of === area ? uploadsHere : mayUploadTo(of, roles))
 
   // Beside the page (wide screens): shown or put away, as the player last left it.
   const [docked, setDocked] = useState(() => {
@@ -190,189 +146,9 @@ export function Frame({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false)
   useEffect(() => setSearching(false), [here])
 
-  const songs: Item[] = [
-    {
-      key: 'browse',
-      href: `/${source}/`,
-      label: t('shell.browse'),
-      icon: CompassIcon,
-      exact: true,
-      also: [`/${source}/charts`],
-    },
-    {
-      key: 'playlists',
-      href: `/${source}/playlists`,
-      label: t('shell.playlists'),
-      icon: PlaylistIcon,
-    },
-  ]
-  const players: Item[] = [
-    {
-      key: 'players',
-      href: '/players',
-      label: t('shell.directory'),
-      icon: UsersIcon,
-      // Your own page is under You.
-      except: user ? `/players/${user.id}` : undefined,
-    },
-    { key: 'dans', href: '/dans', label: t('shell.dans'), icon: MedalIcon },
-    { key: 'titles', href: '/titles', label: t('shell.titles'), icon: TagIcon },
-    { key: 'models', href: '/models', label: t('shell.models'), icon: PersonIcon, hidden: true },
-    { key: 'events', href: '/events', label: t('shell.events'), icon: ConfettiIcon },
-  ]
-  const you: Item[] = user
-    ? [
-        {
-          key: 'me',
-          href: `/players/${user.id}`,
-          label: t('shell.myPage'),
-          icon: IdentificationCardIcon,
-        },
-        { key: 'myTitles', href: '/me/titles', label: t('shell.myTitles'), icon: SealCheckIcon },
-        {
-          key: 'gameSettings',
-          href: '/me/game-settings',
-          label: t('shell.gameSettings'),
-          icon: SlidersHorizontalIcon,
-        },
-        {
-          key: 'chats',
-          href: '/chats',
-          label: t('shell.chats'),
-          icon: ChatsCircleIcon,
-        },
-        // What is yours of the source the menu is turned to: your charts, then your playlists.
-        ...(canUpload(source)
-          ? [
-              {
-                key: 'charts',
-                href: `/${source}/me/charts`,
-                label: t('shell.charts'),
-                icon: FolderIcon,
-              },
-            ]
-          : []),
-        {
-          key: 'myPlaylists',
-          href: `/${source}/me/playlists`,
-          label: t('shell.myPlaylists'),
-          icon: PlaylistIcon,
-        },
-      ]
-    : []
-  // What only those who manage the site see, under /manage/: the title catalog for its
-  // managers; players' user groups, the playlists the home page recommends, the announcements
-  // and the visit count for the site's administrator.
-  const manage: Item[] = user
-    ? [
-        ...(roles.titleManager
-          ? [
-              {
-                key: 'titleAdmin',
-                href: '/manage/titles',
-                label: t('shell.titleAdmin'),
-                icon: ShieldStarIcon,
-              },
-              {
-                key: 'rewardCentre',
-                href: '/manage/rewards',
-                label: t('shell.rewardCentre'),
-                icon: GiftIcon,
-              },
-            ]
-          : []),
-        // The managers of either source, and the site's administrator, keep the 段位 packs
-        // (段位包) and decide the changes asked for the fixed courses (段位审核).
-        ...(packRoles(roles).manages
-          ? [
-              {
-                key: 'danPacks',
-                href: '/manage/dan-packs',
-                label: t('shell.danPacks'),
-                icon: MedalIcon,
-              },
-              {
-                key: 'danAdmin',
-                href: '/manage/dans',
-                label: t('shell.danAdmin'),
-                icon: LockSimpleIcon,
-              },
-            ]
-          : []),
-        ...(managesSongs(roles)
-          ? [
-              // Each source's managers: the reports of the tags on its songs, with the catalog of tags (标签管理).
-              {
-                key: 'tagAdmin',
-                href: '/manage/tags',
-                label: t('shell.tagAdmin'),
-                icon: HashIcon,
-              },
-              // And its events, with who entered them (活动管理).
-              {
-                key: 'eventAdmin',
-                href: '/manage/events',
-                label: t('shell.eventAdmin'),
-                icon: ConfettiIcon,
-              },
-            ]
-          : []),
-        ...(roles.siteAdmin
-          ? [
-              {
-                key: 'userGroups',
-                href: '/manage/groups',
-                label: t('shell.manage'),
-                icon: UsersThreeIcon,
-              },
-              {
-                key: 'complaints',
-                href: '/manage/players',
-                label: t('shell.complaints'),
-                icon: FlagIcon,
-              },
-              {
-                key: 'featured',
-                href: '/manage/featured',
-                label: t('shell.featured'),
-                icon: StarIcon,
-              },
-              {
-                key: 'announcements',
-                href: '/manage/announcements',
-                label: t('shell.announcements'),
-                icon: MegaphoneIcon,
-              },
-              {
-                key: 'visits',
-                href: '/manage/visits',
-                label: t('shell.visits'),
-                icon: ChartBarIcon,
-              },
-            ]
-          : []),
-      ]
-    : []
-  const home: Item = {
-    key: 'home',
-    href: '/',
-    label: t('shell.home'),
-    icon: HouseIcon,
-    exact: true,
-  }
-  const player: Item = {
-    key: 'player',
-    href: 'https://play.ourtaiko.org/',
-    label: t('shell.player'),
-    icon: GameControllerIcon,
-    external: true,
-  }
-  // The other OurTaiko programs: the chart editor here, the game on its own site.
-  const more: Item[] = [
-    { key: 'editor', href: '/edit', label: t('shell.editor'), icon: PencilRulerIcon },
-    player,
-  ]
-  const lit = (item: Item) =>
+  const menuPages = siteMenu({ t, user, roles, source, canUpload: canUpload(source) })
+  const { home, songs, players, you, manage, more, sections } = menuPages
+  const lit = (item: MenuItem) =>
     !item.external &&
     here !== item.except &&
     (here === item.href ||
@@ -388,7 +164,7 @@ export function Frame({ children }: { children: ReactNode }) {
     visit(`/${next}${twinPath(path, canUpload(next), location.search)}`)
   }
 
-  const entry = (item: Item) => (
+  const entry = (item: MenuItem) => (
     <FrameLink
       key={item.key}
       href={item.href}
@@ -567,13 +343,6 @@ export function Frame({ children }: { children: ReactNode }) {
   // The route beside the name: which section this page is in and which page of it, each a
   // menu of the others. The sections are the menu's groups; which source the songs are of is
   // a setting (the switch in the menu), not a place, so it is no step of the route.
-  const sections: { key: string; label: string; items: Item[] }[] = [
-    { key: 'songs', label: t('shell.songs'), items: songs },
-    { key: 'players', label: t('shell.community'), items: players },
-    ...(you.length ? [{ key: 'you', label: t('shell.you'), items: you }] : []),
-    ...(manage.length ? [{ key: 'manage', label: t('shell.manageGroup'), items: manage }] : []),
-    { key: 'more', label: t('shell.more'), items: more },
-  ]
   const found = sections.find((section) => section.items.some(lit))
   // A page of a source that is no item of the menu (signing in, the account) is still among
   // the songs.
@@ -610,8 +379,14 @@ export function Frame({ children }: { children: ReactNode }) {
       )}
     </nav>
   )
-  const search = <SiteSearch expanded={searching} onClose={() => setSearching(false)} />
-  const bar: Item[] = [
+  const search = (
+    <SiteSearch
+      expanded={searching}
+      pages={searchPages(menuPages, t)}
+      onClose={() => setSearching(false)}
+    />
+  )
+  const bar: MenuItem[] = [
     home,
     // Lit on the source's song pages, but not on its playlists, which have the next item.
     {

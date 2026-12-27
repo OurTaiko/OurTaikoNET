@@ -20,8 +20,10 @@ import { cn } from '@sitekit/lib/utils'
 import { directoryQuery } from '@sitekit/queries/directory'
 import { clearSearchHistory, readSearchHistory, rememberSearch } from '@sitekit/search-history'
 import { danAddress, titleAddress, type CatalogTitle } from '@sitekit/search/catalogs'
+import { findPages, type FoundPage } from '@sitekit/search/pages'
 import { relaxedQueries } from '@sitekit/search/text'
 import { searchSources, useSiteSearch } from '@sitekit/search/use-site-search'
+import { useSearchPages } from '@sitekit/shell/menu'
 import type { SourceId } from '@sitekit/source'
 import { danHex } from '@sitekit/dan-colors'
 import { danNames } from '@sitekit/dan-names'
@@ -191,6 +193,29 @@ function EventRow({ source, event }: { source: SourceId; event: SiteEvent }) {
   )
 }
 
+function PageRow({ page, alias }: FoundPage) {
+  return (
+    <a
+      href={page.href}
+      {...(page.external && { target: '_blank', rel: 'noopener noreferrer' })}
+      data-accent={page.source}
+      className={rowClass}
+    >
+      <RowMark>
+        <page.icon className="size-7" />
+      </RowMark>
+      <span className="min-w-0">
+        <span className="block font-bold text-sm truncate">{page.label}</span>
+        <span className="flex items-center gap-2 mt-1 text-muted-foreground text-xs">
+          {page.source && <SourceTag source={page.source} />}
+          {/* An alias says why the page is here. */}
+          <span className="truncate">{alias ?? page.section}</span>
+        </span>
+      </span>
+    </a>
+  )
+}
+
 /** Where the search for `text` is. */
 const searchAddress = (text: string) => `/search?${new URLSearchParams({ q: text })}`
 
@@ -238,7 +263,7 @@ function Related({ query }: { query: string }) {
 
 /**
  * The whole site searched for one text, each kind under a tab that counts what it found: the
- * songs of both sources (named exactly so first), the 段位 courses, public playlists, titles,
+ * site's own pages (under the tab of everything only), the songs of both sources (named exactly so first), the 段位 courses, public playlists, titles,
  * events and players. A chart's number or ID and a course's code lead to it first. When the text
  * finds nothing, its parts are searched instead. The top bar's search box comes here; a source's
  * own list and filters are a link away.
@@ -267,6 +292,7 @@ export function SearchPage() {
     [setParams],
   )
   const site = useSiteSearch(q, { enabled: !!q, songs: chartsAsked })
+  const pages = findPages(useSearchPages(), q)
   const charts = site.charts
   const playlists = useQueries({
     queries: searchSources.map((source) => ({
@@ -302,7 +328,9 @@ export function SearchPage() {
     settled &&
     !pending &&
     (tab === 'all'
-      ? !site.direct.length && searchTabs.every((name) => name === 'all' || !found[name])
+      ? !site.direct.length &&
+        !pages.length &&
+        searchTabs.every((name) => name === 'all' || !found[name])
       : !found[tab])
   const failed = site.failed || playlists.some((list) => list.isError) || players.isError
   const labels: Record<Tab, string> = {
@@ -442,6 +470,15 @@ export function SearchPage() {
                     )}
                   </div>
                 )}
+              </div>
+            </Section>
+          )}
+          {tab === 'all' && pages.length > 0 && (
+            <Section title={t('shell.pages')} count={pages.length}>
+              <div className={rowsClass} data-testid="search-pages">
+                {pages.map((found) => (
+                  <PageRow key={found.page.key} {...found} />
+                ))}
               </div>
             </Section>
           )}
