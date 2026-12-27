@@ -44,7 +44,7 @@ import {
   splitExams,
 } from './parts'
 import { ChartChanges } from './chart-changes'
-import { danActions, isSecret, lockedTitle } from './rules'
+import { danActions, givesBadges, isSecret, lockedTitle, packRoles } from './rules'
 
 export function DanPage() {
   const { id = '' } = useParams()
@@ -64,6 +64,15 @@ function DanView({ id }: { id: string }) {
   const { titles: profileTitles, rules: catalogRules } = useProfileTitles()
   const read = useQuery({ ...danQueries.detail(id), enabled: !deleted })
   const dan = read.data ?? null
+  // A course names its published packs; those who manage packs are shown the drafts it is in too.
+  const { data: allPacks = [] } = useQuery({
+    ...danQueries.packs(),
+    enabled: packRoles(session.user).manages,
+  })
+  const packs = [
+    ...(dan?.packs ?? []).map((pack) => ({ ...pack, published: true })),
+    ...allPacks.filter((pack) => !pack.published && pack.dans.some((inside) => inside.id === id)),
+  ]
   // What was read before stays on show when reading it again fails.
   const readProblem = dan ? null : read.error
   const setDan = (change: (current: Dan) => Dan) => {
@@ -323,7 +332,7 @@ function DanView({ id }: { id: string }) {
               </a>
             </p>
           </section>
-          {dan.packs.length > 0 && (
+          {packs.length > 0 && (
             <section
               className={cn(panelClassName, 'space-y-3')}
               aria-labelledby="dan-packs-heading"
@@ -332,7 +341,7 @@ function DanView({ id }: { id: string }) {
                 {t('dans.packs.of')}
               </h2>
               <ul className="space-y-1.5 text-sm">
-                {dan.packs.map((pack) => (
+                {packs.map((pack) => (
                   <li key={pack.id} className="flex flex-wrap items-center gap-2">
                     <Link
                       to={danPackAddress(pack.id)}
@@ -340,7 +349,10 @@ function DanView({ id }: { id: string }) {
                     >
                       {danTitle(pack.title, i18n.resolvedLanguage)}
                     </Link>
-                    {pack.formal && <FormalBadge />}
+                    {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
+                    {!pack.published && (
+                      <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>
+                    )}
                   </li>
                 ))}
               </ul>

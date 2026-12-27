@@ -103,7 +103,7 @@ function Request({ change }: { change: DanChangeReview }) {
         <code className="text-xs">{course.code}</code>
         <span className="text-xs text-muted-foreground">
           {t('danAdmin.asked', {
-            owner: course.owner || course.ownerId,
+            owner: course.owner || t('dans.unknownOwner'),
             at: new Date(change.createdAt).toLocaleString(formatLocale(i18n.language), {
               dateStyle: 'medium',
               timeStyle: 'short',
