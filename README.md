@@ -417,6 +417,8 @@ The routes, under `/api/v2/` (`contracts/openapi.yaml`, tag Dans, has them whole
 - `GET /dan-packs`, `GET /dan-packs/{id}`, `POST /dan-packs`, `PUT` (the whole of it) and `DELETE /dan-packs/{id}`.
 - What happens to a player's courses and comments under them is told in the site's own notices, `/me/notifications` and `/me/notification-settings`, as a source tells of its songs in `/sources/{source}/me/…`.
 
+**The website.** A course's page shows whether it is fixed or locked, fixes or unfixes it, lists the requests, and shows what passing it gives by rule (from the title catalog). The editor of a fixed course sends a change of songs or conditions as a request, with a reason, and saves the rest. The managers of either source decide at `/manage/dans` (`web/src/players/pages/dan-changes.tsx`).
+
 **The game.** `GET /game/dans` → `{danVersion: 2, packs}`, the published packs with hidden songs told; `GET /game/dans/{code}` any course it can play whole; `POST /game/dan-results` an attempt with its scores, each with its `source`: each is kept in its source's `scores` and the attempt in `net.dan_attempts`, with what it earned, in one transaction, once for an `Idempotency-Key`.
 
 **Released games** ask each source (`/api/v1/sources/<source>/game/dans…`, `/game/sources?parts=dans`, and the old domains), and those addresses go on (`internal/songs/httpapi/dans.go`): they answer with the courses whose songs are all of that source, list the formal ones, and take attempts at any course. `official` says what `formal` does. An attempt sent to a source and sent again to the site under its key is the same one.
