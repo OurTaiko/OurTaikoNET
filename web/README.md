@@ -44,6 +44,14 @@ site, `src/kit/search/` (`useSiteSearch`):
   code. These lead the page and the suggestions, and Enter in the top bar goes straight to the
   one thing the text names.
 
+Both also find the site's own pages (`search/pages.ts`; the page lists them under its tab of
+everything, before the songs): those of the menu (`src/kit/shell/menu.ts`, the one list the menu,
+the route and the search read), so only what the visitor may open, by the name the menu gives them
+in the visitor's language or by another word for them (`shell.pageAliases` in `src/kit/locales`,
+by the item's key; a page added to the menu needs its entry in every language). Enter on a page's
+whole name opens it, unless a song of either source is called the same; on an alias it goes to
+`/search`.
+
 Text is compared as `normalizeSearch` reads it: full-width forms as ordinary ones, any case,
 katakana as hiragana, 級/達 as 级/达, and a search's words in any order (`2026 六段` finds
 `2026六段` and the other way round). The page shows its finds under tabs that count them:
@@ -51,11 +59,11 @@ everything (six songs of each source, four of each other kind), the official son
 ones, 段位 courses, playlists (by name and description), titles, events, players. A source's songs
 link on to that source's library with the same keyword, where its filters are. When the text
 finds nothing, its parts are searched instead (`relaxedQueries`: `xyz六段` tries `xyz` and `六段`)
-and shown as related finds. While a text is typed the box offers what it names, up to four songs
-of each source and three of each other kind, asked for once the typing pauses, or the parts to try
-when nothing matches; while it is empty, what was searched before (the last eight, kept in this
-browser only, `src/kit/search-history.ts`). The arrow keys walk the options and Escape closes
-them.
+and shown as related finds. While a text is typed the box offers what it names, up to five pages of
+the site, four songs of each source and three of each other kind, asked for once the typing pauses,
+or the parts to try when nothing matches; while it is empty, what was searched before (the last
+eight, kept in this browser only, `src/kit/search-history.ts`). The arrow keys walk the options and
+Escape closes them.
 
 A non-empty public search shows results for the current library and a link to the other
 library with its count. The count comes from the same chart list API with `pageSize=1`.
