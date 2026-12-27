@@ -36,8 +36,9 @@ BEGIN
   END LOOP;
 
   -- 5. Both partitions of each shared parent are attached.
-  FOR r IN SELECT p.t FROM (VALUES ('scores'), ('dan_attempts')) p(t)
-            WHERE (SELECT count(*) FROM pg_inherits WHERE inhparent = format('net.%I', p.t)::regclass) <> 2 LOOP
+  FOR r IN SELECT c.relname AS t FROM pg_class c
+            WHERE c.relnamespace = 'net'::regnamespace AND c.relkind = 'p'
+              AND (SELECT count(*) FROM pg_inherits WHERE inhparent = c.oid) <> 2 LOOP
     bad := bad || format(E'\n  net.%s does not have both sources attached', r.t);
   END LOOP;
 

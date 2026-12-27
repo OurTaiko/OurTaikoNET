@@ -54,7 +54,8 @@ by commit. It does not touch the database. A release that changes the schema app
 change as it starts (`db/README.md`, "Changing the schema"), and an image from before that
 change refuses the newer database: to go back past one, delete its row from
 `net.schema_migrations` first (the older program does not mind the columns it does not
-know). The website: one of the five builds the server keeps, by commit; builds published
+know). `0061_unified_dans` is the exception: it drops tables the older program reads, so going
+back past it needs the backup from before it. The website: one of the five builds the server keeps, by commit; builds published
 before the website moved into this repository are named by OurTaikoNetWeb's commits.
 
 Publishing happens only while the repository variable `DEPLOY_ENABLED` is `true` (Settings >

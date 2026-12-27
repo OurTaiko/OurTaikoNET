@@ -8,17 +8,17 @@ One PostgreSQL database, `ourtaiko_net` (PostgreSQL 18), made from the databases
 |---|---|
 | `fanmade` | Everything Fanmade's database had except users and sign-in |
 | `official` | The same tables from OurTaiko Database |
-| `net` | `users` (with each player's groups, and a copy of the nickname and avatar the account center publishes), `group_changes`, `sessions`, `oidc_flows`, Profile's `titles`, `awards`, `user_titles`, `user_dans`, `nameplates`, the parents `scores` and `dan_attempts`, and what later migrations added (`db/migrations/`), such as `featured_playlists`, the playlists the home page recommends |
+| `net` | `users` (with each player's groups, and a copy of the nickname and avatar the account center publishes), `group_changes`, `sessions`, `oidc_flows`, Profile's `titles`, `awards`, `user_titles`, `user_dans`, `nameplates`, the parent `scores`, and what later migrations added (`db/migrations/`), such as `featured_playlists`, the playlists the home page recommends, and the 段位 courses with their packs, votes, change requests, attempts and notices (`0061_unified_dans`; until then each source had its own) |
 
 Rules, all checked by `check.sql`:
 
 - The two sources have the same set of tables with the same columns. Four columns differ in what they allow: `charts.audio_file` and `tja_file` may be empty in `official`, and `category_flags` and `playlists.category_flag` are narrower there. `charts.official_id` is on both so that the same statements read both; only the official source fills it (`build/alike.sql`).
 - Each source queues the files its charts and playlists stop referring to (`retired_files`), by trigger, in the transaction that replaces or deletes the row. Fanmade's old database did this; the official source was given the same two triggers here (`build/alike.sql`).
 - Each source retires a chart's scores (`is_latest`) when its audio is replaced by one of other content, by trigger (`charts_retire_scores`). OurTaiko Database's old database did this for any change of the audio's record; Fanmade's program did it itself. Both have the one trigger now, also from `build/alike.sql`.
-- Each source retires a block's scores, and marks the 段位 songs with it invalid, when the block's `content_hash` changes, by trigger (`chart_difficulties_retire_scores`), unless its `hash_without_offset` stays: the block then plays the same at another `OFFSET`, and the trigger moves the recordings of its current scores by the difference instead (`net.shift_replay`, migration `0052_offset_keeps_scores`).
+- Each source retires a block's scores, and tells the site's 段位 courses with it (`net.dan_block_changed`: the song turns invalid, or is marked as changed in a course of a formal pack), when the block's `content_hash` changes, by trigger (`chart_difficulties_retire_scores`), unless its `hash_without_offset` stays: the block then plays the same at another `OFFSET`, and the trigger moves the recordings of its current scores by the difference instead (`net.shift_replay`, migration `0052_offset_keeps_scores`).
 - A connection that works on one source sets `search_path` to `<source>, net`. SQL written without schema names then finds the source's tables and the shared ones.
 - Every function of a source is pinned to that same `search_path`, so it works whoever fires it.
-- `fanmade.scores` and `official.scores` are partitions of `net.scores`, split by `source`; the same for `dan_attempts`. Each keeps its primary key on `id` and its foreign key to its own `chart_difficulties`. Across sources a score is named by `(source, id)`.
+- `fanmade.scores` and `official.scores` are partitions of `net.scores`, split by `source`. Each keeps its primary key on `id` and its foreign key to its own `chart_difficulties`. Across sources a score is named by `(source, id)`.
 - Slot ids (`chart_difficulties.id`) are per source: both count from 1.
 
 ## Files
@@ -36,7 +36,7 @@ Rules, all checked by `check.sql`:
 
 The baseline is version 1 and is not edited any more: the database it describes is in production. A change is a file `migrations/<version>_<name>.sql`, versions counting on from 2 without gaps. The server applies the changes a database lacks as it starts, each in a transaction of its own and recorded in `net.schema_migrations` (`internal/netdb`, `Migrate`), so a release that needs a change carries it. It refuses a database newer than itself. Tests run on the baseline with every change applied.
 
-A change runs as the application's role, which owns the tables, while the previous release may still be answering: write changes the release before can live with (add a column with a default; do not rename or drop what it reads).
+A change runs as the application's role, which owns the tables, while the previous release may still be answering: write changes the release before can live with (add a column with a default; do not rename or drop what it reads). One change does not: `0061_unified_dans` moves the 段位 courses out of the sources and drops their tables there. `deploy/publish.sh` stops the previous release before it applies the changes, so nothing is lost, but going back to that release needs the database from before.
 
 ## Where the baseline comes from
 

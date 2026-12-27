@@ -196,22 +196,11 @@ func TestNewRefusesADatabaseOfAnotherVersion(t *testing.T) {
 	}
 }
 
-// A release that changes the schema brings the database along as it starts: a database one
-// change behind is given that change, once.
+// A release that changes the schema brings the database along as it starts: a database behind is
+// given every change it lacks, once.
 func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 	ctx := context.Background()
-	pool, url := netdbtest.NewURL(t, "fanmade")
-	if _, err := pool.Exec(ctx, `ALTER TABLE net.users DROP COLUMN nickname, DROP COLUMN avatar_url, DROP COLUMN profile_checked_at`); err != nil {
-		t.Fatal(err)
-	}
-	// A database that far behind still has the rules' lowest course, which the changes before
-	// 0053 name and 0053 takes away.
-	if _, err := pool.Exec(ctx, `ALTER TABLE net.reward_rules ADD COLUMN course text`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>1`); err != nil {
-		t.Fatal(err)
-	}
+	pool, url := netdbtest.NewAt(t, "fanmade", 1)
 	for range 2 {
 		a, err := New(ctx, Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir()})
 		if err != nil {
@@ -237,10 +226,7 @@ func TestNewBringsAnOlderDatabaseUpToDate(t *testing.T) {
 // address, stay.
 func TestViewsOfExcludedNetworksAreDeleted(t *testing.T) {
 	ctx := context.Background()
-	pool, url := netdbtest.NewURL(t, "fanmade")
-	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>=45`); err != nil {
-		t.Fatal(err)
-	}
+	pool, url := netdbtest.NewAt(t, "fanmade", 44)
 	if _, err := pool.Exec(ctx, `INSERT INTO net.visit_views (at, page, visitor_even, visitor_odd, address) VALUES
  (now(), '/google', sha256('a'), sha256('b'), '66.249.79.1'),
  (now(), '/tencent', sha256('a'), sha256('b'), '43.153.2.9'),
@@ -266,15 +252,8 @@ func TestViewsOfExcludedNetworksAreDeleted(t *testing.T) {
 // two that now say the same are one, and the conditions earlier grants keep follow.
 func TestRulesOfALowestCourseKeepTheirMeaning(t *testing.T) {
 	ctx := context.Background()
-	pool, url := netdbtest.NewURL(t, "fanmade")
-	// The table as it was.
-	if _, err := pool.Exec(ctx, `DROP INDEX net.reward_rules_once;
-ALTER TABLE net.reward_rules DROP CONSTRAINT reward_rules_shape, DROP COLUMN course_flags,
- ADD COLUMN course text CHECK (course IN ('Easy','Normal','Hard','Oni','Edit'));
-CREATE UNIQUE INDEX reward_rules_once ON net.reward_rules
- (item, title_id, don_part, don_item, kind, source, chart_id, dan_id, category_flag, course, clear, count, series, stage) NULLS NOT DISTINCT;
-DELETE FROM net.schema_migrations WHERE version>=53;
-INSERT INTO net.titles(id,name,style,visibility) VALUES('t','T','wood','public');
+	pool, url := netdbtest.NewAt(t, "fanmade", 52)
+	if _, err := pool.Exec(ctx, `INSERT INTO net.titles(id,name,style,visibility) VALUES('t','T','wood','public');
 INSERT INTO net.reward_rules(item,title_id,kind,source,chart_id,category_flag,course,clear,count) VALUES
  ('title','t','chart_clear','fanmade','c',NULL,NULL,1,NULL),
  ('title','t','chart_clear','fanmade','c',NULL,'Easy',1,NULL),
@@ -332,15 +311,7 @@ func ruleCourseIsGone(t *testing.T, pool *pgxpool.Pool) bool {
 // address opened were all seen at net.ourtaiko.org; of the later ones it is not known.
 func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
 	ctx := context.Background()
-	pool, url := netdbtest.NewURL(t, "fanmade")
-	// As it was then: no site on a view yet, and the rules' lowest course still there (the
-	// changes before 0053 name it, and 0053 takes it away).
-	if _, err := pool.Exec(ctx, `ALTER TABLE net.visit_views DROP COLUMN site; ALTER TABLE net.reward_rules ADD COLUMN course text`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM net.schema_migrations WHERE version>=18`); err != nil {
-		t.Fatal(err)
-	}
+	pool, url := netdbtest.NewAt(t, "fanmade", 17)
 	if _, err := pool.Exec(ctx, `INSERT INTO net.visit_views (at, page, visitor_even, visitor_odd) VALUES
  (timestamptz '2026-11-22 02:53:24+00', '/before', sha256('a'), sha256('b')),
  (timestamptz '2026-11-22 02:53:25+00', '/after', sha256('a'), sha256('b'))`); err != nil {
@@ -361,10 +332,8 @@ func TestViewsBeforeTheSecondAddressWereTheSitesOwn(t *testing.T) {
 // and a score of no match is of neither.
 func TestMatchesFromBeforeRemotePlaysAreOfOneMachine(t *testing.T) {
 	ctx := context.Background()
-	pool, url := netdbtest.NewURL(t, "fanmade")
-	if _, err := pool.Exec(ctx, `ALTER TABLE net.scores DROP COLUMN match_remote;
-DELETE FROM net.schema_migrations WHERE version>=56;
-INSERT INTO net.users(id) VALUES (repeat('a',32)), (repeat('b',32));
+	pool, url := netdbtest.NewAt(t, "fanmade", 55)
+	if _, err := pool.Exec(ctx, `INSERT INTO net.users(id) VALUES (repeat('a',32)), (repeat('b',32));
 INSERT INTO fanmade.chart_resources(storage_key,original_filename,sha256,byte_size,extension) VALUES
  (repeat('1',64)||'.tja','a.tja',repeat('1',64),10,'tja'), (repeat('2',64)||'.ogg','a.ogg',repeat('2',64),10,'ogg');
 INSERT INTO fanmade.charts(id,owner_ids,title,bpm,duration,demo_end,tja_file,audio_file)
