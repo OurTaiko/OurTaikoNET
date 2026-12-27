@@ -15,6 +15,12 @@ const migrateLock = 0x6f746e6d6967 // "otnmig"
 // with, applying each change it lacks in a transaction of its own, and reports the versions
 // applied. A database newer than the program is refused: an older program must not run on it.
 func Migrate(ctx context.Context, url string) ([]int, error) {
+	return MigrateTo(ctx, url, db.Version())
+}
+
+// MigrateTo is Migrate up to the schema's version and no further: a database as a release before
+// this one left it, for the tests of the changes after it.
+func MigrateTo(ctx context.Context, url string, last int) ([]int, error) {
 	list, err := db.Migrations()
 	if err != nil {
 		return nil, err
@@ -37,7 +43,7 @@ func Migrate(ctx context.Context, url string) ([]int, error) {
 	}
 	var applied []int
 	for _, m := range list {
-		if m.Version <= version {
+		if m.Version <= version || m.Version > last {
 			continue
 		}
 		tx, err := conn.Begin(ctx)

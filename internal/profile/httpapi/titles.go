@@ -457,11 +457,11 @@ type listUserDansResponse struct {
 
 // AwardRecord is one 段位 attempt that asked for awards.
 type AwardRecord struct {
-	Service     string          `json:"service" doc:"The source the attempt was made on."`
+	Service     string          "json:\"service\" doc:\"`dans`; of attempts from before the courses were the site's, the source they were made on (`fanmade`, `official`).\""
 	CourseTitle string          `json:"courseTitle" doc:"The course's title."`
-	Official    bool            `json:"official" doc:"Whether the course is an official one."`
+	Official    bool            "json:\"official\" doc:\"Whether the course was formal (`formal` of a course: in a published formal pack) as the attempt was recorded, so that passing it gave a badge; of attempts from before the packs, whether it was marked official.\""
 	Verdict     int             `json:"verdict" doc:"0 failed, 1–3 red, 4–6 gold."`
-	Dan         *int            `json:"dan" nullable:"true" doc:"The 段位 the course stands for (official courses only)."`
+	Dan         *int            `json:"dan" nullable:"true" doc:"The 段位 the course stands for (formal courses only)."`
 	Granted     json.RawMessage "json:\"granted\" values:\"any\" doc:\"What the attempt gave, returned as stored. For a 段位 attempt it is `{dan, titles}`: `dan` is null or `{index, verdict, previous, upgraded}` (the badge after the attempt, the verdict held before or null, and whether the badge went up); `titles` is always an empty array.\""
 	CreatedAt   time.Time       `json:"createdAt"`
 }

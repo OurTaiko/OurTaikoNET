@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -22,13 +21,11 @@ import (
 	"ourtaiko.dev/net/internal/api/mount"
 	apiv1 "ourtaiko.dev/net/internal/api/v1"
 	apiv2 "ourtaiko.dev/net/internal/api/v2"
-	"ourtaiko.dev/net/internal/awards"
 	"ourtaiko.dev/net/internal/battle"
 	"ourtaiko.dev/net/internal/edit"
 	"ourtaiko.dev/net/internal/files"
 	"ourtaiko.dev/net/internal/gamesettings"
 	"ourtaiko.dev/net/internal/groups"
-	"ourtaiko.dev/net/internal/inproc"
 	"ourtaiko.dev/net/internal/kit/chartoffset"
 	"ourtaiko.dev/net/internal/kit/distribution"
 	"ourtaiko.dev/net/internal/kit/objectstore"
@@ -101,6 +98,9 @@ type Config struct {
 	// the country database. It tells a mainland visitor for the mirror and is kept with each
 	// visit (package visits). Nil: no country is known.
 	IPCountry func(netip.Addr) string
+	// DanMixedSources lets a 段位 course take songs of both sources. Off by default: games from
+	// before the 段位 packs ask one source at a time and never see such a course.
+	DanMixedSources bool
 	// Multiplay is Multi-Enso, the game's online rooms (multiplay.go). Off by default.
 	Multiplay Multiplay
 	// Duo is remote two-player play (duo.go). Off by default.
@@ -158,17 +158,6 @@ type App struct {
 	// v1 and v2 are what each version of the API needs (packages apiv1, apiv2).
 	v1 apiv1.Config
 	v2 apiv2.Config
-}
-
-// sourceAwards records a source's awards with the players' part, under the source's name, in
-// the transaction the source saves the attempt in.
-type sourceAwards struct {
-	players *profile.Server
-	source  string
-}
-
-func (a sourceAwards) Grant(ctx context.Context, tx pgx.Tx, request awards.Request) (json.RawMessage, error) {
-	return a.players.Grant(ctx, tx, a.source, request)
 }
 
 // New connects to the database and builds both sources. The database must already hold the
@@ -249,6 +238,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.Players = profile.New(shared, profile.Config{
 		Origin: cfg.Origin, CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies, Country: cfg.IPCountry,
 		SessionCookie: SessionCookie, Groups: true, Models: cfg.PlayerModels,
+		DanMixedSources: cfg.DanMixedSources,
 		Sources: []profile.Source{
 			{ID: "fanmade", Name: "OurTaiko Fanmade", Site: fanmadeSite, Categories: songs.Fanmade.CategoryBits()},
 			{ID: "official", Name: "OurTaiko Database", Site: officialSite, Categories: songs.Official.CategoryBits()},
@@ -264,35 +254,18 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	// A reward of a Don part is described from the catalog the players' part reads.
 	a.rewards.Describe = a.Players.DescribeReward
 
-	// What a dan attempt earns is recorded by the players' part in the attempt's own
-	// transaction (Awards). The sources still read the title catalog as the old sites read
-	// OurTaikoProfile's, over its HTTP API, but inside this program (package inproc); the
-	// key that API once wanted for awards is never sent, so any will do.
-	catalog := inproc.Transport{Handler: a.Players.Handler()}
-	unused := strings.Repeat("0", 64)
-	fanmadeProfile, err := songs.NewProfile(songs.ProfileConfig{URL: "http://127.0.0.1", ServiceID: "fanmade", ServiceKey: unused})
-	if err != nil {
-		a.Close()
-		return nil, err
-	}
-	officialProfile, err := songs.NewProfile(songs.ProfileConfig{URL: "http://127.0.0.1", ServiceID: "official", ServiceKey: unused})
-	if err != nil {
-		a.Close()
-		return nil, err
-	}
-	fanmadeProfile.UseTransport(catalog)
-	officialProfile.UseTransport(catalog)
-
 	a.Fanmade = songs.New(fanmadePool, songs.Config{
 		Source: songs.Fanmade, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "fanmade"), Objects: cfg.FanmadeObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
-		Profile: fanmadeProfile, Awards: sourceAwards{a.Players, "fanmade"}, SessionCookie: SessionCookie, Manager: in(groups.FanmadeManager), Offsets: cfg.Offsets,
+		Dans: a.Players.Dans(), SessionCookie: SessionCookie, Manager: in(groups.FanmadeManager), Offsets: cfg.Offsets,
 	})
 	a.Official = songs.New(officialPool, songs.Config{
 		Source: songs.Official, Origin: cfg.Origin, Storage: filepath.Join(cfg.StorageDir, "official"), Objects: cfg.OfficialObjects,
 		CookieSecure: cfg.CookieSecure, SSO: cfg.SSO, DevUserID: cfg.DevUserID, TrustedProxies: cfg.TrustedProxies,
-		Profile: officialProfile, Awards: sourceAwards{a.Players, "official"}, SessionCookie: SessionCookie, Manager: in(groups.OfficialManager), Offsets: cfg.Offsets,
+		Dans: a.Players.Dans(), SessionCookie: SessionCookie, Manager: in(groups.OfficialManager), Offsets: cfg.Offsets,
 	})
+	// Each source keeps the scores of its songs that come with a 段位 attempt.
+	a.Players.Dans().Scores["fanmade"], a.Players.Dans().Scores["official"] = a.Fanmade.DanScores(), a.Official.DanScores()
 	if err = errors.Join(a.Fanmade.EnsureStorage(), a.Official.EnsureStorage()); err != nil {
 		a.Close()
 		return nil, err
@@ -378,7 +351,7 @@ func (a *App) Handler() http.Handler {
 	routes.Handle("/readyz", ready)
 	// The website and new clients use version 2; released games, version 1. The old hosts
 	// (a.legacy) only ever had version 1.
-	api := a.withRewards(a.withBattle(a.withGameSettings(a.withPresence(a.withModeration(current)))))
+	api := a.withRewards(a.withDans(a.withBattle(a.withGameSettings(a.withPresence(a.withModeration(current))))))
 	v1 := apiv1.Handler(api, a.v1)
 	routes.Handle("/", mount.Serve(map[string]http.Handler{apiv1.Version: v1, apiv2.Version: apiv2.Handler(api, a.v2)}, api))
 	// Every answer, the old domains' too, says how many rewards its player has not seen.
@@ -482,6 +455,15 @@ func (a *App) withBattle(next http.Handler) http.Handler {
 	return mux
 }
 
+// withDans serves the 段位 packs and attempts (package dans) for the game in front of an API: the
+// game asks with its token, which either source knows.
+func (a *App) withDans(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	a.Players.Dans().GameRoutes(mux, a.Fanmade.Signed)
+	mux.Handle("/", next)
+	return mux
+}
+
 // Start fails the uploads a restart interrupted and runs each source's background work until
 // ctx ends. With Multi-Enso on, its gRPC service starts listening; StopRooms ends it.
 func (a *App) Start(ctx context.Context) error {
@@ -555,6 +537,7 @@ func (a *App) Start(ctx context.Context) error {
 	go a.Fanmade.RunDifficultyConstants(ctx)
 	go a.Fanmade.RunNotificationPrune(ctx)
 	go a.Official.RunNotificationPrune(ctx)
+	go a.Players.RunNotificationPrune(ctx)
 	go a.Official.RunDifficultyConstants(ctx)
 	return nil
 }

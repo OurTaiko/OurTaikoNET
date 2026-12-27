@@ -272,7 +272,7 @@ func (s *Server) deletePlaylist(ctx context.Context, in *OwnPlaylistRef) (*opera
 	}
 	if _, e = tx.Exec(ctx, `DELETE FROM playlists WHERE id=$1`, id); e == nil && owner != u.User.ID {
 		// The owner learns of a removal, but not which administrator removed it.
-		e = notify(ctx, tx, Notice{Recipient: owner, Kind: "playlist_removed", Data: map[string]any{"name": name}})
+		e = s.notices().Notify(ctx, tx, Notice{Recipient: owner, Kind: "playlist_removed", Data: map[string]any{"name": name}})
 	}
 	if e == nil {
 		e = tx.Commit(ctx)

@@ -229,7 +229,7 @@ func testDifficultyConstants(t *testing.T, w interactionWorld) {
 	if _, err = s.DB.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,code,exams) VALUES($2,$1,'{"en":"Kept"}','SHODAN','[]')`, testUsers["owner"].ID, danID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DB.Exec(ctx, `INSERT INTO dan_course_songs(course_id,position,chart_id,course,side) VALUES($2,0,$1,'Hard','single'),($2,1,$1,'Oni','single')`, chart.ID, danID); err != nil {
+	if _, err = s.DB.Exec(ctx, `INSERT INTO dan_course_songs(course_id,position,source,chart_id,course,side) VALUES($2,0,$3,$1,'Hard','single'),($2,1,$3,$1,'Oni','single')`, chart.ID, danID, s.source().schema()); err != nil {
 		t.Fatal(err)
 	}
 	kept := func() (latest, valid int) {

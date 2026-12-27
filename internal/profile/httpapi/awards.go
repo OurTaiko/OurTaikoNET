@@ -107,17 +107,16 @@ func (s *Server) award(w http.ResponseWriter, r *http.Request) {
 	s.respondAward(w, ctx, body.UserID, granted)
 }
 
-// AwardRequest is one 段位 attempt of a song source (see award), and AwardRejection an award
-// turned down for good because the request itself is wrong: asking again cannot help. They
-// are the sources' own types for the same things (package awards).
+// AwardRequest is one 段位 attempt (see award), and AwardRejection an award turned down for good
+// because the request itself is wrong: asking again cannot help.
 type (
 	AwardRequest   = awards.Request
 	AwardRejection = awards.Rejection
 )
 
-// Grant records what an attempt earns inside the caller's transaction, so that a song
-// source saves an attempt and its award together or not at all, and returns what award
-// answers: {"granted": …, "nameplate": …}. service is the source's name. An
+// Grant records what an attempt earns inside the caller's transaction, so that package dans
+// saves an attempt and its award together or not at all, and returns what award answers:
+// {"granted": …, "nameplate": …}. service is who keeps the attempts (danService). An
 // *AwardRejection leaves the transaction usable.
 func (s *Server) Grant(ctx context.Context, tx pgx.Tx, service string, request AwardRequest) (json.RawMessage, error) {
 	if !serviceID.MatchString(service) || service == "admin" {

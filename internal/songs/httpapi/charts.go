@@ -16,6 +16,7 @@ import (
 	"ourtaiko.dev/net/internal/kit/constants"
 	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/netdb"
+	"ourtaiko.dev/net/internal/notices"
 	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -30,9 +31,9 @@ type Chart struct {
 	// GET /charts/{id}?by=nijiiro; null when unknown.
 	NijiiroID *int32 "json:\"nijiiroId\" nullable:\"true\" doc:\"The song's Nijiiro ID, unique among the source's charts and found with `?by=nijiiro`; null when unknown. Only official charts can be given one.\""
 	// OfficialID is null when unknown. Official source only.
-	OfficialID *string             "json:\"officialId\" required:\"false\" nullable:\"true\" doc:\"Official source only. The official game's song identifier (letters, digits, `.`, `_`, `-`, at most 64); null when unknown.\""
-	OwnerIDs   []string            "json:\"ownerIds\" doc:\"User IDs of the chart's owners, the uploader first. Every official chart is owned by the system account `00000000000000000000000000000000`.\""
-	Owners     []NotificationActor "json:\"owners\" doc:\"The owners in the order of `ownerIds`, with names and avatars. The system account has an empty nickname; a user whose profile cannot be read is shown as a placeholder name.\""
+	OfficialID *string                     "json:\"officialId\" required:\"false\" nullable:\"true\" doc:\"Official source only. The official game's song identifier (letters, digits, `.`, `_`, `-`, at most 64); null when unknown.\""
+	OwnerIDs   []string                    "json:\"ownerIds\" doc:\"User IDs of the chart's owners, the uploader first. Every official chart is owned by the system account `00000000000000000000000000000000`.\""
+	Owners     []notices.NotificationActor "json:\"owners\" doc:\"The owners in the order of `ownerIds`, with names and avatars. The system account has an empty nickname; a user whose profile cannot be read is shown as a placeholder name.\""
 	// Deprecated: original author only; authorization uses OwnerIDs.
 	OwnerID string "json:\"ownerId\" deprecated:\"true\" doc:\"The first owner (the uploader) only; use `ownerIds`.\""
 	// Author is who uploaded the chart, AuthorAvatarPath their avatar's file (package files),
@@ -437,7 +438,7 @@ func init() {
 	operations.Describe(AudioPreview{}, "Fanmade source only. The range of the chart's whole audio that stands for a preview, for clients that play it from the original file: `demoStart` (0 when outside the audio) for at most 15 seconds. Left out when the chart has no audio.")
 	operations.Named(fileFailure{}, "FileFailure")
 	operations.Describe(fileFailure{}, "An optional file that was left out of a published chart.")
-	operations.Describe(NotificationActor{}, "A user as shown beside something they did or own.")
+	operations.Describe(notices.NotificationActor{}, "A user as shown beside something they did or own.")
 	operations.Describe(tja.Difficulty{}, "One chart block: a slot of course × side, as the arcade keeps a single, a 1P and a 2P chart per course.")
 	operations.Named(constants.Shown{}, "DifficultyConstants")
 	operations.Describe(constants.Shown{}, "One route's published difficulty constants, each on a scale of 0–15.5.")

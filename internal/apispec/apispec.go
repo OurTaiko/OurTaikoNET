@@ -26,6 +26,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"gopkg.in/yaml.v3"
 	"ourtaiko.dev/net/internal/battle"
+	"ourtaiko.dev/net/internal/dans"
 	"ourtaiko.dev/net/internal/gamesettings"
 	"ourtaiko.dev/net/internal/moderation"
 	"ourtaiko.dev/net/internal/presence"
@@ -71,6 +72,10 @@ func Parts() []Part {
 			rewards.Store{}.Operations(false, nil)(api)
 			rewards.Store{}.Operations(true, nil)(api)
 		},
+	}, {
+		Dir: "internal/dans",
+		// The game's routes, at the root; the website's are declared with the site's own.
+		Declare: (&dans.Service{}).GameOperations(nil),
 	}, {
 		Dir:     "internal/battle",
 		Declare: battle.Store{}.Operations(nil),

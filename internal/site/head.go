@@ -214,6 +214,8 @@ func lookupFor(p string) (pageLookup, bool) {
 	case len(parts) == 2 && parts[0] == "players":
 		// The nameplate says who they are without adding up all they did.
 		return pageLookup{"players", "/api/v2/users/" + url.PathEscape(parts[1]) + "/nameplate", func(b []byte, _ []string) (pageMeta, bool) { return playerMeta(b) }}, true
+	case parts[0] == "dans" && (len(parts) == 2 || (len(parts) == 4 && parts[2] == "comments")) && parts[1] != "new" && parts[1] != "packs":
+		return pageLookup{"players", "/api/v2/dans/" + url.PathEscape(parts[1]), danMeta}, true
 	case parts[0] != "fanmade" && parts[0] != "official" || len(parts) < 3:
 		return pageLookup{}, false
 	}
@@ -223,7 +225,8 @@ func lookupFor(p string) (pageLookup, bool) {
 	case kind == "charts" && commented:
 		return pageLookup{source, api, func(b []byte, l []string) (pageMeta, bool) { return chartMeta(source, b, l) }}, true
 	case kind == "dans" && commented && id != "new":
-		return pageLookup{source, api, danMeta}, true
+		// The addresses of before the courses were the site's, which the website sends on.
+		return pageLookup{"players", "/api/v2/dans/" + url.PathEscape(id), danMeta}, true
 	case kind == "playlists" && len(parts) == 3:
 		return pageLookup{source, api, func(b []byte, _ []string) (pageMeta, bool) { return playlistMeta(source, b) }}, true
 	case kind == "scores" && len(parts) == 3:

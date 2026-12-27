@@ -26,12 +26,12 @@ type Set uint32
 // The groups. A bit, once given a meaning, keeps it: the numbers are in the database.
 const (
 	// OfficialManager adds, replaces, edits and removes charts of the official source, keeps
-	// its dan courses and playlists, moderates its comments, and decides the reports of the tags
-	// on its charts.
+	// its playlists, moderates its comments, decides the reports of the tags on its charts, and
+	// manages the 段位 courses and their ordinary packs.
 	OfficialManager Set = 1 << iota
-	// FanmadeManager edits or removes any chart, dan course or playlist of the fanmade source,
-	// marks its dan courses official, moderates its comments, and decides the reports of the tags
-	// on its charts.
+	// FanmadeManager edits or removes any chart or playlist of the fanmade source, moderates its
+	// comments, decides the reports of the tags on its charts, and manages the 段位 courses and
+	// their ordinary packs.
 	FanmadeManager
 	// TitleManager keeps the title catalog and gives or takes titles by hand.
 	TitleManager
@@ -48,8 +48,8 @@ type Group struct {
 }
 
 var all = []Group{
-	{"OFFICIAL_MANAGER", OfficialManager, "Adds, replaces, edits and removes charts of the official source, keeps its dan courses and playlists, moderates its comments, and decides the reports of the tags on its charts."},
-	{"FANMADE_MANAGER", FanmadeManager, "Edits or removes any chart, dan course or playlist of the fanmade source, marks its dan courses official, moderates its comments, and decides the reports of the tags on its charts."},
+	{"OFFICIAL_MANAGER", OfficialManager, "Adds, replaces, edits and removes charts of the official source, keeps its playlists, moderates its comments, decides the reports of the tags on its charts, and manages the dan courses and their ordinary packs."},
+	{"FANMADE_MANAGER", FanmadeManager, "Edits or removes any chart or playlist of the fanmade source, moderates its comments, decides the reports of the tags on its charts, and manages the dan courses and their ordinary packs."},
 	{"TITLE_MANAGER", TitleManager, "Keeps the title catalog and gives or takes titles by hand."},
 }
 

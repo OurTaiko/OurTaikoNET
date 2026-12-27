@@ -259,11 +259,11 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 		"/api/v2/sources/fanmade/playlists/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": map[string]any{
 			"id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "name": "Secret", "public": false, "chartCount": 1,
 		},
-		"/api/v2/sources/official/dans/dddddddddddddddddddddddddddddddd": map[string]any{
+		"/api/v2/dans/dddddddddddddddddddddddddddddddd": map[string]any{
 			"id": "dddddddddddddddddddddddddddddddd", "title": map[string]string{"ja": "十段", "zh": "十段（中）"}, "owner": "",
 			"songs": []map[string]any{{"title": "A", "titleTranslations": map[string]string{"zh": "甲"}}, {"title": "B"}},
 		},
-		"/api/v2/sources/fanmade/dans/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": map[string]any{
+		"/api/v2/dans/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": map[string]any{
 			"id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "title": map[string]string{"en": "Tenth", "ko": "십단"}, "owner": "Ka",
 			"songs": []map[string]any{{"title": "A"}, {"title": "", "hidden": true}, {"title": "C"}},
 		},
@@ -322,13 +322,17 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 			"title":       "今日课题 | OurTaikoNET · 官方",
 			"description": "每天随机抽取的 10 首歌曲。",
 		},
-		"/official/dans/dddddddddddddddddddddddddddddddd": {
-			"title":       "十段（中） | OurTaikoNET · 官方",
+		"/dans/dddddddddddddddddddddddddddddddd": {
+			"title":       "十段（中） | OurTaikoNET",
 			"description": "段位道场「十段（中）」，由 未知用户 制作：甲 / B。",
 			"og:type":     "website",
 		},
+		"/dans/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/comments/77": {
+			"title": "Tenth | OurTaikoNET",
+		},
+		// The address of before the courses were the site's.
 		"/fanmade/dans/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
-			"title":       "Tenth | OurTaikoNET · 自制",
+			"title":       "Tenth | OurTaikoNET",
 			"description": "段位道场「Tenth」，由 Ka 制作：3 首歌曲。",
 		},
 		"/players/de000000000000000000000000000001": {
@@ -368,7 +372,7 @@ func TestEachPageSpeaksForItselfToLinkCards(t *testing.T) {
 	// What a visitor who is not signed in may not see, what is not found, and every other page:
 	// index.html as it is.
 	for _, address := range []string{
-		"/fanmade/playlists/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "/fanmade/charts/404", "/official/dans/new",
+		"/fanmade/playlists/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "/fanmade/charts/404", "/official/dans/new", "/dans", "/dans/new", "/dans/packs",
 		"/fanmade/charts/123/edit", "/fanmade/me/playlists", "/players", "/fanmade/", "/titles", "/elsewhere/charts/123",
 	} {
 		w, _ := pageTags(t, h, address)

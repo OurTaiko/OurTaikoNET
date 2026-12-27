@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ourtaiko.dev/net/internal/apidoc"
+	"ourtaiko.dev/net/internal/notices"
 
 	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/web"
@@ -171,7 +172,7 @@ func TestRulesGiveTitles(t *testing.T) {
 	if code := c.do("owner", "POST", "/api/charts/"+a+"/collaborations", fmt.Sprintf(`{"userId":%q}`, bob), nil); code != 201 {
 		t.Fatal(code)
 	}
-	var notices NotificationPage
+	var notices notices.NotificationPage
 	if code := c.do("bob", "GET", "/api/me/notifications", "", &notices); code != 200 || len(notices.Items) != 1 {
 		t.Fatal(code, notices)
 	}
