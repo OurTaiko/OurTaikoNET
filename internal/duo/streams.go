@@ -44,7 +44,7 @@ type Streams struct {
 	StreamConfig
 	manager *Manager
 	enter   Entrance
-	// quit is closed when the server stops: streams that have no place yet end.
+	// quit is closed when the server stops: streams that have not asked for a place yet end.
 	quit     chan struct{}
 	stopOnce sync.Once
 }
@@ -69,8 +69,8 @@ func NewStreams(manager *Manager, enter Entrance, cfg StreamConfig) *Streams {
 	return &Streams{StreamConfig: cfg, manager: manager, enter: enter, quit: make(chan struct{})}
 }
 
-// Stop ends the streams that have no place yet. Those that have are ended by their rooms
-// (Manager.Close).
+// Stop ends the streams that have not asked for a place yet. Those that have are ended by the
+// rooms (Manager.Close): with the room they are in, or by being refused one.
 func (s *Streams) Stop() { s.stopOnce.Do(func() { close(s.quit) }) }
 
 // Serve is one stream of a player the caller has asked who they are (SignIn), from its first
@@ -95,9 +95,11 @@ func (s *Streams) Serve(stream pb.Duo_ConnectServer, player multiplay.Player) er
 			}
 		}
 	}()
-	joined := make(chan struct{})
+	// joining is closed when the player's join goes to the rooms, before they answer it: the
+	// player may see the answer before the reader does.
+	joining := make(chan struct{})
 	readerDone := make(chan error, 1)
-	go func() { readerDone <- s.read(stream, c, player, joined) }()
+	go func() { readerDone <- s.read(stream, c, player, joining) }()
 
 	joinTimer := time.NewTimer(s.JoinTimeout)
 	defer joinTimer.Stop()
@@ -105,9 +107,9 @@ func (s *Streams) Serve(stream pb.Duo_ConnectServer, player multiplay.Player) er
 	defer silenceTimer.Stop()
 	quit, closed := s.quit, c.closed
 	var closeTimer <-chan time.Time
-	hasJoined := func() bool {
+	hasAsked := func() bool {
 		select {
-		case <-joined:
+		case <-joining:
 			return true
 		default:
 			return false
@@ -138,7 +140,7 @@ func (s *Streams) Serve(stream pb.Duo_ConnectServer, player multiplay.Player) er
 			}
 			return err
 		case <-joinTimer.C:
-			if ended, _, _ := c.state(); !ended && !hasJoined() {
+			if ended, _, _ := c.state(); !ended && !hasAsked() {
 				return status.Error(codes.DeadlineExceeded, "join was not sent")
 			}
 		case <-silenceTimer.C:
@@ -150,9 +152,9 @@ func (s *Streams) Serve(stream pb.Duo_ConnectServer, player multiplay.Player) er
 			}
 			silenceTimer.Reset(left)
 		case <-quit:
-			// A player in a room is told by the room, which is closing.
+			// A player whose join is with the rooms is told by them, which are closing.
 			quit = nil
-			if ended, _, _ := c.state(); !ended && !hasJoined() {
+			if ended, _, _ := c.state(); !ended && !hasAsked() {
 				return status.Error(codes.Unavailable, "SERVER_CLOSING")
 			}
 		}
@@ -163,7 +165,7 @@ var errSlow = status.Error(codes.ResourceExhausted, "SLOW_CONSUMER")
 
 // read handles the player's messages until the stream ends. A non-nil error is the status the
 // stream ends with.
-func (s *Streams) read(stream pb.Duo_ConnectServer, c *streamConn, player multiplay.Player, joined chan struct{}) error {
+func (s *Streams) read(stream pb.Duo_ConnectServer, c *streamConn, player multiplay.Player, joining chan struct{}) error {
 	pace := pacer{rate: s.MessageRate, tokens: 2 * s.MessageRate, last: time.Now()}
 	var place *Place
 	// The stream is over for this player, however it ended: the room keeps the place for a
@@ -197,9 +199,9 @@ func (s *Streams) read(stream pb.Duo_ConnectServer, c *streamConn, player multip
 			if message.GetJoin() == nil {
 				return status.Error(codes.FailedPrecondition, "the first message must be join")
 			}
-			if place, err = s.enter(player, message.GetJoin(), c); err == nil {
-				close(joined)
-			}
+			// Only once: a join that is refused ends the stream.
+			close(joining)
+			place, err = s.enter(player, message.GetJoin(), c)
 		case message.GetClock() != nil:
 			c.pong(message.GetClock().GetId())
 		default:
