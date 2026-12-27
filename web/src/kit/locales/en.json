@@ -807,12 +807,6 @@
     "countOf": "{{shown}} of {{count}}",
     "search": "Search courses",
     "searchPlaceholder": "Course, song, maker or code",
-    "show": "Which courses to show",
-    "filters": {
-      "all": "All",
-      "formal": "Formal",
-      "other": "Other"
-    },
     "sort": "Sort",
     "sorts": {
       "top": "Most upvoted",
@@ -820,7 +814,6 @@
       "new": "Newest"
     },
     "noMatch": "No courses match.",
-    "showAll": "Show all courses",
     "copyCode": "Copy the course code",
     "copyCodeNamed": "Copy the course code {{code}}",
     "codeCopied": "Copied the course code {{code}}",
@@ -834,7 +827,6 @@
     "hidden": "Hide the title",
     "hiddenTitle": "Hidden title",
     "notFound": "Dan course not found",
-    "backToAll": "All dan courses",
     "addSong": "Add a song",
     "removeSong": "Remove the song",
     "pickSong": "Pick a song",
@@ -950,6 +942,7 @@
       "6": "Gold pass with all good"
     },
     "allHeading": "All courses",
+    "otherHeading": "Other courses",
     "formal": "Formal",
     "formalExplained": "In a published formal pack: passing it gives its dan badge",
     "locked": "In a formal pack",

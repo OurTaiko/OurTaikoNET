@@ -10,7 +10,6 @@ import { PageHero } from '../components/page-hero'
 import { SearchInput } from '../components/search-input'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Skeleton } from '../components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { danNames } from '../dan-names'
 import { usePageMeta } from '../head'
 import { cn } from '../lib/utils'
@@ -20,9 +19,9 @@ import { danMatches } from '../search/catalogs'
 import { useSession } from '../session'
 import { Packs } from './packs'
 import { DanCard } from './parts'
-import { danFilterOf, danFilters } from './rules'
+import { outsidePacks } from './rules'
 
-// The 段位 dojo: the packs, then every course. The game reads them from this server; passing one
+// The 段位 dojo: the packs, then the courses that are in none. The game reads them from this server; passing one
 // of a formal pack gives a 段位 badge. A course's maker may fix it: its songs and conditions then
 // change only by a request the sources' managers approve, and only then may it be put in a pack,
 // and the title managers give titles and other items for passing it (rules of kind dan_clear, kept
@@ -31,9 +30,8 @@ import { danFilterOf, danFilters } from './rules'
 const danSorts = ['top', 'rank', 'new'] as const
 type DanSort = (typeof danSorts)[number]
 
-// Those of the formal packs first, then by score, the newer first among equals.
-const byTop = (a: Dan, b: Dan) =>
-  Number(b.formal) - Number(a.formal) || b.score - a.score || byNew(a, b)
+// By score, the newer first among equals.
+const byTop = (a: Dan, b: Dan) => b.score - a.score || byNew(a, b)
 const byNew = (a: Dan, b: Dan) => b.createdAt.localeCompare(a.createdAt)
 // From the lowest rank up; courses that stand for no rank come after them all.
 const byRank = (a: Dan, b: Dan) =>
@@ -57,7 +55,6 @@ export function DansPage() {
   // What is searched and shown is in the address, so coming back from a course keeps it.
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
-  const filter = danFilterOf(params.get('show'))
   const sort = danSorts.find((s) => s === params.get('sort')) ?? 'top'
   const change = useCallback(
     (name: string, value: string, standard: string) =>
@@ -73,14 +70,11 @@ export function DansPage() {
     [setParams],
   )
   const search = useCallback((value: string) => change('q', value.trim(), ''), [change])
+  const listed = outsidePacks(dans ?? [])
   // The search of the whole site finds a course by the same words (search/catalogs).
-  const shown = (dans ?? [])
-    .filter((dan) => filter === 'all' || dan.formal === (filter === 'formal'))
+  const shown = listed
     .filter((dan) => danMatches(dan, query, session.user?.id === dan.ownerId))
     .sort(danOrders[sort])
-  // Choosing between the formal packs' courses and the others means something once there are both.
-  const mixed = !!dans?.some((d) => d.formal) && !!dans?.some((d) => !d.formal)
-  const narrowed = !!query.trim() || filter !== 'all'
   const create = session.user && (
     <Link className={cn(buttonVariants(), 'self-start lg:self-auto')} to="/dans/new">
       <PlusIcon aria-hidden="true" />
@@ -89,79 +83,67 @@ export function DansPage() {
   )
   return (
     <section className="space-y-6" aria-labelledby="dans-heading">
-      <PageHero
-        id="dans-heading"
-        title={t('dans.heading')}
-        note={
-          !!dans?.length && (
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {narrowed
-                ? t('dans.countOf', { shown: shown.length, count: dans.length })
-                : t('dans.count', { count: dans.length })}
-            </span>
-          )
-        }
-        actions={create}
-      />
+      <PageHero id="dans-heading" title={t('dans.heading')} actions={create} />
       <Packs />
-      <section className="space-y-4" aria-labelledby="dans-all-heading">
-        <h2 id="dans-all-heading" className="text-2xl font-extrabold tracking-tight">
-          {t('dans.allHeading')}
-        </h2>
-        {!!dans?.length && (
-          <div className="flex flex-wrap items-center gap-3">
-            {/* A row of its own on a phone, where the choices beside it would squeeze it. */}
-            <div className="flex min-w-0 basis-full sm:flex-1 sm:basis-64">
-              <SearchInput
-                value={query}
-                onSearch={search}
-                onPendingChange={noPending}
-                label={t('dans.search')}
-                placeholder={t('dans.searchPlaceholder')}
+      {/* Nothing to list once every course is in a pack. */}
+      {(!dans?.length || !!listed.length) && (
+        <section className="space-y-4" aria-labelledby="dans-all-heading">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="dans-all-heading" className="text-2xl font-extrabold tracking-tight">
+              {t(listed.length === dans?.length ? 'dans.allHeading' : 'dans.otherHeading')}
+            </h2>
+            {!!listed.length && (
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {query.trim()
+                  ? t('dans.countOf', { shown: shown.length, count: listed.length })
+                  : t('dans.count', { count: listed.length })}
+              </span>
+            )}
+          </div>
+          {!!listed.length && (
+            <div className="flex flex-wrap items-center gap-3">
+              {/* A row of its own on a phone, where the choices beside it would squeeze it. */}
+              <div className="flex min-w-0 basis-full sm:flex-1 sm:basis-64">
+                <SearchInput
+                  value={query}
+                  onSearch={search}
+                  onPendingChange={noPending}
+                  label={t('dans.search')}
+                  placeholder={t('dans.searchPlaceholder')}
+                />
+              </div>
+              <ChoiceSelect
+                label={t('dans.sort')}
+                value={sort}
+                onValueChange={(value) => change('sort', value, 'top')}
+                items={danSorts.map((id) => ({ value: id, label: t(`dans.sorts.${id}`) }))}
               />
             </div>
-            {mixed && (
-              <Tabs value={filter} onValueChange={(value) => change('show', String(value), 'all')}>
-                <TabsList aria-label={t('dans.show')}>
-                  {danFilters.map((id) => (
-                    <TabsTrigger key={id} value={id}>
-                      {t(`dans.filters.${id}`)}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            )}
-            <ChoiceSelect
-              label={t('dans.sort')}
-              value={sort}
-              onValueChange={(value) => change('sort', value, 'top')}
-              items={danSorts.map((id) => ({ value: id, label: t(`dans.sorts.${id}`) }))}
-            />
-          </div>
-        )}
-        {error && <Notice>{error}</Notice>}
-        {!dans && !error && (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status">
-            <span className="sr-only">{t('dans.loading')}</span>
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-56 rounded-[20px]" />
+          )}
+          {error && <Notice>{error}</Notice>}
+          {!dans && !error && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status">
+              <span className="sr-only">{t('dans.loading')}</span>
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-56 rounded-[20px]" />
+              ))}
+            </div>
+          )}
+          {dans?.length === 0 && <EmptyState title={t('dans.empty')}>{create}</EmptyState>}
+          {!!listed.length && shown.length === 0 && (
+            <EmptyState title={t('dans.noMatch')}>
+              <Button variant="outline" onClick={() => search('')}>
+                {t('messages.clearSearch')}
+              </Button>
+            </EmptyState>
+          )}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {shown.map((dan) => (
+              <DanCard key={dan.id} dan={dan} />
             ))}
           </div>
-        )}
-        {dans?.length === 0 && <EmptyState title={t('dans.empty')}>{create}</EmptyState>}
-        {!!dans?.length && shown.length === 0 && (
-          <EmptyState title={t('dans.noMatch')}>
-            <Button variant="outline" onClick={() => setParams({}, { replace: true })}>
-              {t('dans.showAll')}
-            </Button>
-          </EmptyState>
-        )}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((dan) => (
-            <DanCard key={dan.id} dan={dan} />
-          ))}
-        </div>
-      </section>
+        </section>
+      )}
     </section>
   )
 }

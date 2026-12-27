@@ -102,7 +102,7 @@ function DanView({ id }: { id: string }) {
         missing={t('dans.notFound')}
         onRetry={() => void read.refetch()}
       >
-        <Link to="/dans">{t('dans.backToAll')}</Link>
+        <Link to="/dans">{t('dans.heading')}</Link>
       </ReadProblem>
     )
   if (!dan) return <p role="status">{t('dans.loading')}</p>

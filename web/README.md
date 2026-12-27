@@ -178,7 +178,7 @@ game settings (`/me/game-settings`). The website itself shows no news of friends
 ## 段位 courses and packs
 
 The courses belong to no source; only their songs do. Their pages are the site's own
-(`src/kit/dans/`): `/dans` (the packs, then every course), `/dans/packs/:id`, `/dans/:id`, its
+(`src/kit/dans/`): `/dans` (the packs, then the courses in no published pack), `/dans/packs/:id`, `/dans/:id`, its
 editor and `/dans/new`. The addresses from when they were a source's (`/fanmade/dans/…`,
 `/official/dans/…`) lead to these with what followed them kept (`addressNow` in
 `src/kit/source.ts`, asked by `src/root.tsx`).

@@ -795,12 +795,6 @@
     "countOf": "{{shown}} / {{count}}",
     "search": "段位を検索",
     "searchPlaceholder": "段位・曲・作成者・段位コード",
-    "show": "表示する段位",
-    "filters": {
-      "all": "すべて",
-      "formal": "正式",
-      "other": "その他"
-    },
     "sort": "並び替え",
     "sorts": {
       "top": "高評価順",
@@ -808,7 +802,6 @@
       "new": "新着順"
     },
     "noMatch": "条件に合う段位はありません。",
-    "showAll": "すべての段位を表示",
     "copyCode": "段位コードをコピー",
     "copyCodeNamed": "段位コード {{code}} をコピー",
     "codeCopied": "段位コード {{code}} をコピーしました",
@@ -822,7 +815,6 @@
     "hidden": "曲名を隠す",
     "hiddenTitle": "曲名非公開",
     "notFound": "段位が見つかりません",
-    "backToAll": "すべての段位",
     "addSong": "曲を追加",
     "removeSong": "曲を外す",
     "pickSong": "曲を選ぶ",
@@ -938,6 +930,7 @@
       "6": "金合格・全良"
     },
     "allHeading": "すべての段位",
+    "otherHeading": "その他の段位",
     "formal": "正式",
     "formalExplained": "公開中の正式パックの段位。合格すると段位バッジがもらえます",
     "locked": "正式パックに収録済み",

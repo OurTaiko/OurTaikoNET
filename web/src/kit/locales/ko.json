@@ -795,12 +795,6 @@
     "countOf": "{{shown}} / {{count}}",
     "search": "단위 검색",
     "searchPlaceholder": "단위, 곡, 제작자 또는 단위 코드",
-    "show": "표시할 단위",
-    "filters": {
-      "all": "전체",
-      "formal": "정식",
-      "other": "기타"
-    },
     "sort": "정렬",
     "sorts": {
       "top": "추천순",
@@ -808,7 +802,6 @@
       "new": "최신순"
     },
     "noMatch": "조건에 맞는 단위가 없습니다.",
-    "showAll": "모든 단위 보기",
     "copyCode": "단위 코드 복사",
     "copyCodeNamed": "단위 코드 {{code}} 복사",
     "codeCopied": "단위 코드 {{code}} 복사됨",
@@ -822,7 +815,6 @@
     "hidden": "곡 이름 숨기기",
     "hiddenTitle": "숨겨진 곡 이름",
     "notFound": "단위를 찾을 수 없습니다",
-    "backToAll": "모든 단위",
     "addSong": "곡 추가",
     "removeSong": "곡 빼기",
     "pickSong": "곡 선택",
@@ -938,6 +930,7 @@
       "6": "금합격・전량"
     },
     "allHeading": "모든 단위",
+    "otherHeading": "기타 단위",
     "formal": "정식",
     "formalExplained": "공개된 정식 팩의 단위. 합격하면 해당 단위 배지를 받습니다",
     "locked": "정식 팩에 수록됨",

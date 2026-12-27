@@ -795,12 +795,6 @@
     "countOf": "{{shown}} / {{count}}",
     "search": "搜索段位",
     "searchPlaceholder": "段位、歌曲、制作者或段位码",
-    "show": "显示哪些段位",
-    "filters": {
-      "all": "全部",
-      "formal": "正式",
-      "other": "其他"
-    },
     "sort": "排序",
     "sorts": {
       "top": "最多赞",
@@ -808,7 +802,6 @@
       "new": "最新"
     },
     "noMatch": "没有符合条件的段位。",
-    "showAll": "显示全部段位",
     "copyCode": "复制段位码",
     "copyCodeNamed": "复制段位码 {{code}}",
     "codeCopied": "已复制段位码 {{code}}",
@@ -822,7 +815,6 @@
     "hidden": "隐藏曲名",
     "hiddenTitle": "隐藏曲名",
     "notFound": "找不到这个段位",
-    "backToAll": "全部段位",
     "addSong": "添加歌曲",
     "removeSong": "移除歌曲",
     "pickSong": "选择歌曲",
@@ -938,6 +930,7 @@
       "6": "金合格・全良"
     },
     "allHeading": "全部段位",
+    "otherHeading": "其他段位",
     "formal": "正式",
     "formalExplained": "在已发布的正式段位包里，通过会发对应的段位徽章",
     "locked": "已收录在正式段位包",
