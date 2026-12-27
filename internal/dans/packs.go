@@ -156,18 +156,12 @@ func (s *Service) savePack(ctx context.Context, who Caller, id string, in PackIn
 			return Pack{}, errFormal
 		}
 		id = web.NewID()
-		_, err = tx.Exec(ctx, `INSERT INTO dan_packs(id,title,description,formal,published,released_on,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			id, title, description, in.Formal, in.Published, released, who.ID)
-	} else {
-		if before, err = heldPack(ctx, tx, who, id, in.Formal); err != nil {
-			return Pack{}, err
-		}
-	}
-	if err != nil {
+	} else if before, err = heldPack(ctx, tx, who, id, in.Formal); err != nil {
 		return Pack{}, err
 	}
-	// The rows of the courses that enter and that leave are held, in one order, so that nobody
-	// edits one of them meanwhile (hold).
+	// The rows of the courses that enter and that leave are held, in one order and before
+	// anything else is written, so that nobody edits one of them meanwhile (hold) and no chart of
+	// theirs changes (net.dan_block_changed).
 	if _, err = tx.Exec(ctx, `SELECT 1 FROM dan_courses WHERE id=ANY($1) ORDER BY id FOR UPDATE`, append(slices.Clone(before), in.Dans...)); err != nil {
 		return Pack{}, err
 	}
@@ -183,7 +177,9 @@ func (s *Service) savePack(ctx context.Context, who Caller, id string, in PackIn
 	if err = checkEntering(entering, before, in.Formal); err != nil {
 		return Pack{}, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE dan_packs SET title=$2,description=$3,formal=$4,published=$5,released_on=$6,updated_by=$7,updated_at=now() WHERE id=$1`,
+	if _, err = tx.Exec(ctx, `INSERT INTO dan_packs(id,title,description,formal,published,released_on,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT (id) DO UPDATE SET title=excluded.title,description=excluded.description,formal=excluded.formal,published=excluded.published,released_on=excluded.released_on,
+  updated_by=excluded.updated_by,updated_at=now()`,
 		id, title, description, in.Formal, in.Published, released, who.ID); err != nil {
 		return Pack{}, err
 	}

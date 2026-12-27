@@ -130,6 +130,12 @@ func (s *danSite) expect(w *httptest.ResponseRecorder, what string, status int, 
 // do sends a request of the website, "" being a guest, and gives the code of a refusal.
 func (s *danSite) do(user, method, path, body string, status int, out any) string {
 	s.t.Helper()
+	return s.expect(s.request(method, path, body, s.website(user, method)), user+" "+method+" "+path, status, out)
+}
+
+// website is the header of a request of the website by user.
+func (s *danSite) website(user, method string) http.Header {
+	s.t.Helper()
 	header := http.Header{"Origin": {"http://localhost"}}
 	if user != "" {
 		cookie := &http.Cookie{Name: SessionCookie, Value: s.sessions[user]}
@@ -140,7 +146,7 @@ func (s *danSite) do(user, method, path, body string, status int, out any) strin
 			header.Set("X-CSRF-Token", me.CSRFToken)
 		}
 	}
-	return s.expect(s.request(method, path, body, header), user+" "+method+" "+path, status, out)
+	return header
 }
 
 func (s *danSite) refused(user, method, path, body string, status int, code string) {
@@ -738,6 +744,87 @@ func (s *danSite) unplayable(song string) dans.Course {
 	c := s.course("maker", danBody("达人", 24, song))
 	s.exec(`UPDATE official.charts SET status='hidden' WHERE id=$1`, offB)
 	return c
+}
+
+// waiting waits until n statements of the site's database wait for a lock.
+func (s *danSite) waiting(n int) {
+	s.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		var now int
+		s.scan(`SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`, nil, &now)
+		if now == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatalf("%d statements wait for a lock, not %d", now, n)
+		}
+	}
+}
+
+// A course is let go by its last formal pack while a chart of it changes: whichever is first, both
+// are saved, and the song is good only if the course was still locked when its block changed. The
+// two are held at a lock of the test's own, each until the other has come as far as it can, so they
+// meet in the same way every time: in the middle of the letting go, which has the course's row and
+// is about to settle its songs; and before both, the letting go first in the line for the row.
+func TestAChartChangesWhileItsDanIsLetGo(t *testing.T) {
+	s := newDanSite(t)
+	ctx := context.Background()
+	const held = `SELECT 1 FROM net.dan_courses WHERE id=$1 FOR UPDATE`
+	const song = `SELECT 1 FROM net.dan_course_songs WHERE course_id=$1 FOR UPDATE`
+	n := 0
+	for _, how := range []struct {
+		name string
+		// request lets the course go of its pack.
+		request func(course, pack string) (method, path, body string)
+	}{
+		{"saving the pack", func(_, pack string) (string, string, string) {
+			return "PUT", "/api/v2/dan-packs/" + pack, packBody(true, true, "2026-06-01")
+		}},
+		{"deleting the pack", func(_, pack string) (string, string, string) { return "DELETE", "/api/v2/dan-packs/" + pack, "" }},
+		{"no longer fixed", func(course, _ string) (string, string, string) {
+			return "DELETE", "/api/v2/dans/" + course + "/fix", ""
+		}},
+		{"deleting the course", func(course, _ string) (string, string, string) { return "DELETE", "/api/v2/dans/" + course, "" }},
+	} {
+		for at, lock := range map[string]string{"in the middle": song, "before both": held} {
+			t.Run(how.name+", "+at, func(t *testing.T) {
+				n++
+				c := s.course("maker", danBody("十段", 20, danSong("official", offA, "Oni")))
+				pack := s.pack("boss", packBody(true, true, "2026-06-01", c.ID))
+				method, path, body := how.request(c.ID, pack.ID)
+				header := s.website("boss", method)
+
+				gate, err := s.pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer gate.Rollback(ctx)
+				if _, err = gate.Exec(ctx, lock, c.ID); err != nil {
+					t.Fatal(err)
+				}
+				letGo, changed := make(chan *httptest.ResponseRecorder, 1), make(chan error, 1)
+				go func() { letGo <- s.request(method, path, body, header) }()
+				s.waiting(1)
+				go func() {
+					_, err := s.pool.Exec(ctx, `UPDATE official.chart_difficulties SET content_hash='v2:'||$2 WHERE chart_id=$1 AND course='Oni'`, offA, web.Hash(fmt.Sprint("content", n)))
+					changed <- err
+				}()
+				s.waiting(2)
+				if err = gate.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err = <-changed; err != nil {
+					t.Fatal("the chart's change:", err)
+				}
+				s.expect(<-letGo, how.name, 200, nil)
+				var valid, locked bool
+				s.scan(`SELECT s.valid,net.dan_is_locked(s.course_id) FROM net.dan_course_songs s WHERE s.course_id=$1`, []any{c.ID}, &valid, &locked)
+				if valid || locked {
+					t.Fatalf("let go, then changed: valid %t, locked %t", valid, locked)
+				}
+			})
+		}
+	}
 }
 
 func (s *danSite) block(source, chart string) (id int64) {

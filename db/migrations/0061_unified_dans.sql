@@ -317,11 +317,21 @@ END $$;
 -- ---------- what the sources give up ----------
 
 -- What a chart's change does to the courses with it, called by both sources' triggers.
+--
+-- The courses' rows are held first, in the order of their IDs, as whoever changes a course or puts
+-- it in or out of a pack holds them before its songs (internal/dans, hold and savePack): neither
+-- waits for the other half-way. All of the chart's courses are held at its first block, since the
+-- blocks of a chart change one after another in one transaction. Whether a course is locked is
+-- asked in a statement of its own after that: a statement sees what was committed when it began,
+-- so one that also waited for the rows would still see the pack a course has just left.
 CREATE FUNCTION net.dan_block_changed(block_source text, block_chart text, block_course text, block_side text) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'net'
     AS $$
 BEGIN
+ PERFORM 1 FROM dan_courses c
+  WHERE EXISTS (SELECT 1 FROM dan_course_songs s WHERE s.course_id = c.id AND s.source = block_source AND s.chart_id = block_chart)
+  ORDER BY c.id FOR NO KEY UPDATE OF c;
  UPDATE dan_course_songs s
   SET valid = s.valid AND l.locked, changed_at = CASE WHEN l.locked THEN now() ELSE s.changed_at END
   FROM (SELECT c.id, dan_is_locked(c.id) AS locked FROM dan_courses c) l
