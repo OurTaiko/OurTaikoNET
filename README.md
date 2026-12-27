@@ -569,6 +569,7 @@ Open <http://127.0.0.1:5173> (that address, not `localhost`: the backend accepts
 | `TJAPARSER_BIN` | A build of TJAParser `v0.25.0`, for example kept under `.data/tools/` |
 | `OTOFFSET_BIN` | A build of OTOffset `v0.1.0`, likewise; `dotnet publish otoffset -c Release` in its `dotnet~`, with TJAParser checked out beside it |
 | `DEV_USER_ID` | 32 lowercase hex digits. With no account center configured, signing in signs in as this player, who may manage everything. Only accepted on a loopback address |
+| `DAN_MIXED_SOURCES` | `true` lets a 段位 course take songs of both sources; off without it |
 
 Multi-Enso is off unless these are set as well, in `.env` or before the command:
 
