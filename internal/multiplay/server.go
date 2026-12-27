@@ -76,7 +76,7 @@ type Server struct {
 	messageRate    float64
 	grpc           *grpc.Server
 	listener       net.Listener
-	// quit is closed when the server stops: streams that are in no room yet end.
+	// quit is closed when the server stops: streams that have not asked for a room yet end.
 	quit     chan struct{}
 	stopOnce sync.Once
 }
@@ -308,10 +308,12 @@ func (s *Server) Connect(stream pb.MultiEnso_ConnectServer) error {
 		writerDone <- nil
 	}()
 
-	joined := make(chan struct{})
+	// joining is closed when the player's join goes to the rooms, before they answer it: the
+	// player may see the answer before the reader does.
+	joining := make(chan struct{})
 	readerDone := make(chan error, 1)
 	go func() {
-		err := s.read(stream, c, joined)
+		err := s.read(stream, c, joining)
 		// The stream is over for this player, however it ended: the room keeps the place for
 		// a while. (After `leave` or a replaced connection this finds nothing to do.)
 		if c.room != nil {
@@ -347,7 +349,7 @@ func (s *Server) Connect(stream pb.MultiEnso_ConnectServer) error {
 			return err
 		case <-joinTimer.C:
 			select {
-			case <-joined:
+			case <-joining:
 			default:
 				if ended, _, _ := c.state(); !ended {
 					return status.Error(codes.DeadlineExceeded, "join was not sent")
@@ -367,10 +369,10 @@ func (s *Server) Connect(stream pb.MultiEnso_ConnectServer) error {
 			}
 			silenceTimer.Reset(left)
 		case <-quit:
-			// A player in a room is told by the room, which is closing. One in no room yet
-			// is not waited for.
+			// A player whose join is with the rooms is told by them, which are closing. One who
+			// has not asked for a room yet is not waited for.
 			select {
-			case <-joined:
+			case <-joining:
 				quit = nil
 			default:
 				if ended, _, _ := c.state(); !ended {
@@ -384,7 +386,7 @@ func (s *Server) Connect(stream pb.MultiEnso_ConnectServer) error {
 
 // read handles the player's messages until the stream ends. A non-nil error is the status
 // the stream ends with.
-func (s *Server) read(stream pb.MultiEnso_ConnectServer, c *streamConn, joined chan struct{}) error {
+func (s *Server) read(stream pb.MultiEnso_ConnectServer, c *streamConn, joining chan struct{}) error {
 	limit := bucket{tokens: s.messageRate, rate: s.messageRate, last: time.Now()}
 	for {
 		message, err := stream.Recv()
@@ -402,11 +404,10 @@ func (s *Server) read(stream pb.MultiEnso_ConnectServer, c *streamConn, joined c
 			return status.Error(codes.ResourceExhausted, "TOO_MANY_MESSAGES")
 		}
 		if c.room == nil {
+			// Only once: a join that is refused ends the stream.
+			close(joining)
 			if err := s.join(c, message.GetJoin()); err != nil {
 				return err
-			}
-			if c.room != nil {
-				close(joined)
 			}
 			continue
 		}
