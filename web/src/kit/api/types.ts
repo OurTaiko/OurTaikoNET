@@ -263,6 +263,7 @@ export type NotificationKind =
   | 'comment_upvotes'
   | 'comment_removed'
   | 'dan_change_result'
+  | 'dan_chart_changed'
 export type AppNotification = {
   id: string
   // Unknown future kinds still render with a generic message.
@@ -286,6 +287,10 @@ export type AppNotification = {
     /** dan_change_result: whether the change was approved, and the manager's reply. */
     approved?: boolean
     reply?: string
+    /** dan_chart_changed: which song of the course, from 1, and the chart it plays. */
+    song?: number
+    source?: SourceId
+    chartId?: string
   } & Record<string, unknown>
 }
 /** An invitation as the chart's owners see it, kept after it is answered. */
@@ -513,10 +518,18 @@ export type DanSong = {
    */
   hidden: boolean
   level: number
-  /** False once the block's content changed or went, until the maker picks a block again. */
+  /**
+   * False once the block's content changed or went, until the maker picks a block again. In a
+   * locked course, which goes on with its charts, whether the block is there.
+   */
   valid: boolean
   /** Valid and the chart still published: the game may challenge it. */
   available: boolean
+  /**
+   * For the site's administrator: when the block's content last changed or went while the course
+   * was locked, until they mark it seen. Null for anyone else.
+   */
+  changedAt: string | null
 }
 export type Dan = {
   id: string

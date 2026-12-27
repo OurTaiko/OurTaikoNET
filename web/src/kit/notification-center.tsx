@@ -10,6 +10,7 @@ import {
   GearSixIcon,
   ShieldWarningIcon,
   UploadSimpleIcon,
+  WarningIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
@@ -30,7 +31,7 @@ import { cn } from './lib/utils'
 import { queryClient } from './query/client'
 import { Notice } from './notifications'
 import { useNotification } from './notification-context'
-import { useSession } from './session'
+import { useSession, type Account } from './session'
 import { visit } from './navigation'
 import { sources } from './source'
 import type { SourceId } from './source'
@@ -67,13 +68,14 @@ export const useGo = () => (area: SourceId | '', path: string) =>
 /** What a notice says; null while the song it names is being read. */
 export function useNotificationText(n: Sourced): string | null {
   const { t, i18n } = useTranslation()
-  // Only a source's notices are about a song.
-  const song = useChartTitle(n.source || 'fanmade', n.chart?.id)
+  // A source's notices are about its songs; the site's name one only with the source it is of.
+  const song = useChartTitle(n.source || n.data.source || 'fanmade', n.chart?.id ?? n.data.chartId)
   if (song === null) return null
   const text = () => {
     const actor = n.actor?.nickname || t('messages.unknownMember')
     // Comment notices name the song or the course the thread is on.
-    const chart = song || (n.dan ? danTitle(n.dan.title, i18n.resolvedLanguage) : '')
+    const dan = n.dan ? danTitle(n.dan.title, i18n.resolvedLanguage) : ''
+    const chart = song || dan
     const count = n.data.upvotes ?? 0
     switch (n.kind) {
       case 'chart_collaboration':
@@ -104,6 +106,8 @@ export function useNotificationText(n: Sourced): string | null {
               chart,
               reply: n.data.reply ?? '',
             })
+      case 'dan_chart_changed':
+        return t('notificationCenter.text.dan_chart_changed', { dan, n: n.data.song ?? 1, song })
       case 'upload_result': {
         const title = n.data.title || chart
         if (n.data.status === 'failed')
@@ -160,6 +164,7 @@ const kindIcons: Record<string, ReactNode> = {
   upload_result: <UploadSimpleIcon />,
   playlist_removed: <ShieldWarningIcon className="text-destructive" />,
   dan_change_result: <ShieldWarningIcon />,
+  dan_chart_changed: <WarningIcon />,
 }
 
 export function NotificationIcon({ n }: { n: AppNotification }) {
@@ -253,6 +258,7 @@ const settingLabels = {
   comment_upvotes: 'notificationCenter.settings.comment_upvotes',
   comment_removed: 'notificationCenter.settings.comment_removed',
   followed_chart: 'notificationCenter.settings.followed_chart',
+  dan_chart_changed: 'notificationCenter.settings.dan_chart_changed',
 } as const
 
 type Setting = NotificationSetting & { keepers: Keeper[] }
@@ -289,9 +295,11 @@ const settingsQuery = queryOptions({
 
 function NotificationSettings() {
   const { t } = useTranslation()
-  const { csrfToken } = useSession()
+  const { user, csrfToken } = useSession<Account>()
   const { notify } = useNotification()
-  const { data: items, error } = useQuery(settingsQuery)
+  const { data, error } = useQuery(settingsQuery)
+  // Only the site's administrator saves formal packs, and is told of their charts.
+  const items = data?.filter((s) => s.kind !== 'dan_chart_changed' || user?.siteAdmin)
   const toggle = async ({ kind, keepers: told }: Setting, enabled: boolean) => {
     // An answer asked for before this choice would put the box back.
     await queryClient.cancelQueries({ queryKey: settingsQuery.queryKey })

@@ -620,7 +620,8 @@
       "unknown": "You have a new notification",
       "playlist_removed": "An administrator deleted your playlist \"{{name}}\"",
       "dan_change_approved": "{{actor}} approved the change you asked for your course \"{{chart}}\"",
-      "dan_change_returned": "{{actor}} returned the change you asked for your course \"{{chart}}\": {{reply}}"
+      "dan_change_returned": "{{actor}} returned the change you asked for your course \"{{chart}}\": {{reply}}",
+      "dan_chart_changed": "Song {{n}}, “{{song}}”, of the Dan course “{{dan}}” in a formal pack has a changed chart"
     },
     "file": {
       "cover": "Cover",
@@ -634,7 +635,8 @@
       "dan_comment": "Someone comments on my dan course",
       "dan_upvotes": "Dan course upvote milestones",
       "comment_upvotes": "Upvote milestones on my comments",
-      "comment_removed": "My comments removed by administrators"
+      "comment_removed": "My comments removed by administrators",
+      "dan_chart_changed": "Changed charts in the formal packs I manage"
     },
     "more": "Show older"
   },
@@ -907,7 +909,7 @@
     },
     "edit": "Edit",
     "delete": "Delete",
-    "confirmDelete": "Delete this course? Its attempts stay recorded.",
+    "confirmDelete": "Delete this course? It leaves every pack it is in. Its attempts stay recorded.",
     "save": "Save",
     "cancel": "Cancel",
     "signInToEdit": "Please sign in first.",
@@ -916,7 +918,7 @@
     "fix": "Fix songs",
     "confirmFix": "Once fixed, changing the songs and conditions takes a request that the source managers approve; the name, colour and hidden song names can still be changed directly. Only a course with fixed songs can go in a pack, or be given title and other rewards by the title managers. Fix it?",
     "unfix": "Unfix songs",
-    "confirmUnfix": "Once unfixed, the maker can change the songs directly, the rules that name this course give nothing until it is fixed again, and a request waiting for review is withdrawn. Unfix it?",
+    "confirmUnfix": "Once unfixed, the maker can change the songs directly. The course leaves every pack it is in, the rules that name it give nothing until it is fixed again, and a request waiting for review is withdrawn. Unfix it?",
     "fixedNotice": "This course's songs are fixed. Changes to the songs or conditions are sent as a request and take effect once the source managers approve it; the name, colour, hidden song names and Dan badge are saved directly.",
     "changeReason": "Reason for the change",
     "changeReasonHint": "Say why the songs or conditions should change (1–500 characters); the managers see it when they review",
@@ -967,7 +969,13 @@
       "lockedDraft": "Its courses are locked; they give badges once the pack is published."
     },
     "lockedUnpublished": "In a formal pack not published yet",
-    "unavailableLocked": "A song or its chart has been withdrawn, so the game cannot play the course for now. It returns by itself once the song does."
+    "unavailableLocked": "A song or its chart has been withdrawn, so the game cannot play the course for now. It returns by itself once the song does.",
+    "chartChanges": {
+      "heading": "Charts have changed",
+      "explained": "Courses in a formal pack play the latest charts. Check that the conditions still fit.",
+      "seen": "Mark as seen",
+      "seenNamed": "Mark the chart changes of \"{{name}}\" as seen"
+    }
   },
   "ourtaikoProfile": {
     "view": "All scores, titles and dan on OurTaiko Profile",

@@ -611,7 +611,8 @@
       "unknown": "你有一条新通知",
       "playlist_removed": "你的歌单“{{name}}”已被管理员删除",
       "dan_change_approved": "{{actor}} 通过了你的段位《{{chart}}》的修改申请",
-      "dan_change_returned": "{{actor}} 退回了你的段位《{{chart}}》的修改申请：{{reply}}"
+      "dan_change_returned": "{{actor}} 退回了你的段位《{{chart}}》的修改申请：{{reply}}",
+      "dan_chart_changed": "正式段位包里的段位「{{dan}}」第 {{n}} 首《{{song}}》谱面有变动"
     },
     "file": {
       "cover": "封面",
@@ -625,7 +626,8 @@
       "dan_comment": "有人评论我的段位",
       "dan_upvotes": "段位获赞里程碑",
       "comment_upvotes": "评论获赞里程碑",
-      "comment_removed": "我的评论被管理员移除"
+      "comment_removed": "我的评论被管理员移除",
+      "dan_chart_changed": "我管理的正式段位包里谱面变动"
     },
     "more": "显示更早的通知"
   },
@@ -895,7 +897,7 @@
     },
     "edit": "修改",
     "delete": "删除",
-    "confirmDelete": "删除这个段位？挑战记录会保留。",
+    "confirmDelete": "删除这个段位？它会从所有段位包里移出，挑战记录会保留。",
     "save": "保存",
     "cancel": "取消",
     "signInToEdit": "请先登录。",
@@ -904,7 +906,7 @@
     "fix": "固定曲目",
     "confirmFix": "固定后，修改曲目和合格条件需要提交申请，由曲源管理员审核通过后生效；名称、颜色和隐藏曲名仍可直接修改。只有固定了曲目的段位才能放进段位包，称号管理员也才能为它设置称号等奖励。确定固定？",
     "unfix": "取消固定",
-    "confirmUnfix": "取消固定后，创建者可以直接修改曲目，指向这个段位的发放条件在重新固定前不会再发放奖励，等待审核的申请会被撤回。确定取消？",
+    "confirmUnfix": "取消固定后，创建者可以直接修改曲目；这个段位会从所有段位包里移出，指向它的发放条件在重新固定前不会再发放奖励，等待审核的申请会被撤回。确定取消？",
     "fixedNotice": "这个段位已固定曲目。修改曲目或合格条件会作为申请提交，由曲源管理员审核通过后生效；名称、颜色、隐藏曲名和段位徽章直接保存。",
     "changeReason": "修改理由",
     "changeReasonHint": "说明为什么要修改曲目或合格条件（1–500 字），管理员审核时会看到",
@@ -955,7 +957,13 @@
       "lockedDraft": "段位已锁定，发布后才开始发徽章。"
     },
     "lockedUnpublished": "已收录在尚未发布的正式段位包",
-    "unavailableLocked": "有歌曲已下架，或它的谱面被移除了，游戏里暂时不能挑战；恢复后会自动可以挑战。"
+    "unavailableLocked": "有歌曲已下架，或它的谱面被移除了，游戏里暂时不能挑战；恢复后会自动可以挑战。",
+    "chartChanges": {
+      "heading": "谱面有变动",
+      "explained": "正式段位包里的段位直接使用最新的谱面。请确认合格条件仍然合适。",
+      "seen": "标记已看过",
+      "seenNamed": "把「{{name}}」的谱面变动标记为已看过"
+    }
   },
   "ourtaikoProfile": {
     "view": "在 OurTaiko Profile 查看全部成绩、称号与段位",

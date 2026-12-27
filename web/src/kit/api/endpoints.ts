@@ -34,6 +34,8 @@ const build = () =>
     dan: danPath,
     danVote: (id: string) => `${danPath(id)}/vote`,
     danFix: (id: string) => `${danPath(id)}/fix`,
+    /** For the site's administrator: POST {until} marks the course's chart changes seen. */
+    danChartChangesSeen: (id: string) => `${danPath(id)}/chart-changes/seen`,
     danComments: (id: string) => `${danPath(id)}/comments`,
     danChanges: (id: string) => `${danPath(id)}/changes`,
     danChange: (id: string, change: string) =>

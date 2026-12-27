@@ -28,6 +28,7 @@ import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
 import { Textarea } from '@sitekit/components/ui/textarea'
 import { danTitle } from '@sitekit/dan-title'
+import { ChartChanges } from '@sitekit/dans/chart-changes'
 import { PackDate, packManager } from '@sitekit/dans/packs'
 import { DanPlaque, FormalBadge } from '@sitekit/dans/parts'
 import {
@@ -82,35 +83,37 @@ export function DanPacksAdminPage() {
           const name = danTitle(pack.title, i18n.resolvedLanguage)
           const mine = mayChangePack(pack, session.user)
           return (
-            <li
-              key={pack.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[20px] bg-card p-4 shadow-elev-1"
-            >
-              <div className="min-w-0 flex-[1_1_16rem] space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-bold wrap-anywhere">{name}</h2>
-                  {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
-                  {!pack.published && (
-                    <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>
-                  )}
+            <li key={pack.id} className="space-y-4 rounded-[20px] bg-card p-4 shadow-elev-1">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <div className="min-w-0 flex-[1_1_16rem] space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-bold wrap-anywhere">{name}</h2>
+                    {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
+                    {!pack.published && (
+                      <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t('dans.count', { count: pack.dans.length })} ·{' '}
+                    <PackDate day={pack.releasedOn} />
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {t('dans.count', { count: pack.dans.length })} ·{' '}
-                  <PackDate day={pack.releasedOn} />
-                </p>
+                <Link
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  to={packAddress(pack.id)}
+                  aria-label={t(mine ? 'danPackAdmin.editNamed' : 'danPackAdmin.viewNamed', {
+                    name,
+                  })}
+                >
+                  {mine ? (
+                    <PencilSimpleIcon aria-hidden="true" />
+                  ) : (
+                    <LockSimpleIcon aria-hidden="true" />
+                  )}
+                  {t(mine ? 'danPackAdmin.edit' : 'danPackAdmin.view')}
+                </Link>
               </div>
-              <Link
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                to={packAddress(pack.id)}
-                aria-label={t(mine ? 'danPackAdmin.editNamed' : 'danPackAdmin.viewNamed', { name })}
-              >
-                {mine ? (
-                  <PencilSimpleIcon aria-hidden="true" />
-                ) : (
-                  <LockSimpleIcon aria-hidden="true" />
-                )}
-                {t(mine ? 'danPackAdmin.edit' : 'danPackAdmin.view')}
-              </Link>
+              <ChartChanges dans={pack.dans} named />
             </li>
           )
         })}
@@ -289,6 +292,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
         </p>
       )}
       {error && <Notice>{error}</Notice>}
+      {pack && <ChartChanges dans={pack.dans} named />}
 
       <Card className="rounded-3xl">
         <CardHeader>

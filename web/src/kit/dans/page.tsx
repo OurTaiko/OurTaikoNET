@@ -43,6 +43,7 @@ import {
   panelClassName,
   splitExams,
 } from './parts'
+import { ChartChanges } from './chart-changes'
 import { danActions, isSecret, lockedTitle } from './rules'
 
 export function DanPage() {
@@ -140,6 +141,7 @@ function DanView({ id }: { id: string }) {
       {dan.songs.some((s) => !s.available) && (
         <Notice>{t(dan.locked ? 'dans.unavailableLocked' : 'dans.unavailableExplained')}</Notice>
       )}
+      <ChartChanges dans={[dan]} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 flex-col gap-5">
           <section className={cn(panelClassName, 'space-y-2')} aria-labelledby="dan-songs-heading">
@@ -388,6 +390,7 @@ function DanView({ id }: { id: string }) {
                           jsonRequest('POST', {}, session.csrfToken),
                         )
                         setDan((current) => ({ ...fixed, myVote: current.myVote }))
+                        void invalidateDans()
                       })
                     }}
                   >
@@ -412,6 +415,7 @@ function DanView({ id }: { id: string }) {
                           jsonRequest('DELETE', {}, session.csrfToken),
                         )
                         setDan((current) => ({ ...unfixed, myVote: current.myVote }))
+                        void invalidateDans()
                       })
                     }}
                   >

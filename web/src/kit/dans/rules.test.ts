@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Dan } from '../api/types'
 import type { Account } from '../session'
 import {
+  chartChanges,
   danActions,
   givesBadges,
   lockedTitle,
@@ -81,6 +82,29 @@ describe('what may be done with a course', () => {
   })
   it("is the managers' of either source, who may also unfix it", () => {
     expect(danActions(course('d'), keeper)).toMatchObject({ edit: true, unfix: true })
+  })
+})
+
+describe('the chart changes of a locked course', () => {
+  const songs = (...at: (string | null)[]) => ({
+    songs: at.map((changedAt) => ({ changedAt })) as Dan['songs'],
+  })
+  it('are its songs told to have changed, by their number', () => {
+    const { songs: found } = chartChanges(songs(null, '2026-12-01T00:00:00Z'))
+    expect(found.map(({ number }) => number)).toEqual([2])
+    expect(chartChanges(songs(null)).songs).toEqual([])
+  })
+  it('are seen up to the latest, as the server wrote it to the microsecond', () => {
+    const latest = (...at: string[]) => chartChanges(songs(...at)).latest
+    expect(latest('2026-12-02T00:00:00Z', '2026-12-01T00:00:00Z')).toBe('2026-12-02T00:00:00Z')
+    expect(latest('2026-12-01T00:00:00.1234Z', '2026-12-01T00:00:00.123401Z')).toBe(
+      '2026-12-01T00:00:00.123401Z',
+    )
+    expect(latest('2026-12-01T00:00:00.0001Z', '2026-12-01T00:00:00Z')).toBe(
+      '2026-12-01T00:00:00.0001Z',
+    )
+    // Written in two zones, the later moment is the one with the smaller digits.
+    expect(latest('2026-12-01T09:00:00+09:00', '2026-12-01T00:00:01Z')).toBe('2026-12-01T00:00:01Z')
   })
 })
 

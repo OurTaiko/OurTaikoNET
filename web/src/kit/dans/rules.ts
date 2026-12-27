@@ -46,6 +46,27 @@ export function danActions(dan: Pick<Dan, 'ownerId' | 'locked' | 'fixedAt'>, use
 export const lockedTitle = (dan: Pick<Dan, 'formal'>) =>
   dan.formal ? 'dans.locked' : 'dans.lockedUnpublished'
 
+/**
+ * The songs of a course whose charts changed and were not marked seen since, and the latest of
+ * the changes, as the server wrote it: marking them seen sends it back.
+ */
+export function chartChanges(dan: Pick<Dan, 'songs'>) {
+  const songs = dan.songs.flatMap((song, i) =>
+    song.changedAt ? [{ song, number: i + 1, at: song.changedAt }] : [],
+  )
+  // Its times are finer than a Date holds. Those within one millisecond differ in their
+  // digits only, which compare as they are written, the zone put aside.
+  const digits = (at: string) => at.replace(/(Z|[+-]\d\d:\d\d)$/, '')
+  const later = (a: string, b: string) =>
+    Date.parse(a) - Date.parse(b) || (digits(a) > digits(b) ? 1 : -1)
+  const latest =
+    songs
+      .map(({ at }) => at)
+      .sort(later)
+      .at(-1) ?? ''
+  return { songs, latest }
+}
+
 /** Whether the viewer keeps packs, and whether a pack is theirs to change: a formal one is the
  * site's administrator's alone. */
 export function packRoles(user: Account | null) {
