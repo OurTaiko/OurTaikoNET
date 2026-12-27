@@ -28,10 +28,10 @@ import { cn } from '../lib/utils'
 import { useNotification } from '../notification-context'
 import { Notice } from '../notifications'
 import { TitleBand, profileTitlesPage, useProfileTitles } from '../profile-titles'
-import { danKeys, danQueries, invalidateDanList, invalidateDans } from '../queries/dans'
+import { danKeys, danQueries, invalidateDanCards, invalidateDans } from '../queries/dans'
 import { queryClient } from '../query/client'
 import { danPackAddress } from '../search/catalogs'
-import { managesSongs, useSession, type Account } from '../session'
+import { useSession, type Account } from '../session'
 import {
   DanCode,
   DanPlaque,
@@ -77,7 +77,7 @@ function DanView({ id }: { id: string }) {
   const readProblem = dan ? null : read.error
   const setDan = (change: (current: Dan) => Dan) => {
     queryClient.setQueryData<Dan>(danKeys.detail(id), (current) => current && change(current))
-    void invalidateDanList()
+    void invalidateDanCards()
   }
   const metaTitle = dan ? danTitle(dan.title, i18n.resolvedLanguage) : undefined
   usePageMeta({
@@ -469,7 +469,7 @@ function DanView({ id }: { id: string }) {
         </aside>
       </div>
       <CommentSection
-        subject={danSubject(dan, managesSongs(session.user))}
+        subject={danSubject(dan, packRoles(session.user).manages)}
         focusId={commentId}
         onCountChange={(delta) =>
           setDan((current) => ({

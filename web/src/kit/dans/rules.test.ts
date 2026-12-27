@@ -4,6 +4,8 @@ import type { Account } from '../session'
 import {
   chartChanges,
   danActions,
+  danFilterOf,
+  mayMixSources,
   givesBadges,
   lockedTitle,
   mayChangePack,
@@ -40,12 +42,15 @@ describe('the sources the next song may be of', () => {
   it('is the one of the songs there are while a course may not mix them', () => {
     expect(nextSongSources(songSources(songs('official', 'official')), false)).toEqual(['official'])
   })
-  it('is either once courses may mix them, and in a course that does already', () => {
+  it('is either once courses may mix them', () => {
     expect(nextSongSources(songSources(songs('official')), true)).toEqual(['fanmade', 'official'])
-    expect(nextSongSources(songSources(songs('official', 'fanmade')), false)).toEqual([
-      'fanmade',
-      'official',
-    ])
+  })
+  // As the server takes it: what counts is the course as it was saved.
+  it('is either in a course saved with both, whichever songs are left of it', () => {
+    const mix = mayMixSources(false, songs('official', 'fanmade'))
+    expect(nextSongSources(['official'], mix)).toEqual(['fanmade', 'official'])
+    expect(mayMixSources(false, songs('official', 'official'))).toBe(false)
+    expect(mayMixSources(true, [])).toBe(true)
   })
 })
 
@@ -85,6 +90,17 @@ describe('what may be done with a course', () => {
   })
 })
 
+it('shows the courses an address asks for, in the words of before the packs too', () => {
+  expect(['formal', 'other', 'official', 'community', 'x', null].map(danFilterOf)).toEqual([
+    'formal',
+    'other',
+    'formal',
+    'other',
+    'all',
+    'all',
+  ])
+})
+
 describe('the chart changes of a locked course', () => {
   const songs = (...at: (string | null)[]) => ({
     songs: at.map((changedAt) => ({ changedAt })) as Dan['songs'],
@@ -112,6 +128,7 @@ describe('packs', () => {
   it('are kept by the managers of either source, the formal ones by the administrator', () => {
     expect(packRoles(maker)).toEqual({ manages: false, formal: false })
     expect(packRoles(keeper)).toEqual({ manages: true, formal: false })
+    expect(packRoles(siteAdmin)).toEqual({ manages: true, formal: true })
     expect(mayChangePack({ formal: false }, keeper)).toBe(true)
     expect(mayChangePack({ formal: true }, keeper)).toBe(false)
     expect(mayChangePack({ formal: true }, siteAdmin)).toBe(true)
@@ -148,6 +165,17 @@ describe('packs', () => {
     const dans = [course('loose', { fixedAt: null, rewards: { dan: 1 } })]
     expect(packProblems({ formal: false, dans }).get('loose')).toEqual(['unfixed'])
     expect(packProblems({ formal: true, dans }).size).toBe(0)
+  })
+
+  it('no longer take a course that was deleted, whose dan another may have', () => {
+    const dans = [
+      course('deleted', { rewards: { dan: 1 } }),
+      course('instead', { rewards: { dan: 1 } }),
+    ]
+    const published = new Set(['instead'])
+    expect([...packProblems({ formal: true, dans }, new Set(['deleted']), published)]).toEqual([
+      ['deleted', ['gone']],
+    ])
   })
 
   it('take one playable course for each dan when formal', () => {

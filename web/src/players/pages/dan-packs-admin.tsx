@@ -44,6 +44,7 @@ import {
   type PackDraft,
   type PackProblem,
 } from '@sitekit/dans/rules'
+import { useLeaveGuard } from '@sitekit/leave-guard'
 import { useNotification } from '@sitekit/notification-context'
 import { danKeys, danQueries, invalidateDans } from '@sitekit/queries/dans'
 import { queryClient } from '@sitekit/query/client'
@@ -131,22 +132,28 @@ function today() {
 }
 
 export function DanPackEditorPage() {
-  const { t } = useTranslation()
   const { id = 'new' } = useParams()
   const session = useSession()
-  const { manages } = packRoles(session.user)
-  const fresh = id === 'new'
-  // The form starts from the pack as it is now, and nothing read later is written over it.
+  if (session.loading) return null
+  if (!packRoles(session.user).manages) return <Navigate to="/" replace />
+  if (id === 'new') return <PackEditor key="new" />
+  return <OpenPack key={id} id={id} />
+}
+
+/** Reads a pack for its form. */
+function OpenPack({ id }: { id: string }) {
+  const { t } = useTranslation()
+  // The form starts from the pack as it is now. Nothing read later is written over it, and a
+  // reading that fails later does not take it away: only its own save starts it again.
+  const [pack, setPack] = useState<DanPack | null>(null)
   const read = useQuery({
     ...danQueries.pack(id),
-    enabled: manages && !fresh,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
-  if (session.loading) return null
-  if (!manages) return <Navigate to="/" replace />
-  if (fresh) return <PackEditor key="new" />
+  if (!pack && read.isSuccess && read.isFetchedAfterMount) setPack(read.data)
+  if (pack) return <PackEditor key={pack.updatedAt} pack={pack} onSaved={setPack} />
   if (read.error && !read.isFetching)
     return (
       <ReadProblem
@@ -157,9 +164,7 @@ export function DanPackEditorPage() {
         <Link to={packManager}>{t('danPackAdmin.back')}</Link>
       </ReadProblem>
     )
-  if (!read.data || !read.isFetchedAfterMount) return <p role="status">{t('dans.loading')}</p>
-  // Saved, it starts again from what the server kept.
-  return <PackEditor key={`${id}/${read.data.updatedAt}`} pack={read.data} />
+  return <p role="status">{t('dans.loading')}</p>
 }
 
 const languages = ['zh', 'zh_tw', 'ja', 'en', 'ko'] as const
@@ -177,7 +182,7 @@ const draftOf = (pack?: DanPack): PackDraft =>
     : { title: {}, description: {}, formal: false, published: false, releasedOn: today(), dans: [] }
 
 /** A pack's form: a new one's, or `pack`'s, which is only shown to whoever may not change it. */
-export function PackEditor({ pack }: { pack?: DanPack }) {
+function PackEditor({ pack, onSaved }: { pack?: DanPack; onSaved?: (pack: DanPack) => void }) {
   const { t, i18n } = useTranslation()
   const { confirm, notify } = useNotification()
   const navigate = useNavigate()
@@ -197,12 +202,22 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
   // Whether passing its courses gives badges, now and once saved.
   const gave = !!pack && givesBadges(pack)
   const gives = givesBadges(draft)
+  // Every course as it is now, read since the form was opened: one of the pack may have changed,
+  // or been deleted, while it is written.
+  const list = useQuery({ ...danQueries.list(), refetchOnMount: 'always' })
+  const courses =
+    list.data && list.isFetchedAfterMount
+      ? new Map(list.data.dans.map((dan) => [dan.id, dan]))
+      : undefined
+  const now = (dans: Dan[]) => dans.map((dan) => courses?.get(dan.id) ?? dan)
   const problems = packProblems(
-    draft,
+    { ...draft, dans: now(draft.dans) },
     new Set(wasFormal ? pack?.dans.map((dan) => dan.id) : undefined),
+    courses && new Set(courses.keys()),
   )
   const named = Object.values(draft.title).some((text) => text.trim())
   const changed = JSON.stringify(packInput(draft)) !== JSON.stringify(packInput(draftOf(pack)))
+  useLeaveGuard(editable && changed)
   const missing = !named
     ? t('danPackAdmin.missing.title')
     : !draft.releasedOn
@@ -218,6 +233,8 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
       await work()
     } catch (e) {
       setError((e as Error).message)
+      // A course of it may be why: the one that is shows it.
+      void queryClient.invalidateQueries({ queryKey: danKeys.list() })
     } finally {
       setBusy(false)
     }
@@ -245,7 +262,8 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
       queryClient.setQueryData(danKeys.pack(saved.id), saved)
       void invalidateDans()
       notify(t('danPackAdmin.saved'), 'success')
-      if (!pack) navigate(packAddress(saved.id), { replace: true })
+      if (onSaved) onSaved(saved)
+      else navigate(packAddress(saved.id), { replace: true })
     })
   }
   const remove = async () => {
@@ -294,7 +312,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
         </p>
       )}
       {error && <Notice>{error}</Notice>}
-      {pack && <ChartChanges dans={pack.dans} named />}
+      {pack && <ChartChanges dans={now(pack.dans)} named />}
 
       <Card className="rounded-3xl">
         <CardHeader>
@@ -389,7 +407,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
             <p className="text-sm text-muted-foreground">{t('danPackAdmin.noCourses')}</p>
           ) : (
             <PackCourses
-              dans={draft.dans}
+              dans={now(draft.dans)}
               problems={problems}
               editable={editable}
               busy={busy}

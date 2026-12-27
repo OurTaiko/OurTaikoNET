@@ -14,6 +14,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { applyTone } from '@sitekit/accent'
 import { applyFont } from '@sitekit/font'
 import { i18n, setAreaCatalogues, type Language } from '@sitekit/i18n'
+import { heldBack, leave, pageHeld } from '@sitekit/leave-guard'
 import { moveInArea, setVisitor } from '@sitekit/navigation'
 import { queryClient } from '@sitekit/query/client'
 import { FrameBuddy } from '@sitekit/shell/buddy'
@@ -150,30 +151,48 @@ function Root() {
 }
 
 /**
- * A plain link to a page of this site is followed in place. Links the routers made have
- * been dealt with by then; links to anything else (the API, files, other sites, a new tab)
- * are left to the browser.
+ * The page of this site a click goes to in place; null for a click on no link, or on one that is
+ * the browser's to follow (the API, files, other sites, a new tab).
  */
-function followLink(event: MouseEvent) {
-  if (event.defaultPrevented || event.button !== 0) return
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+function pageClicked(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0) return null
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null
   const link = event.target instanceof Element ? event.target.closest('a[href]') : null
-  if (!(link instanceof HTMLAnchorElement)) return
-  if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return
-  if (link.getAttribute('href')?.startsWith('#')) return
+  if (!(link instanceof HTMLAnchorElement)) return null
+  if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return null
+  if (link.getAttribute('href')?.startsWith('#')) return null
   const to = new URL(link.href)
-  if (to.origin !== location.origin || areaOf(to.pathname) === null) return
+  if (to.origin !== location.origin || areaOf(to.pathname) === null) return null
+  return to.pathname + to.search + to.hash
+}
+
+/** A plain link to a page is followed in place. Those the routers made have been dealt with. */
+function followLink(event: MouseEvent) {
+  const address = pageClicked(event)
+  if (address === null) return
   event.preventDefault()
-  void go(to.pathname + to.search + to.hash, 'push')
+  void go(address, 'push')
+}
+
+/** Ahead of the routers: a link out of a page with unsaved changes waits for the answer. */
+function holdLink(event: MouseEvent) {
+  const address = pageHeld() ? pageClicked(event) : null
+  if (address === null) return
+  event.preventDefault()
+  event.stopPropagation()
+  leave(() => void go(address, 'push'))
 }
 
 export function start() {
   // Before anything is rendered, so that this hears the back button ahead of the routers.
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (event) => {
+    // The routers are not to hear of a page that is not left yet.
+    if (heldBack()) return event.stopImmediatePropagation()
     void go(location.pathname + location.search + location.hash, 'arrive')
   })
+  document.addEventListener('click', holdLink, true)
   document.addEventListener('click', followLink)
-  setVisitor((address, replace) => void go(address, replace ? 'replace' : 'push'))
+  setVisitor((address, replace) => leave(() => void go(address, replace ? 'replace' : 'push')))
   // Not awaited: the page is shown in the bundled font until the chosen one has arrived.
   void applyFont()
   createRoot(document.getElementById('root')!).render(<Root />)

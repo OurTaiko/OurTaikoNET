@@ -64,6 +64,7 @@ import { FrameFooter } from './footer'
 import { setBellSlot, signOut, useTold } from './frame'
 import { SettingsSheet } from './settings'
 import { managesSongs, useSessionRefresh } from '../session'
+import { packRoles } from '../dans/rules'
 import { rememberSource, useRememberedSource, useSiteRoles } from './site'
 import { twinPath } from './twin'
 import { SiteSearch } from './site-search'
@@ -281,8 +282,8 @@ export function Frame({ children }: { children: ReactNode }) {
             ]
           : []),
         // The managers of either source, and the site's administrator, keep the 段位 packs
-        // (段位包).
-        ...(roles.siteAdmin || managesSongs(roles)
+        // (段位包) and decide the changes asked for the fixed courses (段位审核).
+        ...(packRoles(roles).manages
           ? [
               {
                 key: 'danPacks',
@@ -290,17 +291,16 @@ export function Frame({ children }: { children: ReactNode }) {
                 label: t('shell.danPacks'),
                 icon: MedalIcon,
               },
-            ]
-          : []),
-        // And the managers decide the changes asked for the fixed courses (段位审核).
-        ...(managesSongs(roles)
-          ? [
               {
                 key: 'danAdmin',
                 href: '/manage/dans',
                 label: t('shell.danAdmin'),
                 icon: LockSimpleIcon,
               },
+            ]
+          : []),
+        ...(managesSongs(roles)
+          ? [
               // Each source's managers: the reports of the tags on its songs, with the catalog of tags (标签管理).
               {
                 key: 'tagAdmin',

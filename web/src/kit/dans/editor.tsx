@@ -25,6 +25,7 @@ import { danColors, danHex } from '../dan-colors'
 import { danNames } from '../dan-names'
 import { usePageMeta } from '../head'
 import { cn } from '../lib/utils'
+import { useLeaveGuard } from '../leave-guard'
 import { Modal, Notice } from '../notifications'
 import { profileTitlesPage } from '../profile-titles'
 import { chartQueries } from '../queries/charts'
@@ -33,7 +34,8 @@ import { queryClient } from '../query/client'
 import { danAddress } from '../search/catalogs'
 import { useSession, type Account } from '../session'
 import { SOURCE, type SourceId } from '../source'
-import { danActions, nextSongSources, lockedTitle } from './rules'
+import { fromExamRows, toExamRows, withoutSong, withSong, type ExamRow } from './exam-rows'
+import { danActions, lockedTitle, mayMixSources, nextSongSources } from './rules'
 
 const titleLanguages = ['ja', 'en', 'zh', 'ko'] as const
 const examTypes = ['gauge', 'good', 'ok', 'bad', 'hits', 'score', 'combo', 'rolls'] as const
@@ -152,12 +154,6 @@ type SongSlot = {
   side: string
   hidden: boolean
 }
-type ExamRow = {
-  type: DanExam['type']
-  range: 'more' | 'less'
-  perSong: boolean
-  values: string[][]
-}
 
 const sides = ['single', 'p1', 'p2'] as const
 /** Every block of the chart, Easy to Edit and single, 1P, 2P: the game plays exactly one. */
@@ -170,24 +166,6 @@ function slotBlocks(chart: ChartBase): SongBlock[] {
   )
 }
 
-function toExamRows(exams: DanExam[], songs: number): ExamRow[] {
-  return exams.map((exam) => {
-    const perSong = Array.isArray(exam.value[0]) || exam.value[0] === null
-    const line = (v: number[] | null) =>
-      v ? [String(v[0]), v.length > 1 ? String(v[1]) : ''] : ['', '']
-    return {
-      type: exam.type,
-      range: exam.range,
-      perSong,
-      values: perSong
-        ? Array.from({ length: songs }, (_, i) =>
-            line((exam.value as (number[] | null)[])[i] ?? null),
-          )
-        : [line(exam.value as number[])],
-    }
-  })
-}
-
 /** What a fixed course keeps of a song: which chart it is, and which of its blocks. */
 const blockOf = ({ source, chartId, course, side }: DanInput['songs'][number]) => [
   source,
@@ -195,18 +173,6 @@ const blockOf = ({ source, chartId, course, side }: DanInput['songs'][number]) =
   course,
   side,
 ]
-
-function fromExamRows(rows: ExamRow[], songs: number): DanExam[] {
-  const line = ([red, gold]: string[]) =>
-    red.trim() === '' ? null : gold.trim() === '' ? [Number(red)] : [Number(red), Number(gold)]
-  return rows.map((row) => ({
-    type: row.type,
-    range: row.range,
-    value: row.perSong
-      ? Array.from({ length: songs }, (_, i) => line(row.values[i] ?? ['', '']))
-      : (line(row.values[0]) ?? []),
-  }))
-}
 
 export function DanEditorPage() {
   const { id } = useParams()
@@ -246,6 +212,8 @@ function DanEditor({ id }: { id?: string }) {
   })
   const dan = read.isSuccess && read.isFetchedAfterMount ? read.data : undefined
   const mixedSources = useQuery(danQueries.list()).data?.mixedSources ?? false
+  // Whether the course was saved with songs of both sources.
+  const [mixed, setMixed] = useState(false)
   // A chart that cannot be read leaves its song with the one block the course names.
   const charts = useQueries({
     queries: (dan?.songs ?? []).map((song) => ({
@@ -268,6 +236,7 @@ function DanEditor({ id }: { id?: string }) {
         // As the form gives them back, so that an untouched form changes nothing.
         exams: fromExamRows(toExamRows(dan.exams, dan.songs.length), dan.songs.length),
       })
+    setMixed(mayMixSources(false, dan.songs))
     setTitles(dan.title)
     setColor(dan.color)
     setCode(dan.code)
@@ -290,6 +259,18 @@ function DanEditor({ id }: { id?: string }) {
       }),
     )
   }
+  const asked = songs.map((s) => ({
+    source: s.source,
+    chartId: s.chartId,
+    course: s.course,
+    side: s.side,
+    hidden: s.hidden,
+  }))
+  const written = JSON.stringify([titles, color, code, asked, exams, rewardDan, reason])
+  // What the form held when it was opened, and again once it is filled from the course.
+  const [opened, setOpened] = useState({ seeded, written })
+  if (opened.seeded !== seeded) setOpened({ seeded, written })
+  useLeaveGuard(opened.seeded === seeded && opened.written !== written)
   const error = saveError || (seeded ? '' : (read.error?.message ?? ''))
   if (session.loading) return null
   if (!session.user) return <Notice>{t('dans.signInToEdit')}</Notice>
@@ -302,31 +283,21 @@ function DanEditor({ id }: { id?: string }) {
     )
   const nextSources = nextSongSources(
     songs.map((song) => song.source),
-    mixedSources,
+    mixedSources || mixed,
   )
-  const asked = songs.map((s) => ({
-    source: s.source,
-    chartId: s.chartId,
-    course: s.course,
-    side: s.side,
-    hidden: s.hidden,
-  }))
   const askedExams = fromExamRows(exams, songs.length)
   // Whether the songs (by block, in order) or the conditions of a fixed course were changed.
   const changed =
     !!fixed &&
     (JSON.stringify(asked.map(blockOf)) !== JSON.stringify(fixed.songs.map(blockOf)) ||
       JSON.stringify(askedExams) !== JSON.stringify(fixed.exams))
-  const setSongCount = (next: SongSlot[]) => {
-    setSongs(next)
-    setExams((rows) =>
-      rows.map((row) => ({
-        ...row,
-        values: row.perSong
-          ? Array.from({ length: next.length }, (_, i) => row.values[i] ?? ['', ''])
-          : row.values,
-      })),
-    )
+  const addSong = (song: SongSlot) => {
+    setSongs([...songs, song])
+    setExams(withSong)
+  }
+  const removeSong = (index: number) => {
+    setSongs(songs.filter((_, i) => i !== index))
+    setExams((rows) => withoutSong(rows, index))
   }
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -356,19 +327,25 @@ function DanEditor({ id }: { id?: string }) {
         id ? endpoints.dan(id) : endpoints.dans,
         jsonRequest(id ? 'PUT' : 'POST', body, session.csrfToken),
       )
-      if (changed && id) {
-        await api<DanChange>(
-          endpoints.danChanges(id),
-          jsonRequest(
-            'POST',
-            { songs: asked, exams: askedExams, request: reason.trim() },
-            session.csrfToken,
-          ),
-        )
-        void queryClient.invalidateQueries({ queryKey: danKeys.changes() })
-      }
+      // Saved from here on, whatever becomes of the request.
       queryClient.setQueryData(danKeys.detail(saved.id), saved)
       void invalidateDans()
+      if (changed && id) {
+        try {
+          await api<DanChange>(
+            endpoints.danChanges(id),
+            jsonRequest(
+              'POST',
+              { songs: asked, exams: askedExams, request: reason.trim() },
+              session.csrfToken,
+            ),
+          )
+        } catch (e) {
+          setError(t('dans.savedNotAsked', { error: (e as Error).message }))
+          return
+        }
+        void queryClient.invalidateQueries({ queryKey: danKeys.changes() })
+      }
       navigate(danAddress(saved.id))
     } catch (e) {
       setError((e as Error).message)
@@ -477,7 +454,7 @@ function DanEditor({ id }: { id?: string }) {
                 variant="ghost"
                 size="icon"
                 aria-label={t('dans.removeSong')}
-                onClick={() => setSongCount(songs.filter((_, j) => j !== i))}
+                onClick={() => removeSong(i)}
               >
                 <XIcon aria-hidden="true" />
               </Button>
@@ -708,18 +685,15 @@ function DanEditor({ id }: { id?: string }) {
             }
             const text = chartText(chart, i18n.resolvedLanguage)
             // No block is chosen for the maker: the course names the one it plays.
-            setSongCount([
-              ...songs,
-              {
-                source,
-                chartId: String(chart.id),
-                title: text.title,
-                blocks,
-                course: '',
-                side: '',
-                hidden: false,
-              },
-            ])
+            addSong({
+              source,
+              chartId: String(chart.id),
+              title: text.title,
+              blocks,
+              course: '',
+              side: '',
+              hidden: false,
+            })
             setPicking(false)
           }}
         />

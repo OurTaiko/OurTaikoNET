@@ -14,18 +14,18 @@ import { Textarea } from '@sitekit/components/ui/textarea'
 import { danTitle } from '@sitekit/dan-title'
 import { ExamTable } from '@sitekit/dans/parts'
 import { formatLocale } from '@sitekit/i18n'
+import { packRoles } from '@sitekit/dans/rules'
 import { danKeys, danQueries, invalidateDans } from '@sitekit/queries/dans'
 import { queryClient } from '@sitekit/query/client'
 import { danAddress } from '@sitekit/search/catalogs'
-import { managesSongs } from '@sitekit/session'
 
 // 段位审核: the requests to change the songs and conditions of fixed 段位 courses, for the managers
-// of either source to approve, which gives the course what was asked (it stays fixed), or to
+// of either source, and the site's administrator, to approve, which gives the course what was asked (it stays fixed), or to
 // return with a reply. The course's maker is told either way.
 export function DanChangesPage() {
   const { t } = useTranslation()
   const session = useSession()
-  const allowed = managesSongs(session.user)
+  const allowed = packRoles(session.user).manages
   const queue = useQuery({ ...danQueries.changeQueue(), enabled: allowed })
   if (session.loading) return null
   if (!allowed) return <Navigate to="/" replace />

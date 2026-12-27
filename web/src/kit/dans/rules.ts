@@ -15,12 +15,16 @@ export const songSources = (songs: Songs): SourceId[] =>
   sources.map(({ id }) => id).filter((id) => songs.some((song) => song.chart.source === id))
 
 /**
- * The sources the next song of a course may be of: either, unless a course may not mix them
- * and already has songs. One that mixes them already goes on doing so.
+ * Whether a course may have songs of both sources: any may once the site lets them
+ * (`mixedSources`), and one saved with both (`saved`) goes on being let to.
  */
-export function nextSongSources(used: readonly SourceId[], mixedSources: boolean): SourceId[] {
+export const mayMixSources = (mixedSources: boolean, saved: Songs) =>
+  mixedSources || songSources(saved).length > 1
+
+/** The sources the next song of a course may be of: either, unless it has songs and may not mix. */
+export function nextSongSources(used: readonly SourceId[], mayMix: boolean): SourceId[] {
   const all = sources.map(({ id }) => id)
-  return mixedSources || !used.length ? all : all.filter((id) => used.includes(id))
+  return mayMix || !used.length ? all : all.filter((id) => used.includes(id))
 }
 
 /** What the viewer may do with a course. */
@@ -69,7 +73,7 @@ export function chartChanges(dan: Pick<Dan, 'songs'>) {
 
 /** Whether the viewer keeps packs, and whether a pack is theirs to change: a formal one is the
  * site's administrator's alone. */
-export function packRoles(user: Account | null) {
+export function packRoles(user: Pick<Account, 'siteAdmin' | 'groups'> | null) {
   const siteAdmin = !!user?.siteAdmin
   return { manages: siteAdmin || managesSongs(user), formal: siteAdmin }
 }
@@ -112,17 +116,23 @@ export const packInput = (draft: PackDraft): DanPackInput => ({
  * What is amiss with a course of a draft. `unfixed`: a pack takes only fixed courses. In a
  * formal pack `noRank`: it stands for no 段位; `rankTaken`: another course before it stands for
  * the same; `unplayable`: a song of it cannot be played now. A course that was in the formal
- * pack already may have songs that went since (`kept`), and is not held back for it.
+ * pack already may have songs that went since (`kept`), and is not held back for it. In any pack
+ * `gone`: it was deleted meanwhile, not being among the courses there are (`published`, when known).
  */
-export type PackProblem = 'unfixed' | 'noRank' | 'rankTaken' | 'unplayable'
+export type PackProblem = 'gone' | 'unfixed' | 'noRank' | 'rankTaken' | 'unplayable'
 
 export function packProblems(
   draft: Pick<PackDraft, 'formal' | 'dans'>,
   kept: ReadonlySet<string> = new Set(),
+  published?: ReadonlySet<string>,
 ): Map<string, PackProblem[]> {
   const found = new Map<string, PackProblem[]>()
   const ranks = new Set<number>()
   for (const dan of draft.dans) {
+    if (published && !published.has(dan.id)) {
+      found.set(dan.id, ['gone'])
+      continue
+    }
     const problems: PackProblem[] = []
     const rank = dan.rewards.dan
     if (draft.formal) {
@@ -136,3 +146,14 @@ export function packProblems(
   }
   return found
 }
+
+/** The courses the dojo's list may be narrowed to. */
+export const danFilters = ['all', 'formal', 'other'] as const
+// What they were called in an address before there were packs.
+const formerFilters: Record<string, (typeof danFilters)[number]> = {
+  official: 'formal',
+  community: 'other',
+}
+/** The one an address asks for (`?show=`). */
+export const danFilterOf = (show: string | null) =>
+  danFilters.find((f) => f === show) ?? formerFilters[show ?? ''] ?? 'all'

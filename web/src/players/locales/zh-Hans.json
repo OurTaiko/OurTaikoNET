@@ -1174,6 +1174,7 @@
     "moveDown": "下移「{{name}}」",
     "remove": "从段位包移除「{{name}}」",
     "problems": {
+      "gone": "已被删除，请从段位包移除",
       "unfixed": "要先固定曲目才能放进段位包",
       "noRank": "没有段级，正式段位包需要",
       "rankTaken": "这个段级已经有别的段位了",

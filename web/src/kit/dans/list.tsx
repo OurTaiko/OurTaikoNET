@@ -20,6 +20,7 @@ import { danMatches } from '../search/catalogs'
 import { useSession } from '../session'
 import { Packs } from './packs'
 import { DanCard } from './parts'
+import { danFilterOf, danFilters } from './rules'
 
 // The 段位 dojo: the packs, then every course. The game reads them from this server; passing one
 // of a formal pack gives a 段位 badge. A course's maker may fix it: its songs and conditions then
@@ -27,7 +28,6 @@ import { DanCard } from './parts'
 // and the title managers give titles and other items for passing it (rules of kind dan_clear, kept
 // with the title catalog).
 
-const danFilters = ['all', 'formal', 'other'] as const
 const danSorts = ['top', 'rank', 'new'] as const
 type DanSort = (typeof danSorts)[number]
 
@@ -57,7 +57,7 @@ export function DansPage() {
   // What is searched and shown is in the address, so coming back from a course keeps it.
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
-  const filter = danFilters.find((f) => f === params.get('show')) ?? 'all'
+  const filter = danFilterOf(params.get('show'))
   const sort = danSorts.find((s) => s === params.get('sort')) ?? 'top'
   const change = useCallback(
     (name: string, value: string, standard: string) =>

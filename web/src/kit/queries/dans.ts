@@ -59,15 +59,22 @@ export const danQueries = {
     }),
 }
 
-/** After a course's score or comments changed: its card in the list shows them. */
-export const invalidateDanList = () => queryClient.invalidateQueries({ queryKey: danKeys.list() })
+/** After a course's score or comments changed: its card shows them, in the list and in its packs. */
+export const invalidateDanCards = () =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: danKeys.list() }),
+    queryClient.invalidateQueries({ queryKey: danKeys.packs() }),
+  ])
 
 /**
  * After a course or a pack was saved: a pack is told with its courses and a course with its
- * packs, so everything said of either before is out of date.
+ * packs, so everything said of either before is out of date. So may a request be that waited to
+ * change it: the server withdraws it when the course is saved unfixed, deleted or taken into a
+ * formal pack.
  */
 export const invalidateDans = () =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: danKeys.all() }),
     queryClient.invalidateQueries({ queryKey: danKeys.packs() }),
+    queryClient.invalidateQueries({ queryKey: danKeys.changes() }),
   ])

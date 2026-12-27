@@ -190,14 +190,19 @@ decides, and this keeps the pages from offering what it would refuse:
   site's administrator edits or deletes it, and directly, without a request. It counts as formal
   (`formal`) and gives badges only once the pack is published;
 - a course's songs are of one source while `GET /dans` answers `mixedSources: false`. The first
-  song chosen settles which, and the editor says why the other cannot be chosen;
+  song chosen settles which, and the editor says why the other cannot be chosen. A course saved
+  with both goes on having the choice;
 - packs are kept at `/manage/dan-packs` (`src/players/pages/dan-packs-admin.tsx`) by the managers of
   either source; a formal one only by the site's administrator, the others read it. What keeps a
   course out of a pack (its songs not fixed; for a formal pack no 段位, one taken already, a song
-  that cannot be played) shows on its row before saving;
+  that cannot be played; in any pack, that it was deleted meanwhile) shows on its row before saving;
 - a locked course goes on with a chart that was changed, so the site's administrator is told which
   song changed and when (`src/kit/dans/chart-changes.tsx`, on the course, in the list of packs and
   in the pack's editor, and by the notice `dan_chart_changed`) until they mark it as seen.
+
+The editors of a course and of a pack ask before they are left with changes not saved
+(`useLeaveGuard` in `src/kit/leave-guard.ts`): moves within the site go through `src/root.tsx`,
+which holds links, `visit()` and the back button until the answer.
 
 ## Running
 

@@ -1176,6 +1176,7 @@
     "moveDown": "Move \"{{name}}\" down",
     "remove": "Take \"{{name}}\" out of the pack",
     "problems": {
+      "gone": "Deleted: take it out of the pack",
       "unfixed": "Its songs must be fixed first",
       "noRank": "It stands for no dan, which a formal pack needs",
       "rankTaken": "Another course has this dan already",
