@@ -689,6 +689,15 @@ func TestDanSongsFollowTheirCharts(t *testing.T) {
 		t.Fatalf("the administrator is told: %+v", inbox)
 	}
 
+	// They may turn that off, and the change is marked all the same.
+	s.do("boss", "PUT", "/api/v2/me/notification-settings", `{"dan_chart_changed":false}`, 200, nil)
+	s.exec(`DELETE FROM net.notifications`)
+	s.exec(`UPDATE official.chart_difficulties SET content_hash='v2:'||repeat('7',64) WHERE chart_id=$1 AND course='Oni'`, offA)
+	same("changed unsaid", map[string]string{formal.ID: changed})
+	if s.do("boss", "GET", "/api/v2/me/notifications", "", 200, &inbox); len(inbox.Items) != 0 {
+		t.Fatalf("told of what they turned off: %+v", inbox)
+	}
+
 	// Saving the course or its pack does not say the change was looked at; saying so does, and
 	// only of what had changed by then.
 	s.do("boss", "PUT", path, danBody("十段", 20, oni, b), 200, nil)

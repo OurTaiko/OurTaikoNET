@@ -608,6 +608,7 @@ components:
         - comment_upvotes
         - comment_removed
         - followed_chart
+        - dan_chart_changed
     PlaylistRequest:
       type: object
       description: The fields of a playlist a player sets. On creation `name` is required.

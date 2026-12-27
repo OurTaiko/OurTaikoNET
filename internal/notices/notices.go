@@ -580,7 +580,7 @@ func (h *Host) Operations(api huma.API, suffix, where, pending string) {
 		Path:        "/me/notification-settings",
 		Tags:        []string{"Notifications"},
 		Summary:     "Get your notification settings " + where,
-		Description: "Requires sign-in. Which kinds of notice the caller receives " + where + ". Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`, `dan_chart_changed`) are not listed and cannot be muted.",
+		Description: "Requires sign-in. Which kinds of notice the caller receives " + where + ". Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Every mutable kind with its setting."},
 		},

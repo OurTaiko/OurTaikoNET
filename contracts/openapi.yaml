@@ -563,6 +563,7 @@ components:
         - comment_upvotes
         - comment_removed
         - followed_chart
+        - dan_chart_changed
     PlaylistRequest:
       type: object
       description: The fields of a playlist a player sets. On creation `name` is required.
@@ -12211,7 +12212,7 @@ paths:
         - Nameplates
   /me/notification-settings:
     get:
-      description: Requires sign-in. Which kinds of notice the caller receives of the site's own things (the 段位 courses). Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`, `dan_chart_changed`) are not listed and cannot be muted.
+      description: Requires sign-in. Which kinds of notice the caller receives of the site's own things (the 段位 courses). Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
       operationId: getNotificationSettingsSite
       responses:
         "200":
@@ -16114,7 +16115,7 @@ paths:
         - Charts
   /sources/{source}/me/notification-settings:
     get:
-      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`, `dan_chart_changed`) are not listed and cannot be muted.
+      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
       operationId: getNotificationSettings
       responses:
         "200":

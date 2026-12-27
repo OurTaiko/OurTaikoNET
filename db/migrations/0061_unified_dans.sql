@@ -326,13 +326,14 @@ BEGIN
   SET valid = s.valid AND l.locked, changed_at = CASE WHEN l.locked THEN now() ELSE s.changed_at END
   FROM (SELECT c.id, dan_is_locked(c.id) AS locked FROM dan_courses c) l
   WHERE l.id = s.course_id AND s.source = block_source AND s.chart_id = block_chart AND s.course = block_course AND s.side = block_side;
- -- Whoever saved the formal pack last hears of it, once a day for a song.
+ -- Whoever saved the formal pack last hears of it, once a day for a song, unless they turned that off.
  INSERT INTO notifications (id, recipient_id, kind, dan_id, data, dedupe_key)
  SELECT DISTINCT ON (p.updated_by, s.course_id, s.position) replace(gen_random_uuid()::text, '-', ''), p.updated_by, 'dan_chart_changed', s.course_id,
         jsonb_build_object('packId', p.id, 'song', s.position + 1, 'source', s.source, 'chartId', s.chart_id),
         'dan_chart_changed:' || s.course_id || ':' || s.position || ':' || CURRENT_DATE
  FROM dan_course_songs s JOIN dan_pack_courses pc ON pc.course_id = s.course_id JOIN dan_packs p ON p.id = pc.pack_id
  WHERE p.formal AND p.updated_by IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM notification_mutes m WHERE m.user_id = p.updated_by AND m.kind = 'dan_chart_changed')
    AND s.source = block_source AND s.chart_id = block_chart AND s.course = block_course AND s.side = block_side
  ORDER BY p.updated_by, s.course_id, s.position, p.released_on DESC, p.id
  ON CONFLICT (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING;

@@ -72,10 +72,12 @@ func (s *Server) notices() *notices.Host {
 			"dan_upvotes",     // the recipient's course reached an upvote milestone
 			"comment_upvotes", // the recipient's comment reached an upvote milestone
 			"comment_removed", // a manager removed the recipient's comment
+			// a chart of a course in a formal pack the recipient saved changed (sent, and the
+			// setting asked, by net.dan_block_changed)
+			"dan_chart_changed",
 		},
 		System: []string{
 			"dan_change_result", // a manager decided the recipient's request to change a course
-			"dan_chart_changed", // a chart of a course in a formal pack the recipient saved changed (net.dan_block_changed)
 		},
 		Subject: "dan_id",
 		Shown:   `(n.dan_id IS NULL OR EXISTS(SELECT 1 FROM dan_courses d WHERE d.id=n.dan_id AND ` + netdb.PublishedDan + `))`,
