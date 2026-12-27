@@ -739,7 +739,7 @@ export function Frame({ children }: { children: ReactNode }) {
           {children}
         </main>
         <div className="mx-auto px-3 sm:px-4 pb-24 lg:pb-4 w-full max-w-[92rem] min-w-0">
-          <FrameFooter source={source} />
+          <FrameFooter />
         </div>
       </div>
 
