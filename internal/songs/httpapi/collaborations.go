@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/notices"
 	"ourtaiko.dev/net/internal/web"
 	"ourtaiko.dev/net/internal/web/operations"
 )
@@ -22,13 +23,13 @@ import (
 // recipient may have left since; the record keeps what they answered.
 // RespondedAt is when it was answered or revoked; RevokedBy who revoked it.
 type Collaboration struct {
-	ID          string             `json:"id"`
-	Status      string             `json:"status" enum:"pending,accepted,declined,revoked"`
-	CreatedAt   time.Time          `json:"createdAt"`
-	RespondedAt *time.Time         `json:"respondedAt" nullable:"true" doc:"When it was answered or revoked; null while pending."`
-	Inviter     *NotificationActor `json:"inviter"`
-	Recipient   *NotificationActor `json:"recipient"`
-	RevokedBy   *NotificationActor `json:"revokedBy" null:"true" doc:"The owner who revoked it; null unless revoked."`
+	ID          string                     `json:"id"`
+	Status      string                     `json:"status" enum:"pending,accepted,declined,revoked"`
+	CreatedAt   time.Time                  `json:"createdAt"`
+	RespondedAt *time.Time                 `json:"respondedAt" nullable:"true" doc:"When it was answered or revoked; null while pending."`
+	Inviter     *notices.NotificationActor `json:"inviter"`
+	Recipient   *notices.NotificationActor `json:"recipient"`
+	RevokedBy   *notices.NotificationActor `json:"revokedBy" null:"true" doc:"The owner who revoked it; null unless revoked."`
 }
 
 type listChartCollaborationsResponse struct {
@@ -69,10 +70,10 @@ func (s *Server) listCollaborations(ctx context.Context, in *ChartRef) (*operati
 			rows.Close()
 			return nil, e
 		}
-		c.Inviter, c.Recipient = &NotificationActor{ID: inviter}, &NotificationActor{ID: recipient}
+		c.Inviter, c.Recipient = &notices.NotificationActor{ID: inviter}, &notices.NotificationActor{ID: recipient}
 		users = append(users, inviter, recipient)
 		if revoker != nil {
-			c.RevokedBy = &NotificationActor{ID: *revoker}
+			c.RevokedBy = &notices.NotificationActor{ID: *revoker}
 			users = append(users, *revoker)
 		}
 		items = append(items, c)
@@ -85,7 +86,7 @@ func (s *Server) listCollaborations(ctx context.Context, in *ChartRef) (*operati
 	if len(users) > 0 {
 		profiles := s.publicProfiles(ctx, users)
 		for _, c := range items {
-			for _, a := range []*NotificationActor{c.Inviter, c.Recipient, c.RevokedBy} {
+			for _, a := range []*notices.NotificationActor{c.Inviter, c.Recipient, c.RevokedBy} {
 				if a == nil {
 					continue
 				}

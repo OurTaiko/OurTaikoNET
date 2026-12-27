@@ -55,7 +55,7 @@ type Listed struct {
 // longer fixed: nobody meets the rule while either holds.
 type Dan struct {
 	ID    string          `json:"id"`
-	Title json.RawMessage "json:\"title\" values:\"any\" doc:\"The course's title as the source stores it (by language); `{}` when the course no longer exists.\""
+	Title json.RawMessage "json:\"title\" values:\"any\" doc:\"The course's title as it is stored (by language); `{}` when the course no longer exists.\""
 	Code  string          `json:"code" doc:"The course's code; empty when it no longer exists."`
 	Fixed bool            `json:"fixed" doc:"Whether the course's songs are fixed."`
 	Gone  bool            `json:"gone" doc:"The course was deleted or is no longer published."`
@@ -107,12 +107,11 @@ func (a *API) categoryID(source string, flag int) *string {
 }
 
 const listedSelect = `SELECT ` + Columns + `,COALESCE(fc.title,oc.title),COALESCE(fc.title_translations,oc.title_translations),COALESCE(fc.status,oc.status,''),
- COALESCE(fd.title,od.title),COALESCE(fd.code,od.code,''),COALESCE(fd.status,od.status,''),COALESCE(fd.fixed_at,od.fixed_at) IS NOT NULL
+ d.title,COALESCE(d.code,''),COALESCE(d.status,''),d.fixed_at IS NOT NULL
  FROM net.reward_rules r
  LEFT JOIN fanmade.charts fc ON r.source='fanmade' AND fc.id=r.chart_id
  LEFT JOIN official.charts oc ON r.source='official' AND oc.id=r.chart_id
- LEFT JOIN fanmade.dan_courses fd ON r.source='fanmade' AND fd.id=r.dan_id
- LEFT JOIN official.dan_courses od ON r.source='official' AND od.id=r.dan_id`
+ LEFT JOIN net.dan_courses d ON d.id=r.dan_id`
 
 func (a *API) scanListed(row interface{ Scan(...any) error }) (Listed, error) {
 	var title, status *string
@@ -462,14 +461,14 @@ func (a *API) allowed(w http.ResponseWriter, ctx context.Context, tx pgx.Tx, che
 	}
 	if rule.DanID != nil {
 		var fixed *bool
-		// The source is one of the two (Valid). The course is kept fixed while the rule is saved.
-		err := tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL FROM `+*rule.Source+`.dan_courses WHERE id=$1 AND status='published' FOR SHARE`, *rule.DanID).Scan(&fixed)
+		// The course is kept fixed while the rule is saved.
+		err := tx.QueryRow(ctx, `SELECT fixed_at IS NOT NULL FROM net.dan_courses WHERE id=$1 AND status='published' FOR SHARE`, *rule.DanID).Scan(&fixed)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			answers.Internal(w, err)
 			return false
 		}
 		if fixed == nil {
-			answers.Problem(w, 422, "RULE_DAN_NOT_FOUND", "该曲源没有这个段位")
+			answers.Problem(w, 422, "RULE_DAN_NOT_FOUND", "没有这个段位")
 			return false
 		}
 		if !*fixed {

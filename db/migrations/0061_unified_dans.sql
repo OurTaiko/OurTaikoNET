@@ -7,7 +7,8 @@
 -- notices, IDs and codes as they were, and the sources' own tables of them are dropped.
 --
 -- A course is no longer marked official. Courses are gathered in packs (dan_packs), and passing a
--- course gives the badge of its 段位 (rewards.dan) when it is in a formal pack. The official
+-- course gives the badge of its 段位 (rewards.dan) when it is in a formal pack that is published.
+-- A formal pack still being prepared gives nothing yet, but locks its courses already. The official
 -- source's courses marked official, with a 段位 to their name, become the first formal pack, so
 -- no badge stops being given.
 --
@@ -39,7 +40,7 @@ CREATE TABLE net.dan_courses (
     comment_count integer NOT NULL DEFAULT 0 CONSTRAINT dan_courses_comment_count_check CHECK (comment_count >= 0)
 );
 COMMENT ON TABLE net.dan_courses IS '段位 courses, the whole site''s (package dans). A deleted one keeps its row, for its attempts and its code.';
-COMMENT ON COLUMN net.dan_courses.rewards IS '{"dan": 6–24}: the 段位 the course stands for, whose badge passing it gives while it is in a formal pack; {} for none.';
+COMMENT ON COLUMN net.dan_courses.rewards IS '{"dan": 6–24}: the 段位 the course stands for, whose badge passing it gives while it is in a published formal pack (net.dan_is_formal); {} for none.';
 COMMENT ON COLUMN net.dan_courses.fixed_at IS 'When the course was fixed, by its maker, a manager or a formal pack taking it. NULL: not fixed, its maker changes it freely. Once fixed its songs and exams change only by an approved dan_changes request, which leaves fixed_at as it is; a dan_clear rule counts the attempts made since.';
 
 CREATE TABLE net.dan_course_songs (
@@ -55,8 +56,8 @@ CREATE TABLE net.dan_course_songs (
     PRIMARY KEY (course_id, position)
 );
 COMMENT ON TABLE net.dan_course_songs IS 'A course''s songs in play order: each a block (course, side) of a chart of a song source.';
-COMMENT ON COLUMN net.dan_course_songs.valid IS 'False once the block''s content changed or went (net.dan_block_changed), until a block is picked again. Not read while the course is in a formal pack: its song then stands as long as the block is there.';
-COMMENT ON COLUMN net.dan_course_songs.changed_at IS 'When the block last changed or went while the course was in a formal pack; NULL: it did not. The site''s administrator is shown it.';
+COMMENT ON COLUMN net.dan_course_songs.valid IS 'False once the block''s content changed or went (net.dan_block_changed), until a block is picked again. Not read while the course is locked (net.dan_is_locked): its song then stands as long as the block is there.';
+COMMENT ON COLUMN net.dan_course_songs.changed_at IS 'When the block last changed or went while the course was locked; NULL: it did not, or the site''s administrator, who is shown it, has marked it seen.';
 
 CREATE TABLE net.dan_votes (
     dan_id text NOT NULL REFERENCES net.dan_courses (id) ON DELETE CASCADE,
@@ -98,8 +99,8 @@ CREATE TABLE net.dan_packs (
 );
 CREATE INDEX dan_packs_listed ON net.dan_packs (released_on DESC, id);
 COMMENT ON TABLE net.dan_packs IS 'Sets of 段位 courses shown together, listed the latest released first.';
-COMMENT ON COLUMN net.dan_packs.formal IS 'Passing a course of the pack gives the badge of its 段位, and the course is locked: only the site''s administrator changes it, or the pack.';
-COMMENT ON COLUMN net.dan_packs.published IS 'False: shown to those who manage packs only. Its courses are published on their own.';
+COMMENT ON COLUMN net.dan_packs.formal IS 'The pack''s courses are locked: only the site''s administrator changes them, or the pack. Once the pack is published, passing one gives the badge of its 段位.';
+COMMENT ON COLUMN net.dan_packs.published IS 'False: shown to those who manage packs only, and gives no badges. Its courses are published on their own.';
 COMMENT ON COLUMN net.dan_packs.updated_by IS 'Who saved the pack last; of a formal pack, who is told when a chart of its courses changes. NULL: made by the migration.';
 
 CREATE TABLE net.dan_pack_courses (
@@ -112,12 +113,18 @@ CREATE TABLE net.dan_pack_courses (
 CREATE INDEX dan_pack_courses_course ON net.dan_pack_courses (course_id);
 COMMENT ON TABLE net.dan_pack_courses IS 'The courses of a pack in its order. A course in a pack is published and fixed; in a formal pack no two stand for the same 段位.';
 
-CREATE FUNCTION net.dan_is_formal(course text) RETURNS boolean
+CREATE FUNCTION net.dan_is_locked(course text) RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
  SELECT EXISTS (SELECT 1 FROM net.dan_pack_courses pc JOIN net.dan_packs p ON p.id = pc.pack_id WHERE pc.course_id = course AND p.formal)
 $$;
-COMMENT ON FUNCTION net.dan_is_formal(text) IS 'Whether the course is in a formal pack, published or not: it then gives its badge and is locked.';
+COMMENT ON FUNCTION net.dan_is_locked(text) IS 'Whether the course is in a formal pack, published or not: nobody but the site''s administrator changes it then, and its songs go on as their charts are.';
+CREATE FUNCTION net.dan_is_formal(course text) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+ SELECT EXISTS (SELECT 1 FROM net.dan_pack_courses pc JOIN net.dan_packs p ON p.id = pc.pack_id WHERE pc.course_id = course AND p.formal AND p.published)
+$$;
+COMMENT ON FUNCTION net.dan_is_formal(text) IS 'Whether the course is in a formal pack that is published: passing it gives its badge.';
 
 -- ---------- comments and notices of the site ----------
 
@@ -240,8 +247,9 @@ BEGIN
       SELECT v.comment_id, v.user_id, v.value, v.voted_at FROM %1$I.comment_votes v JOIN %1$I.comments m ON m.id = v.comment_id WHERE m.dan_id IS NOT NULL;
 
       INSERT INTO net.notifications (id, recipient_id, kind, actor_id, dan_id, comment_id, data, dedupe_key, created_at, read_at)
-      SELECT id, recipient_id, kind, actor_id, dan_id, comment_id, data, dedupe_key, created_at, read_at FROM %1$I.notifications WHERE dan_id IS NOT NULL;
+      SELECT id, recipient_id, kind, actor_id, dan_id, comment_id, data, regexp_replace(dedupe_key, '^dan_upvotes:dan', 'dan_upvotes:'), created_at, read_at FROM %1$I.notifications WHERE dan_id IS NOT NULL;
 
+      -- (A milestone was told of under dan_upvotes:dan<ID>:<upvotes>, to tell it from a song's.)
       -- The site tells of the courses and of the comments under them: a kind muted in either
       -- source stays muted.
       INSERT INTO net.notification_mutes (user_id, kind)
@@ -315,9 +323,9 @@ CREATE FUNCTION net.dan_block_changed(block_source text, block_chart text, block
     AS $$
 BEGIN
  UPDATE dan_course_songs s
-  SET valid = s.valid AND f.formal, changed_at = CASE WHEN f.formal THEN now() ELSE s.changed_at END
-  FROM (SELECT c.id, dan_is_formal(c.id) AS formal FROM dan_courses c) f
-  WHERE f.id = s.course_id AND s.source = block_source AND s.chart_id = block_chart AND s.course = block_course AND s.side = block_side;
+  SET valid = s.valid AND l.locked, changed_at = CASE WHEN l.locked THEN now() ELSE s.changed_at END
+  FROM (SELECT c.id, dan_is_locked(c.id) AS locked FROM dan_courses c) l
+  WHERE l.id = s.course_id AND s.source = block_source AND s.chart_id = block_chart AND s.course = block_course AND s.side = block_side;
  -- Whoever saved the formal pack last hears of it, once a day for a song.
  INSERT INTO notifications (id, recipient_id, kind, dan_id, data, dedupe_key)
  SELECT DISTINCT ON (p.updated_by, s.course_id, s.position) replace(gen_random_uuid()::text, '-', ''), p.updated_by, 'dan_chart_changed', s.course_id,

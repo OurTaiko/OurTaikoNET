@@ -34,7 +34,7 @@ func TestTheSourcesDansBecomeTheSites(t *testing.T) {
 		{"comments", both(`SELECT to_jsonb(m)-'chart_id' AS v FROM %s.comments m WHERE m.dan_id IS NOT NULL`), `SELECT to_jsonb(m)-'announcement_id' FROM net.comments m WHERE m.dan_id IS NOT NULL`},
 		{"comment votes", both(`SELECT to_jsonb(v) AS v FROM %[1]s.comment_votes v JOIN %[1]s.comments m ON m.id=v.comment_id WHERE m.dan_id IS NOT NULL`),
 			`SELECT to_jsonb(v) FROM net.comment_votes v JOIN net.comments m ON m.id=v.comment_id WHERE m.dan_id IS NOT NULL`},
-		{"notices", both(`SELECT to_jsonb(n)-'chart_id'-'collaboration_id' AS v FROM %s.notifications n WHERE n.dan_id IS NOT NULL`), `SELECT to_jsonb(n) FROM net.notifications n`},
+		{"notices", both(`SELECT to_jsonb(n)-'chart_id'-'collaboration_id'-'dedupe_key' AS v FROM %s.notifications n WHERE n.dan_id IS NOT NULL`), `SELECT to_jsonb(n)-'dedupe_key' FROM net.notifications n`},
 		{"chart comments", both(`SELECT to_jsonb(m)-'dan_id' AS v FROM %s.comments m WHERE m.chart_id IS NOT NULL`), both(`SELECT to_jsonb(m) AS v FROM %s.comments m`)},
 		{"chart notices", both(`SELECT to_jsonb(n)-'dan_id' AS v FROM %s.notifications n WHERE n.dan_id IS NULL`), both(`SELECT to_jsonb(n) AS v FROM %s.notifications n`)},
 	}
@@ -81,6 +81,7 @@ func TestTheSourcesDansBecomeTheSites(t *testing.T) {
 	one(`official:same-key-1,same-key-1`, `SELECT string_agg(idempotency_key,',' ORDER BY idempotency_key) FROM net.dan_attempts WHERE idempotency_key LIKE '%same-key-1'`)
 	one(`f1`, `SELECT right(id,2) FROM net.dan_courses WHERE code='AAAAAA'`)
 	one(`6`, `SELECT count(DISTINCT code) FROM net.dan_courses`)
+	one(`dan_upvotes:000000000000000000000000000000f1:5`, `SELECT dedupe_key FROM net.notifications WHERE id='fn2'`)
 	// A kind muted in either source stays muted, and the sources have the courses' no more.
 	one(`{"a comment_reply","a dan_upvotes","b dan_comment"}`, `SELECT array_agg(left(user_id,1)||' '||kind ORDER BY user_id,kind) FROM net.notification_mutes`)
 	one(`{"a chart_comment","a comment_reply"}`, `SELECT array_agg(left(user_id,1)||' '||kind ORDER BY kind) FROM (SELECT * FROM fanmade.notification_mutes UNION ALL SELECT * FROM official.notification_mutes) m`)
@@ -134,7 +135,7 @@ UPDATE SRC.comments SET body='',deleted_at=now() WHERE id='IDxm1';
 INSERT INTO SRC.comment_votes(comment_id,user_id,value) VALUES ('IDxm2',repeat('a',32),1),('IDxm2',repeat('b',32),-1),('IDxc1',repeat('b',32),1);
 INSERT INTO SRC.notifications(id,recipient_id,kind,actor_id,dan_id,comment_id,data,dedupe_key) VALUES
  ('IDxn1',repeat('a',32),'dan_comment',repeat('b',32),lpad('IDx1',32,'0'),'IDxm2','{}',NULL),
- ('IDxn2',repeat('a',32),'dan_upvotes',NULL,lpad('IDx1',32,'0'),NULL,'{"upvotes":5}','dan_upvotes:IDx');
+ ('IDxn2',repeat('a',32),'dan_upvotes',NULL,lpad('IDx1',32,'0'),NULL,'{"upvotes":5}','dan_upvotes:dan'||lpad('IDx1',32,'0')||':5');
 INSERT INTO SRC.notifications(id,recipient_id,kind,actor_id,chart_id,comment_id) VALUES ('IDxn3',repeat('a',32),'chart_comment',repeat('b',32),md5('IDxchart'),'IDxc1');`))
 	}
 	exec(`INSERT INTO fanmade.comments(id,dan_id,parent_id,root_id,depth,author_id,body) VALUES ('fm3',lpad('f1',32,'0'),'fm2','fm1',2,repeat('c',32),'third');
@@ -148,7 +149,7 @@ INSERT INTO official.notification_mutes(user_id,kind) VALUES (repeat('b',32),'da
 }
 
 // What a chart's change does to the courses with it: a song of any course turns invalid, one of a
-// course in a formal pack stays and is marked, and whoever saved that pack is told once a day.
+// course in a formal pack, published or not, stays and is marked, and whoever saved that pack is told once a day.
 func TestAChartsChangeReachesItsDans(t *testing.T) {
 	ctx := context.Background()
 	pool := netdbtest.NewShared(t)

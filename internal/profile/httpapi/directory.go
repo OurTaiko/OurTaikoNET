@@ -56,21 +56,26 @@ type UserDirectory struct {
 	ProfilesAvailable bool            `json:"profilesAvailable" doc:"False when the account center is not configured or did not answer, so nicknames and avatars are missing."`
 }
 
-// overSources adds up what each source says.
+// overSources adds up what each source says, and what the site does.
 func overSources(parts []string) string {
 	return `(` + strings.Join(parts, `+`) + `)::bigint`
 }
 
 // karmaTotal is the karma of a row u of net.users, over all sources.
 var karmaTotal = func() string {
-	var karma []string
+	// What the 段位 courses, which are of no source, add: the comments under them and the votes
+	// on them.
+	karma := []string{
+		`(SELECT count(*) FROM net.comment_votes v JOIN net.comments m ON m.id=v.comment_id JOIN net.dan_courses d ON d.id=m.dan_id
+ WHERE m.author_id=u.id AND v.value=1 AND v.user_id<>u.id AND ` + netdb.LiveComment + ` AND ` + netdb.PublishedDan + `)`,
+		`(SELECT count(*) FROM net.dan_votes v JOIN net.dan_courses d ON d.id=v.dan_id WHERE d.owner_id=u.id AND v.value=1 AND v.user_id<>u.id AND ` + netdb.PublishedDan + `)`,
+	}
 	for _, source := range netdb.Sources {
 		schema := pgx.Identifier{source}.Sanitize()
 		karma = append(karma,
-			`(SELECT count(*) FROM `+schema+`.comment_votes v JOIN `+schema+`.comments m ON m.id=v.comment_id LEFT JOIN `+schema+`.charts c ON c.id=m.chart_id LEFT JOIN `+schema+`.dan_courses d ON d.id=m.dan_id
- WHERE m.author_id=u.id AND v.value=1 AND v.user_id<>u.id AND `+netdb.VisibleComment+`)`,
-			`(SELECT count(*) FROM `+schema+`.chart_votes v JOIN `+schema+`.charts c ON c.id=v.chart_id WHERE c.owner_ids @> ARRAY[u.id] AND v.value=1 AND v.user_id<>ALL(c.owner_ids) AND `+netdb.PublishedChart+`)`,
-			`(SELECT count(*) FROM `+schema+`.dan_votes v JOIN `+schema+`.dan_courses d ON d.id=v.dan_id WHERE d.owner_id=u.id AND v.value=1 AND v.user_id<>u.id AND `+netdb.PublishedDan+`)`)
+			`(SELECT count(*) FROM `+schema+`.comment_votes v JOIN `+schema+`.comments m ON m.id=v.comment_id JOIN `+schema+`.charts c ON c.id=m.chart_id
+ WHERE m.author_id=u.id AND v.value=1 AND v.user_id<>u.id AND `+netdb.LiveComment+` AND `+netdb.PublishedChart+`)`,
+			`(SELECT count(*) FROM `+schema+`.chart_votes v JOIN `+schema+`.charts c ON c.id=v.chart_id WHERE c.owner_ids @> ARRAY[u.id] AND v.value=1 AND v.user_id<>ALL(c.owner_ids) AND `+netdb.PublishedChart+`)`)
 	}
 	return overSources(karma)
 }()
@@ -78,14 +83,15 @@ var karmaTotal = func() string {
 // totalsColumns selects a player's PlayerTotals from a row u of net.users. Official charts
 // belong to the built-in account, so adding the sources counts only what players made.
 var totalsColumns = func() string {
-	var charts, scores, comments, playlists []string
+	var charts, scores, playlists []string
+	comments := []string{`(SELECT count(*) FROM net.comments m JOIN net.dan_courses d ON d.id=m.dan_id WHERE m.author_id=u.id AND ` + netdb.LiveComment + ` AND ` + netdb.PublishedDan + `)`}
 	for _, source := range netdb.Sources {
 		schema := pgx.Identifier{source}.Sanitize()
 		charts = append(charts, `(SELECT count(*) FROM `+schema+`.charts c WHERE c.owner_ids @> ARRAY[u.id] AND `+netdb.PublishedChart+`)`)
 		scores = append(scores, `(SELECT count(*) FROM `+schema+`.scores sc JOIN `+schema+`.chart_difficulties d ON d.id=sc.difficulty_id JOIN `+schema+`.charts c ON c.id=d.chart_id
  WHERE sc.user_id=u.id AND `+netdb.PublishedChart+`)`)
-		comments = append(comments, `(SELECT count(*) FROM `+schema+`.comments m LEFT JOIN `+schema+`.charts c ON c.id=m.chart_id LEFT JOIN `+schema+`.dan_courses d ON d.id=m.dan_id
- WHERE m.author_id=u.id AND `+netdb.VisibleComment+`)`)
+		comments = append(comments, `(SELECT count(*) FROM `+schema+`.comments m JOIN `+schema+`.charts c ON c.id=m.chart_id
+ WHERE m.author_id=u.id AND `+netdb.LiveComment+` AND `+netdb.PublishedChart+`)`)
 		playlists = append(playlists, `(SELECT count(*) FROM `+schema+`.playlists p WHERE p.owner_id=u.id AND p.is_public)`)
 	}
 	return `u.first_login_at,u.last_active_at,` + strings.Join([]string{overSources(charts), overSources(scores), overSources(comments), karmaTotal, overSources(playlists)}, `,`)

@@ -60,6 +60,8 @@ func (s *Server) Operations(api huma.API) {
 	s.playOperations(api)
 	s.chatOperations(api)
 	s.commentOperations(api)
+	s.dans.Operations(api)
+	s.notices().Operations(api, "Site", "of the site's own things (the 段位 courses)", "")
 	operations.Register(api, huma.Operation{
 		OperationID: "listActivity",
 		Method:      http.MethodGet,

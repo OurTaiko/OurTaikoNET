@@ -8,6 +8,7 @@ import (
 	"ourtaiko.dev/net/internal/files"
 
 	"ourtaiko.dev/net/internal/account"
+	"ourtaiko.dev/net/internal/notices"
 )
 
 // publicProfiles names users for public pages. Catalogs stay available during an
@@ -84,10 +85,10 @@ func ownerProfile(profiles map[string]account.PublicProfile, id string) account.
 }
 
 func (c *Chart) setOwners(profiles map[string]account.PublicProfile) {
-	c.Owners = []NotificationActor{}
+	c.Owners = []notices.NotificationActor{}
 	for _, id := range c.OwnerIDs {
 		p := ownerProfile(profiles, id)
-		c.Owners = append(c.Owners, NotificationActor{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)})
+		c.Owners = append(c.Owners, notices.NotificationActor{ID: id, Nickname: p.Nickname, AvatarPath: files.Path(p.AvatarURL)})
 	}
 	c.setUploader(ownerProfile(profiles, c.OwnerID))
 }
