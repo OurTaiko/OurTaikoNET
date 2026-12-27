@@ -59,6 +59,9 @@ type Score struct {
 	SubmittedAt time.Time `json:"submittedAt"`
 	// The play's recording is kept: GET /api/scores/{id}/replay.
 	HasReplay bool "json:\"hasReplay\" doc:\"The play's recording is kept (`GET /sources/{source}/scores/{id}/replay`).\""
+	// ReplayPlayable: the recording can be shown, as the files it was made on are kept for it
+	// (replay_files.go).
+	ReplayPlayable bool "json:\"replayPlayable\" doc:\"The recording can be watched: the files it was played on are there (`files` of `GET /sources/{source}/scores/{id}/replay`). False without a recording, and for a play of files replaced before such files were kept.\""
 	// ScoreRank is the rank against the block's kiwami line (net.score_rank): 0 none, 1–6 白粋 to
 	// 紫雅, 7 極; nil for a score the site did not work out (block not scored, content replaced).
 	ScoreRank *int `json:"scoreRank" nullable:"true" minimum:"0" maximum:"7" doc:"Rank against the block's kiwami line: 0 none, 1–6 白粋 to 紫雅, 7 極; null for a score the site did not work out (block not scored, or content replaced since the play)."`
@@ -104,7 +107,7 @@ func (v *scoreSubmission) adLibValue() []int64 {
 }
 
 // scoreSelect reads scores, aliased sc, with the block each was played on.
-const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank,sc.match_id IS NOT NULL,sc.match_remote`
+const scoreColumns = `sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL,sc.score_rank,sc.match_id IS NOT NULL,sc.match_remote,` + replayPlayable
 const scoreSelect = `SELECT ` + scoreColumns + ` FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id`
 
 func readScore(row pgx.Row) (Score, error) {
@@ -115,7 +118,7 @@ func readScore(row pgx.Row) (Score, error) {
 
 // fields are the scan targets of scoreColumns, in order.
 func (v *Score) fields() []any {
-	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer, &v.Remote}
+	return []any{&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer, &v.Remote, &v.ReplayPlayable}
 }
 
 func (s *Server) submitScore(ctx context.Context, in *submitGameScoreInput) (*submitGameScoreOutput, error) {
@@ -317,7 +320,7 @@ func (s *Server) scoreOperations(api huma.API) {
 		Path:        "/scores/{id}/replay",
 		Tags:        []string{"Replays"},
 		Summary:     "Get a play's recording",
-		Description: "Anyone may call it. The play and its input recording. The inputs were played on the files the score was made with, so check `score.isLatest` before playing them back over the current chart.",
+		Description: "Anyone may call it. The play and its input recording. Play the inputs back over `files`, the ones the play was made on, which are kept for as long as it is, and not over the chart's current ones: once the play is no longer of the latest files (`score.isLatest`), those play differently. Where `files` is null the recording cannot be played back.",
 		Security:    operations.Public,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The play, its player and the recording."},

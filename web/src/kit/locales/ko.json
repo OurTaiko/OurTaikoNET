@@ -1075,7 +1075,6 @@
     "chart": "채보 설정값",
     "blocks": "난이도",
     "change_same": "변경 없음",
-    "change_shifted": "OFFSET만 변경",
     "change_changed": "내용 변경",
     "change_added": "추가",
     "change_removed": "삭제",
@@ -1083,8 +1082,6 @@
     "retire_other": "기록 {{count}}개가 랭킹에서 빠집니다",
     "delete_one": "기록 {{count}}개도 삭제됩니다",
     "delete_other": "기록 {{count}}개도 삭제됩니다",
-    "move_one": "기록 {{count}}개는 유지되고 리플레이도 함께 이동합니다",
-    "move_other": "기록 {{count}}개는 유지되고 리플레이도 함께 이동합니다",
     "audioChanged": "음원 내용이 바뀌어 모든 난이도의 기록이 랭킹에서 빠집니다.",
     "traditionalChinese": "번체 중국어"
   },
@@ -1365,7 +1362,9 @@
     "notBest": "이 플레이는 이 난이도의 개인 최고 기록이 아니어서 랭킹에 없습니다.",
     "seeBest": "최고 기록 보기",
     "oldVersion": "이전 버전 채보",
-    "oldVersionText": "이 기록은 채보 파일이 바뀌기 전에 세운 것입니다. 랭킹에 포함되지 않으며 리플레이도 지금의 채보에서는 재생할 수 없습니다.",
+    "oldVersionText": "이 기록은 채보 파일이 바뀌기 전에 세운 것이라 랭킹에 포함되지 않습니다.",
+    "oldVersionReplay": "리플레이는 당시의 채보와 음원으로 재생됩니다.",
+    "oldVersionReplayGone": "당시의 채보 파일이 남아 있지 않아 리플레이를 재생할 수 없습니다.",
     "playedAt": "플레이",
     "watchReplay": "리플레이 보기",
     "closeReplay": "리플레이 닫기",
@@ -1403,7 +1402,7 @@
     "partnerReplay": {
       "absent": "다른 플레이어의 점수가 아직 도착하지 않았거나 삭제되어 이 점수만 재생합니다.",
       "noReplay": "다른 플레이어의 점수에 리플레이가 없어 이 점수만 재생합니다.",
-      "outdated": "다른 플레이어의 점수는 이전 버전의 채보에서 기록된 것이라 이 점수만 재생합니다.",
+      "outdated": "다른 플레이어의 점수는 다른 버전의 채보에서 기록된 것이라 이 점수만 재생합니다.",
       "unread": "다른 플레이어의 리플레이를 불러오지 못해 이 점수만 재생합니다. 리플레이를 닫았다가 다시 열면 재시도할 수 있습니다.",
       "unplayable": "두 리플레이를 함께 재생할 수 없어 이 점수만 재생합니다."
     }

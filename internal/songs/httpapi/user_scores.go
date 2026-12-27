@@ -26,7 +26,7 @@ type UserScore struct {
 const userScorePageSize = 50
 
 // The plays of one user on published charts, with the block and title; $1 is the user.
-const userPlays = `SELECT sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL AS has_replay,sc.score_rank,sc.match_id IS NOT NULL AS two_player,sc.match_remote AS remote,
+const userPlays = `SELECT sc.id,sc.user_id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.adlib,sc.mines,sc.replay_data IS NOT NULL AS has_replay,sc.score_rank,sc.match_id IS NOT NULL AS two_player,sc.match_remote AS remote,` + replayPlayable + ` AS replay_playable,
  c.title,c.title_translations,d.level
  FROM scores sc JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
  WHERE sc.user_id=$1 AND ` + publishedChart
@@ -89,7 +89,7 @@ func (s *Server) userScores(ctx context.Context, in *listUserScoresInput) (*oper
 		args = append(args, in.TwoPlayer == "true")
 		plays += fmt.Sprintf(` AND (sc.match_id IS NOT NULL)=$%d`, len(args))
 	}
-	columns := `id,user_id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,adlib,mines,has_replay,score_rank,two_player,remote,title,title_translations,level`
+	columns := `id,user_id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,adlib,mines,has_replay,score_rank,two_player,remote,replay_playable,title,title_translations,level`
 	var sql string
 	if view == "all" {
 		sql = `SELECT ` + columns + `,NULL::int,NULL::int,count(*) OVER() FROM (` + plays + `) p`
@@ -111,7 +111,7 @@ func (s *Server) userScores(ctx context.Context, in *listUserScoresInput) (*oper
 	for rows.Next() {
 		var v UserScore
 		var translations []byte
-		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer, &v.Remote,
+		if err = rows.Scan(&v.ID, &v.UserID, &v.SongID, &v.DifficultyID, &v.Course, &v.Side, &v.Good, &v.OK, &v.Bad, &v.Score.Score, &v.Drumroll, &v.MaxCombo, &v.ClearStatus, &v.IsLatest, &v.SubmittedAt, &v.AdLib, &v.Mines, &v.HasReplay, &v.ScoreRank, &v.TwoPlayer, &v.Remote, &v.ReplayPlayable,
 			&v.Title, &translations, &v.Level, &v.BestClearStatus, &v.PlayCount, &total); err != nil {
 			return nil, err
 		}

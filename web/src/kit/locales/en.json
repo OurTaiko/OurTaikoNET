@@ -1087,7 +1087,6 @@
     "chart": "Chart values",
     "blocks": "Difficulties",
     "change_same": "Unchanged",
-    "change_shifted": "Only OFFSET changed",
     "change_changed": "Changed",
     "change_added": "New",
     "change_removed": "Removed",
@@ -1095,8 +1094,6 @@
     "retire_other": "{{count}} scores leave the leaderboard",
     "delete_one": "{{count}} score is deleted with it",
     "delete_other": "{{count}} scores are deleted with it",
-    "move_one": "{{count}} score stays, its replay moved to match",
-    "move_other": "{{count}} scores stay, their replays moved to match",
     "audioChanged": "The audio changed, so scores on every difficulty leave the leaderboard.",
     "traditionalChinese": "Traditional Chinese"
   },
@@ -1385,7 +1382,9 @@
     "notBest": "This is not the player's best play of this difficulty, so it is not on the leaderboard.",
     "seeBest": "See their best",
     "oldVersion": "Old chart version",
-    "oldVersionText": "This play was made before the chart's files were replaced. It is not ranked, and its replay no longer fits the chart.",
+    "oldVersionText": "This play was made before the chart's files were replaced, so it is not ranked.",
+    "oldVersionReplay": "Its replay plays on the chart and audio of that time.",
+    "oldVersionReplayGone": "The files of that time were not kept, so its replay cannot be played.",
     "playedAt": "Played",
     "watchReplay": "Watch replay",
     "closeReplay": "Close replay",
@@ -1424,7 +1423,7 @@
     "partnerReplay": {
       "absent": "The other player's score has not arrived yet, or was deleted, so only this play is shown.",
       "noReplay": "The other player's score has no replay, so only this play is shown.",
-      "outdated": "The other player's score was made on an older version of the chart, so only this play is shown.",
+      "outdated": "The other player's score was made on another version of the chart, so only this play is shown.",
       "unread": "The other player's replay could not be loaded, so only this play is shown. Close the replay and open it again to retry.",
       "unplayable": "The two replays could not be shown together, so only this play is shown."
     }

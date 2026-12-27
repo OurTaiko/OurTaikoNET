@@ -729,11 +729,10 @@ components:
           type: string
           enum:
             - same
-            - shifted
             - changed
             - removed
             - added
-          description: "`same`: the block's content is unchanged and its scores stay. `shifted`: the block plays the same at another `OFFSET`; its scores stay and their recordings are moved by the difference. `changed`: its scores stop counting as of the latest files. `removed`: the block and its scores are deleted. `added`: a new block."
+          description: "`same`: the block's content is unchanged and its scores stay. `changed`: its scores stop counting as of the latest files. `removed`: the block and its scores are deleted. `added`: a new block."
         scores:
           type: integer
           description: How many scores of the latest files the slot has now; 0 for an added block.
@@ -4706,6 +4705,9 @@ components:
         remote:
           description: Whether the two players of a two-player play were each on a machine of their own.
           type: boolean
+        replayPlayable:
+          description: 'Whether the recording can be watched: false without one, and for a play of replaced files that are no longer kept.'
+          type: boolean
         score:
           format: int64
           type: integer
@@ -4756,6 +4758,7 @@ components:
         - chartUrl
         - scoreUrl
         - hasReplay
+        - replayPlayable
         - twoPlayer
         - remote
       type: object
@@ -5672,7 +5675,7 @@ components:
           description: What the owner wrote about the change (`changeNote`); may be empty.
           type: string
         scoresReset:
-          description: Whether plays stopped counting as of the latest files with this update (a block's notes or the audio changed, or a block was removed).
+          description: Whether plays stopped counting as of the latest files with this update (a block's notes, the OFFSET or the audio changed, or a block was removed).
           type: boolean
         version:
           description: The version the chart's files became with this update.
@@ -6371,6 +6374,11 @@ components:
         avatarPath:
           description: The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none.
           type: string
+        files:
+          description: The files the recording was made on, to be played over. Null when they are no longer kept, and the recording cannot be watched.
+          oneOf:
+            - $ref: '#/components/schemas/ReplayFiles'
+            - type: "null"
         nickname:
           description: The player's public nickname.
           type: string
@@ -6383,6 +6391,7 @@ components:
         - nickname
         - avatarPath
         - replay
+        - files
       type: object
     GetScoreResponse:
       additionalProperties: false
@@ -6627,6 +6636,9 @@ components:
         remote:
           description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
           type: boolean
+        replayPlayable:
+          description: 'The recording can be watched: the files it was played on are there (`files` of `GET /sources/{source}/scores/{id}/replay`). False without a recording, and for a play of files replaced before such files were kept.'
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -6679,6 +6691,7 @@ components:
         - isLatest
         - submittedAt
         - hasReplay
+        - replayPlayable
         - scoreRank
         - twoPlayer
         - remote
@@ -7269,6 +7282,20 @@ components:
       required:
         - reason
       type: object
+    ReplayFiles:
+      additionalProperties: false
+      description: The files a recording was made on.
+      properties:
+        audio:
+          $ref: '#/components/schemas/ResourceLink'
+          description: The full audio (`audio/ogg` or `audio/mpeg`).
+        tja:
+          $ref: '#/components/schemas/ResourceLink'
+          description: The TJA (`application/octet-stream`).
+      required:
+        - tja
+        - audio
+      type: object
     ReplayListing:
       additionalProperties: false
       description: One recorded play on the public replay list.
@@ -7343,6 +7370,9 @@ components:
         remote:
           description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
           type: boolean
+        replayPlayable:
+          description: 'The recording can be watched: the files it was played on are there (`files` of `GET /sources/{source}/scores/{id}/replay`). False without a recording, and for a play of files replaced before such files were kept.'
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -7406,6 +7436,7 @@ components:
         - isLatest
         - submittedAt
         - hasReplay
+        - replayPlayable
         - scoreRank
         - twoPlayer
         - remote
@@ -7583,6 +7614,9 @@ components:
         remote:
           description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
           type: boolean
+        replayPlayable:
+          description: 'The recording can be watched: the files it was played on are there (`files` of `GET /sources/{source}/scores/{id}/replay`). False without a recording, and for a play of files replaced before such files were kept.'
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -7632,6 +7666,7 @@ components:
         - isLatest
         - submittedAt
         - hasReplay
+        - replayPlayable
         - scoreRank
         - twoPlayer
         - remote
@@ -7946,6 +7981,9 @@ components:
         remote:
           description: The two players of a two-player play were each on a machine of their own; false for one on one machine, and when `twoPlayer` is false.
           type: boolean
+        replayPlayable:
+          description: 'The recording can be watched: the files it was played on are there (`files` of `GET /sources/{source}/scores/{id}/replay`). False without a recording, and for a play of files replaced before such files were kept.'
+          type: boolean
         score:
           description: The site's score, worked out from the counts by the block's scoring.
           format: int64
@@ -8005,6 +8043,7 @@ components:
         - isLatest
         - submittedAt
         - hasReplay
+        - replayPlayable
         - scoreRank
         - twoPlayer
         - remote
@@ -9777,7 +9816,7 @@ paths:
       description: |-
         Only the chart's owners and the source's managers may call it. Replaces the chart's TJA and optionally its audio, cover, background image, movie and lyric file, keeping its ID, owners and creation time. The body is `multipart/form-data` as for `POST /sources/{source}/charts` (files as parts or by `stagedFiles`). A new TJA is always required. The audio is kept when none is sent; the movie, background image and lyric file are kept while the new TJA still declares them and no new file is sent, and dropped when it no longer does; the cover is kept unless a new one is sent. Omitted text fields keep the chart's values. A song registered without files gets its first TJA and audio here (both then required, nothing to confirm).
 
-        Scores are judged block by block: a block the new TJA no longer has is deleted with its scores; a block whose playable content changed keeps its scores but they stop counting as of the latest files; a block that only moved against the audio (another `OFFSET`, everything else played the same) keeps its scores as they are, and the inputs of their recordings are moved by the difference, so that they still play as they were played; an unchanged block is left alone. A new audio retires the scores of every block, moved or not. Because of this a chart that has files needs `confirmReset=true` (`POST /sources/{source}/charts/{id}/files/preview` shows what would happen). A changed TJA or audio adds an entry to the chart's versions.
+        Scores are judged block by block: a block the new TJA no longer has is deleted with its scores; a block whose playable content changed (its notes, or the `OFFSET` that places them against the audio) keeps its scores but they stop counting as of the latest files; an unchanged block is left alone. A new audio retires the scores of every block. Because of this a chart that has files needs `confirmReset=true` (`POST /sources/{source}/charts/{id}/files/preview` shows what would happen). A changed TJA or audio adds an entry to the chart's versions.
 
         Processing, `Prefer: respond-async`, `Idempotency-Key` and `failedFiles` work as for `POST /sources/{source}/charts`; the notification's `status` is `updated` or `failed`.
       security:
@@ -17157,7 +17196,7 @@ paths:
         - Scores
   /sources/{source}/scores/{id}/replay:
     get:
-      description: Anyone may call it. The play and its input recording. The inputs were played on the files the score was made with, so check `score.isLatest` before playing them back over the current chart.
+      description: 'Anyone may call it. The play and its input recording. Play the inputs back over `files`, the ones the play was made on, which are kept for as long as it is, and not over the chart''s current ones: once the play is no longer of the latest files (`score.isLatest`), those play differently. Where `files` is null the recording cannot be played back.'
       operationId: getScoreReplay
       parameters:
         - $ref: '#/components/parameters/Source'

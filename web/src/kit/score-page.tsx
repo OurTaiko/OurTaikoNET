@@ -153,8 +153,8 @@ function ScoreView({
   const { data: chart = null } = useQuery(chartQueries.detail<ChartBase>(song.id))
   const block = chart?.difficulties.find((d) => d.id === score.difficultyId)
   const rated = block?.constants?.find((r) => r.route === 'master') ?? block?.constants?.[0]
-  // A recording fits only the files it was played on.
-  const playable = score.hasReplay && score.isLatest
+  // A recording is played over the files it was played on, which may be gone.
+  const playable = score.replayPlayable
   // ?play=1 opens the recording: a link from a list's replay button, or this page's own.
   const [query, setQuery] = useSearchParams()
   const watching = playable && query.get('play') === '1'
@@ -341,7 +341,11 @@ function ScoreView({
         {!score.isLatest && (
           <p className="flex items-start gap-2 rounded-[14px] bg-muted px-4 py-3 text-sm text-muted-foreground">
             <WarningIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {t('plays.oldVersionText')}
+            <span>
+              {t('plays.oldVersionText')}
+              {score.hasReplay &&
+                ' ' + t(playable ? 'plays.oldVersionReplay' : 'plays.oldVersionReplayGone')}
+            </span>
           </p>
         )}
         {score.isLatest && !data.personalBest && data.bestScoreId && (
@@ -534,17 +538,26 @@ export function lanes(own: ScoreReplay, theirs: ScoreReplay | null, seat: ScoreD
 }
 
 /**
- * What a play by two lacks of its partner's for their recordings to be shown together, which must
- * fit the same files; null where nothing does, and for a play by one, who has no partner.
+ * What a play by two lacks of its partner's for their recordings to be shown together; null where
+ * nothing does, and for a play by one, who has no partner. Whether the two fit the same files is
+ * known once both are read (sameFiles).
  */
 function partnerMissing({ score, partner }: ScoreDetail) {
   if (!score.twoPlayer) return null
   if (!partner) return 'absent'
   if (!partner.score.hasReplay) return 'noReplay'
-  return partner.score.isLatest ? null : 'outdated'
+  return partner.score.replayPlayable ? null : 'outdated'
 }
 
-// The recording, played over the chart it was made on; with the partner's, on two lanes, for a
+/**
+ * Whether two recordings were made on the same files. The two of a play are, unless the chart's
+ * were replaced between the one score's arrival and the other's.
+ */
+const sameFiles = (one: ScoreReplay, other: ScoreReplay) =>
+  one.files?.tja.sha256 === other.files?.tja.sha256 &&
+  one.files?.audio.sha256 === other.files?.audio.sha256
+
+// The recording, played over the files it was made on; with the partner's, on two lanes, for a
 // play by two, the same whichever of the two it was opened from. `chart` is null until it has
 // been read.
 function Replay({
@@ -571,32 +584,44 @@ function Replay({
   })
   // The player could not show the two together.
   const [unplayable, setUnplayable] = useState(false)
-  const theirs = (partner && !unplayable && beside.data) || null
+  const apart = !!recording.data && !!beside.data && !sameFiles(recording.data, beside.data)
+  const theirs = (partner && !unplayable && !apart && beside.data) || null
   const waiting = !opened || (partner !== null && beside.isPending)
   // Why a play by two is shown as if it were one's.
   const alone =
     missing ??
     (!partner || theirs
       ? null
-      : unplayable
-        ? 'unplayable'
-        : isMissing(beside.error)
-          ? 'absent'
-          : 'unread')
-  const tja = useChartTja(chart)
+      : apart
+        ? 'outdated'
+        : unplayable
+          ? 'unplayable'
+          : isMissing(beside.error)
+            ? 'absent'
+            : 'unread')
+  const files = recording.data?.files
+  const tja = useChartTja(chart, files?.tja ?? null)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     section.current?.scrollIntoView({ block: 'nearest' })
   }, [])
   const status =
     'flex min-h-40 flex-col items-center justify-center gap-3 py-6 text-center text-sm text-muted-foreground'
-  const error = tja.error || (recording.data ? '' : (recording.error?.message ?? ''))
+  const error =
+    tja.error ||
+    (recording.data
+      ? // Gone since the page was read, with a play that says it can be watched.
+        files
+        ? ''
+        : t('plays.oldVersionReplayGone')
+      : (recording.error?.message ?? ''))
   // Whatever failed is asked for again, the two together first: what kept them apart may have
   // been what kept the one from playing too.
   const reload = () => {
     setUnplayable(false)
     if (tja.error) tja.reload()
-    if (recording.error) void recording.refetch()
+    // A chart replaced meanwhile: the recording now says other files.
+    if (tja.error || recording.error || !files) void recording.refetch()
     if (beside.error) void beside.refetch()
   }
   return (

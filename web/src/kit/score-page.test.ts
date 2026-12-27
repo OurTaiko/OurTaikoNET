@@ -21,7 +21,10 @@ vi.mock('./chart-player', () => ({
   },
 }))
 vi.mock('./chart-tja', () => ({
-  useChartTja: () => ({ source: 'TJA', titled: 'TJA', error: '', reload: () => {} }),
+  useChartTja: (_: unknown, file?: { sha256: string } | null) => {
+    const text = file ? 'TJA of ' + file.sha256 : ''
+    return { source: text, titled: text, error: '', reload: () => {} }
+  },
 }))
 
 beforeAll(() => i18n.changeLanguage('zh-Hans'))
@@ -48,6 +51,7 @@ const score = (id: string, fields: Partial<Score> = {}): Score => ({
   isLatest: true,
   submittedAt: '2026-12-23T12:00:00Z',
   hasReplay: true,
+  replayPlayable: true,
   twoPlayer: true,
   remote: false,
   scoreRank: 3,
@@ -60,10 +64,21 @@ const partner: ScoreDetail['partner'] = {
   player: { id: 'u-first', nickname: 'Katsu', avatarPath: '' },
 }
 
-const recording = (id: string, course: string): ScoreReplay => ({
-  score: score(id, { course }),
+/** The files of one version of the chart. */
+const filesOf = (version: string): NonNullable<ScoreReplay['files']> => {
+  const file = (kind: string) => ({
+    path: `fanmade/${version}.${kind}`,
+    sha256: version,
+    size: 1,
+    contentType: '',
+  })
+  return { tja: file('tja'), audio: file('ogg') }
+}
+const recording = (id: string, course: string, version = 'now'): ScoreReplay => ({
+  score: score(id, { course, isLatest: version === 'now' }),
   nickname: id,
   replay: {},
+  files: filesOf(version),
 })
 
 /**
@@ -267,7 +282,12 @@ it("plays this one alone, and says why, where the partner's recording cannot be 
   })
   expect(await watched({ partner: null }, [own])).toMatchObject(why('absent'))
   expect(await watched(beside({ hasReplay: false }), [own])).toMatchObject(why('noReplay'))
-  expect(await watched(beside({ isLatest: false }), [own, theirs])).toMatchObject(why('outdated'))
+  // The other play was retired: its files are gone, or are not this one's.
+  const old = { isLatest: false, replayPlayable: false }
+  expect(await watched(beside(old), [own, theirs])).toMatchObject(why('outdated'))
+  expect(
+    await watched(beside({ isLatest: false }), [own, recording('first', 'Hard', 'v1')]),
+  ).toMatchObject(why('outdated'))
   expect(await watched({}, [own], new ApiError('down', 0, 503))).toMatchObject(why('unread'))
   // Deleted since the page was read.
   expect(await watched({}, [own], new ApiError('gone', 0, 404))).toMatchObject(why('absent'))
@@ -287,4 +307,41 @@ it("reads a recording once, whether it is the play's own or the partner's", () =
   expect(scoreQueries.partnerReplay('first').queryKey).toEqual(
     scoreQueries.replay('first').queryKey,
   )
+})
+
+it('plays a recording over the files it was played on, whether or not they were replaced', async () => {
+  expect(await watched({}, [own, theirs])).toMatchObject({ source: 'TJA of now' })
+  const [mine, others] = [recording('second', 'Oni', 'v1'), recording('first', 'Hard', 'v1')]
+  const old = { score: mine.score, partner: { ...partner!, score: others.score } }
+  // The two of a play retired together are still shown together.
+  expect(await watched(old, [mine, others])).toMatchObject({
+    source: 'TJA of v1',
+    replay: others,
+    second: mine,
+    note: undefined,
+  })
+  // So are they when only the partner's was retired: this one keeps the files it was made on.
+  const partly = { partner: { ...partner!, score: others.score } }
+  expect(await watched(partly, [{ ...own, files: filesOf('v1') }, others])).toMatchObject({
+    source: 'TJA of v1',
+    replay: others,
+    note: undefined,
+  })
+})
+
+it('says what a play of replaced files can still show', async () => {
+  const single = { seat: null, partner: null }
+  const old = (fields: Partial<Score>) =>
+    page({ ...single, score: score('second', { twoPlayer: false, isLatest: false, ...fields }) })
+  const [plays, gone] = [i18n.t('plays.oldVersionReplay'), i18n.t('plays.oldVersionReplayGone')]
+  const kept = old({})
+  expect(kept).toContain('data-testid="watch-replay"')
+  expect(kept).toContain(plays)
+  const lost = old({ replayPlayable: false })
+  expect(lost).not.toContain('data-testid="watch-replay"')
+  expect(lost).toContain(gone)
+  const bare = old({ hasReplay: false, replayPlayable: false })
+  expect(bare).toContain(i18n.t('plays.oldVersionText'))
+  expect(bare).not.toContain(plays)
+  expect(bare).not.toContain(gone)
 })

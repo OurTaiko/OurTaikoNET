@@ -417,7 +417,7 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 		return failed(err)
 	}
 	s.rulesAfterChartChange(ctx)
-	// Shared files stay while another chart or playlist refers to them.
+	// Files stay while another chart, a playlist or a play's recording refers to them.
 	var retired []int64
 	for _, change := range []struct {
 		before *int64

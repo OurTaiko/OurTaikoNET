@@ -1075,7 +1075,6 @@
     "chart": "谱面参数",
     "blocks": "难度",
     "change_same": "内容未变",
-    "change_shifted": "仅 OFFSET 变化",
     "change_changed": "内容有变化",
     "change_added": "新增",
     "change_removed": "删除",
@@ -1083,8 +1082,6 @@
     "retire_other": "{{count}} 条成绩移出排行榜",
     "delete_one": "{{count}} 条成绩一并删除",
     "delete_other": "{{count}} 条成绩一并删除",
-    "move_one": "{{count}} 条成绩保留，回放随之平移",
-    "move_other": "{{count}} 条成绩保留，回放随之平移",
     "audioChanged": "音频内容有变化，所有难度的成绩都会移出排行榜。",
     "traditionalChinese": "繁体中文"
   },
@@ -1365,7 +1362,9 @@
     "notBest": "这不是该玩家在此难度的最佳成绩，所以不在排行榜上。",
     "seeBest": "查看最佳成绩",
     "oldVersion": "旧版谱面",
-    "oldVersionText": "这条成绩是在谱面文件更新之前取得的，不计入排行榜，回放也无法在现在的谱面上播放。",
+    "oldVersionText": "这条成绩是在谱面文件更新之前取得的，不计入排行榜。",
+    "oldVersionReplay": "回放会按当时的谱面和音频播放。",
+    "oldVersionReplayGone": "当时的谱面文件没有保留，回放无法播放。",
     "playedAt": "演奏于",
     "watchReplay": "观看回放",
     "closeReplay": "收起回放",
@@ -1403,7 +1402,7 @@
     "partnerReplay": {
       "absent": "同伴的成绩还没有传到，或已被删除，因此只播放这条成绩。",
       "noReplay": "同伴的成绩没有保存回放，因此只播放这条成绩。",
-      "outdated": "同伴的成绩是在旧版谱面上打的，因此只播放这条成绩。",
+      "outdated": "同伴的成绩和这条不是同一版谱面，因此只播放这条成绩。",
       "unread": "同伴的回放读取失败，因此只播放这条成绩。收起回放再打开可以重试。",
       "unplayable": "这两条回放无法一起播放，因此只播放这条成绩。"
     }

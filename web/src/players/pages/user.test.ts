@@ -27,6 +27,7 @@ const row = (id: string, twoPlayer: boolean, remote = false): ScoreRow => ({
   submittedAt: '2026-12-12T12:00:00Z',
   isLatest: true,
   hasReplay: false,
+  replayPlayable: false,
   twoPlayer,
   remote,
   scoreUrl: '/fanmade/scores/' + id,
