@@ -615,9 +615,7 @@ function DansTab({ id }: { id: string }) {
                       <span className="font-medium">
                         {a.courseTitle || (a.dan !== null ? danName(a.dan) : '—')}
                       </span>
-                      <Badge variant={a.official ? 'default' : 'secondary'} className="ml-2">
-                        {a.official ? t('titles.official') : t('titles.community')}
-                      </Badge>
+                      {a.official && <Badge className="ml-2">{t('dans.formal')}</Badge>}
                     </TableCell>
                     <TableCell
                       className={cn(

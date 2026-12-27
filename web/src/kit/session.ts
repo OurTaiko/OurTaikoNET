@@ -80,6 +80,10 @@ const managers: Record<SourceId, string> = {
   official: 'OFFICIAL_MANAGER',
 }
 
+/** Whether the player manages the songs of some source: together they keep the 段位 courses. */
+export const managesSongs = (user: Pick<Account, 'groups'> | null) =>
+  Object.values(managers).some((group) => !!user?.groups?.includes(group))
+
 /** The player as an area's pages know them: isAdmin is whether they manage what is shown there. */
 export function seenIn<U extends Account>(user: U, area: SourceId | ''): U {
   return area ? { ...user, isAdmin: !!user.groups?.includes(managers[area]) } : user

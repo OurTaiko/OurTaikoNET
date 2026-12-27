@@ -23,13 +23,12 @@ export const searchSources: SourceId[] = ['official', 'fanmade']
 
 /** What a search is the very name of: a chart by its number or ID, or a 段位 course by its code. */
 export type DirectHit =
-  | { kind: 'chart'; source: SourceId; chart: ChartBase }
-  | { kind: 'dan'; source: SourceId; dan: Dan }
+  { kind: 'chart'; source: SourceId; chart: ChartBase } | { kind: 'dan'; dan: Dan }
 
 export type SiteSearchResult = {
   /** Each source's first page of songs, in the order of searchSources; undefined until read. */
   charts: (ChartList | undefined)[]
-  dans: { source: SourceId; dan: Dan }[]
+  dans: Dan[]
   events: { source: SourceId; event: SiteEvent }[]
   titles: CatalogTitle[]
   direct: DirectHit[]
@@ -59,13 +58,7 @@ export function useSiteSearch(
     })),
   })
   // The lists read whole are kept a while: they are what every search goes through.
-  const dans = useQueries({
-    queries: searchSources.map((source) => ({
-      ...danListQuery(source),
-      enabled: on,
-      retry: false,
-    })),
-  })
+  const dans = useQuery({ ...danListQuery(), enabled: on, retry: false })
   const events = useQueries({
     queries: searchSources.map((source) => ({
       ...eventListQuery(source),
@@ -82,10 +75,8 @@ export function useSiteSearch(
     })),
   })
 
-  const foundDans = searchSources.flatMap((source, i) =>
-    (dans[i].data ?? [])
-      .filter((dan) => danMatches(dan, q, user?.id === dan.ownerId))
-      .map((dan) => ({ source, dan })),
+  const foundDans = (dans.data?.dans ?? []).filter((dan) =>
+    danMatches(dan, q, user?.id === dan.ownerId),
   )
   const hits: DirectHit[] = [
     ...searchSources.flatMap((source, i) => {
@@ -93,10 +84,10 @@ export function useSiteSearch(
       return chart ? [{ kind: 'chart' as const, source, chart }] : []
     }),
     ...foundDans
-      .filter(({ dan }) => direct.danCode && dan.code === direct.danCode)
-      .map(({ source, dan }) => ({ kind: 'dan' as const, source, dan })),
+      .filter((dan) => direct.danCode && dan.code === direct.danCode)
+      .map((dan) => ({ kind: 'dan' as const, dan })),
   ]
-  const parts = [charts, dans, events, [titles], direct.chart ? lookups : []].flat()
+  const parts = [charts, events, [dans, titles], direct.chart ? lookups : []].flat()
   return {
     charts: charts.map((list) => (on ? list.data : undefined)),
     dans: on ? foundDans : [],

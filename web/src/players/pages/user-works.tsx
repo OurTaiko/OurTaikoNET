@@ -4,19 +4,26 @@ import { useTranslation } from 'react-i18next'
 import { useQueries } from '@tanstack/react-query'
 import { HeartIcon, MusicNotesIcon, PlaylistIcon } from '@phosphor-icons/react'
 import type { ChartBase, Comment, Playlist } from '@sitekit/api/types'
-import { CommentBody, RelativeTime, commentPermalink, commentSubjectPath } from '@sitekit/comments'
+import { SITE_API_ROOT } from '@sitekit/api/config'
+import { CommentBody, RelativeTime, commentPath, danCommentPath } from '@sitekit/comments'
 import { supportsChart } from '@sitekit/courses'
 import { danTitle } from '@sitekit/dan-title'
 import { Button } from '@sitekit/components/ui/button'
 import { VoteCounts } from '@sitekit/components/vote-control'
 import { Skeleton } from '@sitekit/components/ui/skeleton'
+import { danAddress } from '@sitekit/search/catalogs'
 import type { SourceId } from '@sitekit/source'
 import { useChartTitle } from '@sitekit/chart-name'
 import type { PlayerTotals } from '@players/api/types'
 import { formatLocale } from '@players/i18n'
 import { Notice } from '@players/notice'
-import { SongTile, SourceTag, sourceApi, sources } from '@players/components/song-tile'
+import { SongTile, SourceTag, songPage, sourceApi, sources } from '@players/components/song-tile'
 import { playerQueries } from '@players/queries'
+
+/** Where something is kept: a song source, or the site ('') for what belongs to none. */
+type Host = SourceId | ''
+/** Comments under songs are kept by the songs' source, those under 段位 courses by the site. */
+const commentHosts: Host[] = [...sources, '']
 
 // Players upload their own charts to Fanmade only; Official's charts are the official ones.
 export const chartSources: SourceId[] = ['fanmade']
@@ -77,7 +84,7 @@ function SourceWorks<T extends { id: string }>({
   named,
   children,
 }: {
-  source: SourceId
+  source: Host
   /** The list's address without its page. */
   address: string
   layout: string
@@ -107,10 +114,10 @@ function SourceWorks<T extends { id: string }>({
   if (list && list.total === 0) return null
   const more = !!list && list.page * list.pageSize < list.total
   return (
-    <section className="space-y-3" data-testid={`works-${source}`}>
+    <section className="space-y-3" data-testid={`works-${source || 'site'}`}>
       {named && (
         <h3 className="flex items-center gap-2 font-bold text-sm">
-          <SourceTag source={source} />
+          {source ? <SourceTag source={source} /> : t('shell.dans')}
           {list && (
             <span className="text-muted-foreground tabular-nums">
               {list.total.toLocaleString(formatLocale(i18n.resolvedLanguage ?? 'zh-Hans'))}
@@ -139,19 +146,19 @@ function SourceWorks<T extends { id: string }>({
   )
 }
 
-/** A list of a player's things in the sources (both by default), one part for each that has any. */
-function Works<T extends { id: string }>({
+/** A list of a player's things in the places that keep them, one part for each that has any. */
+function Works<T extends { id: string }, H extends Host>({
   address,
   layout,
   empty,
-  of = sources,
+  of,
   children,
 }: {
-  address: (source: SourceId) => string
-  of?: SourceId[]
+  address: (source: H) => string
+  of: H[]
   layout: string
   empty: string
-  children: (source: SourceId, item: T) => ReactNode
+  children: (source: H, item: T) => ReactNode
 }) {
   // The first page of each part says how many it has; one that could not be read counts as none.
   const firsts = useQueries({
@@ -179,7 +186,7 @@ function Works<T extends { id: string }>({
 export function ChartsTab({ id }: { id: string }) {
   const { t } = useTranslation()
   return (
-    <Works<ChartBase>
+    <Works<ChartBase, SourceId>
       address={(source) => `${sourceApi(source)}/charts?owner=${encodeURIComponent(id)}`}
       of={chartSources}
       layout="song-grid"
@@ -196,7 +203,8 @@ export function PlaylistsTab({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
   const locale = formatLocale(i18n.resolvedLanguage ?? 'zh-Hans')
   return (
-    <Works<Playlist>
+    <Works<Playlist, SourceId>
+      of={sources}
       address={(source) =>
         `${sourceApi(source)}/playlists?owner=${encodeURIComponent(id)}&q=&sort=updated`
       }
@@ -248,8 +256,11 @@ function ChartTitle({ source, id }: { source: SourceId; id?: string }) {
 export function CommentsTab({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
   return (
-    <Works<Comment>
-      address={(source) => `${sourceApi(source)}/users/${encodeURIComponent(id)}/comments?sort=new`}
+    <Works<Comment, Host>
+      of={commentHosts}
+      address={(source) =>
+        `${source ? sourceApi(source) : SITE_API_ROOT}/users/${encodeURIComponent(id)}/comments?sort=new`
+      }
       layout="space-y-3"
       empty={t('profile.noComments')}
     >
@@ -260,13 +271,15 @@ export function CommentsTab({ id }: { id: string }) {
         >
           <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
             <a
-              href={`/${source}${commentSubjectPath(comment)}`}
+              href={
+                source ? songPage(source, comment.chartId ?? '') : danAddress(comment.danId ?? '')
+              }
               className="max-w-full font-medium text-foreground hover:underline truncate"
             >
-              {comment.danId ? (
-                danTitle(comment.danTitle ?? {}, i18n.resolvedLanguage)
-              ) : (
+              {source ? (
                 <ChartTitle source={source} id={comment.chartId} />
+              ) : (
+                danTitle(comment.danTitle ?? {}, i18n.resolvedLanguage)
               )}
             </a>
             <span aria-hidden="true">·</span>
@@ -278,7 +291,11 @@ export function CommentsTab({ id }: { id: string }) {
               <VoteCounts upvotes={comment.upvotes} downvotes={comment.downvotes} />
             </span>
             <a
-              href={`/${source}${commentPermalink(comment)}`}
+              href={
+                source
+                  ? `/${source}${commentPath(comment.chartId ?? '', comment.id)}`
+                  : danCommentPath(comment.danId ?? '', comment.id)
+              }
               className="text-link hover:underline"
             >
               {t('interactions.viewInContext')}

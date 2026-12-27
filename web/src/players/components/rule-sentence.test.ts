@@ -40,3 +40,13 @@ it('fills the form with the courses of an earlier grant, from the lowest', () =>
   expect(again(null)).toEqual([])
   expect(again()).toEqual([])
 })
+
+it('asks for a 段位 course by its ID alone, whichever sources its songs are of', () => {
+  const dan = {
+    ...blankRule,
+    kind: 'dan_clear' as const,
+    dan: { id: 'd', name: '十段' },
+    clear: '3',
+  }
+  expect(conditionOf(dan, {}).condition).toEqual({ kind: 'dan_clear', danId: 'd', clear: 3 })
+})

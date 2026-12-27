@@ -4,23 +4,14 @@
 import { sharedChartSearch } from '../chart-filters'
 
 /** The pages every source has, as the address reads after the source. */
-const shared = [
-  '/playlists',
-  '/dans',
-  '/dans/new',
-  '/me/playlists',
-  '/me/profile',
-  '/login',
-  '/register',
-]
+const shared = ['/playlists', '/me/playlists', '/me/profile', '/login', '/register']
 /** The chart manager and its publish form: only for those who may upload to the source. */
 const uploading = ['/me/charts', '/me/charts/publish']
 
 /**
  * The page of the other source that matches `pathname` (an address after the source, as the
- * source's router has it). The same page where both sources have it. One song, playlist or
- * dan course belongs to its own source and has no counterpart, so those give the list of
- * their kind. A play belongs to its source's song: the songs. mayUpload: whether the player may upload to the other source.
+ * source's router has it). The same page where both sources have it. One song or playlist
+ * belongs to its own source and has no counterpart, so those give the list of their kind. A play belongs to its source's song: the songs. mayUpload: whether the player may upload to the other source.
  */
 export function twinPath(pathname: string, mayUpload: boolean, search = ''): string {
   const path = pathname.replace(/\/+$/, '') || '/'
@@ -31,6 +22,5 @@ export function twinPath(pathname: string, mayUpload: boolean, search = ''): str
   if (shared.includes(path)) return path
   if (uploading.includes(path) || path === '/upload') return mayUpload ? path : '/'
   if (path.startsWith('/playlists/')) return '/playlists'
-  if (path.startsWith('/dans/')) return '/dans'
   return '/'
 }

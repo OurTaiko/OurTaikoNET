@@ -5,7 +5,14 @@ import zh from './locales/zh-Hans.json'
 import en from './locales/en.json'
 import ja from './locales/ja.json'
 import ko from './locales/ko.json'
-import { battleStageOf, chartIdOf, isBattleSeries, ruleKinds, ruleText } from './reward-rules'
+import {
+  battleStageOf,
+  chartIdOf,
+  danIdOf,
+  isBattleSeries,
+  ruleKinds,
+  ruleText,
+} from './reward-rules'
 
 // A translator over the players' own words (and the two source names of the shared ones).
 const translator = (words: object) =>
@@ -98,19 +105,16 @@ describe('reward rules in words', () => {
     const dan = (fixed: boolean, gone: boolean) =>
       rule({
         kind: 'dan_clear',
-        source: 'fanmade',
         danId: 'd',
         dan: { id: 'd', title: { ja: '十段', zh: '十段位' }, code: 'ABC123', fixed, gone },
         clear: 5,
       })
-    expect(ruleText(dan(true, false), t, 'zh-Hans')).toBe(
-      '在自制曲源的段位《十段位》取得金合格・全连以上',
-    )
+    expect(ruleText(dan(true, false), t, 'zh-Hans')).toBe('在段位《十段位》取得金合格・全连以上')
     expect(ruleText(dan(false, false), t, 'zh-Hans')).toBe(
-      '在自制曲源的段位《十段位》取得金合格・全连以上（段位已取消固定，暂不发放）',
+      '在段位《十段位》取得金合格・全连以上（段位已取消固定，暂不发放）',
     )
     expect(ruleText(dan(true, true), t, 'zh-Hans')).toBe(
-      '在自制曲源的段位《十段位》取得金合格・全连以上（段位已删除）',
+      '在段位《十段位》取得金合格・全连以上（段位已删除）',
     )
   })
   it('names the series and the stage of a boss', () => {
@@ -173,5 +177,25 @@ describe('reward rules in words', () => {
     expect(chartIdOf(` https://net.ourtaiko.org/fanmade/charts/${id}?tab=scores `)).toBe(id)
     expect(chartIdOf(id)).toBe(id)
     expect(chartIdOf('/official/charts/short-id')).toBe('short-id')
+  })
+})
+
+describe('danIdOf', () => {
+  const id = '0123456789abcdef0123456789abcdef'
+  it.each([
+    ['the page as it is now', `https://net.ourtaiko.org/dans/${id}`],
+    ['the page while it was of a source', `https://net.ourtaiko.org/fanmade/dans/${id}`],
+    ['the page with more after it', `net.ourtaiko.org/official/dans/${id}/comments/7?x=1#a`],
+    ['the bare ID', ` ${id} `],
+  ])('reads %s', (_, text) => {
+    expect(danIdOf(text)).toBe(id)
+  })
+  it.each([
+    ['a chart', `https://net.ourtaiko.org/fanmade/charts/${id}`],
+    ['a pack', `https://net.ourtaiko.org/dans/packs/${id}`],
+    ['a longer number', `${id}0`],
+    ['a name', '十段'],
+  ])('is nothing for %s', (_, text) => {
+    expect(danIdOf(text)).toBe('')
   })
 })

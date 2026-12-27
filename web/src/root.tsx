@@ -19,7 +19,7 @@ import { queryClient } from '@sitekit/query/client'
 import { FrameBuddy } from '@sitekit/shell/buddy'
 import { Frame } from '@sitekit/shell/shell'
 import { rememberSource, rememberedSource } from '@sitekit/shell/site'
-import { areaOf, setArea, type SourceId } from '@sitekit/source'
+import { addressNow, areaOf, setArea, type SourceId } from '@sitekit/source'
 import { ThemeProvider } from '@sitekit/theme'
 import './styles.css'
 
@@ -85,6 +85,12 @@ let turn = 0
  */
 async function go(address: string, how: 'push' | 'replace' | 'arrive') {
   const target = new URL(address, location.origin)
+  const now = addressNow(target.pathname)
+  if (now !== target.pathname) {
+    // Kept in links made before its page moved: what was asked of it and where on it stay.
+    target.pathname = now
+    if (how === 'arrive') how = 'replace'
+  }
   let area = areaOf(target.pathname)
   if (area === null) {
     // An address from before the sources were told apart (/charts/x) goes to the source used

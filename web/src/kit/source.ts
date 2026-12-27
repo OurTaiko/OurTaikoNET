@@ -44,6 +44,7 @@ export const PLAYERS_BASE = '/players'
 export const sitePages = [
   '',
   'players',
+  'dans',
   'titles',
   'models',
   'announcements',
@@ -55,6 +56,10 @@ export const sitePages = [
   'manage',
   'edit',
 ]
+// 段位 courses used to be each source's, with their pages under it.
+const movedPages = /^\/(?:fanmade|official)(\/dans(?:\/.*)?)$/
+/** Where what was at an address is now: the address itself unless its page has moved. */
+export const addressNow = (pathname: string) => movedPages.exec(pathname)?.[1] ?? pathname
 /** The area an address is in; null when it is no page of this site as it is now. */
 export function areaOf(pathname: string): SourceId | '' | null {
   return sourceOf(pathname) ?? (sitePages.includes(pathname.split('/')[1]) ? '' : null)

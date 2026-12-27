@@ -1,6 +1,7 @@
 // What both sites' APIs return. A site's own api/types.ts re-exports these and
 // adds its Chart and User, which build on ChartBase and UserBase; the generic
 // types take the site's own as their parameter.
+import type { SourceId } from '../source'
 
 export type Locale = 'en' | 'ja' | 'zh' | 'ko'
 export type UserBase = {
@@ -485,7 +486,8 @@ export type MyPlaylists<C extends ChartBase = ChartBase> = {
   maxItems: number
 }
 
-// 段位 courses (OurTaikoPlay's course format, as GET /api/v2/dans returns them).
+// 段位 courses (OurTaikoPlay's course format, as GET /api/v2/dans returns them). They are the
+// site's, of no song source; each of their songs names the source it is from.
 export type DanExamType = 'gauge' | 'good' | 'ok' | 'bad' | 'hits' | 'score' | 'combo' | 'rolls'
 export type DanExam = {
   type: DanExamType
@@ -494,8 +496,9 @@ export type DanExam = {
   value: number[] | (number[] | null)[]
 }
 export type DanSong = {
-  /** The block the course plays: a chart, a course and a side. */
+  /** The block the course plays: a chart of a song source, a course and a side. */
   chart: {
+    source: SourceId
     id: string
     course: 'Easy' | 'Normal' | 'Hard' | 'Oni' | 'Edit'
     side: Side
@@ -521,15 +524,21 @@ export type Dan = {
   color: number
   /** Six capital letters or digits, unique on the server: the game's 外伝 entry takes it. */
   code: string
-  official: boolean
   songs: DanSong[]
   exams: DanExam[]
-  /** The 段位 an official course stands for. What passing it gives besides is given by rule. */
+  /** The 段位 it stands for. What passing it gives besides is given by rule. */
   rewards: { dan?: number }
+  /** The published packs it is in. */
+  packs: { id: string; title: Record<string, string>; formal: boolean }[]
+  /**
+   * It is in a formal pack: passing it gives the badge of its 段位, and all of it is locked,
+   * for everyone but the site's administrator.
+   */
+  formal: boolean
   /**
    * When the course was fixed: its songs and conditions then change only by a request a manager
-   * of the source approves (DanChange), which leaves this as it is. Null: not fixed. Only a fixed course is named by
-   * a rule that gives items for passing it.
+   * of either source approves (DanChange), which leaves this as it is. Null: not fixed. Only a
+   * fixed course is named by a rule that gives items for passing it, or put in a pack.
    */
   fixedAt: string | null
   ownerId: string
@@ -548,10 +557,32 @@ export type DanInput = {
   color: number
   /** Chosen on creation; left out for a random one. */
   code?: string
-  songs: { chartId: string; course: string; side: string; hidden: boolean }[]
+  songs: { source: SourceId; chartId: string; course: string; side: string; hidden: boolean }[]
   exams: DanExam[]
   rewards: { dan?: number }
 }
+/** Every published course. mixedSources: a course may take songs of both sources. */
+export type DanList = { dans: Dan[]; mixedSources: boolean }
+/** A set of courses shown together, in its own order. */
+export type DanPack = {
+  id: string
+  title: Record<string, string>
+  description: Record<string, string>
+  /** Passing a course of it gives the badge of the course's 段位. */
+  formal: boolean
+  /** One that is not published is told only to those who manage packs. */
+  published: boolean
+  /** YYYY-MM-DD; packs are listed the newest first by it. */
+  releasedOn: string
+  createdAt: string
+  updatedAt: string
+  dans: Dan[]
+}
+/** What a pack is saved as: the whole of it, its courses by ID in their order. */
+export type DanPackInput = Pick<
+  DanPack,
+  'title' | 'description' | 'formal' | 'published' | 'releasedOn'
+> & { dans: string[] }
 /** A request to change a fixed course's songs and conditions (POST /dans/{id}/changes). */
 export type DanChange = {
   id: string

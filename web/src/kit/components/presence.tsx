@@ -9,6 +9,7 @@ import { chartText } from '../chart-language'
 import { RelativeTime } from '../comments'
 import { courseNames, type BaseCourse } from '../courses'
 import { presenceQueries, type Presence } from '../queries/presence'
+import { danAddress } from '../search/catalogs'
 
 /** The presence of a player, once known; of nobody (no id), nothing is asked. */
 export function usePresence(userId: string | undefined) {
@@ -127,8 +128,8 @@ function Doing({ presence, linked }: { presence: Presence; linked: boolean }) {
         </>
       )
     case 'dan':
-      return linked && source && danId ? (
-        <a href={`/${source}/dans/${danId}`} className={link}>
+      return linked && danId ? (
+        <a href={danAddress(danId)} className={link}>
           {t('presence.activity.dan')}
         </a>
       ) : (

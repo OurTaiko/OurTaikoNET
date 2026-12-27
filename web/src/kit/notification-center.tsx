@@ -13,7 +13,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
-import { SITE_API_ROOT } from './api/config'
+import { SITE_API_ROOT, sourceApi } from './api/config'
 import { withQuery } from './api/endpoints'
 import { errorCodeMessage } from './api/error-message'
 import type { AppNotification, NotificationPage, NotificationSetting } from './api/types'
@@ -36,21 +36,22 @@ import { sources } from './source'
 import type { SourceId } from './source'
 
 // The site's own notices: one chat among the player's chats, 系统通知 (./chat-center). Each
-// source keeps its own notices, so the chat and its count ask both and put the answers
-// together; a notice remembers which source it came from, and everything done to it goes back
-// to that source.
-export type Sourced = AppNotification & { source: SourceId }
-const ids = sources.map((source) => source.id)
-const mine = (source: SourceId) => `${SITE_API_ROOT}/sources/${source}/me`
+// source keeps the notices of its songs, and the site those of what belongs to no source (the
+// 段位 courses), so the chat and its count ask them all and put the answers together; a notice
+// remembers which keeper it came from, and everything done to it goes back there.
+type Keeper = SourceId | ''
+export type Sourced = AppNotification & { source: Keeper }
+const keepers: Keeper[] = [...sources.map((source) => source.id), '']
+const mine = (keeper: Keeper) => `${keeper ? sourceApi(keeper) : SITE_API_ROOT}/me`
 const one = (n: Sourced) => `${mine(n.source)}/notifications/${encodeURIComponent(n.id)}`
 const addresses = {
-  list: (source: SourceId, query: { filter: 'all' | 'unread'; page: number }) =>
+  list: (source: Keeper, query: { filter: 'all' | 'unread'; page: number }) =>
     withQuery(`${mine(source)}/notifications`, query),
-  unread: (source: SourceId) => `${mine(source)}/notifications/unread`,
-  read: (source: SourceId) => `${mine(source)}/notifications/read`,
+  unread: (source: Keeper) => `${mine(source)}/notifications/unread`,
+  read: (source: Keeper) => `${mine(source)}/notifications/read`,
   one,
   respond: (n: Sourced) => `${one(n)}/respond`,
-  settings: (source: SourceId) => `${mine(source)}/notification-settings`,
+  settings: (source: Keeper) => `${mine(source)}/notification-settings`,
 }
 const when = (n: AppNotification) => Date.parse(n.createdAt)
 const newestFirst = (a: AppNotification, b: AppNotification) => when(b) - when(a)
@@ -66,7 +67,8 @@ export const useGo = () => (area: SourceId | '', path: string) =>
 /** What a notice says; null while the song it names is being read. */
 export function useNotificationText(n: Sourced): string | null {
   const { t, i18n } = useTranslation()
-  const song = useChartTitle(n.source, n.chart?.id)
+  // Only a source's notices are about a song.
+  const song = useChartTitle(n.source || 'fanmade', n.chart?.id)
   if (song === null) return null
   const text = () => {
     const actor = n.actor?.nickname || t('messages.unknownMember')
@@ -196,21 +198,21 @@ export function NotificationContent({ n }: { n: Sourced }) {
         </span>
       )}
       <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <SourceTag source={n.source} />
+        {n.source && <SourceTag source={n.source} />}
         <RelativeTime value={n.createdAt} />
       </span>
     </span>
   )
 }
 
-/** Marks everything read, in each source. */
+/** Marks everything read, wherever it is kept. */
 export const markAllRead = (csrf: string) =>
-  Promise.all(ids.map((source) => api(addresses.read(source), jsonRequest('POST', {}, csrf))))
+  Promise.all(keepers.map((source) => api(addresses.read(source), jsonRequest('POST', {}, csrf))))
 
 type Loaded = { items: Sourced[]; total: number; unread: number; more: boolean }
-/** A source's notices, its first `depth` pages. */
+/** A keeper's notices, its first `depth` pages. */
 async function loadSource(
-  source: SourceId,
+  source: Keeper,
   filter: 'all' | 'unread',
   depth: number,
   signal?: AbortSignal,
@@ -229,8 +231,8 @@ async function loadSource(
 }
 
 /**
- * Both sources' notices as one list, newest first. A source with more to load has shown
- * everything down to its oldest loaded notice, so the other's older ones wait until it has
+ * Every keeper's notices as one list, newest first. One with more to load has shown
+ * everything down to its oldest loaded notice, so the others' older ones wait until it has
  * loaded further: the list never gets a notice inserted above ones already read.
  */
 function merge(loaded: Loaded[]) {
@@ -253,22 +255,33 @@ const settingLabels = {
   followed_chart: 'notificationCenter.settings.followed_chart',
 } as const
 
-// What to be told about. The choice is one for the whole site: it is written to both sources,
-// and a kind counts as on only while both have it on.
-const together = (answers: { items: NotificationSetting[] }[]) =>
-  answers[0].items.map((setting) => ({
-    kind: setting.kind,
-    enabled: answers.every(
-      (answer) => answer.items.find((other) => other.kind === setting.kind)?.enabled ?? true,
-    ),
-  }))
+type Setting = NotificationSetting & { keepers: Keeper[] }
+/**
+ * What to be told about. The choice is one for the whole site: a kind is written to every keeper
+ * that tells of it, and counts as on only while they all have it on. `answers` are the keepers',
+ * in their order.
+ */
+export function together(answers: { items: NotificationSetting[] }[]): Setting[] {
+  const settings = new Map<string, Setting>()
+  answers.forEach(({ items }, i) => {
+    for (const { kind, enabled } of items) {
+      const known = settings.get(kind)
+      settings.set(kind, {
+        kind,
+        enabled: enabled && (known?.enabled ?? true),
+        keepers: [...(known?.keepers ?? []), keepers[i]],
+      })
+    }
+  })
+  return [...settings.values()]
+}
 const settingsQuery = queryOptions({
   queryKey: ['notices', 'settings'],
   queryFn: async ({ signal }) =>
     together(
       await Promise.all(
-        ids.map((source) =>
-          api<{ items: NotificationSetting[] }>(addresses.settings(source), { signal }),
+        keepers.map((keeper) =>
+          api<{ items: NotificationSetting[] }>(addresses.settings(keeper), { signal }),
         ),
       ),
     ),
@@ -279,7 +292,7 @@ function NotificationSettings() {
   const { csrfToken } = useSession()
   const { notify } = useNotification()
   const { data: items, error } = useQuery(settingsQuery)
-  const toggle = async (kind: string, enabled: boolean) => {
+  const toggle = async ({ kind, keepers: told }: Setting, enabled: boolean) => {
     // An answer asked for before this choice would put the box back.
     await queryClient.cancelQueries({ queryKey: settingsQuery.queryKey })
     const previous = queryClient.getQueryData(settingsQuery.queryKey)
@@ -287,15 +300,11 @@ function NotificationSettings() {
       current?.map((s) => (s.kind === kind ? { ...s, enabled } : s)),
     )
     try {
-      const answers = await Promise.all(
-        ids.map((source) =>
-          api<{ items: NotificationSetting[] }>(
-            addresses.settings(source),
-            jsonRequest('PUT', { [kind]: enabled }, csrfToken),
-          ),
+      await Promise.all(
+        told.map((keeper) =>
+          api(addresses.settings(keeper), jsonRequest('PUT', { [kind]: enabled }, csrfToken)),
         ),
       )
-      queryClient.setQueryData(settingsQuery.queryKey, together(answers))
     } catch (e) {
       queryClient.setQueryData(settingsQuery.queryKey, previous)
       notify((e as Error).message, 'error')
@@ -314,7 +323,7 @@ function NotificationSettings() {
               <label className="flex cursor-pointer items-center gap-3 text-sm">
                 <Checkbox
                   checked={s.enabled}
-                  onCheckedChange={(checked) => void toggle(s.kind, checked === true)}
+                  onCheckedChange={(checked) => void toggle(s, checked === true)}
                 />
                 {s.kind in settingLabels
                   ? t(settingLabels[s.kind as keyof typeof settingLabels])
@@ -329,14 +338,14 @@ function NotificationSettings() {
 }
 
 /**
- * How many of the site's notices are unread, over both sources: read again every minute while
+ * How many of the site's notices are unread, over every keeper: read again every minute while
  * the page is shown, when the window comes back, and whenever read state changes anywhere on the
- * page. A source that does not answer keeps the count it last gave.
+ * page. A keeper that does not answer keeps the count it last gave.
  */
 export function useNoticeCount() {
   const { user } = useSession()
   return useQueries({
-    queries: ids.map((source) => ({
+    queries: keepers.map((source) => ({
       queryKey: [...noticeCountKey, source],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api<{ count: number }>(addresses.unread(source), { signal }),
@@ -348,7 +357,7 @@ export function useNoticeCount() {
 }
 
 /**
- * The latest notice of either source; null when there is none, no data when unknown. Read again
+ * The latest notice of any keeper; null when there is none, no data when unknown. Read again
  * whenever the count of unread notices changes, and each time something that shows it opens.
  */
 export const latestNoticeQuery = (count: number) =>
@@ -356,7 +365,7 @@ export const latestNoticeQuery = (count: number) =>
     queryKey: ['notices', 'latest', count],
     queryFn: async ({ signal }): Promise<Sourced | null> => {
       const answers = await Promise.all(
-        ids.map((source) => loadSource(source, 'all', 1, signal).catch(() => null)),
+        keepers.map((source) => loadSource(source, 'all', 1, signal).catch(() => null)),
       )
       const loaded = answers.flatMap((answer) => answer ?? [])
       if (!loaded.length) throw new Error('NOTICES_UNAVAILABLE')
@@ -373,9 +382,9 @@ const noticeListQuery = (depth: number) =>
   queryOptions({
     queryKey: ['notices', 'list', depth],
     queryFn: async ({ signal }) => {
-      // What one source gives is shown even when the other does not answer.
+      // What one keeper gives is shown even when another does not answer.
       const answers = await Promise.allSettled(
-        ids.map((source) => loadSource(source, 'all', depth, signal)),
+        keepers.map((source) => loadSource(source, 'all', depth, signal)),
       )
       const failed = answers.find((answer) => answer.status === 'rejected')
       return {
@@ -427,7 +436,7 @@ export function useChatScroll(
 /**
  * The site's own notices, shown as a chat: oldest at the top, the newest at the bottom.
  * Opening it reads them all, as opening a chat does; those that were new are marked so while
- * it stays open. Each source keeps its own notices; this asks both and puts them together.
+ * it stays open. The notices are kept apart (see Keeper); this asks them all and puts them together.
  */
 export function SystemChat({ header }: { header: ReactNode }) {
   const { t } = useTranslation()
@@ -435,7 +444,7 @@ export function SystemChat({ header }: { header: ReactNode }) {
   const { notify } = useNotification()
   const go = useGo()
   const count = useNoticeCount()
-  // How many pages of each source are loaded.
+  // How many pages of each keeper are loaded.
   const [depth, setDepth] = useState(1)
   const { data: answer, isFetching: busy, refetch } = useQuery(noticeListQuery(depth))
   const data = answer?.loaded ?? null

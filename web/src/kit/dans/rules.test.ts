@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import type { Dan } from '../api/types'
+import type { Account } from '../session'
+import {
+  danActions,
+  mayChangePack,
+  nextSongSources,
+  packInput,
+  packProblems,
+  packRoles,
+  songSources,
+  type PackDraft,
+} from './rules'
+
+const account = (fields: Partial<Account>) => ({ id: 'u', groups: [], ...fields }) as Account
+const maker = account({ id: 'maker' })
+const keeper = account({ groups: ['FANMADE_MANAGER'] })
+const siteAdmin = account({ siteAdmin: true })
+
+const course = (id: string, fields: Partial<Dan> = {}) =>
+  ({
+    id,
+    ownerId: 'maker',
+    fixedAt: '2026-10-01T00:00:00Z',
+    formal: false,
+    rewards: {},
+    songs: [{ available: true, chart: { source: 'official' } }],
+    ...fields,
+  }) as unknown as Dan
+
+describe('the sources the next song may be of', () => {
+  const songs = (...of: ('fanmade' | 'official')[]) => of.map((source) => ({ chart: { source } }))
+  it('is either for the first song', () => {
+    expect(nextSongSources(songSources([]), false)).toEqual(['fanmade', 'official'])
+  })
+  it('is the one of the songs there are while a course may not mix them', () => {
+    expect(nextSongSources(songSources(songs('official', 'official')), false)).toEqual(['official'])
+  })
+  it('is either once courses may mix them, and in a course that does already', () => {
+    expect(nextSongSources(songSources(songs('official')), true)).toEqual(['fanmade', 'official'])
+    expect(nextSongSources(songSources(songs('official', 'fanmade')), false)).toEqual([
+      'fanmade',
+      'official',
+    ])
+  })
+})
+
+describe('what may be done with a course', () => {
+  const none = { edit: false, remove: false, fix: false, unfix: false, changes: false }
+  it('is nothing in a formal pack, for its maker and the managers alike', () => {
+    const locked = course('d', { formal: true })
+    expect(danActions(locked, maker)).toEqual(none)
+    expect(danActions(locked, keeper)).toEqual(none)
+    expect(danActions(locked, null)).toEqual(none)
+  })
+  it("is the site administrator's there, directly rather than by request", () => {
+    expect(danActions(course('d', { formal: true }), siteAdmin)).toEqual({
+      ...none,
+      edit: true,
+      remove: true,
+    })
+  })
+  it("is its maker's elsewhere, by request once its songs are fixed", () => {
+    expect(danActions(course('d', { fixedAt: null }), maker)).toEqual({
+      ...none,
+      edit: true,
+      remove: true,
+      fix: true,
+    })
+    expect(danActions(course('d'), maker)).toEqual({
+      ...none,
+      edit: true,
+      remove: true,
+      changes: true,
+    })
+    expect(danActions(course('d'), account({ id: 'other' }))).toEqual(none)
+  })
+  it("is the managers' of either source, who may also unfix it", () => {
+    expect(danActions(course('d'), keeper)).toMatchObject({ edit: true, unfix: true })
+  })
+})
+
+describe('packs', () => {
+  it('are kept by the managers of either source, the formal ones by the administrator', () => {
+    expect(packRoles(maker)).toEqual({ manages: false, formal: false })
+    expect(packRoles(keeper)).toEqual({ manages: true, formal: false })
+    expect(mayChangePack({ formal: false }, keeper)).toBe(true)
+    expect(mayChangePack({ formal: true }, keeper)).toBe(false)
+    expect(mayChangePack({ formal: true }, siteAdmin)).toBe(true)
+  })
+
+  it('are sent with the texts written and the courses by ID, in order', () => {
+    const draft: PackDraft = {
+      title: { zh: ' 段位道场 2027 ', en: '  ', ja: '' },
+      description: { zh: '' },
+      formal: true,
+      published: false,
+      releasedOn: '2027-04-01',
+      dans: [course('b'), course('a')],
+    }
+    expect(packInput(draft)).toEqual({
+      title: { zh: '段位道场 2027' },
+      description: {},
+      formal: true,
+      published: false,
+      releasedOn: '2027-04-01',
+      dans: ['b', 'a'],
+    })
+  })
+
+  it('take only fixed courses, and a formal one fixes them itself', () => {
+    const dans = [course('loose', { fixedAt: null, rewards: { dan: 1 } })]
+    expect(packProblems({ formal: false, dans }).get('loose')).toEqual(['unfixed'])
+    expect(packProblems({ formal: true, dans }).size).toBe(0)
+  })
+
+  it('take one playable course for each dan when formal', () => {
+    const gone = [{ available: false }] as Dan['songs']
+    const dans = [
+      course('first', { rewards: { dan: 1 } }),
+      course('second', { rewards: { dan: 1 } }),
+      course('unranked'),
+      course('gone', { rewards: { dan: 2 }, songs: gone }),
+      course('kept', { rewards: { dan: 3 }, songs: gone }),
+    ]
+    expect(packProblems({ formal: false, dans }).size).toBe(0)
+    // One in the pack already is not held back when a song of it goes.
+    expect(Object.fromEntries(packProblems({ formal: true, dans }, new Set(['kept'])))).toEqual({
+      second: ['rankTaken'],
+      unranked: ['noRank'],
+      gone: ['unplayable'],
+    })
+  })
+})

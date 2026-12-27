@@ -108,8 +108,8 @@ export const playerKeys = {
   ofSource: (source: SourceId) => [source, 'players'] as const,
   ownerCharts: (source: SourceId, id: string) =>
     [...playerKeys.ofSource(source), 'charts', id] as const,
-  works: (source: SourceId, address: string, page: number) =>
-    [...playerKeys.ofSource(source), 'works', address, page] as const,
+  works: (host: SourceId | '', address: string, page: number) =>
+    [host, 'players', 'works', address, page] as const,
   library: (source: SourceId) => [...playerKeys.ofSource(source), 'library'] as const,
 }
 
@@ -343,10 +343,13 @@ export const playerQueries = {
       },
       staleTime: askedOnEachOpening,
     }),
-  /** One page of a list of a player's things in a source; `address` is the list's, without it. */
-  works: <T>(source: SourceId, address: string, page: number) =>
+  /**
+   * One page of a list of a player's things in a source, or of the site's own (''); `address` is
+   * the list's, without it.
+   */
+  works: <T>(host: SourceId | '', address: string, page: number) =>
     queryOptions({
-      queryKey: playerKeys.works(source, address, page),
+      queryKey: playerKeys.works(host, address, page),
       queryFn: ({ signal }) =>
         sourceRead<Page<T>>(`${address}${address.includes('?') ? '&' : '?'}page=${page}`, {
           signal,

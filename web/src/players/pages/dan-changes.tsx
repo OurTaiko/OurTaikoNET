@@ -1,46 +1,34 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router-dom'
-import { useQueries } from '@tanstack/react-query'
+import { Link, Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { api, jsonRequest } from '@players/api/client'
-import { sourceApi } from '@players/components/song-tile'
 import { Notice } from '@players/notice'
 import { useSession } from '@players/session'
+import { endpoints } from '@sitekit/api/endpoints'
 import type { DanChangeReview, DanSong } from '@sitekit/api/types'
 import { chartText } from '@sitekit/chart-language'
 import { Button } from '@sitekit/components/ui/button'
 import { Label } from '@sitekit/components/ui/label'
 import { Textarea } from '@sitekit/components/ui/textarea'
-import { ExamTable, danTitle } from '@sitekit/dans'
+import { danTitle } from '@sitekit/dan-title'
+import { ExamTable } from '@sitekit/dans/parts'
 import { formatLocale } from '@sitekit/i18n'
+import { danKeys, danQueries, invalidateDans } from '@sitekit/queries/dans'
 import { queryClient } from '@sitekit/query/client'
-import { sources, type SourceId } from '@sitekit/source'
-
-// Who manages a source decides the changes asked for its fixed courses.
-const managerOf: Record<SourceId, string> = {
-  fanmade: 'FANMADE_MANAGER',
-  official: 'OFFICIAL_MANAGER',
-}
-const queueKey = (source: SourceId) => ['dan-changes', 'queue', source] as const
+import { danAddress } from '@sitekit/search/catalogs'
+import { managesSongs } from '@sitekit/session'
 
 // 段位审核: the requests to change the songs and conditions of fixed 段位 courses, for the managers
-// of each source to approve, which gives the course what was asked (it stays fixed), or to
+// of either source to approve, which gives the course what was asked (it stays fixed), or to
 // return with a reply. The course's maker is told either way.
 export function DanChangesPage() {
   const { t } = useTranslation()
   const session = useSession()
-  const managed = sources.filter((source) => session.user?.groups?.includes(managerOf[source.id]))
-  const queues = useQueries({
-    queries: managed.map((source) => ({
-      queryKey: queueKey(source.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api<{ changes: DanChangeReview[] }>(`${sourceApi(source.id)}/dan-changes`, {
-          signal,
-        }).then((answer) => answer.changes),
-    })),
-  })
+  const allowed = managesSongs(session.user)
+  const queue = useQuery({ ...danQueries.changeQueue(), enabled: allowed })
   if (session.loading) return null
-  if (managed.length === 0) return <Navigate to="/" replace />
+  if (!allowed) return <Navigate to="/" replace />
   return (
     <div className="space-y-6">
       <header className="space-y-1">
@@ -49,25 +37,15 @@ export function DanChangesPage() {
         </h1>
         <p className="text-sm text-muted-foreground">{t('danAdmin.intro')}</p>
       </header>
-      {managed.map((source, i) => {
-        const queue = queues[i]
-        return (
-          <section key={source.id} className="space-y-3" aria-labelledby={`dan-queue-${source.id}`}>
-            <h2 id={`dan-queue-${source.id}`} className="text-lg font-extrabold">
-              {t(`shell.${source.id}`)}
-            </h2>
-            {queue.error && <Notice>{queue.error.message}</Notice>}
-            {queue.data?.length === 0 && (
-              <p className="py-6 text-center text-muted-foreground">{t('danAdmin.empty')}</p>
-            )}
-            <ul className="space-y-4">
-              {queue.data?.map((change) => (
-                <Request key={change.id} source={source.id} change={change} />
-              ))}
-            </ul>
-          </section>
-        )
-      })}
+      {queue.error && <Notice>{queue.error.message}</Notice>}
+      {queue.data?.length === 0 && (
+        <p className="py-6 text-center text-muted-foreground">{t('danAdmin.empty')}</p>
+      )}
+      <ul className="space-y-4">
+        {queue.data?.map((change) => (
+          <Request key={change.id} change={change} />
+        ))}
+      </ul>
     </div>
   )
 }
@@ -79,8 +57,8 @@ function Songs({ songs }: { songs: DanSong[] }) {
       {songs.map((song, i) => (
         <li key={i} className={song.available ? '' : 'text-destructive'}>
           {chartText(song, i18n.resolvedLanguage).title || song.chart.id} ·{' '}
-          {t(`dans.courses.${song.chart.course}`)} · {t(`dans.sides.${song.chart.side}`)} ★
-          {song.level}
+          {t(`shell.${song.chart.source}`)} · {t(`dans.courses.${song.chart.course}`)} ·{' '}
+          {t(`dans.sides.${song.chart.side}`)} ★{song.level}
           {song.hidden && ` · ${t('dans.hiddenTitle')}`}
           {!song.available && ` · ${t('dans.changed')}`}
         </li>
@@ -89,7 +67,7 @@ function Songs({ songs }: { songs: DanSong[] }) {
   )
 }
 
-function Request({ source, change }: { source: SourceId; change: DanChangeReview }) {
+function Request({ change }: { change: DanChangeReview }) {
   const { t, i18n } = useTranslation()
   const session = useSession()
   const [reply, setReply] = useState('')
@@ -100,10 +78,12 @@ function Request({ source, change }: { source: SourceId; change: DanChangeReview
     setError('')
     try {
       await api(
-        `${sourceApi(source)}/dan-changes/${encodeURIComponent(change.id)}/decision`,
+        endpoints.danChangeDecision(change.id),
         jsonRequest('POST', { approve, reply: reply.trim() }, session.csrfToken),
       )
-      await queryClient.invalidateQueries({ queryKey: queueKey(source) })
+      await queryClient.invalidateQueries({ queryKey: danKeys.changes() })
+      // An approved one changed its course.
+      if (approve) void invalidateDans()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -114,12 +94,12 @@ function Request({ source, change }: { source: SourceId; change: DanChangeReview
   return (
     <li className="space-y-4 rounded-[20px] bg-card p-4 shadow-elev-1">
       <div className="flex flex-wrap items-baseline gap-2">
-        <a
+        <Link
           className="font-bold underline-offset-2 hover:underline wrap-anywhere"
-          href={`/${source}/dans/${encodeURIComponent(course.id)}`}
+          to={danAddress(course.id)}
         >
           {danTitle(course.title, i18n.resolvedLanguage)}
-        </a>
+        </Link>
         <code className="text-xs">{course.code}</code>
         <span className="text-xs text-muted-foreground">
           {t('danAdmin.asked', {

@@ -6,7 +6,7 @@ Status: in production since 2026-11-14; see "Releasing" below.
 
 ## How it is put together
 
-The site has three areas, told apart by how the address starts: the two song sources, `/fanmade/…` and `/official/…`, and the pages that belong to no source (home, players, titles), at the top. Each has a router and pages of its own, fetched the first time one of its pages is opened; `src/root.tsx` shows one area at a time and moves between them without loading the page anew. What depends on the area (`SOURCE`, `BASE`, `AREA` in `src/kit/source.ts`, the API addresses in `src/kit/api/endpoints.ts`, the words) follows the area being shown, so code reads these when it needs them and never keeps a copy at module level. An address outside all three goes to the source used last.
+The site has three areas, told apart by how the address starts: the two song sources, `/fanmade/…` and `/official/…`, and the pages that belong to no source (home, players, titles, 段位 courses and their packs), at the top. Each has a router and pages of its own, fetched the first time one of its pages is opened; `src/root.tsx` shows one area at a time and moves between them without loading the page anew. What depends on the area (`SOURCE`, `BASE`, `AREA` in `src/kit/source.ts`, the API addresses in `src/kit/api/endpoints.ts`, the words) follows the area being shown, so code reads these when it needs them and never keeps a copy at module level. An address outside all three goes to the source used last.
 
 | Folder                                        | What it is                                                                                                                                                                                            |
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -33,10 +33,10 @@ site, `src/kit/search/` (`useSiteSearch`):
 - each source's songs, by its chart list (`order=relevance`, 24 each): the server matches the
   title and subtitle with their translations (Japanese title, Chinese and other names, the
   romaji written as a title), the charter, the official ID and the chart's number;
-- each source's 段位 courses, events and the title catalog, read whole and matched in the browser
-  (`search/catalogs.ts`): a course by its name in any language, its maker, code, the 段位 it stands
-  for and its songs' names (a hidden song only for whoever may see it), so the dojo and the search
-  find the same courses; a title by its names, description, how it is obtained and its maker; an
+- the 段位 courses, each source's events and the title catalog, read whole and matched in the
+  browser (`search/catalogs.ts`): a course by its name in any language, its maker, code, the 段位
+  it stands for, the packs it is in and its songs' names (a hidden song only for whoever may see
+  it), so the dojo and the search find the same courses; a title by its names, description, how it is obtained and its maker; an
   event by its name, ID and description. The dojo, the event pages and the title catalog read the
   same queries, so the lists are read once;
 - what the text is the very name of (`search/text.ts`, `directQuery`): a chart's number (a leading
@@ -174,6 +174,26 @@ over a chat, saying where they are and what they are doing, with the chart linke
 title can be read, or when they were last seen; and how many are online, in the footer. A player
 chooses who sees theirs, and whether the game tells them of friends coming online, among their
 game settings (`/me/game-settings`). The website itself shows no news of friends coming online.
+
+## 段位 courses and packs
+
+The courses belong to no source; only their songs do. Their pages are the site's own
+(`src/kit/dans/`): `/dans` (the packs, then every course), `/dans/packs/:id`, `/dans/:id`, its
+editor and `/dans/new`. The addresses from when they were a source's (`/fanmade/dans/…`,
+`/official/dans/…`) lead to these with what followed them kept (`addressNow` in
+`src/kit/source.ts`, asked by `src/root.tsx`).
+
+What may be done with a course or a pack is told in one place, `src/kit/dans/rules.ts`; the server
+decides, and this keeps the pages from offering what it would refuse:
+
+- a course in a formal pack is locked: only the site's administrator edits or deletes it, and
+  directly, without a request;
+- a course's songs are of one source while `GET /dans` answers `mixedSources: false`. The first
+  song chosen settles which, and the editor says why the other cannot be chosen;
+- packs are kept at `/manage/dan-packs` (`src/players/pages/dan-packs-admin.tsx`) by the managers of
+  either source; a formal one only by the site's administrator, the others read it. What keeps a
+  course out of a pack (its songs not fixed; for a formal pack no 段位, one taken already, a song
+  that cannot be played) shows on its row before saving.
 
 ## Running
 

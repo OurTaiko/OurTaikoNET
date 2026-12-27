@@ -13,7 +13,5 @@ it('leads a search that names one thing straight to it', () => {
   expect(
     directAddress({ kind: 'chart', source: 'fanmade', chart: { id: 'abc' } as ChartBase }),
   ).toBe('/fanmade/charts/abc')
-  expect(directAddress({ kind: 'dan', source: 'official', dan: { id: 'd 1' } as Dan })).toBe(
-    '/official/dans/d%201',
-  )
+  expect(directAddress({ kind: 'dan', dan: { id: 'd 1' } as Dan })).toBe('/dans/d%201')
 })

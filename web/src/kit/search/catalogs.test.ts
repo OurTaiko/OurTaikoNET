@@ -11,10 +11,11 @@ const dan = {
     { title: '幽玄ノ乱', subtitle: 'TAG', titleTranslations: { zh: '幽玄之乱' }, hidden: false },
     { title: '秘密の曲', subtitle: '', hidden: true },
   ],
+  packs: [{ id: 'p', title: { zh: '段位道场 2026', ja: '段位道場 2026' }, formal: true }],
 } as unknown as Dan
 
-it('finds a 段位 course by its name, maker, code, rank and songs', () => {
-  for (const query of ['2026六段', '谱师甲', 'abc123', '六段', '幽玄之乱', 'tag'])
+it('finds a 段位 course by its name, maker, code, rank, songs and packs', () => {
+  for (const query of ['2026六段', '谱师甲', 'abc123', '六段', '幽玄之乱', 'tag', '段位道场'])
     expect(danMatches(dan, query, false)).toBe(true)
   expect(danMatches(dan, '五段', false)).toBe(false)
   // A hidden song finds its course only for whoever may see it.

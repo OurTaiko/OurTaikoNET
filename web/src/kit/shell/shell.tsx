@@ -63,7 +63,7 @@ import { useTellBuddy } from './buddy'
 import { FrameFooter } from './footer'
 import { setBellSlot, signOut, useTold } from './frame'
 import { SettingsSheet } from './settings'
-import { useSessionRefresh } from '../session'
+import { managesSongs, useSessionRefresh } from '../session'
 import { rememberSource, useRememberedSource, useSiteRoles } from './site'
 import { twinPath } from './twin'
 import { SiteSearch } from './site-search'
@@ -204,7 +204,6 @@ export function Frame({ children }: { children: ReactNode }) {
       label: t('shell.playlists'),
       icon: PlaylistIcon,
     },
-    { key: 'dans', href: `/${source}/dans`, label: t('shell.dans'), icon: MedalIcon },
   ]
   const players: Item[] = [
     {
@@ -215,6 +214,7 @@ export function Frame({ children }: { children: ReactNode }) {
       // Your own page is under You.
       except: user ? `/players/${user.id}` : undefined,
     },
+    { key: 'dans', href: '/dans', label: t('shell.dans'), icon: MedalIcon },
     { key: 'titles', href: '/titles', label: t('shell.titles'), icon: TagIcon },
     { key: 'models', href: '/models', label: t('shell.models'), icon: PersonIcon, hidden: true },
     { key: 'events', href: '/events', label: t('shell.events'), icon: ConfettiIcon },
@@ -280,8 +280,20 @@ export function Frame({ children }: { children: ReactNode }) {
               },
             ]
           : []),
-        // Each source's managers decide the changes asked for its fixed 段位 courses (段位审核).
-        ...(roles.groups.includes('FANMADE_MANAGER') || roles.groups.includes('OFFICIAL_MANAGER')
+        // The managers of either source, and the site's administrator, keep the 段位 packs
+        // (段位包).
+        ...(roles.siteAdmin || managesSongs(roles)
+          ? [
+              {
+                key: 'danPacks',
+                href: '/manage/dan-packs',
+                label: t('shell.danPacks'),
+                icon: MedalIcon,
+              },
+            ]
+          : []),
+        // And the managers decide the changes asked for the fixed courses (段位审核).
+        ...(managesSongs(roles)
           ? [
               {
                 key: 'danAdmin',
@@ -289,7 +301,7 @@ export function Frame({ children }: { children: ReactNode }) {
                 label: t('shell.danAdmin'),
                 icon: LockSimpleIcon,
               },
-              // And the reports of the tags on its songs, with the catalog of tags (标签管理).
+              // Each source's managers: the reports of the tags on its songs, with the catalog of tags (标签管理).
               {
                 key: 'tagAdmin',
                 href: '/manage/tags',
@@ -530,7 +542,7 @@ export function Frame({ children }: { children: ReactNode }) {
               {songs.map(entry)}
             </>,
           )}
-          {/* Players, titles and events: what the people here do besides the songs. */}
+          {/* Players, 段位 courses, titles and events: what the people here do besides the songs. */}
           {group(
             'players',
             t('shell.community'),
@@ -605,7 +617,7 @@ export function Frame({ children }: { children: ReactNode }) {
     {
       ...songs[0],
       label: t('shell.songs'),
-      also: [`/${source}/charts`, `/${source}/dans`],
+      also: [`/${source}/charts`],
     },
     songs[1],
     { ...players[0], label: t('shell.players') },

@@ -10,6 +10,8 @@ export function withQuery(url: string, values: Record<string, string | number>):
   return query.size ? `${url}?${query}` : url
 }
 export const chartPath = (id: string) => `${API_ROOT}/charts/${encodeURIComponent(id)}`
+const danPath = (id: string) => `${SITE_API_ROOT}/dans/${encodeURIComponent(id)}`
+const siteCommentPath = (id: string) => `${SITE_API_ROOT}/comments/${encodeURIComponent(id)}`
 const playlistPath = (id: string) => `${API_ROOT}/playlists/${encodeURIComponent(id)}`
 
 /** The chart list's search, page and filters; an empty or absent filter is left out. */
@@ -27,14 +29,26 @@ export type ChartQuery = {
 const build = () =>
   ({
     me: `${API_ROOT}/me`,
-    dans: `${API_ROOT}/dans`,
-    dan: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}`,
-    danOfficial: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/official`,
-    danVote: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/vote`,
-    danFix: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/fix`,
-    danChanges: (id: string) => `${API_ROOT}/dans/${encodeURIComponent(id)}/changes`,
+    // 段位 courses and their packs are the site's, outside any source.
+    dans: `${SITE_API_ROOT}/dans`,
+    dan: danPath,
+    danVote: (id: string) => `${danPath(id)}/vote`,
+    danFix: (id: string) => `${danPath(id)}/fix`,
+    danComments: (id: string) => `${danPath(id)}/comments`,
+    danChanges: (id: string) => `${danPath(id)}/changes`,
     danChange: (id: string, change: string) =>
-      `${API_ROOT}/dans/${encodeURIComponent(id)}/changes/${encodeURIComponent(change)}`,
+      `${danPath(id)}/changes/${encodeURIComponent(change)}`,
+    /** For a manager: GET the requests waiting, over all courses. */
+    danChangeQueue: `${SITE_API_ROOT}/dan-changes`,
+    /** For a manager: POST {approve, reply}. */
+    danChangeDecision: (change: string) =>
+      `${SITE_API_ROOT}/dan-changes/${encodeURIComponent(change)}/decision`,
+    danPacks: `${SITE_API_ROOT}/dan-packs`,
+    danPack: (id: string) => `${SITE_API_ROOT}/dan-packs/${encodeURIComponent(id)}`,
+    /** One of the site's own comments (under a 段位 course), its vote and its thread. */
+    siteComment: siteCommentPath,
+    siteCommentVote: (id: string) => `${siteCommentPath(id)}/vote`,
+    siteCommentThread: (id: string, sort: string) => withQuery(siteCommentPath(id), { sort }),
     categories: `${API_ROOT}/categories`,
     /** GET: the source's events, with what each asks and whether the viewer meets it. */
     events: `${API_ROOT}/events`,

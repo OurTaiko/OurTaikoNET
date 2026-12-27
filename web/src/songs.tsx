@@ -1,11 +1,10 @@
-// The pages of one song source: its charts, playlists and dan courses. The root (./root)
+// The pages of one song source: its charts and playlists. The root (./root)
 // shows them while the address is under /fanmade or /official.
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { ChartEditorPage } from '@sitekit/chart-editor'
 import { Layout } from '@sitekit/components/layout'
-import { DanEditorPage, DanPage, DansPage } from '@sitekit/dans'
 import type { Language } from '@sitekit/i18n'
 import { DocumentLanguage, LanguageProvider } from '@sitekit/language'
 import { PageMeta } from '@sitekit/head'
@@ -93,11 +92,6 @@ function App({
                   />
                 </Route>
                 <Route path="playlists" element={<PlaylistsPage />} />
-                <Route path="dans" element={<DansPage />} />
-                <Route path="dans/new" element={<DanEditorPage />} />
-                <Route path="dans/:id" element={<DanPage />} />
-                <Route path="dans/:id/comments/:commentId" element={<DanPage />} />
-                <Route path="dans/:id/edit" element={<DanEditorPage />} />
                 <Route path="playlists/:id" element={<PlaylistPage />} />
                 <Route path="me/playlists" element={<MyPlaylistsPage />} />
                 <Route path="upload" element={<Navigate to="/me/charts/publish" replace />} />

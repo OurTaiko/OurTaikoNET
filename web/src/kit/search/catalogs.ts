@@ -1,24 +1,22 @@
-// What the site keeps as whole lists and searches in the browser: each source's 段位 courses and
+// What the site keeps as whole lists and searches in the browser: the 段位 courses, each source's
 // events, and the title catalog. Every page that reads one reads it through the query here, under
 // the same key, so the 段位 dojo, the event pages, the title catalog and the search of the whole
 // site share one answer; and every search of one goes by the matchers here.
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError, api } from '../api/client'
 import { SITE_API_ROOT, sourceApi } from '../api/config'
-import type { ChartBase, Dan, SiteEvent } from '../api/types'
+import type { ChartBase, Dan, DanList, SiteEvent } from '../api/types'
 import { danNames } from '../dan-names'
 import type { SourceId } from '../source'
 import { textMatches } from './text'
 
-/** A source's published 段位 courses, as its dojo lists them. */
-export const danListKey = (source: SourceId) => [source, 'dans', 'list'] as const
-export const danListQuery = (source: SourceId) => {
-  const address = `${sourceApi(source)}/dans`
-  return queryOptions({
-    queryKey: danListKey(source),
-    queryFn: ({ signal }) => api<{ dans: Dan[] }>(address, { signal }).then(({ dans }) => dans),
+/** The published 段位 courses, as the dojo lists them, and whether one may mix the sources. */
+export const danListKey = () => ['dans', 'list'] as const
+export const danListQuery = () =>
+  queryOptions({
+    queryKey: danListKey(),
+    queryFn: ({ signal }) => api<DanList>(`${SITE_API_ROOT}/dans`, { signal }),
   })
-}
 
 /** A source's events, the newest first, past ones too. */
 export const eventListKey = (source: SourceId) => [source, 'events'] as const
@@ -70,7 +68,7 @@ export const chartLookupQuery = (source: SourceId, key: string) => {
 
 /**
  * Whether a 段位 course answers a search: by its name in any language, its maker, code, the 段位
- * it stands for, or its songs' names. A hidden song is not found by a name the visitor is not
+ * it stands for, the packs it is in, or its songs' names. A hidden song is not found by a name the visitor is not
  * shown: only its maker (readsHidden) finds the course by it.
  */
 export function danMatches(dan: Dan, query: string, readsHidden: boolean) {
@@ -80,6 +78,7 @@ export function danMatches(dan: Dan, query: string, readsHidden: boolean) {
       dan.owner,
       dan.code,
       dan.rewards.dan === undefined ? '' : danNames[dan.rewards.dan],
+      ...dan.packs.flatMap((pack) => Object.values(pack.title)),
       ...dan.songs
         .filter((song) => !song.hidden || readsHidden)
         .flatMap((song) => [
@@ -110,8 +109,9 @@ export const eventMatches = (event: SiteEvent, query: string) =>
   textMatches([event.name, event.id, event.description], query)
 
 /** Where a 段位 course's page is. */
-export const danAddress = (source: SourceId, id: string) =>
-  `/${source}/dans/${encodeURIComponent(id)}`
+export const danAddress = (id: string) => `/dans/${encodeURIComponent(id)}`
+/** Where a pack of them is. */
+export const danPackAddress = (id: string) => `/dans/packs/${encodeURIComponent(id)}`
 
 /** Where a title is shown: the catalog, searched for its name. */
 export const titleAddress = (title: Pick<CatalogTitle, 'name'>) =>
