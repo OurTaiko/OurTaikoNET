@@ -226,13 +226,13 @@ func (s *Server) submitDanAttempt(w http.ResponseWriter, r *http.Request) {
 		answered(w, dans.ErrKey)
 		return
 	}
-	var body struct {
-		CourseID    string `json:"courseId"`
-		Verdict     int    `json:"verdict"`
-		SongsPlayed *int   `json:"songsPlayed"`
-	}
+	var body danAttemptBody
 	if !decode(w, r, &body) {
 		return
+	}
+	// Scores are dan-results' form: with them, Submit refuses the attempt.
+	if body.Scores != nil {
+		body.SongsPlayed = nil
 	}
 	reply, err := s.Config.Dans.Submit(r.Context(), u.User.ID, key, dans.Played{CourseID: body.CourseID, Verdict: body.Verdict, SongsPlayed: body.SongsPlayed})
 	if answered(w, err) {

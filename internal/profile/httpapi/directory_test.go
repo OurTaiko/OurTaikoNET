@@ -110,8 +110,10 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 	exec(`INSERT INTO fanmade.chart_votes(chart_id,user_id,value) VALUES ($1,$2,1)`, mine, coOwner)
 	exec(`INSERT INTO fanmade.chart_votes(chart_id,user_id,value) VALUES ($1,$2,1),($1,$3,1)`, mine, other, player)
 	exec(`INSERT INTO official.comment_votes(comment_id,user_id,value) VALUES ('c3',$1,1)`, other)
-	exec(`INSERT INTO official.dan_courses(id,owner_id,title,exams,code) VALUES ($1,$2,'{"ja":"初段"}','[]','ABC123')`, strings.Repeat("4", 32), player)
-	exec(`INSERT INTO official.dan_votes(dan_id,user_id,value) VALUES ($1,$2,-1)`, strings.Repeat("4", 32), other)
+	exec(`INSERT INTO net.dan_courses(id,owner_id,title,exams,code) VALUES ($1,$2,'{"ja":"初段"}','[]','ABC123')`, strings.Repeat("4", 32), player)
+	exec(`INSERT INTO net.dan_votes(dan_id,user_id,value) VALUES ($1,$2,-1)`, strings.Repeat("4", 32), other)
+	exec(`INSERT INTO net.comments(id,dan_id,root_id,depth,author_id,body) VALUES ('d1',$1,'d1',0,$2,'hello')`, strings.Repeat("4", 32), player)
+	exec(`INSERT INTO net.comment_votes(comment_id,user_id,value) VALUES ('d1',$1,1)`, other)
 	for i, public := range []bool{true, false} {
 		exec(`INSERT INTO fanmade.playlists(id,owner_id,name,is_public) VALUES ($1,$2,'List',$3)`, fmt.Sprintf("%032d", i+5), player, public)
 	}
@@ -120,10 +122,10 @@ INSERT INTO %[1]s.chart_difficulties(chart_id,course,side,level,content_hash) SE
 	// Votes on what is no longer on show do not count either.
 	exec(`INSERT INTO fanmade.chart_votes(chart_id,user_id,value) VALUES ($1,$2,1)`, hidden, other)
 	exec(`INSERT INTO fanmade.comment_votes(comment_id,user_id,value) VALUES ('c2',$1,1),('c4',$1,1),('c5',$1,1)`, other)
-	exec(`INSERT INTO official.dan_courses(id,owner_id,title,exams,code,status) VALUES ($1,$2,'{"ja":"二段"}','[]','ABC124','deleted')`, strings.Repeat("8", 32), player)
-	exec(`INSERT INTO official.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1)`, strings.Repeat("8", 32), other)
+	exec(`INSERT INTO net.dan_courses(id,owner_id,title,exams,code,status) VALUES ($1,$2,'{"ja":"二段"}','[]','ABC124','deleted')`, strings.Repeat("8", 32), player)
+	exec(`INSERT INTO net.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1)`, strings.Repeat("8", 32), other)
 
-	want := PlayerTotals{ChartCount: 1, ScoreCount: 3, CommentCount: 2, Karma: 2, PlaylistCount: 2}
+	want := PlayerTotals{ChartCount: 1, ScoreCount: 3, CommentCount: 3, Karma: 3, PlaylistCount: 2}
 	check := func(about string, got PlayerTotals) {
 		t.Helper()
 		if got.FirstLoginAt == nil || got.LastActiveAt == nil {
@@ -214,12 +216,12 @@ func TestThePlayersDirectoryByKarma(t *testing.T) {
  ($1,'高',  '2026-01-01Z',now()),($2,'低',  '2026-04-01Z',now()),($3,'零新','2026-03-01Z',now()),($4,'零旧','2026-02-01Z',now())`, player, other, third, fourth)
 	course := func(id, owner, code string) {
 		t.Helper()
-		exec(`INSERT INTO official.dan_courses(id,owner_id,title,exams,code) VALUES ($1,$2,'{"ja":"初段"}','[]',$3)`, id, owner, code)
+		exec(`INSERT INTO net.dan_courses(id,owner_id,title,exams,code) VALUES ($1,$2,'{"ja":"初段"}','[]',$3)`, id, owner, code)
 	}
 	high, low := strings.Repeat("4", 32), strings.Repeat("5", 32)
 	course(high, player, "ABC123")
 	course(low, other, "ABC124")
-	exec(`INSERT INTO official.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1),($1,$3,1),($4,$2,-1)`, high, third, fourth, low)
+	exec(`INSERT INTO net.dan_votes(dan_id,user_id,value) VALUES ($1,$2,1),($1,$3,1),($4,$2,-1)`, high, third, fourth, low)
 	var list UserDirectory
 	c.json("GET", "/api/users?sort=karma", "", 200, &list)
 	want := []string{player, other, third, fourth}

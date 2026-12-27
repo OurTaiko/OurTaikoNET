@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"ourtaiko.dev/net/internal/apidoc"
+	"ourtaiko.dev/net/internal/notices"
 
 	"github.com/jackc/pgx/v5"
 	"ourtaiko.dev/net/internal/comments"
@@ -181,7 +182,7 @@ func testCommentThreads(t *testing.T, w interactionWorld) {
 	if unread["count"] != 1 {
 		t.Fatal("alice unread", unread)
 	}
-	var notes NotificationPage
+	var notes notices.NotificationPage
 	c.do("owner", "GET", "/api/me/notifications", "", &notes)
 	if notes.Total != 2 || notes.Unread != 2 || notes.Items[0].Kind != "chart_comment" || notes.Items[0].Read ||
 		notes.Items[0].Actor == nil || notes.Items[0].Actor.Nickname != "alice" || notes.Items[0].Chart.ID != w.song || notes.Items[0].Comment.ID != top.ID {
@@ -330,7 +331,7 @@ func testNotificationCenter(t *testing.T, w interactionWorld) {
 	ctx := context.Background()
 	var comment Comment
 	c.do("alice", "POST", song+"/comments", `{"body":"hello"}`, &comment)
-	var notes NotificationPage
+	var notes notices.NotificationPage
 	c.do("owner", "GET", "/api/me/notifications", "", &notes)
 	if len(notes.Items) != 1 {
 		t.Fatal("no notice", notes)
@@ -365,9 +366,9 @@ func testNotificationCenter(t *testing.T, w interactionWorld) {
 	if code := c.do("owner", "PUT", "/api/me/notification-settings", `{"nope":false}`, nil); code != 400 {
 		t.Fatal("unknown kind accepted", code)
 	}
-	var settings struct{ Items []NotificationSetting }
+	var settings struct{ Items []notices.NotificationSetting }
 	c.do("owner", "PUT", "/api/me/notification-settings", `{"chart_comment":false}`, &settings)
-	if len(settings.Items) != len(notificationKinds) || settings.Items[1].Kind != "chart_comment" || settings.Items[1].Enabled || !settings.Items[0].Enabled {
+	if len(settings.Items) != len(w.s.notices().Kinds) || settings.Items[1].Kind != "chart_comment" || settings.Items[1].Enabled || !settings.Items[0].Enabled {
 		t.Fatalf("settings: %+v", settings)
 	}
 	c.do("bob", "POST", song+"/comments", `{"body":"muted"}`, nil)
@@ -432,7 +433,7 @@ func testNotificationPrune(t *testing.T, w interactionWorld) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = w.s.PruneNotifications(ctx); err != nil {
+	if err = w.s.notices().Prune(ctx); err != nil {
 		t.Fatal(err)
 	}
 	rows, _ := w.s.DB.Query(ctx, `SELECT id FROM notifications ORDER BY id`)
@@ -563,7 +564,7 @@ func TestPlaylistRemovedNotice(t *testing.T) {
 	if code := c.do("admin", "DELETE", "/api/playlists/"+p.ID, "", nil); code != 200 {
 		t.Fatal("admin delete", code)
 	}
-	var notes NotificationPage
+	var notes notices.NotificationPage
 	c.do("alice", "GET", "/api/me/notifications", "", &notes)
 	if notes.Total != 1 || notes.Items[0].Kind != "playlist_removed" || notes.Items[0].Data["name"] != "Mix" || notes.Items[0].Actor != nil {
 		t.Fatalf("notice %+v", notes)

@@ -64,7 +64,7 @@ func TestOfficialChartsBelongToTheBuiltInAccount(t *testing.T) {
 		t.Fatal(code)
 	}
 
-	if err := notify(ctx, world.s.DB, Notice{Recipient: account.SystemUserID, Kind: "chart_comment", ChartID: song.ID}); err != nil {
+	if err := world.s.notices().Notify(ctx, world.s.DB, Notice{Recipient: account.SystemUserID, Kind: "chart_comment", SubjectID: song.ID}); err != nil {
 		t.Fatal(err)
 	}
 	var notices int

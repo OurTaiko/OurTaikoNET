@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,12 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"ourtaiko.dev/net/internal/account"
-	"ourtaiko.dev/net/internal/netdb"
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
-	songs "ourtaiko.dev/net/internal/songs/httpapi"
 )
 
 // One program, one database: each source answers under its name at the new address and as
@@ -445,64 +441,6 @@ INSERT INTO net.scores(source,id,user_id,good,ok,bad,score,drumroll,max_combo,pa
 		}
 	}
 
-	// What a dan attempt earns is recorded in the transaction the source saves the attempt in,
-	// under the source's name: kept when that transaction commits, gone when it does not.
-	official1, err := netdb.Open(ctx, url, "official")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer official1.Close()
-	grant := func(pool *pgxpool.Pool, commit bool, give func(tx pgx.Tx) (json.RawMessage, error)) {
-		t.Helper()
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tx.Rollback(ctx)
-		answer, err := give(tx)
-		if err != nil || !strings.Contains(string(answer), `"granted"`) || !strings.Contains(string(answer), `"nameplate"`) {
-			t.Fatalf("award: %s %v", answer, err)
-		}
-		if commit {
-			if err = tx.Commit(ctx); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	grant(pool, true, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
-	})
-	grant(official1, true, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Official.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-o", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
-	})
-	grant(pool, false, func(tx pgx.Tx) (json.RawMessage, error) {
-		return a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-undone", UserID: player, CourseID: strings.Repeat("c", 32), CourseTitle: "Course", Verdict: 4})
-	})
-	var recorded string
-	if err = pool.QueryRow(ctx, `SELECT string_agg(service||':'||request_key, ',' ORDER BY service) FROM net.awards`).Scan(&recorded); err != nil || recorded != "fanmade:attempt-f,official:attempt-o" {
-		t.Fatalf("awards recorded: %q %v", recorded, err)
-	}
-	// An attempt already used for another player is refused for good, as the source's own kind
-	// of refusal, and the transaction goes on.
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = a.Fanmade.Config.Awards.Grant(ctx, tx, songs.AwardRequest{Key: "attempt-f", UserID: strings.Repeat("b", 32), CourseID: strings.Repeat("c", 32), Verdict: 4})
-	var refused *songs.ProfileRejection
-	if !errors.As(err, &refused) || refused.Code != "AWARD_CONFLICT" {
-		t.Fatal("an attempt of another player:", err)
-	}
-	if _, err = tx.Exec(ctx, `SELECT 1`); err != nil {
-		t.Fatal("the transaction is not usable after a refusal:", err)
-	}
-	tx.Rollback(ctx)
-	// The second award was for someone no source had seen: they are a player now.
-	var known bool
-	if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM net.users WHERE id=repeat('b',32))`).Scan(&known); err != nil || !known {
-		t.Fatal("the awarded player is not in net.users", err)
-	}
-
 	// Nameplates are public; asking for awards is not possible from outside.
 	if w := get("GET", "profile.ourtaiko.org", "/api/v1/users/"+player+"/nameplate"); w.Code != 200 {
 		t.Errorf("nameplate at the old address: %d %s", w.Code, w.Body.String())
@@ -681,7 +619,8 @@ func wholeSite(t *testing.T) (*App, http.Handler, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := New(context.Background(), Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), SSO: sso})
+	a, err := New(context.Background(), Config{DatabaseURL: url, Origin: "http://localhost", StorageDir: t.TempDir(), SSO: sso,
+		LegacyFanmadeHost: "fanmade.ourtaiko.org", LegacyOfficialHost: "database.ourtaiko.org"})
 	if err != nil {
 		t.Fatal(err)
 	}

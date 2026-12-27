@@ -93,7 +93,7 @@ func TestOffsetOnlyReplacementKeepsScores(t *testing.T) {
 	play("oniplay", oni, true, recording)
 	course := web.NewID()
 	if _, err := s.DB.Exec(ctx, `INSERT INTO dan_courses(id,owner_id,title,exams,code) VALUES($1,$2,'{"ja":"初段"}','[]','DAN001')`, course, testUsers["alice"].ID); err == nil {
-		_, err = s.DB.Exec(ctx, `INSERT INTO dan_course_songs(course_id,position,chart_id,course,side) VALUES($1,0,$2,'Hard','single'),($1,1,$2,'Oni','single')`, course, w.song)
+		_, err = s.DB.Exec(ctx, `INSERT INTO dan_course_songs(course_id,position,source,chart_id,course,side) VALUES($1,0,$3,$2,'Hard','single'),($1,1,$3,$2,'Oni','single')`, course, w.song, s.source().schema())
 	}
 	if err != nil {
 		t.Fatal(err)
