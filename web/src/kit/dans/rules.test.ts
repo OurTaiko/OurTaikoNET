@@ -4,12 +4,12 @@ import type { Account } from '../session'
 import {
   chartChanges,
   danActions,
-  danFilterOf,
   mayMixSources,
   givesBadges,
   lockedTitle,
   mayChangePack,
   nextSongSources,
+  outsidePacks,
   packInput,
   packProblems,
   packRoles,
@@ -90,15 +90,16 @@ describe('what may be done with a course', () => {
   })
 })
 
-it('shows the courses an address asks for, in the words of before the packs too', () => {
-  expect(['formal', 'other', 'official', 'community', 'x', null].map(danFilterOf)).toEqual([
-    'formal',
-    'other',
-    'formal',
-    'other',
-    'all',
-    'all',
-  ])
+it('lists below the packs the courses that are in none, formal or not', () => {
+  const pack = { id: 'p', title: { zh: '包' }, formal: false } as Dan['packs'][number]
+  const dans = [
+    course('alone', { packs: [] }),
+    course('ordinary', { packs: [pack] }),
+    course('formal', { packs: [{ ...pack, formal: true }], formal: true, locked: true }),
+    // Of a formal pack not published yet: locked already, but shown in no pack.
+    course('prepared', { packs: [], locked: true }),
+  ]
+  expect(outsidePacks(dans).map(({ id }) => id)).toEqual(['alone', 'prepared'])
 })
 
 describe('the chart changes of a locked course', () => {

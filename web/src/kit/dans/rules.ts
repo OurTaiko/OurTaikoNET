@@ -147,13 +147,6 @@ export function packProblems(
   return found
 }
 
-/** The courses the dojo's list may be narrowed to. */
-export const danFilters = ['all', 'formal', 'other'] as const
-// What they were called in an address before there were packs.
-const formerFilters: Record<string, (typeof danFilters)[number]> = {
-  official: 'formal',
-  community: 'other',
-}
-/** The one an address asks for (`?show=`). */
-export const danFilterOf = (show: string | null) =>
-  danFilters.find((f) => f === show) ?? formerFilters[show ?? ''] ?? 'all'
+/** The courses in no published pack, which the dojo lists below the packs: the others are seen in
+ * theirs. (`packs` names the published ones only, so a course of one still prepared is listed.) */
+export const outsidePacks = (dans: readonly Dan[]) => dans.filter((dan) => !dan.packs.length)

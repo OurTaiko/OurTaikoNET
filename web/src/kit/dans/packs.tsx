@@ -144,7 +144,7 @@ export function DanPackPage() {
         missing={t('dans.packs.notFound')}
         onRetry={() => void read.refetch()}
       >
-        <Link to="/dans">{t('dans.backToAll')}</Link>
+        <Link to="/dans">{t('dans.heading')}</Link>
       </ReadProblem>
     )
   if (!pack) return <p role="status">{t('dans.loading')}</p>
@@ -177,7 +177,7 @@ export function DanPackPage() {
             {t('dans.packs.releasedOn')} <PackDate day={pack.releasedOn} />
           </span>
           <Link to="/dans" className="text-link hover:underline">
-            {t('dans.backToAll')}
+            {t('dans.heading')}
           </Link>
         </div>
         {about && (
