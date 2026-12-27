@@ -510,7 +510,9 @@
     "DAN_PACK_RANK_TAKEN": "正式パックに入れられる段位は、段級ごとに 1 つだけです。",
     "DAN_PACK_NOT_FIXED": "パックに入れる段位は、先に曲目を固定する必要があります。",
     "DAN_PACK_NOT_PLAYABLE": "今プレイできない曲がある段位は、正式パックに入れられません。",
-    "DAN_PACK_RANK_REQUIRED": "正式パックの段位には、すべて段級が必要です。"
+    "DAN_PACK_RANK_REQUIRED": "正式パックの段位には、すべて段級が必要です。",
+    "REMOVAL_REASON_INVALID": "違反の理由を選んでください",
+    "REMOVAL_NOTE_INVALID": "補足が未入力か、500 文字を超えています"
   },
   "interactions": {
     "upvote": "高評価",
@@ -615,7 +617,16 @@
       "playlist_removed": "あなたのプレイリスト「{{name}}」は管理者によって削除されました",
       "dan_change_approved": "{{actor}} があなたの段位「{{chart}}」の変更申請を承認しました",
       "dan_change_returned": "{{actor}} があなたの段位「{{chart}}」の変更申請を差し戻しました：{{reply}}",
-      "dan_chart_changed": "正式パックの段位「{{dan}}」の {{n}} 曲目「{{song}}」の譜面が変更されました"
+      "dan_chart_changed": "正式パックの段位「{{dan}}」の {{n}} 曲目「{{song}}」の譜面が変更されました",
+      "chart_removed": "あなたの譜面「{{title}}」はコミュニティのルールに違反しているため、管理者によって削除されました。理由：{{reason}}",
+      "chart_removed_note": "あなたの譜面「{{title}}」はコミュニティのルールに違反しているため、管理者によって削除されました。理由：{{reason}}（補足：{{note}}）"
+    },
+    "removalReason": {
+      "official_content": "バンダイナムコ公式の譜面・音源は投稿できません",
+      "not_own_work": "他の人の譜面が無断で投稿されています",
+      "inappropriate": "不適切な内容",
+      "not_playable": "テスト、スパム、またはプレイできない譜面",
+      "other": "その他"
     },
     "file": {
       "cover": "カバー",
@@ -1566,6 +1577,21 @@
     "entrantAt": "参加日時",
     "entrantHidden": "非公開",
     "downloadEntrants": "CSV をダウンロード"
+  },
+  "chartRemoval": {
+    "which": "どのルールに違反していますか？",
+    "reason": {
+      "official_content": "バンダイナムコ公式の譜面・音源",
+      "not_own_work": "他の人の譜面を無断で投稿",
+      "inappropriate": "不適切な内容",
+      "not_playable": "テスト、スパム、プレイできない譜面",
+      "other": "その他"
+    },
+    "silent": "理由を伝えず、投稿者に通知しないで削除",
+    "note": "投稿者への補足（任意）",
+    "noteRequired": "投稿者への補足",
+    "told": "譜面の所有者には、サイトの通知とメールで理由とこの補足が届きます。補足は書いたまま送信されます。",
+    "removed": "譜面を削除しました。所有者に理由を通知しています。"
   },
   "chartStatus": {
     "all": "すべて",

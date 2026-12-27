@@ -96,6 +96,8 @@ const build = () =>
     collaborations: (id: string) => `${chartPath(id)}/collaborations`,
     collaboration: (id: string, invitation: string) =>
       `${chartPath(id)}/collaborations/${encodeURIComponent(invitation)}`,
+    /** A manager's deletion of a chart that breaks the rules, which tells its owners why. */
+    chartRemoval: (id: string) => `${chartPath(id)}/removal`,
     chartOwnership: (id: string) => `${chartPath(id)}/owners/me`,
     /** PUT {userIds}: a manager names the chart's owners (chart-owners-dialog.tsx). */
     chartOwners: (id: string) => `${chartPath(id)}/owners`,

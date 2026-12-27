@@ -22,6 +22,7 @@ import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
 import { Skeleton } from './components/ui/skeleton'
 import { useChartTitle } from './chart-name'
+import { isRemovalReason } from './removal-reasons'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { SourceTag } from './components/source-tag'
 import { UserAvatar } from './components/user-avatar'
@@ -96,6 +97,15 @@ export function useNotificationText(n: Sourced): string | null {
         return t('notificationCenter.text.comment_upvotes', { chart, count })
       case 'comment_removed':
         return t('notificationCenter.text.comment_removed', { chart })
+      case 'chart_removed': {
+        const title = n.data.title ?? ''
+        const reason = isRemovalReason(n.data.reason)
+          ? t(`notificationCenter.removalReason.${n.data.reason}`)
+          : t('notificationCenter.removalReason.other')
+        return n.data.note
+          ? t('notificationCenter.text.chart_removed_note', { title, reason, note: n.data.note })
+          : t('notificationCenter.text.chart_removed', { title, reason })
+      }
       case 'playlist_removed':
         return t('notificationCenter.text.playlist_removed', { name: n.data.name ?? '' })
       case 'dan_change_result':
@@ -162,6 +172,7 @@ const kindIcons: Record<string, ReactNode> = {
   comment_upvotes: <ArrowFatUpIcon weight="fill" className="text-don" />,
   comment_removed: <ShieldWarningIcon className="text-destructive" />,
   upload_result: <UploadSimpleIcon />,
+  chart_removed: <ShieldWarningIcon className="text-destructive" />,
   playlist_removed: <ShieldWarningIcon className="text-destructive" />,
   dan_change_result: <ShieldWarningIcon />,
   dan_chart_changed: <WarningIcon />,

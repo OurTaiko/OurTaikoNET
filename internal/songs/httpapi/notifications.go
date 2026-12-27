@@ -31,6 +31,7 @@ func (s *Server) notices() *notices.Host {
 		System: []string{
 			"upload_result",    // an upload the recipient did not wait for was published or failed
 			"playlist_removed", // an administrator deleted the recipient's public playlist
+			"chart_removed",    // a manager removed the recipient's chart for breaking the rules
 		},
 		Subject: "chart_id",
 		// A chart that is not published but not deleted either (a draft, a hidden chart) is still

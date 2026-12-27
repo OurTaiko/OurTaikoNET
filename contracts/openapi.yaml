@@ -3647,12 +3647,12 @@ components:
             - type: "null"
         data:
           additionalProperties: {}
-          description: 'Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `dan_chart_changed` (a chart of a course in a formal pack was changed or deleted, to whoever saved the pack last): `packId`, `song` (which song of the course, from 1), `source`, `chartId`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).'
+          description: 'Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `chart_removed` (a manager removed the chart, which is gone): `title`, `reason` (as `POST /sources/{source}/charts/{id}/removal` takes it) and `note`, which may be empty. `dan_change_result`: `approved`, `reply`. `dan_chart_changed` (a chart of a course in a formal pack was changed or deleted, to whoever saved the pack last): `packId`, `song` (which song of the course, from 1), `source`, `chartId`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).'
           type: object
         id:
           type: string
         kind:
-          description: 'What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `dan_change_result`, `dan_chart_changed` or `chart_collaboration`. Clients should pass over kinds they do not know.'
+          description: 'What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `chart_removed`, `dan_change_result`, `dan_chart_changed` or `chart_collaboration`. Clients should pass over kinds they do not know.'
           type: string
         read:
           type: boolean
@@ -7249,6 +7249,25 @@ components:
         - total
         - page
         - pageSize
+      type: object
+    RemoveChartInputBody:
+      additionalProperties: false
+      properties:
+        note:
+          description: What the owners are told besides, as it is written. Required when `reason` is `other`.
+          maxLength: 500
+          type: string
+        reason:
+          description: 'Which rule the chart breaks: `official_content` (an official Bandai Namco chart or audio), `not_own_work` (someone else''s chart, uploaded without permission), `inappropriate`, `not_playable` (a test, spam, or a chart that does not work) or `other`.'
+          enum:
+            - official_content
+            - not_own_work
+            - inappropriate
+            - not_playable
+            - other
+          type: string
+      required:
+        - reason
       type: object
     ReplayListing:
       additionalProperties: false
@@ -12234,7 +12253,7 @@ paths:
         - Nameplates
   /me/notification-settings:
     get:
-      description: Requires sign-in. Which kinds of notice the caller receives of the site's own things (the 段位 courses). Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
+      description: Requires sign-in. Which kinds of notice the caller receives of the site's own things (the 段位 courses). Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
       operationId: getNotificationSettingsSite
       responses:
         "200":
@@ -13866,7 +13885,7 @@ paths:
         - $ref: '#/components/parameters/Source'
   /sources/{source}/charts/{id}:
     delete:
-      description: Only the chart's owners and the source's managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again.
+      description: 'Only the chart''s owners and the source''s managers may call it. The chart stops being shown everywhere (lists, detail, files, leaderboards); its Nijiiro ID becomes free again. Nobody is told: a manager removing a chart that breaks the rules calls `POST /sources/{source}/charts/{id}/removal` instead.'
       operationId: deleteChart
       parameters:
         - $ref: '#/components/parameters/Source'
@@ -14459,6 +14478,58 @@ paths:
       security:
         - session: []
       summary: Give up ownership of a co-owned chart
+      tags:
+        - Charts
+  /sources/{source}/charts/{id}/removal:
+    post:
+      description: 'Only the source''s managers may call it. Deletes the chart as `DELETE /sources/{source}/charts/{id}` does, and tells its owners why: each gets a notice of kind `chart_removed` and, once the account center has sent it, a mail to their confirmed address. A manager who is an owner is not told of their own removal.'
+      operationId: removeChart
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/CsrfToken'
+        - description: The chart's ID (32 lowercase hex digits).
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The chart's ID (32 lowercase hex digits).
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveChartInputBody'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+          description: Deleted; the owners are being told
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CSRF_INVALID`, `FORBIDDEN` (not a manager)'
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`CHART_NOT_FOUND`'
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: '`REMOVAL_REASON_INVALID`, `REMOVAL_NOTE_INVALID` (over 500 characters, or missing with `other`)'
+      security:
+        - session: []
+      summary: Remove a chart that breaks the rules
       tags:
         - Charts
   /sources/{source}/charts/{id}/resources:
@@ -16142,7 +16213,7 @@ paths:
         - Charts
   /sources/{source}/me/notification-settings:
     get:
-      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
+      description: Requires sign-in. Which kinds of notice the caller receives in this source. Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.
       operationId: getNotificationSettings
       responses:
         "200":

@@ -510,7 +510,9 @@
     "DAN_PACK_RANK_TAKEN": "정식 팩에는 단급마다 단위를 하나만 넣을 수 있습니다.",
     "DAN_PACK_NOT_FIXED": "단위는 먼저 곡을 고정해야 팩에 넣을 수 있습니다.",
     "DAN_PACK_NOT_PLAYABLE": "지금 플레이할 수 없는 곡이 있는 단위는 정식 팩에 넣을 수 없습니다.",
-    "DAN_PACK_RANK_REQUIRED": "정식 팩의 모든 단위에는 단급이 있어야 합니다."
+    "DAN_PACK_RANK_REQUIRED": "정식 팩의 모든 단위에는 단급이 있어야 합니다.",
+    "REMOVAL_REASON_INVALID": "위반 사유를 선택하세요",
+    "REMOVAL_NOTE_INVALID": "추가 설명이 없거나 500자를 넘었습니다"
   },
   "interactions": {
     "upvote": "추천",
@@ -615,7 +617,16 @@
       "playlist_removed": "회원님의 플레이리스트 \"{{name}}\"이(가) 관리자에 의해 삭제되었습니다",
       "dan_change_approved": "{{actor}} 님이 회원님의 단위 \"{{chart}}\" 변경 신청을 승인했습니다",
       "dan_change_returned": "{{actor}} 님이 회원님의 단위 \"{{chart}}\" 변경 신청을 반려했습니다: {{reply}}",
-      "dan_chart_changed": "정식 팩의 단위 “{{dan}}” {{n}}번째 곡 “{{song}}”의 보면이 바뀌었습니다"
+      "dan_chart_changed": "정식 팩의 단위 “{{dan}}” {{n}}번째 곡 “{{song}}”의 보면이 바뀌었습니다",
+      "chart_removed": "회원님의 채보 “{{title}}”이(가) 커뮤니티 규정 위반으로 관리자에 의해 삭제되었습니다. 사유: {{reason}}",
+      "chart_removed_note": "회원님의 채보 “{{title}}”이(가) 커뮤니티 규정 위반으로 관리자에 의해 삭제되었습니다. 사유: {{reason}} (추가 설명: {{note}})"
+    },
+    "removalReason": {
+      "official_content": "반다이 남코 공식 채보와 음원은 업로드할 수 없습니다",
+      "not_own_work": "다른 사람의 채보를 무단으로 업로드했습니다",
+      "inappropriate": "부적절한 내용",
+      "not_playable": "테스트, 스팸 또는 플레이할 수 없는 채보",
+      "other": "기타"
     },
     "file": {
       "cover": "커버",
@@ -1566,6 +1577,21 @@
     "entrantAt": "참가 시각",
     "entrantHidden": "숨김",
     "downloadEntrants": "CSV 다운로드"
+  },
+  "chartRemoval": {
+    "which": "어떤 규정을 위반했나요?",
+    "reason": {
+      "official_content": "반다이 남코 공식 채보 또는 음원",
+      "not_own_work": "다른 사람의 채보를 무단으로 업로드",
+      "inappropriate": "부적절한 내용",
+      "not_playable": "테스트, 스팸 또는 플레이할 수 없는 채보",
+      "other": "기타"
+    },
+    "silent": "사유 없이 삭제하고 업로더에게 알리지 않기",
+    "note": "업로더에게 보낼 추가 설명 (선택)",
+    "noteRequired": "업로더에게 보낼 추가 설명",
+    "told": "채보 소유자는 사이트 알림과 이메일로 사유와 이 설명을 받습니다. 설명은 작성한 그대로 전송됩니다.",
+    "removed": "채보를 삭제했습니다. 소유자에게 사유를 알리는 중입니다."
   },
   "chartStatus": {
     "all": "전체",

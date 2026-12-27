@@ -170,14 +170,14 @@ type NotificationComment struct {
 }
 type Notification struct {
 	ID        string               `json:"id"`
-	Kind      string               "json:\"kind\" doc:\"What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `dan_change_result`, `dan_chart_changed` or `chart_collaboration`. Clients should pass over kinds they do not know.\""
+	Kind      string               "json:\"kind\" doc:\"What happened: `comment_reply`, `chart_comment`, `chart_upvotes`, `dan_comment`, `dan_upvotes`, `comment_upvotes`, `comment_removed`, `followed_chart`, `upload_result`, `playlist_removed`, `chart_removed`, `dan_change_result`, `dan_chart_changed` or `chart_collaboration`. Clients should pass over kinds they do not know.\""
 	CreatedAt time.Time            `json:"createdAt"`
 	Read      bool                 `json:"read"`
 	Actor     *NotificationActor   `json:"actor" null:"true" doc:"Who did it; null when nobody is named."`
 	Chart     *NotificationChart   `json:"chart" null:"true"`
 	Dan       *NotificationDan     `json:"dan" null:"true"`
 	Comment   *NotificationComment `json:"comment" null:"true"`
-	Data      map[string]any       "json:\"data\" doc:\"Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `dan_change_result`: `approved`, `reply`. `dan_chart_changed` (a chart of a course in a formal pack was changed or deleted, to whoever saved the pack last): `packId`, `song` (which song of the course, from 1), `source`, `chartId`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).\""
+	Data      map[string]any       "json:\"data\" doc:\"Details by kind, an empty object when there are none. Upvote milestones: `upvotes`. `upload_result`: `title`, `status` (`published`, `updated` or `failed`), and `code` when failed or `failedFiles` when some files were not kept. `playlist_removed`: `name`. `chart_removed` (a manager removed the chart, which is gone): `title`, `reason` (as `POST /sources/{source}/charts/{id}/removal` takes it) and `note`, which may be empty. `dan_change_result`: `approved`, `reply`. `dan_chart_changed` (a chart of a course in a formal pack was changed or deleted, to whoever saved the pack last): `packId`, `song` (which song of the course, from 1), `source`, `chartId`. `chart_collaboration`: `status` of the invitation (`pending`, `accepted`, `declined` or `revoked`).\""
 }
 type NotificationPage struct {
 	Items    []Notification `json:"items"`
@@ -580,7 +580,7 @@ func (h *Host) Operations(api huma.API, suffix, where, pending string) {
 		Path:        "/me/notification-settings",
 		Tags:        []string{"Notifications"},
 		Summary:     "Get your notification settings " + where,
-		Description: "Requires sign-in. Which kinds of notice the caller receives " + where + ". Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.",
+		Description: "Requires sign-in. Which kinds of notice the caller receives " + where + ". Kinds that report on the caller's own things (`upload_result`, `playlist_removed`, `chart_removed`, `chart_collaboration`, `dan_change_result`) are not listed and cannot be muted.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "Every mutable kind with its setting."},
 		},

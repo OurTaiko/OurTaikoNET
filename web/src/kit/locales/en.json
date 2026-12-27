@@ -512,7 +512,9 @@
     "DAN_PACK_RANK_TAKEN": "A formal pack takes one course for each dan.",
     "DAN_PACK_NOT_FIXED": "A course needs fixed songs before it can go in a pack.",
     "DAN_PACK_NOT_PLAYABLE": "A course has a song that cannot be played now, so it cannot go in a formal pack.",
-    "DAN_PACK_RANK_REQUIRED": "Every course in a formal pack must stand for a dan."
+    "DAN_PACK_RANK_REQUIRED": "Every course in a formal pack must stand for a dan.",
+    "REMOVAL_REASON_INVALID": "Choose which rule the chart breaks",
+    "REMOVAL_NOTE_INVALID": "The note is missing or over 500 characters"
   },
   "interactions": {
     "upvote": "Upvote",
@@ -624,7 +626,16 @@
       "playlist_removed": "An administrator deleted your playlist \"{{name}}\"",
       "dan_change_approved": "{{actor}} approved the change you asked for your course \"{{chart}}\"",
       "dan_change_returned": "{{actor}} returned the change you asked for your course \"{{chart}}\": {{reply}}",
-      "dan_chart_changed": "Song {{n}}, “{{song}}”, of the Dan course “{{dan}}” in a formal pack has a changed chart"
+      "dan_chart_changed": "Song {{n}}, “{{song}}”, of the Dan course “{{dan}}” in a formal pack has a changed chart",
+      "chart_removed": "Your chart “{{title}}” was removed by an administrator for breaking the community rules. Reason: {{reason}}",
+      "chart_removed_note": "Your chart “{{title}}” was removed by an administrator for breaking the community rules. Reason: {{reason}} (Note: {{note}})"
+    },
+    "removalReason": {
+      "official_content": "official Bandai Namco charts and audio are not allowed",
+      "not_own_work": "it is someone else's chart, uploaded without permission",
+      "inappropriate": "inappropriate content",
+      "not_playable": "it is a test, spam or an unplayable chart",
+      "other": "other"
     },
     "file": {
       "cover": "Cover",
@@ -1587,6 +1598,21 @@
     "entrantAt": "Entered",
     "entrantHidden": "Hidden",
     "downloadEntrants": "Download CSV"
+  },
+  "chartRemoval": {
+    "which": "Which rule does it break?",
+    "reason": {
+      "official_content": "Official Bandai Namco chart or audio",
+      "not_own_work": "Someone else's chart, uploaded without permission",
+      "inappropriate": "Inappropriate content",
+      "not_playable": "Test, spam or unplayable chart",
+      "other": "Other"
+    },
+    "silent": "No reason: delete without telling the uploader",
+    "note": "Note to the uploader (optional)",
+    "noteRequired": "Note to the uploader",
+    "told": "The owners get the reason and this note in their notifications and by email. The note is sent as you write it.",
+    "removed": "Chart deleted. Its owners are being told why."
   },
   "chartStatus": {
     "all": "All",

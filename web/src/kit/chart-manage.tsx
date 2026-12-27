@@ -3,7 +3,7 @@
 // list and opens its own dialog or page. The API decides; the list only leaves out what it would
 // refuse.
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { Updater } from '@tanstack/react-query'
 import { CaretRightIcon, WrenchIcon } from '@phosphor-icons/react'
@@ -13,6 +13,7 @@ import type { ChartBase, UserBase } from './api/types'
 import { chartOwners, isChartOwner } from './chart-owners'
 import { statusMoves, useStatusChange, type StatusMove } from './chart-status'
 import { ChartOwnersDialog, ownersChangeable } from './chart-owners-dialog'
+import { ChartRemovalDialog } from './chart-removal'
 import { CollaborationDialog } from './collaborations'
 import { CoverDialog } from './components/chart-cover'
 import { Button } from './components/ui/button'
@@ -21,7 +22,6 @@ import { coverSource } from './cover'
 import { cn } from './lib/utils'
 import { Modal } from './notifications'
 import { useNotification } from './notification-context'
-import { chartDeleted } from './queries/chart-writes'
 import { useSession } from './session'
 import { useSite } from './site'
 
@@ -96,7 +96,6 @@ export function ChartManage({
   const { t } = useTranslation()
   const { EditMetadata } = useSite()
   const session = useSession()
-  const navigate = useNavigate()
   const { notify } = useNotification()
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
@@ -116,21 +115,6 @@ export function ChartManage({
       setOpen(null)
       setChart(await api<ManagedChart>(endpoints.chartDetail(chart.id)))
       notify(t('collaboration.left'), 'success')
-    } catch (e) {
-      setOpen(null)
-      notify((e as Error).message, 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const remove = async () => {
-    setBusy(true)
-    try {
-      await api(endpoints.chart(chart.id), jsonRequest('DELETE', {}, session.csrfToken))
-      setOpen(null)
-      navigate('/me/charts')
-      void chartDeleted(chart.id)
-      notify(t('messages.chartDeleted'), 'success')
     } catch (e) {
       setOpen(null)
       notify((e as Error).message, 'error')
@@ -305,29 +289,7 @@ export function ChartManage({
           {t('collaboration.leaveDescription')}
         </Modal>
       )}
-      {shown === 'delete' && (
-        <Modal
-          title={t('messages.deleteThisChart')}
-          busy={busy}
-          onDismiss={dismiss}
-          actions={
-            <>
-              {cancel}
-              <Button
-                type="button"
-                variant="destructive"
-                size="default"
-                disabled={busy}
-                onClick={remove}
-              >
-                {busy ? t('messages.deleting') : t('messages.confirmDeletion')}
-              </Button>
-            </>
-          }
-        >
-          {t('messages.deleteChartText')}
-        </Modal>
-      )}
+      {shown === 'delete' && <ChartRemovalDialog chart={chart} onDismiss={dismiss} />}
     </>
   )
 }

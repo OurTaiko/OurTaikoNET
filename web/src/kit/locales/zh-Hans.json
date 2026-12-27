@@ -510,7 +510,9 @@
     "DAN_PACK_RANK_TAKEN": "正式段位包里每个段级只能有一个段位。",
     "DAN_PACK_NOT_FIXED": "段位要先固定曲目才能放进段位包。",
     "DAN_PACK_NOT_PLAYABLE": "有段位的歌曲现在不可用，不能放进正式段位包。",
-    "DAN_PACK_RANK_REQUIRED": "正式段位包里的每个段位都要有对应的段级。"
+    "DAN_PACK_RANK_REQUIRED": "正式段位包里的每个段位都要有对应的段级。",
+    "REMOVAL_REASON_INVALID": "请选择违规原因",
+    "REMOVAL_NOTE_INVALID": "补充说明没有填写，或超过 500 字"
   },
   "interactions": {
     "upvote": "赞",
@@ -615,7 +617,16 @@
       "playlist_removed": "你的歌单“{{name}}”已被管理员删除",
       "dan_change_approved": "{{actor}} 通过了你的段位《{{chart}}》的修改申请",
       "dan_change_returned": "{{actor}} 退回了你的段位《{{chart}}》的修改申请：{{reply}}",
-      "dan_chart_changed": "正式段位包里的段位「{{dan}}」第 {{n}} 首《{{song}}》谱面有变动"
+      "dan_chart_changed": "正式段位包里的段位「{{dan}}」第 {{n}} 首《{{song}}》谱面有变动",
+      "chart_removed": "你的谱面《{{title}}》违反社区规定，已被管理员移除。原因：{{reason}}",
+      "chart_removed_note": "你的谱面《{{title}}》违反社区规定，已被管理员移除。原因：{{reason}}（补充说明：{{note}}）"
+    },
+    "removalReason": {
+      "official_content": "禁止上传万代南梦宫官方的谱面与音频",
+      "not_own_work": "未经许可上传他人的谱面",
+      "inappropriate": "内容不适当",
+      "not_playable": "测试、垃圾内容或无法游玩的谱面",
+      "other": "其他"
     },
     "file": {
       "cover": "封面",
@@ -1566,6 +1577,21 @@
     "entrantAt": "参与时间",
     "entrantHidden": "已隐藏",
     "downloadEntrants": "下载 CSV"
+  },
+  "chartRemoval": {
+    "which": "违反了哪条规定？",
+    "reason": {
+      "official_content": "万代南梦宫官方谱面或音频",
+      "not_own_work": "未经许可上传他人的谱面",
+      "inappropriate": "内容不适当",
+      "not_playable": "测试、垃圾内容或无法游玩",
+      "other": "其他"
+    },
+    "silent": "不说明原因，删除时不通知上传者",
+    "note": "给上传者的补充说明（选填）",
+    "noteRequired": "给上传者的补充说明",
+    "told": "谱面的所有者会在站内通知和邮件里看到原因和这段说明，说明按原文发送。",
+    "removed": "谱面已删除，正在把原因通知所有者。"
   },
   "chartStatus": {
     "all": "全部",
