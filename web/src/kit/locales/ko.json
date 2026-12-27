@@ -933,16 +933,15 @@
     },
     "allHeading": "모든 단위",
     "formal": "정식",
-    "formalExplained": "정식 팩의 단위. 합격하면 해당 단위 배지를 받습니다",
+    "formalExplained": "공개된 정식 팩의 단위. 합격하면 해당 단위 배지를 받습니다",
     "locked": "정식 팩에 수록됨",
     "lockedExplained": "이름, 색상, 단위 코드, 곡, 조건이 모두 고정되어 제작자와 소스 관리자는 더 이상 수정하거나 삭제할 수 없습니다.",
     "lockedForAdmin": "사이트 관리자인 회원님만 수정하거나 삭제할 수 있으며, 변경은 신청 없이 바로 적용됩니다.",
     "notYours": "이 단위는 수정할 수 없습니다",
     "backToCourse": "단위로 돌아가기",
-    "unavailableFormal": "곡이나 보면이 내려가 지금은 게임에서 도전할 수 없습니다. 다시 올라오면 자동으로 도전할 수 있습니다.",
     "oneSource": "아직 게임에서 한 단위에 두 소스의 곡을 섞을 수 없어 {{source}} 소스의 곡만 고를 수 있습니다. 소스를 바꾸려면 먼저 추가한 곡을 빼 주세요.",
-    "rewardDanNeedsFormal": "(정식 팩에 수록되면 지급)",
-    "rewardDanHint": "단위 배지는 단위가 정식 팩에 수록되어 있을 때만 지급됩니다.",
+    "rewardDanNeedsFormal": "(공개된 정식 팩에 수록되면 지급)",
+    "rewardDanHint": "단위 배지는 단위가 공개된 정식 팩에 수록되어 있을 때만 지급됩니다.",
     "packs": {
       "heading": "단위 팩",
       "of": "수록된 팩",
@@ -952,8 +951,11 @@
       "badgesExplained": "수록된 단위에 합격하면 해당 단급의 배지를 받아 네임플레이트에 표시됩니다.",
       "releasedOn": "공개일",
       "unpublished": "미공개",
-      "notFound": "단위 팩을 찾을 수 없습니다"
-    }
+      "notFound": "단위 팩을 찾을 수 없습니다",
+      "lockedDraft": "수록 단위는 이미 고정되었으며, 배지는 팩을 공개한 뒤부터 지급됩니다."
+    },
+    "lockedUnpublished": "아직 공개되지 않은 정식 팩에 수록됨",
+    "unavailableLocked": "곡이나 보면이 내려가 지금은 게임에서 도전할 수 없습니다. 다시 올라오면 자동으로 도전할 수 있습니다."
   },
   "ourtaikoProfile": {
     "view": "OurTaiko Profile에서 모든 점수·칭호·단위 보기",

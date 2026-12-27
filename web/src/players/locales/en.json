@@ -1167,7 +1167,7 @@
     "published": "Published",
     "publishedHint": "Only managers see a pack that is not published.",
     "formal": "Formal pack",
-    "formalHint": "Passing its courses gives the badge of their dan. It takes one course for each dan, and every course must stand for one. Its courses are locked: only you can change them.",
+    "formalHint": "Once published, passing its courses gives the badge of their dan. It takes one course for each dan, and every course must stand for one. Its courses are locked, even before it is published: only you can change them.",
     "formalAdminOnly": "A formal pack gives badges, so only the site administrator can set this.",
     "courses": "Courses in it ({{n}} / {{max}})",
     "noCourses": "No courses yet: add some below.",
@@ -1195,14 +1195,17 @@
     "delete": "Delete the pack",
     "confirmDelete": "Delete the pack \"{{name}}\"? Its courses stay.",
     "confirmDeleteFormal": "Delete the formal pack \"{{name}}\"? Its courses stay, but those in no other formal pack stop giving badges. Badges already given are kept.",
-    "makeFormal": "Make the pack formal",
-    "confirmFormal": "Once formal, passing its courses gives badges. The courses are locked: their makers and the source managers can no longer change them, and those not fixed yet are fixed. Save it?",
-    "endFormal": "Make the pack ordinary",
-    "confirmEndFormal": "Once ordinary, its courses that are in no other formal pack stop giving badges. They stay fixed, and their makers can change the name, colour and so on again. Badges already given are kept. Save it?",
     "missing": {
       "title": "Name it in at least one language",
       "date": "Set the release date",
       "courses": "See to the courses marked in red first"
+    },
+    "confirm": {
+      "title": "Save the pack",
+      "lock": "Its courses are locked: their makers and the source managers can no longer change them, and those not fixed yet are fixed.",
+      "unlock": "Courses in no other formal pack are unlocked: their songs and conditions stay fixed, and their makers can change the name, colour and so on again.",
+      "give": "Once saved, passing its courses gives badges.",
+      "stop": "Courses in no other published formal pack stop giving badges. Badges already given are kept."
     }
   }
 }

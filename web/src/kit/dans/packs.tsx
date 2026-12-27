@@ -20,7 +20,7 @@ import { danQueries } from '../queries/dans'
 import { danPackAddress } from '../search/catalogs'
 import { useSession, type Account } from '../session'
 import { DanCard, DanPlaque, FormalBadge } from './parts'
-import { packRoles } from './rules'
+import { packRoles, givesBadges } from './rules'
 
 /** Where packs are made and changed. */
 export const packManager = '/manage/dan-packs'
@@ -64,7 +64,7 @@ function PackCard({ pack }: { pack: DanPack }) {
               {danTitle(pack.title, i18n.resolvedLanguage)}
             </Link>
           </h3>
-          {pack.formal && <FormalBadge />}
+          {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
         </div>
         <p className="text-xs text-muted-foreground">
           {t('dans.count', { count: pack.dans.length })} · <PackDate day={pack.releasedOn} />
@@ -77,7 +77,7 @@ function PackCard({ pack }: { pack: DanPack }) {
           <DanPlaque key={dan.id} dan={dan} size="xs" />
         ))}
       </div>
-      {pack.formal && (
+      {givesBadges(pack) && (
         <p className="mt-auto pt-1">
           <GivesBadges />
         </p>
@@ -111,7 +111,7 @@ export function Packs() {
       {packs?.length === 0 && (
         <p className="text-sm text-muted-foreground">{t('dans.packs.none')}</p>
       )}
-      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {read.isPending && <Skeleton className="h-44 rounded-[20px]" />}
         {packs?.map((pack) => (
           <PackCard key={pack.id} pack={pack} />
@@ -171,7 +171,7 @@ export function DanPackPage() {
         }
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-          {pack.formal && <FormalBadge />}
+          {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
           {!pack.published && <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>}
           <span>
             {t('dans.packs.releasedOn')} <PackDate day={pack.releasedOn} />
@@ -185,15 +185,18 @@ export function DanPackPage() {
             {about}
           </p>
         )}
-        {pack.formal && (
-          <p className="space-x-2">
+        {givesBadges(pack) && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <GivesBadges />
             <span className="text-sm text-muted-foreground">{t('dans.packs.badgesExplained')}</span>
           </p>
         )}
+        {pack.formal && !pack.published && (
+          <p className="text-sm text-muted-foreground">{t('dans.packs.lockedDraft')}</p>
+        )}
       </PageHero>
       {pack.dans.length === 0 && <EmptyState title={t('dans.empty')} />}
-      <ol className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+      <ol className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {pack.dans.map((dan) => (
           <li key={dan.id} className="flex [&>article]:min-w-0 [&>article]:flex-1">
             <DanCard dan={dan} />

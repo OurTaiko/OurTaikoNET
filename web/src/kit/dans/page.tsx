@@ -43,7 +43,7 @@ import {
   panelClassName,
   splitExams,
 } from './parts'
-import { danActions, isSecret } from './rules'
+import { danActions, isSecret, lockedTitle } from './rules'
 
 export function DanPage() {
   const { id = '' } = useParams()
@@ -138,7 +138,7 @@ function DanView({ id }: { id: string }) {
         </div>
       </header>
       {dan.songs.some((s) => !s.available) && (
-        <Notice>{t(dan.formal ? 'dans.unavailableFormal' : 'dans.unavailableExplained')}</Notice>
+        <Notice>{t(dan.locked ? 'dans.unavailableLocked' : 'dans.unavailableExplained')}</Notice>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 flex-col gap-5">
@@ -344,11 +344,11 @@ function DanView({ id }: { id: string }) {
               </ul>
             </section>
           )}
-          {dan.formal && (
+          {dan.locked && (
             <p className="flex items-start gap-2 rounded-[20px] bg-muted p-4 text-sm">
               <LockSimpleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                <strong className="font-semibold">{t('dans.locked')}</strong>{' '}
+                <strong className="font-semibold">{t(lockedTitle(dan))}</strong>{' '}
                 {t(may.edit ? 'dans.lockedForAdmin' : 'dans.lockedExplained')}
               </span>
             </p>

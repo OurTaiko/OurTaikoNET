@@ -141,7 +141,7 @@ export function DansPage() {
         )}
         {error && <Notice>{error}</Notice>}
         {!dans && !error && (
-          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status">
             <span className="sr-only">{t('dans.loading')}</span>
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-56 rounded-[20px]" />
@@ -156,7 +156,7 @@ export function DansPage() {
             </Button>
           </EmptyState>
         )}
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {shown.map((dan) => (
             <DanCard key={dan.id} dan={dan} />
           ))}

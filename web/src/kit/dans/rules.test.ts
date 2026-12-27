@@ -3,6 +3,8 @@ import type { Dan } from '../api/types'
 import type { Account } from '../session'
 import {
   danActions,
+  givesBadges,
+  lockedTitle,
   mayChangePack,
   nextSongSources,
   packInput,
@@ -23,6 +25,7 @@ const course = (id: string, fields: Partial<Dan> = {}) =>
     ownerId: 'maker',
     fixedAt: '2026-10-01T00:00:00Z',
     formal: false,
+    locked: false,
     rewards: {},
     songs: [{ available: true, chart: { source: 'official' } }],
     ...fields,
@@ -47,14 +50,15 @@ describe('the sources the next song may be of', () => {
 
 describe('what may be done with a course', () => {
   const none = { edit: false, remove: false, fix: false, unfix: false, changes: false }
+  // Locked alone: the pack is not published, and it is locked already.
   it('is nothing in a formal pack, for its maker and the managers alike', () => {
-    const locked = course('d', { formal: true })
+    const locked = course('d', { locked: true })
     expect(danActions(locked, maker)).toEqual(none)
     expect(danActions(locked, keeper)).toEqual(none)
     expect(danActions(locked, null)).toEqual(none)
   })
   it("is the site administrator's there, directly rather than by request", () => {
-    expect(danActions(course('d', { formal: true }), siteAdmin)).toEqual({
+    expect(danActions(course('d', { locked: true }), siteAdmin)).toEqual({
       ...none,
       edit: true,
       remove: true,
@@ -87,6 +91,14 @@ describe('packs', () => {
     expect(mayChangePack({ formal: false }, keeper)).toBe(true)
     expect(mayChangePack({ formal: true }, keeper)).toBe(false)
     expect(mayChangePack({ formal: true }, siteAdmin)).toBe(true)
+  })
+
+  it('give badges once formal and published', () => {
+    expect(givesBadges({ formal: true, published: true })).toBe(true)
+    expect(givesBadges({ formal: true, published: false })).toBe(false)
+    expect(givesBadges({ formal: false, published: true })).toBe(false)
+    expect(lockedTitle({ formal: true })).toBe('dans.locked')
+    expect(lockedTitle({ formal: false })).toBe('dans.lockedUnpublished')
   })
 
   it('are sent with the texts written and the courses by ID, in order', () => {

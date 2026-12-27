@@ -24,11 +24,11 @@ export function nextSongSources(used: readonly SourceId[], mixedSources: boolean
 }
 
 /** What the viewer may do with a course. */
-export function danActions(dan: Pick<Dan, 'ownerId' | 'formal' | 'fixedAt'>, user: Account | null) {
+export function danActions(dan: Pick<Dan, 'ownerId' | 'locked' | 'fixedAt'>, user: Account | null) {
   const siteAdmin = !!user?.siteAdmin
   // In a formal pack all of it is locked, the site's administrator excepted, who changes it
   // directly; it stays fixed for as long as it is there.
-  if (dan.formal)
+  if (dan.locked)
     return { edit: siteAdmin, remove: siteAdmin, fix: false, unfix: false, changes: false }
   const keeps = siteAdmin || managesSongs(user)
   const edit = !!user && (keeps || user.id === dan.ownerId)
@@ -42,6 +42,10 @@ export function danActions(dan: Pick<Dan, 'ownerId' | 'formal' | 'fixedAt'>, use
   }
 }
 
+/** Why a locked course is locked, as a heading. */
+export const lockedTitle = (dan: Pick<Dan, 'formal'>) =>
+  dan.formal ? 'dans.locked' : 'dans.lockedUnpublished'
+
 /** Whether the viewer keeps packs, and whether a pack is theirs to change: a formal one is the
  * site's administrator's alone. */
 export function packRoles(user: Account | null) {
@@ -52,6 +56,11 @@ export const mayChangePack = (pack: Pick<DanPack, 'formal'>, user: Account | nul
   const { manages, formal } = packRoles(user)
   return pack.formal ? formal : manages
 }
+
+/** Whether passing a pack's courses gives badges: once it is formal and published. A formal one
+ * not published yet only locks its courses. */
+export const givesBadges = (pack: Pick<DanPack, 'formal' | 'published'>) =>
+  pack.formal && pack.published
 
 /** As the server keeps a pack. */
 export const maxPackDans = 30

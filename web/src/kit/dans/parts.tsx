@@ -12,7 +12,6 @@ import {
 import type { Dan, DanExam } from '../api/types'
 import { chartText } from '../chart-language'
 import { LevelBox } from '../components/difficulty-badges'
-import { SourceTag } from '../components/source-tag'
 import { Badge } from '../components/ui/badge'
 import { VoteCounts } from '../components/vote-control'
 import { danHex } from '../dan-colors'
@@ -21,7 +20,7 @@ import { danTitle } from '../dan-title'
 import { cn } from '../lib/utils'
 import { useNotification } from '../notification-context'
 import { danAddress } from '../search/catalogs'
-import { isSecret, songSources } from './rules'
+import { isSecret } from './rules'
 
 /** The card a part of a course's or a pack's page stands on. */
 export const panelClassName = 'rounded-[28px] bg-card p-6 shadow-elev-1'
@@ -85,11 +84,14 @@ export function ExamTable({ dan }: { dan: Pick<Dan, 'songs' | 'exams'> }) {
   )
 }
 
-/** Marks a formal pack and the courses in one: passing them gives the badge of their 段位. */
-export function FormalBadge() {
+/**
+ * Marks a formal pack and the courses in one: passing them gives the badge of their 段位, unless
+ * the pack is not published yet (`gives`).
+ */
+export function FormalBadge({ gives = true }: { gives?: boolean }) {
   const { t } = useTranslation()
   return (
-    <Badge className="shrink-0" title={t('dans.formalExplained')}>
+    <Badge className="shrink-0" title={gives ? t('dans.formalExplained') : undefined}>
       <SealCheckIcon aria-hidden="true" />
       {t('dans.formal')}
     </Badge>
@@ -288,14 +290,8 @@ export function DanCard({ dan }: { dan: Dan }) {
             </h2>
             {dan.formal && <FormalBadge />}
           </div>
-          <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <span className="truncate">{dan.owner || t('dans.unknownOwner')}</span>
-            {/* Only its songs are of a source; a course may take them from both. */}
-            <span className="inline-flex shrink-0 gap-1">
-              {songSources(dan.songs).map((source) => (
-                <SourceTag key={source} source={source} />
-              ))}
-            </span>
+          <p className="truncate text-xs text-muted-foreground">
+            {dan.owner || t('dans.unknownOwner')}
           </p>
         </header>
         {unavailable && (

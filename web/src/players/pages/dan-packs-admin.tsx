@@ -31,6 +31,7 @@ import { danTitle } from '@sitekit/dan-title'
 import { PackDate, packManager } from '@sitekit/dans/packs'
 import { DanPlaque, FormalBadge } from '@sitekit/dans/parts'
 import {
+  givesBadges,
   maxPackDans,
   maxPackDescription,
   maxPackTitle,
@@ -88,7 +89,7 @@ export function DanPacksAdminPage() {
               <div className="min-w-0 flex-[1_1_16rem] space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-bold wrap-anywhere">{name}</h2>
-                  {pack.formal && <FormalBadge />}
+                  {pack.formal && <FormalBadge gives={givesBadges(pack)} />}
                   {!pack.published && (
                     <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>
                   )}
@@ -188,6 +189,9 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
     setDraft((current) => ({ ...current, ...change }))
   }
   const wasFormal = !!pack?.formal
+  // Whether passing its courses gives badges, now and once saved.
+  const gave = !!pack && givesBadges(pack)
+  const gives = givesBadges(draft)
   const problems = packProblems(
     draft,
     new Set(wasFormal ? pack?.dans.map((dan) => dan.id) : undefined),
@@ -214,11 +218,16 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
     }
   }
   const save = async () => {
-    // What turning it formal or back does to the courses and to players is said first.
-    if (draft.formal !== wasFormal) {
+    // What it does to the courses and to players, to lock them or let them go and to begin or
+    // end giving badges, is said first.
+    const changes = [
+      draft.formal !== wasFormal && t(`danPackAdmin.confirm.${draft.formal ? 'lock' : 'unlock'}`),
+      gives !== gave && t(`danPackAdmin.confirm.${gives ? 'give' : 'stop'}`),
+    ].filter((change) => change !== false)
+    if (changes.length) {
       const yes = await confirm({
-        title: t(draft.formal ? 'danPackAdmin.makeFormal' : 'danPackAdmin.endFormal'),
-        message: t(draft.formal ? 'danPackAdmin.confirmFormal' : 'danPackAdmin.confirmEndFormal'),
+        title: t('danPackAdmin.confirm.title'),
+        message: changes.join(' '),
         confirmLabel: t('danPackAdmin.save'),
       })
       if (!yes) return
@@ -237,7 +246,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
   const remove = async () => {
     if (!pack) return
     const yes = await confirm({
-      message: t(wasFormal ? 'danPackAdmin.confirmDeleteFormal' : 'danPackAdmin.confirmDelete', {
+      message: t(gave ? 'danPackAdmin.confirmDeleteFormal' : 'danPackAdmin.confirmDelete', {
         name: danTitle(pack.title, i18n.resolvedLanguage),
       }),
       confirmLabel: t('danPackAdmin.delete'),
@@ -262,7 +271,7 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
           <h1 className="text-2xl font-extrabold tracking-tight wrap-anywhere sm:text-3xl">
             {pack ? danTitle(pack.title, i18n.resolvedLanguage) : t('danPackAdmin.create')}
           </h1>
-          {wasFormal && <FormalBadge />}
+          {wasFormal && <FormalBadge gives={gave} />}
           {pack && !pack.published && (
             <Badge variant="outline">{t('dans.packs.unpublished')}</Badge>
           )}
@@ -354,6 +363,12 @@ export function PackEditor({ pack }: { pack?: DanPack }) {
             disabled={locked || !packRoles(session.user).formal}
             onChange={(formal) => write({ formal })}
           />
+          {draft.formal && !draft.published && (
+            <p role="status" className="flex items-start gap-2 rounded-2xl bg-muted p-3 text-sm">
+              <LockSimpleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {t('dans.packs.lockedDraft')}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -467,7 +482,9 @@ function Named({
   const { t, i18n } = useTranslation()
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <DanPlaque dan={dan} size="xs" />
+      <span className="flex h-12 shrink-0">
+        <DanPlaque dan={dan} size="xs" />
+      </span>
       <span className="min-w-0 space-y-0.5">
         <Link
           to={danAddress(dan.id)}
@@ -487,13 +504,16 @@ function Named({
             {t(`danPackAdmin.problems.${problem}`)}
           </span>
         ))}
-        {willFix && !dan.fixedAt && (
+        {willFix && !dan.fixedAt && !problems.length && (
           <span className="block text-xs text-muted-foreground">{t('danPackAdmin.willFix')}</span>
         )}
       </span>
     </span>
   )
 }
+
+// Where a course that stands for no 段位 sorts: after them all.
+const unranked = Number.MAX_SAFE_INTEGER
 
 function PackCourses({
   dans,
@@ -517,9 +537,7 @@ function PackCourses({
     onChange(next)
   }
   // From the lowest 段位 up, those of none last; others keep the order they are in.
-  const byRank = [...dans].sort(
-    (a, b) => (a.rewards.dan ?? Infinity) - (b.rewards.dan ?? Infinity) || 0,
-  )
+  const byRank = [...dans].sort((a, b) => (a.rewards.dan ?? unranked) - (b.rewards.dan ?? unranked))
   return (
     <>
       {editable && dans.length > 1 && (

@@ -933,16 +933,15 @@
     },
     "allHeading": "全部段位",
     "formal": "正式",
-    "formalExplained": "在正式段位包里，通过它会发对应的段位徽章",
+    "formalExplained": "在已发布的正式段位包里，通过会发对应的段位徽章",
     "locked": "已收录在正式段位包",
     "lockedExplained": "名称、颜色、段位码、曲目和条件都已固定，创建者和曲源管理员不能再修改或删除。",
     "lockedForAdmin": "只有你（站点管理员）能修改或删除，改动直接生效，不走申请。",
     "notYours": "你不能修改这个段位",
     "backToCourse": "回到这个段位",
-    "unavailableFormal": "有歌曲已下架，或它的谱面被移除了，游戏里暂时不能挑战；恢复后会自动可以挑战。",
     "oneSource": "游戏目前还不能在一个段位里混用两个曲源的歌，所以只能选{{source}}曲源的歌。要换曲源，请先移除已添加的歌。",
-    "rewardDanNeedsFormal": "（收录进正式段位包后才发）",
-    "rewardDanHint": "段位徽章只在段位收录进正式段位包后发放。",
+    "rewardDanNeedsFormal": "（收录在已发布的正式段位包后才发）",
+    "rewardDanHint": "段位徽章只在段位收录在已发布的正式段位包时发放。",
     "packs": {
       "heading": "段位包",
       "of": "收录于",
@@ -952,8 +951,11 @@
       "badgesExplained": "通过里面的段位，会得到对应段级的徽章，显示在名牌上。",
       "releasedOn": "发布日期",
       "unpublished": "未发布",
-      "notFound": "找不到这个段位包"
-    }
+      "notFound": "找不到这个段位包",
+      "lockedDraft": "段位已锁定，发布后才开始发徽章。"
+    },
+    "lockedUnpublished": "已收录在尚未发布的正式段位包",
+    "unavailableLocked": "有歌曲已下架，或它的谱面被移除了，游戏里暂时不能挑战；恢复后会自动可以挑战。"
   },
   "ourtaikoProfile": {
     "view": "在 OurTaiko Profile 查看全部成绩、称号与段位",

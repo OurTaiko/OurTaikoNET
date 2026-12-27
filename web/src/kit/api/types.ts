@@ -530,11 +530,13 @@ export type Dan = {
   rewards: { dan?: number }
   /** The published packs it is in. */
   packs: { id: string; title: Record<string, string>; formal: boolean }[]
-  /**
-   * It is in a formal pack: passing it gives the badge of its 段位, and all of it is locked,
-   * for everyone but the site's administrator.
-   */
+  /** It is in a published formal pack: passing it gives the badge of its 段位. */
   formal: boolean
+  /**
+   * It is in a formal pack, published or not: all of it is locked, for everyone but the site's
+   * administrator. Locked and not `formal`, its pack is still to come and it gives no badge yet.
+   */
+  locked: boolean
   /**
    * When the course was fixed: its songs and conditions then change only by a request a manager
    * of either source approves (DanChange), which leaves this as it is. Null: not fixed. Only a

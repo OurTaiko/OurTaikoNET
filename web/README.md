@@ -186,8 +186,9 @@ editor and `/dans/new`. The addresses from when they were a source's (`/fanmade/
 What may be done with a course or a pack is told in one place, `src/kit/dans/rules.ts`; the server
 decides, and this keeps the pages from offering what it would refuse:
 
-- a course in a formal pack is locked: only the site's administrator edits or deletes it, and
-  directly, without a request;
+- a course in a formal pack is locked (`locked`), whether the pack is published or not: only the
+  site's administrator edits or deletes it, and directly, without a request. It counts as formal
+  (`formal`) and gives badges only once the pack is published;
 - a course's songs are of one source while `GET /dans` answers `mixedSources: false`. The first
   song chosen settles which, and the editor says why the other cannot be chosen;
 - packs are kept at `/manage/dan-packs` (`src/players/pages/dan-packs-admin.tsx`) by the managers of

@@ -42,6 +42,7 @@ const dan = (id: string, fields: Partial<Dan> = {}) =>
     code: 'AAAAAA',
     packs: [],
     formal: false,
+    locked: false,
     songs: [],
     exams: [],
     rewards: {},

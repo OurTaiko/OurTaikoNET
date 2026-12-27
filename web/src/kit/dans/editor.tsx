@@ -33,7 +33,7 @@ import { queryClient } from '../query/client'
 import { danAddress } from '../search/catalogs'
 import { useSession, type Account } from '../session'
 import { SOURCE, type SourceId } from '../source'
-import { danActions, nextSongSources } from './rules'
+import { danActions, nextSongSources, lockedTitle } from './rules'
 
 const titleLanguages = ['ja', 'en', 'zh', 'ko'] as const
 const examTypes = ['gauge', 'good', 'ok', 'bad', 'hits', 'score', 'combo', 'rolls'] as const
@@ -256,7 +256,7 @@ function DanEditor({ id }: { id?: string }) {
   if (dan && !seeded && charts.every((chart) => !chart.isPending)) {
     setSeeded(true)
     // One of a formal pack is its administrator's, who changes all of it directly.
-    if (dan.fixedAt && !dan.formal)
+    if (dan.fixedAt && !dan.locked)
       setFixed({
         songs: dan.songs.map((s) => ({
           source: s.chart.source,
@@ -295,8 +295,8 @@ function DanEditor({ id }: { id?: string }) {
   if (!session.user) return <Notice>{t('dans.signInToEdit')}</Notice>
   if (dan && !danActions(dan, session.user).edit)
     return (
-      <PageProblem title={t(dan.formal ? 'dans.locked' : 'dans.notYours')}>
-        {dan.formal && <p>{t('dans.lockedExplained')}</p>}
+      <PageProblem title={t(dan.locked ? lockedTitle(dan) : 'dans.notYours')}>
+        {dan.locked && <p>{t('dans.lockedExplained')}</p>}
         <Link to={danAddress(dan.id)}>{t('dans.backToCourse')}</Link>
       </PageProblem>
     )

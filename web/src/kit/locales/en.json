@@ -945,16 +945,15 @@
     },
     "allHeading": "All courses",
     "formal": "Formal",
-    "formalExplained": "In a formal pack: passing it gives its dan badge",
+    "formalExplained": "In a published formal pack: passing it gives its dan badge",
     "locked": "In a formal pack",
     "lockedExplained": "Its name, colour, code, songs and conditions are all fixed; its maker and the source managers can no longer change or delete it.",
     "lockedForAdmin": "Only you, the site administrator, can change or delete it; changes take effect at once, without a request.",
     "notYours": "You cannot change this course",
     "backToCourse": "Back to the course",
-    "unavailableFormal": "A song or its chart has been withdrawn, so the game cannot play the course for now. It returns by itself once the song does.",
     "oneSource": "The game cannot mix songs of both sources in one course yet, so only {{source}} songs can be added. To change the source, remove the songs already added.",
-    "rewardDanNeedsFormal": "(given once it is in a formal pack)",
-    "rewardDanHint": "The dan badge is given only while the course is in a formal pack.",
+    "rewardDanNeedsFormal": "(given once it is in a published formal pack)",
+    "rewardDanHint": "The dan badge is given only while the course is in a published formal pack.",
     "packs": {
       "heading": "Packs",
       "of": "In packs",
@@ -964,8 +963,11 @@
       "badgesExplained": "Pass a course in it to get the badge of its dan, worn on your nameplate.",
       "releasedOn": "Released",
       "unpublished": "Not published",
-      "notFound": "Dan pack not found"
-    }
+      "notFound": "Dan pack not found",
+      "lockedDraft": "Its courses are locked; they give badges once the pack is published."
+    },
+    "lockedUnpublished": "In a formal pack not published yet",
+    "unavailableLocked": "A song or its chart has been withdrawn, so the game cannot play the course for now. It returns by itself once the song does."
   },
   "ourtaikoProfile": {
     "view": "All scores, titles and dan on OurTaiko Profile",
