@@ -527,7 +527,8 @@ are and no new one can be made.
 
 Players upload models (`.glb`, at most 8 MB) of who strikes the drum in their recorded plays
 (`net.player_models`). Each file is stored once, as `<SHA-256>.glb` under
-`PLAYER_MODELS_S3_PREFIX`, and never changes. A model that is updated keeps the files it had, as
+`PLAYER_MODELS_S3_PREFIX`, and never changes; its picture is beside it, as
+`<SHA-256>-<16 digits>.webp`. A model that is updated keeps the files it had, as
 older versions, so do not clear them away; only a model that is deleted takes its files with it. Before uploads can be turned
 on, in this order:
 

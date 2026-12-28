@@ -38,8 +38,7 @@ describe('the pages a search finds', () => {
     expect(found('管理', pages(nobody, { id: 'u1' }))).toEqual([])
     expect(found('游戏设置')).toEqual(['/me/game-settings'])
     expect(found('访问统计')).toEqual(['/manage/visits'])
-    // Not one that is being tried out.
-    expect(found('人物模型')).toEqual([])
+    expect(found('人物模型', pages())).toEqual(['/models'])
   })
 
   it('are of the source the menu is turned to', () => {
@@ -79,7 +78,6 @@ describe('the pages a search finds', () => {
 it('has other words for pages of the menu alone, for the same ones in every language', () => {
   const { home, sections } = menu(everything, { id: 'u1' })
   const keys = [home, ...sections.flatMap((section) => section.items)]
-    .filter((item) => !item.hidden)
     .map((item) => item.key)
     .sort()
   for (const words of [zh, en, ja, ko])

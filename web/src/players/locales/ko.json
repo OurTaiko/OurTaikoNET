@@ -362,6 +362,7 @@
     "FILES_READ_ONLY": "지금은 모델 파일을 저장할 수 없습니다. 나중에 다시 시도하세요.",
     "PLAYER_MODEL_NOT_FOUND": "모델이 없습니다.",
     "PLAYER_MODEL_INVALID": "이름은 1~40자, 설명은 500자 이내여야 합니다.",
+    "THUMBNAIL_INVALID": "썸네일은 1 MiB 이하의 올바른 JPG, PNG, WebP여야 합니다.",
     "PLAYER_MODEL_UNUSABLE": "이 파일은 사용할 수 없습니다: {{message}}",
     "PLAYER_MODEL_EXISTS": "이미 업로드된 모델 파일입니다.",
     "PLAYER_MODEL_VERSION_EXISTS": "이 파일은 이미 이 모델의 버전이거나 심사 중입니다.",

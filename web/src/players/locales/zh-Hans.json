@@ -362,6 +362,7 @@
     "FILES_READ_ONLY": "现在不能保存模型文件，请稍后再试。",
     "PLAYER_MODEL_NOT_FOUND": "模型不存在。",
     "PLAYER_MODEL_INVALID": "名称需要 1–40 字，说明至多 500 字。",
+    "THUMBNAIL_INVALID": "缩略图必须是有效的 JPG、PNG 或 WebP，最大 1 MiB。",
     "PLAYER_MODEL_UNUSABLE": "这个文件不能用：{{message}}",
     "PLAYER_MODEL_EXISTS": "这个模型文件已经有人上传过了。",
     "PLAYER_MODEL_VERSION_EXISTS": "这个文件已经是这个模型的一个版本，或正在审核。",

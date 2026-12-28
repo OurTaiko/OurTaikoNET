@@ -42,8 +42,9 @@ func ValidExtension(name string) bool {
 	return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp"
 }
 
-// CoverSize and BackgroundSize are the longest sides Encode and EncodeBackground keep.
-const CoverSize, BackgroundSize = 1600, 1920
+// CoverSize, BackgroundSize and ThumbnailSize are the longest sides Encode, EncodeBackground and
+// EncodeThumbnail keep.
+const CoverSize, BackgroundSize, ThumbnailSize = 1600, 1920, 640
 
 // Encode checks a cover upload and returns it as WebP, scaled down to CoverSize. A WebP no
 // larger than that keeps its image data untouched.
@@ -55,6 +56,12 @@ func Encode(ctx context.Context, name string, data []byte) ([]byte, error) {
 // full screen, scaled down to BackgroundSize.
 func EncodeBackground(ctx context.Context, name string, data []byte) ([]byte, error) {
 	return encode(ctx, name, data, BackgroundSize)
+}
+
+// EncodeThumbnail does the same for a small picture that a browser drew, in any of the formats,
+// scaled down to ThumbnailSize.
+func EncodeThumbnail(ctx context.Context, data []byte) ([]byte, error) {
+	return encode(ctx, "thumbnail.webp", data, ThumbnailSize)
 }
 
 func encode(ctx context.Context, name string, data []byte, longest int) ([]byte, error) {

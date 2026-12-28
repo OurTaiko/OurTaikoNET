@@ -16,6 +16,8 @@ export type PlayerModel = {
   /** The .glb under the distribution root. */
   path: string
   size: number
+  /** A picture of it under the distribution root; empty when there is none yet. */
+  thumbnailPath: string
   name: string
   description: string
   visibility: 'private' | 'public'
@@ -33,8 +35,8 @@ export type PlayerModel = {
   updatedAt: string | null
 }
 
-/** What it takes to fetch a model's file. */
-export type ModelFile = Pick<PlayerModel, 'path' | 'size' | 'hash'>
+/** What it takes to fetch a model's file, and its picture. */
+export type ModelFile = Pick<PlayerModel, 'path' | 'size' | 'hash' | 'thumbnailPath'>
 
 const key = ['player-model'] as const
 
@@ -59,6 +61,6 @@ export const forgetPlayerModels = () => queryClient.invalidateQueries({ queryKey
 
 /** A model's file for the chart player to fetch, on the visitor's root and then the canonical one. */
 export const modelFile = (
-  { path, size, hash }: ModelFile,
+  { path, size, hash }: Omit<ModelFile, 'thumbnailPath'>,
   roots: readonly string[],
 ): RemoteFile => ({ urls: roots.map((root) => root + path), size, sha256: hash })

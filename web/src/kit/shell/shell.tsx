@@ -318,12 +318,8 @@ export function Frame({ children }: { children: ReactNode }) {
               {songs.map(entry)}
             </>,
           )}
-          {/* Players, 段位 courses, titles and events: what the people here do besides the songs. */}
-          {group(
-            'players',
-            t('shell.community'),
-            players.filter((item) => !item.hidden).map(entry),
-          )}
+          {/* Players, 段位 courses, titles, models and events: what the people here do besides the songs. */}
+          {group('players', t('shell.community'), players.map(entry))}
           {you.length > 0 && group('you', t('shell.you'), you.map(entry))}
           {manage.length > 0 && group('manage', t('shell.manageGroup'), manage.map(entry))}
           {group('more', t('shell.more'), more.map(entry))}
@@ -371,9 +367,7 @@ export function Frame({ children }: { children: ReactNode }) {
           <Crumb
             label={t('shell.page')}
             value={page.key}
-            options={section.items
-              .filter((item) => !item.hidden || item === page)
-              .map(({ key, label, href }) => ({ key, label, href }))}
+            options={section.items.map(({ key, label, href }) => ({ key, label, href }))}
           />
         </>
       )}

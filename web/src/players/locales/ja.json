@@ -362,6 +362,7 @@
     "FILES_READ_ONLY": "現在モデルファイルを保存できません。しばらくしてからお試しください。",
     "PLAYER_MODEL_NOT_FOUND": "モデルが存在しません。",
     "PLAYER_MODEL_INVALID": "名前は 1〜40 文字、説明は 500 文字以内で入力してください。",
+    "THUMBNAIL_INVALID": "サムネイルは 1 MiB 以下の有効な JPG、PNG、WebP にしてください。",
     "PLAYER_MODEL_UNUSABLE": "このファイルは使えません：{{message}}",
     "PLAYER_MODEL_EXISTS": "このモデルファイルはすでにアップロードされています。",
     "PLAYER_MODEL_VERSION_EXISTS": "このファイルはすでにこのモデルのバージョンの一つか、審査中です。",

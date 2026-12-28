@@ -11,6 +11,7 @@ import {
 import { ModelStage } from '@players/components/model-stage'
 import { NoteField, VisibilityMark } from '@players/components/title-form'
 import { Notice } from '@players/notice'
+import builtInPicture from '@players/assets/built-in-person.webp'
 import { playerDistributionRoots } from '@sitekit/chart-player-assets'
 import { PlayerLink } from '@sitekit/components/player-link'
 import { Button } from '@sitekit/components/ui/button'
@@ -18,6 +19,7 @@ import { Checkbox } from '@sitekit/components/ui/checkbox'
 import { DialogClose } from '@sitekit/components/ui/dialog'
 import { Input } from '@sitekit/components/ui/input'
 import { Label } from '@sitekit/components/ui/label'
+import { useFileUrl } from '@sitekit/distribution'
 import { cn } from '@sitekit/lib/utils'
 import { Modal } from '@sitekit/notifications'
 import { modelFile, type ModelFile, type PlayerModel } from '@sitekit/player-model'
@@ -129,12 +131,50 @@ export function ModelFileFields({
   )
 }
 
+/**
+ * A model's picture; null for the person who comes with the player. A figure stands for one that
+ * has none yet. The name is beside it, so it says nothing of its own.
+ */
+export function ModelThumbnail({
+  model,
+  className,
+}: {
+  model: Pick<ModelFile, 'thumbnailPath'> | null
+  className?: string
+}) {
+  const { source, onError } = useFileUrl(model?.thumbnailPath)
+  const picture = model ? source : builtInPicture
+  return (
+    <span
+      className={cn(
+        'grid aspect-4/3 shrink-0 place-items-center overflow-hidden bg-muted/60 text-muted-foreground',
+        className,
+      )}
+      data-testid="model-thumbnail"
+    >
+      {picture ? (
+        <img
+          src={picture}
+          onError={onError}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+        />
+      ) : (
+        <PersonIcon aria-hidden="true" className="size-1/4" />
+      )}
+    </span>
+  )
+}
+
 /** As many cards of models across as fit. */
 export const modelGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3'
 
 /**
  * A model on a card of its own, as a title is in its catalog; null for the person who comes with
- * the player. The model itself is large, so it is only fetched and shown striking when asked for.
+ * the player. It shows the model's picture; the model itself is large, so it is only fetched and
+ * shown striking when asked for.
  */
 export function ModelCard({
   model,
@@ -172,10 +212,13 @@ export function ModelCard({
         type="button"
         aria-label={`${t('models.preview')} ${name}`}
         onClick={onPreview}
-        className="relative flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted/60 px-4 py-6 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
+        className="group relative overflow-hidden rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
       >
-        <PersonIcon aria-hidden="true" className="size-12" />
-        <span className="flex items-center gap-1 text-xs font-medium">
+        <ModelThumbnail
+          model={model}
+          className="w-full transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+        />
+        <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white">
           <CubeFocusIcon aria-hidden="true" className="size-3.5" />
           {t('models.preview')}
         </span>
@@ -288,7 +331,7 @@ function ModelFacts({ model, onVersions }: { model: PlayerModel; onVersions?: ()
 
 export const megabytes = (size: number) => `${(size / 1048576).toFixed(1)} MB`
 
-/** A model's name, state, size, creator and description; what can be done with it at the right. */
+/** A model's picture, name, state, size, creator and description; what can be done with it at the right. */
 export function ModelRow({
   model,
   pending = false,
@@ -305,11 +348,14 @@ export function ModelRow({
   return (
     <li className="space-y-3 p-4" data-testid="model">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-0 space-y-1">
-          <p className="font-semibold break-words">{model.name}</p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <VisibilityMark title={model} pending={pending} />
-            <ModelFacts model={model} onVersions={onVersions} />
+        <div className="flex min-w-0 items-center gap-3">
+          <ModelThumbnail model={model} className="w-20 rounded-lg" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold break-words">{model.name}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <VisibilityMark title={model} pending={pending} />
+              <ModelFacts model={model} onVersions={onVersions} />
+            </div>
           </div>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">{actions}</div>

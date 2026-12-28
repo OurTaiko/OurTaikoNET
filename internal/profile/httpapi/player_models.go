@@ -38,6 +38,7 @@ type PlayerModel struct {
 	ID          string     `json:"id" doc:"The model's ID, the same for all its versions: the hash of the first."`
 	Path        string     `json:"path" doc:"Path of the .glb under the distribution root."`
 	Size        int64      `json:"size" doc:"The file's size in bytes."`
+	Thumbnail   string     `json:"thumbnailPath" doc:"Path of a picture of the model under the distribution root, a WebP; empty when there is none yet."`
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
 	Visibility  string     `json:"visibility" enum:"private,public" doc:"private: only its creator may use it. public: anyone may."`
@@ -52,7 +53,7 @@ type PlayerModel struct {
 }
 
 const (
-	modelColumns = `f.hash,m.hash,f.size,m.name,m.description,m.visibility,m.creator_id,COALESCE(c.nickname,''),
+	modelColumns = `f.hash,m.hash,f.size,COALESCE('` + PlayerModelFolder + `'||f.thumbnail,''),m.name,m.description,m.visibility,m.creator_id,COALESCE(c.nickname,''),
  (SELECT count(*) FROM users u JOIN player_model_versions n ON n.hash=u.player_model WHERE n.model_hash=m.hash)::int AS users,
  m.created_at,m.published_at,f.number,m.version,CASE WHEN f.number>1 THEN f.created_at END`
 	// modelsFrom has a row for each version; newest leaves one for each model.
@@ -62,7 +63,7 @@ const (
 
 // into is where a row's modelColumns go.
 func (m *PlayerModel) into() []any {
-	return []any{&m.Hash, &m.ID, &m.Size, &m.Name, &m.Description, &m.Visibility, &m.CreatorID, &m.CreatorName, &m.Users, &m.CreatedAt, &m.PublishedAt, &m.Version, &m.Latest, &m.UpdatedAt}
+	return []any{&m.Hash, &m.ID, &m.Size, &m.Thumbnail, &m.Name, &m.Description, &m.Visibility, &m.CreatorID, &m.CreatorName, &m.Users, &m.CreatedAt, &m.PublishedAt, &m.Version, &m.Latest, &m.UpdatedAt}
 }
 
 func scanModel(row rowScanner, extra ...any) (PlayerModel, error) {
@@ -122,9 +123,10 @@ func (b *PlayerModelText) tidy() bool {
 
 // PlayerModelFile is a model's file that waits to be, or has become, a version of it.
 type PlayerModelFile struct {
-	Hash string `json:"hash" doc:"SHA-256 of the file."`
-	Path string `json:"path" doc:"Path of the .glb under the distribution root."`
-	Size int64  `json:"size" doc:"The file's size in bytes."`
+	Hash      string `json:"hash" doc:"SHA-256 of the file."`
+	Path      string `json:"path" doc:"Path of the .glb under the distribution root."`
+	Size      int64  `json:"size" doc:"The file's size in bytes."`
+	Thumbnail string `json:"thumbnailPath" doc:"Path of a picture of it under the distribution root, a WebP; empty when there is none yet."`
 }
 
 // What a review asks for: that a private model be public as it is, or that a public one have
@@ -148,7 +150,8 @@ type PlayerModelReview struct {
 
 // The file is read as JSON, so that a row without one is a nil File.
 const modelReviewColumns = `r.id,r.model_hash,r.kind,CASE WHEN r.kind='update' AND r.status IN ('pending','approved') THEN
- jsonb_build_object('hash',r.file_hash,'path','` + PlayerModelFolder + `'||r.file_hash||'.glb','size',r.file_size) END,
+ jsonb_build_object('hash',r.file_hash,'path','` + PlayerModelFolder + `'||r.file_hash||'.glb','size',r.file_size,'thumbnailPath',COALESCE('` + PlayerModelFolder + `'||
+ r.thumbnail,'')) END,
  r.user_id,r.request,r.status,r.reply,r.created_at,r.decided_at`
 
 func (v *PlayerModelReview) into() []any {
@@ -307,8 +310,9 @@ func (s *Server) myModels(ctx context.Context, _ *struct{}) (*operations.Answer[
 	return operations.With(answer), nil
 }
 
-// uploadModel is POST /api/me/player-models, multipart/form-data with the file field `model` and
-// the text fields `name` and `description`: the player adds a private model.
+// uploadModel is POST /api/me/player-models, multipart/form-data with the file field `model`, its
+// picture in `thumbnail` (player_model_thumbnails.go) and the text fields `name` and
+// `description`: the player adds a private model.
 func (s *Server) uploadModel(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.required(w, r, true)
 	if !ok {
@@ -334,20 +338,30 @@ func (s *Server) receiveModel(w http.ResponseWriter, r *http.Request, creator st
 	return s.addModel(r.Context(), creator, text, file)
 }
 
-// modelUpload is a model's file that the chart player can use.
+// modelUpload is a model's file that the chart player can use, with its picture.
 type modelUpload struct {
-	hash string
-	data []byte
+	hash      string
+	data      []byte
+	thumbnail modelThumbnail
+}
+
+// file is the upload as it is known once it is stored.
+func (u modelUpload) file() PlayerModelFile {
+	f := PlayerModelFile{Hash: u.hash, Path: modelPath(u.hash), Size: int64(len(u.data))}
+	if u.thumbnail.name != "" {
+		f.Thumbnail = PlayerModelFolder + u.thumbnail.name
+	}
+	return f
 }
 
 // receiveModelFile reads the form of an upload (multipart/form-data) and checks the model in its
-// file field `model`. The form's text fields are r's afterwards.
+// file field `model` and the picture in `thumbnail`. The form's text fields are r's afterwards.
 func (s *Server) receiveModelFile(w http.ResponseWriter, r *http.Request) (file modelUpload, err error) {
 	if s.Config.Models == nil {
 		return file, errModelsReadOnly
 	}
 	tooLarge := web.NewProblem(413, "FILE_TOO_LARGE", "模型不能超过 8 MiB")
-	const room = playermodel.MaxBytes + 64*1024
+	const room = playermodel.MaxBytes + thumbnailBytes + 64*1024
 	r.Body = http.MaxBytesReader(w, r.Body, room)
 	// A form that fits is kept in memory whole, so it leaves no files to remove.
 	if err = r.ParseMultipartForm(room); err != nil {
@@ -372,7 +386,8 @@ func (s *Server) receiveModelFile(w http.ResponseWriter, r *http.Request) (file 
 	}
 	sum := sha256.Sum256(file.data)
 	file.hash = hex.EncodeToString(sum[:])
-	return file, nil
+	file.thumbnail, err = readThumbnail(r.Context(), r.MultipartForm, file.hash)
+	return file, err
 }
 
 func readUpload(header *multipart.FileHeader) ([]byte, error) {
@@ -417,6 +432,10 @@ func (s *Server) addModel(ctx context.Context, creator string, text PlayerModelT
 		file.hash, len(file.data), creator, text.Name, text.Description); err != nil {
 		return m, err
 	}
+	// Its first version came with it (trigger player_models_version).
+	if _, err = tx.Exec(ctx, `UPDATE player_model_versions SET thumbnail=$2 WHERE hash=$1`, file.hash, file.thumbnail.column()); err != nil {
+		return m, err
+	}
 	// The row is not there for others until the file is.
 	if err = s.storeModel(ctx, file); err != nil {
 		return m, err
@@ -450,7 +469,8 @@ func claimModelFile(ctx context.Context, tx pgx.Tx, hash, id string) error {
 	return web.NewProblem(409, "PLAYER_MODEL_EXISTS", "这个模型文件已经有人上传过了")
 }
 
-// storeModel writes a model's file, unless a former upload that was not kept left it there.
+// storeModel writes a model's file and its picture, unless a former upload that was not kept left
+// them there.
 func (s *Server) storeModel(ctx context.Context, file modelUpload) error {
 	key, size := modelKey(file.hash), int64(len(file.data))
 	switch f, err := s.Config.Models.Open(ctx, key); {
@@ -458,7 +478,7 @@ func (s *Server) storeModel(ctx context.Context, file modelUpload) error {
 		complete := f.Size() == size
 		f.Close()
 		if complete {
-			return nil
+			return s.storeThumbnail(ctx, file.thumbnail)
 		}
 		if err = s.Config.Models.Delete(ctx, key); err != nil {
 			return modelStorage(err)
@@ -470,7 +490,7 @@ func (s *Server) storeModel(ctx context.Context, file modelUpload) error {
 	if err != nil && !objectstore.AlreadyStored(err) {
 		return modelStorage(err)
 	}
-	return nil
+	return s.storeThumbnail(ctx, file.thumbnail)
 }
 
 // modelStorage tells a store that only reads from one that failed.
@@ -485,12 +505,14 @@ func modelStorage(err error) error {
 // review, in tx, which holds the model's row and which the caller commits. Whoever used it is
 // played by the person who comes with the player again (users.player_model).
 func (s *Server) removeModel(ctx context.Context, tx pgx.Tx, id string) error {
-	rows, err := tx.Query(ctx, `SELECT hash FROM player_model_versions WHERE model_hash=$1
- UNION SELECT file_hash FROM player_model_reviews WHERE model_hash=$1 AND status='pending' AND kind='update' ORDER BY 1`, id)
+	rows, err := tx.Query(ctx, `SELECT hash,`+thumbnailColumn("thumbnail")+` FROM player_model_versions WHERE model_hash=$1
+ UNION SELECT file_hash,`+thumbnailColumn("thumbnail")+` FROM player_model_reviews WHERE model_hash=$1 AND status='pending' AND kind='update' ORDER BY 1`, id)
 	if err != nil {
 		return err
 	}
-	files, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (f PlayerModelFile, err error) {
+		return f, row.Scan(&f.Hash, &f.Thumbnail)
+	})
 	if err != nil {
 		return err
 	}
@@ -505,16 +527,22 @@ func (s *Server) removeModel(ctx context.Context, tx pgx.Tx, id string) error {
 	return nil
 }
 
-// dropModelFile deletes from the store a file that is no model's any more, in tx.
-func (s *Server) dropModelFile(ctx context.Context, tx pgx.Tx, hash string) error {
+// dropModelFile deletes from the store a file that is no model's any more, with its picture, in tx.
+func (s *Server) dropModelFile(ctx context.Context, tx pgx.Tx, file PlayerModelFile) error {
 	if s.Config.Models == nil {
 		return errModelsReadOnly
 	}
-	if err := lockModel(ctx, tx, hash); err != nil {
+	if err := lockModel(ctx, tx, file.Hash); err != nil {
 		return err
 	}
-	if err := s.Config.Models.Delete(ctx, modelKey(hash)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return modelStorage(err)
+	keys := []string{modelKey(file.Hash)}
+	if file.Thumbnail != "" {
+		keys = append(keys, thumbnailName(file.Thumbnail))
+	}
+	for _, key := range keys {
+		if err := s.Config.Models.Delete(ctx, key); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return modelStorage(err)
+		}
 	}
 	return nil
 }
@@ -700,14 +728,14 @@ func (s *Server) requestModelReview(ctx context.Context, in *createMyPlayerModel
 // askForReview makes v's request about their model m, with the file of an update, and tells the
 // title managers, in tx, which holds the model.
 func (s *Server) askForReview(ctx context.Context, tx pgx.Tx, v session, m PlayerModel, kind, request string, file *modelUpload) (review PlayerModelReview, err error) {
-	var hash *string
+	var hash, thumbnail *string
 	var size *int
 	if file != nil {
 		length := len(file.data)
-		hash, size = &file.hash, &length
+		hash, size, thumbnail = &file.hash, &length, file.thumbnail.column()
 	}
-	if err = tx.QueryRow(ctx, `INSERT INTO player_model_reviews AS r(id,model_hash,user_id,request,kind,file_hash,file_size) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+modelReviewColumns,
-		web.NewID(), m.ID, v.User.ID, request, kind, hash, size).Scan(review.into()...); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO player_model_reviews AS r(id,model_hash,user_id,request,kind,file_hash,file_size,thumbnail) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+modelReviewColumns,
+		web.NewID(), m.ID, v.User.ID, request, kind, hash, size, thumbnail).Scan(review.into()...); err != nil {
 		return review, err
 	}
 	managers, err := s.titleManagers(ctx, tx, v.User.ID)
@@ -757,7 +785,7 @@ func (s *Server) withdrawModelReview(ctx context.Context, in *ReviewRef) (*opera
 		return nil, err
 	}
 	if review.File != nil {
-		if err = s.dropModelFile(ctx, tx, review.File.Hash); err != nil {
+		if err = s.dropModelFile(ctx, tx, *review.File); err != nil {
 			return nil, err
 		}
 	}
@@ -965,7 +993,7 @@ func (s *Server) settleModelReview(ctx context.Context, id, manager string, appr
 	if approve {
 		status, kind = "approved", "model_review_approved"
 		if file != nil {
-			m, err = nextVersion(ctx, tx, m, file.Hash, file.Size, review.Request, review.UserID)
+			m, err = nextVersion(ctx, tx, m, *file, review.Request, review.UserID)
 		} else if _, err = tx.Exec(ctx, `UPDATE player_models SET visibility='public',published_at=now() WHERE hash=$1`, m.ID); err == nil {
 			m, err = readModel(ctx, tx, m.Hash)
 		}
@@ -978,7 +1006,7 @@ func (s *Server) settleModelReview(ctx context.Context, id, manager string, appr
 		return review, m, err
 	}
 	if file != nil && !approve {
-		if err = s.dropModelFile(ctx, tx, file.Hash); err != nil {
+		if err = s.dropModelFile(ctx, tx, *file); err != nil {
 			return review, m, err
 		}
 	}
