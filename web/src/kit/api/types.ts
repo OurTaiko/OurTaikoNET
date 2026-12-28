@@ -1,6 +1,7 @@
 // What both sites' APIs return. A site's own api/types.ts re-exports these and
 // adds its Chart and User, which build on ChartBase and UserBase; the generic
 // types take the site's own as their parameter.
+import type { ChartResource } from '../resource-download'
 import type { SourceId } from '../source'
 
 export type Locale = 'en' | 'ja' | 'zh' | 'ko'
@@ -342,8 +343,10 @@ export type Score = {
   /** False once the song's files were replaced after the play: it is ranked nowhere. */
   isLatest: boolean
   submittedAt: string
-  /** The play's recording is kept and can be watched. */
+  /** The play's recording is kept. */
   hasReplay: boolean
+  /** The recording can be watched: the files it was played on are there, replaced or not. */
+  replayPlayable: boolean
   /** The play was one of two made together: on one machine, or `remote`, on a machine each. */
   twoPlayer: boolean
   remote: boolean
@@ -358,12 +361,16 @@ export type LeaderboardEntry = Score & {
   avatarPath?: string
   rank: number
 }
-/** A play with its recording (GET /scores/{id}/replay). `replay` goes to the player as it is. */
+/**
+ * A play's recording as it was made, and the `files` it was made on, whatever the chart has now.
+ * Null when they are gone.
+ */
 export type ScoreReplay = {
   score: Score
   nickname: string
   avatarPath?: string
   replay: unknown
+  files: { tja: ChartResource; audio: ChartResource } | null
 }
 /** The play options a version 2 recording keeps: the speed in tenths, あべこべ, ドロン, ランダム. */
 export type PlayOptions = {

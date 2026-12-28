@@ -31,12 +31,23 @@ const noFiles: ChartFiles = {}
 
 // The files the chart comes with, by where they are, for the player to fetch: on the visitor's
 // root, so a mainland visitor takes them from the mirror, then on the canonical one.
-async function filesOf(chartId: string, address: string, signal: AbortSignal): Promise<ChartFiles> {
+//
+// `played`: what a recording is shown over, its TJA's text `source`. The song is that one, and where
+// the chart has another TJA now, of the rest only what this one names is shown: a stored TJA names
+// its files by content, and the lyrics or the movie of another version need not fit.
+async function filesOf(
+  chartId: string,
+  address: string,
+  played: (NonNullable<ScoreReplay['files']> & { source: string }) | null,
+  signal: AbortSignal,
+): Promise<ChartFiles> {
   const resources = (await readChartResources(chartId, signal, address)) ?? {}
   const roots = await playerDistributionRoots()
+  const replaced = played !== null && resources.tja?.sha256 !== played.tja.sha256
   const file = (kind: ChartFileKind): RemoteFile | null => {
-    const resource = resources[kind]
+    const resource = played && kind === 'audio' ? played.audio : resources[kind]
     if (!resource) return null
+    if (replaced && kind !== 'audio' && !played.source.includes(resource.sha256)) return null
     const { path, size, sha256 } = resource
     return { urls: roots.map((root) => root + path), size, sha256 }
   }
@@ -110,7 +121,7 @@ export default function ChartPlayer({
   onReload,
 }: {
   chart: ChartBase
-  // The chart's TJA text.
+  // The chart's TJA text; with a recording, of the TJA it was played on.
   source: string
   // The block to show, by its slot key (courses.ts).
   course: string
@@ -150,14 +161,17 @@ export default function ChartPlayer({
   // Asked while the player is being made. A list that cannot be read: the chart without its files.
   const address = endpoints.resources(chartId)
   const { audioHash, movieHash, bgimageHash, lyricsHash } = chart
+  const played = replay?.files
   const listed = useQuery({
     queryKey: [
       ...chartKeys.all(),
       'player-files',
       chartId,
       [audioHash, movieHash, bgimageHash, lyricsHash],
+      played && [played.tja.sha256, played.audio.sha256],
     ],
-    queryFn: ({ signal }) => filesOf(chartId, address, signal),
+    queryFn: ({ signal }) =>
+      filesOf(chartId, address, played ? { ...played, source } : null, signal),
     staleTime: Infinity,
     retry: false,
   })

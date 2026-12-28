@@ -61,8 +61,10 @@ type SourceScore struct {
 	// leaderboard and, when HasReplay, its recording.
 	ScoreURL  string `json:"scoreUrl" doc:"The address of the play's own page on the website."`
 	HasReplay bool   `json:"hasReplay" doc:"Whether the play has a recording."`
-	TwoPlayer bool   `json:"twoPlayer" doc:"Whether the play is one of a two-player play, on one machine or on two."`
-	Remote    bool   `json:"remote" doc:"Whether the two players of a two-player play were each on a machine of their own."`
+	// ReplayPlayable: the files the recording was made on are kept for it.
+	ReplayPlayable bool `json:"replayPlayable" doc:"Whether the recording can be watched: false without one, and for a play of replaced files that are no longer kept."`
+	TwoPlayer      bool `json:"twoPlayer" doc:"Whether the play is one of a two-player play, on one machine or on two."`
+	Remote         bool `json:"remote" doc:"Whether the two players of a two-player play were each on a machine of their own."`
 }
 
 const scorePageSize = 50
@@ -81,7 +83,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 	list := &sourceList{rows: []SourceScore{}}
 	schema := pgx.Identifier{source.ID}.Sanitize()
 	args := []any{user, source.ID}
-	plays := `SELECT sc.id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.replay_data IS NOT NULL AS has_replay,sc.match_id IS NOT NULL AS two_player,sc.match_remote AS remote,
+	plays := `SELECT sc.id,d.chart_id,sc.difficulty_id,d.course,d.side,sc.good,sc.ok,sc.bad,sc.score,sc.drumroll,sc.max_combo,sc.clear_status,sc.is_latest,sc.submitted_at,sc.replay_data IS NOT NULL AS has_replay,sc.match_id IS NOT NULL AS two_player,sc.match_remote AS remote,sc.replay_data IS NOT NULL AND (sc.is_latest OR sc.replay_tja_file IS NOT NULL) AS replay_playable,
  c.title,c.title_translations,d.level
  FROM net.scores sc JOIN ` + schema + `.chart_difficulties d ON d.id=sc.difficulty_id JOIN ` + schema + `.charts c ON c.id=d.chart_id
  WHERE sc.source=$2 AND sc.user_id=$1 AND c.status='published'`
@@ -93,7 +95,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 		args = append(args, twoPlayer == "true")
 		plays += fmt.Sprintf(` AND (sc.match_id IS NOT NULL)=$%d`, len(args))
 	}
-	columns := `id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,has_replay,two_player,remote,title,title_translations,level`
+	columns := `id,chart_id,difficulty_id,course,side,good,ok,bad,score,drumroll,max_combo,clear_status,is_latest,submitted_at,has_replay,two_player,remote,replay_playable,title,title_translations,level`
 	var sql string
 	if view == "all" {
 		sql = `SELECT ` + columns + `,NULL::int,NULL::int FROM (` + plays + `) p`
@@ -115,7 +117,7 @@ func (s *Server) plays(ctx context.Context, source Source, user, view, course, t
 		var row SourceScore
 		var chart string
 		var translations []byte
-		if err = rows.Scan(&row.ID, &chart, &row.DifficultyID, &row.Course, &row.Side, &row.Good, &row.OK, &row.Bad, &row.Score, &row.Drumroll, &row.MaxCombo, &row.ClearStatus, &row.IsLatest, &row.SubmittedAt, &row.HasReplay, &row.TwoPlayer, &row.Remote,
+		if err = rows.Scan(&row.ID, &chart, &row.DifficultyID, &row.Course, &row.Side, &row.Good, &row.OK, &row.Bad, &row.Score, &row.Drumroll, &row.MaxCombo, &row.ClearStatus, &row.IsLatest, &row.SubmittedAt, &row.HasReplay, &row.TwoPlayer, &row.Remote, &row.ReplayPlayable,
 			&row.Title, &translations, &row.Level, &row.BestClearStatus, &row.PlayCount); err != nil {
 			break
 		}

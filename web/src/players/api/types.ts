@@ -229,8 +229,10 @@ export type ScoreRow = {
   chartUrl: string
   /** The play's own page on its source. */
   scoreUrl: string
-  /** The play's recording is kept; it fits the chart only while `isLatest`. */
+  /** The play's recording is kept. */
   hasReplay: boolean
+  /** The recording can be watched: the files it was played on are there, replaced or not. */
+  replayPlayable: boolean
   /** The play was one of two made together: on one machine, or `remote`, on a machine each. */
   twoPlayer: boolean
   remote: boolean

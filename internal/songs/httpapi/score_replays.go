@@ -108,26 +108,26 @@ func normalizeScoreReplay(raw json.RawMessage) json.RawMessage {
 	return canonical
 }
 
-// scoreReplay is GET /api/scores/{id}/replay, public like the leaderboards: the play and its
-// recording. A score without a recording, or on a chart that is not published, has none. The
-// inputs were played on the files the score was made with, so the reader checks isLatest
-// before showing them over the current chart.
 // getScoreReplayResponse is a play, its player and its recording.
 type getScoreReplayResponse struct {
 	Score      Score           `json:"score"`
 	Nickname   string          `json:"nickname" doc:"The player's public nickname."`
 	AvatarPath string          `json:"avatarPath" doc:"The player's avatar, a path under the distribution root (see GET /distribution/source); empty for none."`
 	Replay     json.RawMessage `json:"replay" schema:"ScoreReplay"`
+	Files      *ReplayFiles    `json:"files" null:"true" doc:"The files the recording was made on, to be played over. Null when they are no longer kept, and the recording cannot be watched."`
 }
 
+// scoreReplay is GET /api/scores/{id}/replay, public like the leaderboards: the play and its
+// recording as it was made, with the files it was made on, whatever the chart has now. A score
+// without a recording, or on a chart that is not published, has none.
 func (s *Server) scoreReplay(ctx context.Context, in *ScoreRef) (*operations.Answer[getScoreReplayResponse], error) {
-	id := in.ID
 	var replay []byte
-	row := s.DB.QueryRow(ctx, `SELECT `+scoreColumns+`,sc.replay_data FROM scores sc
-	 JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id
-	 WHERE sc.id=$1 AND sc.replay_data IS NOT NULL AND `+publishedChart, id)
+	row := s.DB.QueryRow(ctx, `SELECT `+scoreColumns+`,sc.replay_data,`+replayFileColumns+` FROM scores sc
+	 JOIN chart_difficulties d ON d.id=sc.difficulty_id JOIN charts c ON c.id=d.chart_id `+replayFileJoins+`
+	 WHERE sc.id=$1 AND sc.replay_data IS NOT NULL AND `+publishedChart, in.ID)
 	var v Score
-	err := row.Scan(append(v.fields(), &replay)...)
+	var madeOn replayFileRow
+	err := row.Scan(append(append(v.fields(), &replay), madeOn.fields()...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, web.NewProblem(http.StatusNotFound, "REPLAY_NOT_FOUND", "这条成绩没有回放")
 	}
@@ -135,5 +135,5 @@ func (s *Server) scoreReplay(ctx context.Context, in *ScoreRef) (*operations.Ans
 		return nil, err
 	}
 	profile := s.publicProfiles(ctx, []string{v.UserID})[v.UserID]
-	return operations.With(getScoreReplayResponse{v, profile.Nickname, files.Path(profile.AvatarURL), replay}), nil
+	return operations.With(getScoreReplayResponse{v, profile.Nickname, files.Path(profile.AvatarURL), replay, s.replayFiles(madeOn)}), nil
 }

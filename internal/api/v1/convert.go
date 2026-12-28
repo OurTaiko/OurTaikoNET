@@ -16,8 +16,9 @@ import (
 // with names that say what they are: songCoverPath, songListCoverPath, avatarPath,
 // authorAvatarPath, 3dCharaPath, a resource's path. Version 1 answered full addresses under
 // its own names, a mainland visitor's on the mirror. converter turns the one into the other;
-// the names it looks for are this API's own, never a user's text. What two-player plays added to
-// scores is version 2's only: no client of version 1 knows it, and its answers stay as they were.
+// the names it looks for are this API's own, never a user's text. What two-player plays and
+// the recordings of replaced files added to scores is version 2's only: no client of version 1
+// knows it, and its answers stay as they were.
 type converter struct {
 	cfg Config
 	// The request answered, as the client sent it (/api/v1/…); nil for an answer that goes to
@@ -107,6 +108,10 @@ func (c *converter) object(m map[string]any) {
 	if _, play := m["twoPlayer"]; play {
 		delete(m, "twoPlayer")
 		delete(m, "remote")
+		delete(m, "replayPlayable")
+	}
+	if _, recording := m["replay"]; recording {
+		delete(m, "files")
 	}
 	if _, detail := m["personalBest"]; detail {
 		// A play's page: the player's seat and the other player's score.

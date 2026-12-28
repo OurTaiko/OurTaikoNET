@@ -28,6 +28,7 @@ function play(id: string, fields: Partial<ScoreRow> = {}): ScoreRow {
     submittedAt: '2026-12-12T12:00:00Z',
     isLatest: true,
     hasReplay: true,
+    replayPlayable: true,
     twoPlayer: false,
     remote: false,
     scoreUrl: '/official/scores/' + id,

@@ -337,8 +337,7 @@ export function ScoresTab({ id, profile }: { id: string; profile: PublicProfile 
                         {!row.isLatest && (
                           <Badge variant="secondary">{t('scores.oldVersion')}</Badge>
                         )}
-                        {/* A recording fits only the files it was played on. */}
-                        {row.hasReplay && row.isLatest && (
+                        {row.replayPlayable && (
                           <a
                             href={`${row.scoreUrl}?play=1`}
                             className="inline-flex items-center gap-1 rounded-md border px-1.5 text-xs font-medium hover:bg-muted"

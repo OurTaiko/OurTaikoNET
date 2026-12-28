@@ -17,7 +17,7 @@ import (
 type ChartVersion struct {
 	Version     int       `json:"version" minimum:"2" doc:"The version the chart's files became with this update."`
 	Note        string    "json:\"note\" doc:\"What the owner wrote about the change (`changeNote`); may be empty.\""
-	ScoresReset bool      `json:"scoresReset" doc:"Whether plays stopped counting as of the latest files with this update (a block's notes or the audio changed, or a block was removed)."`
+	ScoresReset bool      `json:"scoresReset" doc:"Whether plays stopped counting as of the latest files with this update (a block's notes, the OFFSET or the audio changed, or a block was removed)."`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 

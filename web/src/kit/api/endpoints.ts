@@ -118,6 +118,7 @@ const build = () =>
     leaderboard: (id: string, query: { difficultyId?: number; page: number }) =>
       withQuery(`${chartPath(id)}/leaderboard`, query),
     score: (id: string) => `${API_ROOT}/scores/${encodeURIComponent(id)}`,
+    /** A play's recording as it was made, with the files it was made on. */
     scoreReplay: (id: string) => `${API_ROOT}/scores/${encodeURIComponent(id)}/replay`,
     /** A player's plays on this source; `difficultyId` narrows them to one block. */
     userScores: (id: string, query: { view: 'best' | 'all'; difficultyId: number }) =>
