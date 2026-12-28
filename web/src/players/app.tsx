@@ -123,8 +123,7 @@ function App() {
                 path="models"
                 element={
                   <>
-                    {/* Being tried out: no menu leads here yet, only the address. */}
-                    <PageMeta title={t('shell.models')} description={t('models.about')} noindex />
+                    <PageMeta title={t('shell.models')} description={t('models.about')} />
                     <ModelsPage />
                   </>
                 }

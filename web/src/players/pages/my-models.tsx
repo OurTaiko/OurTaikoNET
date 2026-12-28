@@ -30,6 +30,7 @@ import {
 } from '@players/components/model-parts'
 import { ModelVersions, UpdateDialog } from '@players/components/model-versions'
 import { NoteField, VisibilityMark } from '@players/components/title-form'
+import { modelForm } from '@players/model-thumbnail'
 import { Notice } from '@players/notice'
 import { useSession } from '@players/session'
 import { useMyModels } from '@players/use-models'
@@ -291,11 +292,11 @@ export function MyModelsPage() {
           onDismiss={close}
           onSend={async (form) => {
             const failure = await change(
-              () =>
+              async () =>
                 api(endpoints.myPlayerModels, {
                   method: 'POST',
                   headers: { 'X-CSRF-Token': csrfToken },
-                  body: form,
+                  body: await form(),
                 }),
               true,
             )
@@ -318,11 +319,11 @@ export function MyModelsPage() {
                 ? endpoints.adminPlayerModelVersions(model.hash)
                 : endpoints.myPlayerModelVersions(model.hash)
             const failure = await change(
-              () =>
+              async () =>
                 api(address, {
                   method: 'POST',
                   headers: { 'X-CSRF-Token': csrfToken },
-                  body: form,
+                  body: await form(),
                 }),
               true,
             )
@@ -387,8 +388,8 @@ function UploadDialog({
 }: {
   busy: boolean
   onDismiss: () => void
-  /** Sends the form; answers what went wrong, or nothing. */
-  onSend: (form: FormData) => Promise<string>
+  /** Makes the form and sends it; answers what went wrong, or nothing. */
+  onSend: (form: () => Promise<FormData>) => Promise<string>
 }) {
   const { t } = useTranslation()
   const [file, setFile] = useState<File | null>(null)
@@ -403,11 +404,7 @@ function UploadDialog({
   }
   const send = () => {
     if (!file) return
-    const form = new FormData()
-    form.set('model', file)
-    form.set('name', words.name)
-    form.set('description', words.description)
-    void onSend(form).then(setError)
+    void onSend(() => modelForm(file, words)).then(setError)
   }
   return (
     <Modal

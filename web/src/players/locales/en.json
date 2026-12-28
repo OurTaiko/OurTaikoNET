@@ -362,6 +362,7 @@
     "FILES_READ_ONLY": "Model files can't be stored right now. Please try again later.",
     "PLAYER_MODEL_NOT_FOUND": "This model does not exist.",
     "PLAYER_MODEL_INVALID": "A name needs 1 to 40 characters, a description at most 500.",
+    "THUMBNAIL_INVALID": "The thumbnail must be a valid JPG, PNG or WebP of at most 1 MiB.",
     "PLAYER_MODEL_UNUSABLE": "This file can't be used: {{message}}",
     "PLAYER_MODEL_EXISTS": "Someone has already uploaded this model file.",
     "PLAYER_MODEL_VERSION_EXISTS": "This file is already a version of this model, or is in review.",

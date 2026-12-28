@@ -66,7 +66,7 @@ func (s *Server) modelVersions(ctx context.Context, in *listPlayerModelVersionsI
 	if err = tx.QueryRow(ctx, `SELECT count(*)`+from, m.ID, all).Scan(&answer.Total); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT v.number,v.hash,v.size,v.note,v.visibility,(SELECT count(*) FROM users w WHERE w.player_model=v.hash)::int,
+	rows, err := tx.Query(ctx, `SELECT v.number,v.hash,v.size,`+thumbnailColumn("v.thumbnail")+`,v.note,v.visibility,(SELECT count(*) FROM users w WHERE w.player_model=v.hash)::int,
  v.uploader_id,COALESCE(u.nickname,''),v.created_at`+from+` ORDER BY v.number DESC LIMIT $3 OFFSET $4`, m.ID, all, modelVersionPageSize, (page-1)*modelVersionPageSize)
 	if err != nil {
 		return nil, err
@@ -74,7 +74,7 @@ func (s *Server) modelVersions(ctx context.Context, in *listPlayerModelVersionsI
 	defer rows.Close()
 	for rows.Next() {
 		var v PlayerModelVersion
-		if err = rows.Scan(&v.Number, &v.Hash, &v.Size, &v.Note, &v.Visibility, &v.Users, &v.UploaderID, &v.UploaderName, &v.CreatedAt); err != nil {
+		if err = rows.Scan(&v.Number, &v.Hash, &v.Size, &v.Thumbnail, &v.Note, &v.Visibility, &v.Users, &v.UploaderID, &v.UploaderName, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		v.Path = modelPath(v.Hash)
@@ -88,15 +88,15 @@ func (s *Server) modelVersions(ctx context.Context, in *listPlayerModelVersionsI
 
 // nextVersion gives the model m, whose row tx holds, another file, which is stored already or is
 // before tx is committed. Nobody's choice changes: whoever uses a former version keeps it.
-func nextVersion(ctx context.Context, tx pgx.Tx, m PlayerModel, hash string, size int64, note, by string) (PlayerModel, error) {
-	if _, err := tx.Exec(ctx, `INSERT INTO player_model_versions(hash,model_hash,number,size,visibility,note,uploader_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		hash, m.ID, m.Latest+1, size, m.Visibility, note, by); err != nil {
+func nextVersion(ctx context.Context, tx pgx.Tx, m PlayerModel, file PlayerModelFile, note, by string) (PlayerModel, error) {
+	if _, err := tx.Exec(ctx, `INSERT INTO player_model_versions(hash,model_hash,number,size,visibility,note,uploader_id,thumbnail) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''))`,
+		file.Hash, m.ID, m.Latest+1, file.Size, m.Visibility, note, by, thumbnailName(file.Thumbnail)); err != nil {
 		return m, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE player_models SET version=$2 WHERE hash=$1`, m.ID, m.Latest+1); err != nil {
 		return m, err
 	}
-	return readModel(ctx, tx, hash)
+	return readModel(ctx, tx, file.Hash)
 }
 
 // versionNote is the form's `note`: what is new about the file.
@@ -119,7 +119,7 @@ type createMyPlayerModelVersionResponse struct {
 }
 
 // updateOwnModel is POST /api/me/player-models/{hash}/versions, multipart/form-data with the file
-// field `model` and the text field `note`: the creator gives their model another file. A private
+// field `model`, its picture in `thumbnail` and the text field `note`: the creator gives their model another file. A private
 // one has it as its newest version at once, though not while a review of it is pending; for a public one this asks the
 // title managers, as others use it.
 func (s *Server) updateOwnModel(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +167,7 @@ func (s *Server) offerVersion(r *http.Request, v session, hash string, file mode
 			return answer, err
 		}
 		answer.Review = &review
-	} else if m, err = nextVersion(ctx, tx, m, file.hash, int64(len(file.data)), note, v.User.ID); err != nil {
+	} else if m, err = nextVersion(ctx, tx, m, file.file(), note, v.User.ID); err != nil {
 		return answer, err
 	}
 	answer.Model = m
@@ -214,7 +214,7 @@ func (s *Server) replaceModel(r *http.Request, hash, manager string, file modelU
 	if err = claimModelFile(ctx, tx, file.hash, m.ID); err != nil {
 		return m, err
 	}
-	if m, err = nextVersion(ctx, tx, m, file.hash, int64(len(file.data)), note, manager); err != nil {
+	if m, err = nextVersion(ctx, tx, m, file.file(), note, manager); err != nil {
 		return m, err
 	}
 	if m.CreatorID != manager {

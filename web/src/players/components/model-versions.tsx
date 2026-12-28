@@ -7,11 +7,13 @@ import {
   Cancel,
   megabytes,
   ModelFileFields,
+  ModelThumbnail,
   Pages,
   UseButton,
 } from '@players/components/model-parts'
 import { ModelStage } from '@players/components/model-stage'
 import { NoteField } from '@players/components/title-form'
+import { modelForm } from '@players/model-thumbnail'
 import { Notice } from '@players/notice'
 import { playerQueries } from '@players/queries'
 import { useSession } from '@players/session'
@@ -75,26 +77,29 @@ export function ModelVersions({ model, onDismiss }: { model: PlayerModel; onDism
             {data.items.map((version) => (
               <li key={version.hash} className="space-y-2 p-4">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <b>{t('models.version', { number: version.number })}</b>
-                      {version.number === model.latestVersion && (
-                        <Badge>{t('models.newest')}</Badge>
-                      )}
-                      {version.visibility === 'private' && model.visibility === 'public' && (
-                        <Badge variant="secondary" title={t('models.beforePublicHint')}>
-                          <LockSimpleIcon aria-hidden="true" />
-                          {t('models.beforePublic')}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <RelativeTime value={version.createdAt} />
-                      <PlayerLink id={version.uploaderId} className="text-link hover:underline">
-                        {version.uploaderName || t('profile.unknownPlayer')}
-                      </PlayerLink>
-                      <span>{t('models.users', { count: version.users })}</span>
-                      <span>{megabytes(version.size)}</span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ModelThumbnail model={version} className="w-20 rounded-lg" />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b>{t('models.version', { number: version.number })}</b>
+                        {version.number === model.latestVersion && (
+                          <Badge>{t('models.newest')}</Badge>
+                        )}
+                        {version.visibility === 'private' && model.visibility === 'public' && (
+                          <Badge variant="secondary" title={t('models.beforePublicHint')}>
+                            <LockSimpleIcon aria-hidden="true" />
+                            {t('models.beforePublic')}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <RelativeTime value={version.createdAt} />
+                        <PlayerLink id={version.uploaderId} className="text-link hover:underline">
+                          {version.uploaderName || t('profile.unknownPlayer')}
+                        </PlayerLink>
+                        <span>{t('models.users', { count: version.users })}</span>
+                        <span>{megabytes(version.size)}</span>
+                      </div>
                     </div>
                   </div>
                   <div className="ml-auto flex flex-wrap gap-2">
@@ -154,8 +159,8 @@ export function UpdateDialog({
   direct: boolean
   busy: boolean
   onDismiss: () => void
-  /** Sends the form; answers what went wrong, or nothing. */
-  onSend: (form: FormData) => Promise<string>
+  /** Makes the form and sends it; answers what went wrong, or nothing. */
+  onSend: (form: () => Promise<FormData>) => Promise<string>
 }) {
   const { t } = useTranslation()
   const [file, setFile] = useState<File | null>(null)
@@ -163,11 +168,7 @@ export function UpdateDialog({
   const [mayShare, setMayShare] = useState(false)
   const [error, setError] = useState('')
   const send = () => {
-    if (!file) return
-    const form = new FormData()
-    form.set('model', file)
-    form.set('note', note)
-    void onSend(form).then(setError)
+    if (file) void onSend(() => modelForm(file, { note })).then(setError)
   }
   return (
     <Modal

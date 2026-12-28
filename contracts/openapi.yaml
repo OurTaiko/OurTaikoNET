@@ -3839,6 +3839,9 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        thumbnailPath:
+          description: Path of a picture of the model under the distribution root, a WebP; empty when there is none yet.
+          type: string
         updatedAt:
           description: When this version was added; null for the first.
           format: date-time
@@ -3865,6 +3868,7 @@ components:
         - id
         - path
         - size
+        - thumbnailPath
         - name
         - description
         - visibility
@@ -4005,6 +4009,9 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        thumbnailPath:
+          description: Path of a picture of the model under the distribution root, a WebP; empty when there is none yet.
+          type: string
         updatedAt:
           description: When this version was added; null for the first.
           format: date-time
@@ -4030,6 +4037,7 @@ components:
         - id
         - path
         - size
+        - thumbnailPath
         - name
         - description
         - visibility
@@ -4056,10 +4064,14 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        thumbnailPath:
+          description: Path of a picture of it under the distribution root, a WebP; empty when there is none yet.
+          type: string
       required:
         - hash
         - path
         - size
+        - thumbnailPath
       type: object
     PlayerModelReview:
       additionalProperties: false
@@ -4158,6 +4170,9 @@ components:
           description: The file's size in bytes.
           format: int64
           type: integer
+        thumbnailPath:
+          description: Path of a picture of it under the distribution root, a WebP; empty when there is none yet.
+          type: string
         uploaderId:
           description: The model's creator, or the manager who updated it.
           type: string
@@ -4185,6 +4200,7 @@ components:
         - hash
         - path
         - size
+        - thumbnailPath
       type: object
     PlayerReport:
       additionalProperties: false
@@ -10180,6 +10196,10 @@ paths:
                   type: string
                   format: binary
                   description: The .glb file.
+                thumbnail:
+                  type: string
+                  format: binary
+                  description: A picture of the model for the lists that show it, a JPG, PNG or WebP of at most 1 MiB. It is kept as WebP, at most 640 pixels a side. Without one the model is listed without a picture.
                 name:
                   type: string
                   maxLength: 40
@@ -10221,7 +10241,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "422":
-          description: "`PLAYER_MODEL_INVALID` (name or description invalid), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
+          description: "`PLAYER_MODEL_INVALID` (name or description invalid), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why), `THUMBNAIL_INVALID` (`thumbnail` is not such a picture)"
           content:
             application/json:
               schema:
@@ -10279,6 +10299,10 @@ paths:
                   type: string
                   format: binary
                   description: The .glb file.
+                thumbnail:
+                  type: string
+                  format: binary
+                  description: A picture of the model for the lists that show it, a JPG, PNG or WebP of at most 1 MiB. It is kept as WebP, at most 640 pixels a side. Without one the model is listed without a picture.
                 note:
                   type: string
                   maxLength: 500
@@ -10334,7 +10358,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "422":
-          description: "`REVIEW_INVALID` (`note` over 500 characters, or empty for a public model), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why)"
+          description: "`REVIEW_INVALID` (`note` over 500 characters, or empty for a public model), `PLAYER_MODEL_UNUSABLE` (the chart player cannot use the file; `message` says why), `THUMBNAIL_INVALID` (`thumbnail` is not such a picture)"
           content:
             application/json:
               schema:

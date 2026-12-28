@@ -48,8 +48,6 @@ export type MenuItem = {
   /** Lit only at exactly its address. */
   exact?: boolean
   external?: boolean
-  /** Listed nowhere but on its own page for now: that is being tried out, and has only its address. */
-  hidden?: boolean
 }
 
 export type GroupId = 'songs' | 'players' | 'you' | 'manage' | 'more'
@@ -101,7 +99,14 @@ export function siteMenu({
     },
     { key: 'dans', href: '/dans', label: t('shell.dans'), icon: MedalIcon },
     { key: 'titles', href: '/titles', label: t('shell.titles'), icon: TagIcon },
-    { key: 'models', href: '/models', label: t('shell.models'), icon: PersonIcon, hidden: true },
+    {
+      key: 'models',
+      href: '/models',
+      label: t('shell.models'),
+      icon: PersonIcon,
+      // Your own and the managers' are reached from it, and are no items of their own.
+      also: ['/me/models', '/manage/models'],
+    },
     { key: 'events', href: '/events', label: t('shell.events'), icon: ConfettiIcon },
   ]
   const you: MenuItem[] = user
@@ -276,7 +281,7 @@ export function siteMenu({
 
 /**
  * The menu's pages as the search finds them, with the other words each is known by
- * (shell.pageAliases, by the item's key). A hidden page is not found either.
+ * (shell.pageAliases, by the item's key).
  */
 export function searchPages(menu: SiteMenu, t: TFunction): SitePage[] {
   const aliases = t('shell.pageAliases', { returnObjects: true }) as Record<string, string[]>
@@ -292,9 +297,7 @@ export function searchPages(menu: SiteMenu, t: TFunction): SitePage[] {
   })
   return [
     page(menu.home),
-    ...menu.sections.flatMap(({ label, items }) =>
-      items.filter((item) => !item.hidden).map((item) => page(item, label)),
-    ),
+    ...menu.sections.flatMap(({ label, items }) => items.map((item) => page(item, label))),
   ]
 }
 

@@ -54,7 +54,8 @@ type Config struct {
 	DonClient *http.Client
 	// Override the canonical nameplate catalog in tests or a separate distribution.
 	NameplateCatalogURL string
-	// Models keeps the files of the players' models (player_models.go), <hash>.glb each, which
+	// Models keeps the files of the players' models (player_models.go), <hash>.glb each, and
+	// their pictures, <hash>-<16 digits>.webp, which
 	// clients read at PlayerModelFolder under the distribution root. Nil: none can be uploaded or
 	// removed here.
 	Models objectstore.Store

@@ -13,7 +13,13 @@ import {
 import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import type { QueuedModelReview } from '@players/api/types'
-import { ModelPreview, ModelRow, Pages, WordsDialog } from '@players/components/model-parts'
+import {
+  ModelPreview,
+  ModelRow,
+  ModelThumbnail,
+  Pages,
+  WordsDialog,
+} from '@players/components/model-parts'
 import { ModelVersions, UpdateDialog } from '@players/components/model-versions'
 import { NoteField } from '@players/components/title-form'
 import { Notice } from '@players/notice'
@@ -100,6 +106,14 @@ function PendingModel({
       }
     >
       <RequestKind review={review} />
+      {file && (
+        <figure className="w-40 space-y-1">
+          <ModelThumbnail model={file} className="w-full rounded-lg" />
+          <figcaption className="text-xs text-muted-foreground">
+            {t('models.version', { number: model.latestVersion + 1 })}
+          </figcaption>
+        </figure>
+      )}
       <Asked review={review} />
       <NoteField
         id={`model-reply-${review.id}`}
@@ -372,11 +386,11 @@ function AllModels() {
           onDismiss={() => setUpdating(null)}
           onSend={async (form) => {
             const failed = await run(
-              () =>
+              async () =>
                 api(endpoints.adminPlayerModelVersions(updating.hash), {
                   method: 'POST',
                   headers: { 'X-CSRF-Token': csrfToken },
-                  body: form,
+                  body: await form(),
                 }),
               undefined,
               true,

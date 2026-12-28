@@ -35,15 +35,23 @@ func (c *client) update(part, hash string, file []byte, note string, status int,
 
 func (c *client) sendModel(path string, file []byte, fields map[string]string, status int, out any) (code string) {
 	c.t.Helper()
+	return c.sendForm("POST", path, map[string][]byte{"model": file}, fields, status, out)
+}
+
+// sendForm sends a form with files by the names of their fields.
+func (c *client) sendForm(method, path string, files map[string][]byte, fields map[string]string, status int, out any) (code string) {
+	c.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	for name, value := range fields {
 		form.WriteField(name, value)
 	}
-	part, _ := form.CreateFormFile("model", "me.glb")
-	part.Write(file)
+	for name, file := range files {
+		part, _ := form.CreateFormFile(name, name)
+		part.Write(file)
+	}
 	form.Close()
-	r := httptest.NewRequest("POST", path, &body)
+	r := httptest.NewRequest(method, path, &body)
 	r.Header.Set("Content-Type", form.FormDataContentType())
 	r.Header.Set("Origin", origin)
 	r.Header.Set("X-CSRF-Token", c.csrf)
