@@ -166,6 +166,21 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 	}
 	kept(alice, `{}`)
 
+	// The three languages are set each by itself: following the interface, the original and none
+	// are values of their own, not a setting cleared.
+	if w := send("PATCH", SitePath, alice, `{"interfaceLanguage":"zh","songLanguage":"origin","songSecondLanguage":"off"}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"interfaceLanguage":"zh","songLanguage":"origin","songSecondLanguage":"off"}}` {
+		t.Fatal("the languages", w.Code, w.Body.String())
+	}
+	if w := send("PATCH", SitePath, alice, `{"interfaceLanguage":null,"songLanguage":"interface","songSecondLanguage":"ja"}`); w.Code != 200 ||
+		answer(w) != `{"settings":{"songLanguage":"interface","songSecondLanguage":"ja"}}` {
+		t.Fatal("the languages again", w.Code, w.Body.String())
+	}
+	kept(alice, `{"songLanguage":"interface","songSecondLanguage":"ja"}`)
+	if w := send("PATCH", SitePath, alice, `{"songLanguage":null,"songSecondLanguage":null}`); w.Code != 200 || answer(w) != `{"settings":{}}` {
+		t.Fatal("the languages cleared", w.Code, w.Body.String())
+	}
+
 	// What is out of shape or range is refused, and nothing is changed.
 	with := func(field, value string) string {
 		return `{"playOptions":` + strings.Replace(options, field, value, 1) + `}`
@@ -201,6 +216,10 @@ func TestAPlayerSetsAndClearsTheirSettingsOneByOne(t *testing.T) {
 		"a review as an object":         {`{"practiceTimingReview":{}}`, "GAME_SETTINGS_INVALID"},
 		"a visibility there is none of": {`{"presenceVisibility":"friends"}`, "GAME_SETTINGS_INVALID"},
 		"the news as a word":            {`{"friendOnlineNotice":"off"}`, "GAME_SETTINGS_INVALID"},
+		"an interface in Korean":        {`{"interfaceLanguage":"ko"}`, "GAME_SETTINGS_INVALID"},
+		"an interface as the original":  {`{"interfaceLanguage":"origin"}`, "GAME_SETTINGS_INVALID"},
+		"no language for songs":         {`{"songLanguage":"off"}`, "GAME_SETTINGS_INVALID"},
+		"a language by its locale":      {`{"songSecondLanguage":"zh-Hans"}`, "GAME_SETTINGS_INVALID"},
 		// A good setting beside a bad one is not kept either.
 		"one good, one bad": {`{"scoreTableCourses":"easy","playOptions":{}}`, "GAME_SETTINGS_INVALID"},
 	} {

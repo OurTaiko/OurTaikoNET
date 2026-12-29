@@ -8217,6 +8217,13 @@ components:
         friendOnlineNotice:
           description: 'Whether the player is told when a player they follow, who follows them, comes online. Not a device''s setting: absent is true.'
           type: boolean
+        interfaceLanguage:
+          description: The language of the game's menus and messages. Not the website's, which is the account's own preference.
+          enum:
+            - en
+            - ja
+            - zh
+          type: string
         judgeCounter:
           description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
           type: boolean
@@ -8248,6 +8255,24 @@ components:
           enum:
             - folder
             - all
+          type: string
+        songLanguage:
+          description: 'What the game shows song titles and subtitles in: the language of its interface, the original, or a language. A song without that translation is shown as the original.'
+          enum:
+            - interface
+            - origin
+            - en
+            - ja
+            - zh
+          type: string
+        songSecondLanguage:
+          description: 'What the small title above a song''s title is in: the original, a language, or none. It is left out where it says the same as the title.'
+          enum:
+            - origin
+            - en
+            - ja
+            - zh
+            - off
           type: string
         timingDisplay:
           description: 'Which pressed judgments show their early/late offset beside the player''s lane while playing: 良 and 可, 可 only, or none.'
@@ -18093,6 +18118,16 @@ paths:
                   type:
                     - boolean
                     - "null"
+                interfaceLanguage:
+                  description: The language of the game's menus and messages. Not the website's, which is the account's own preference.
+                  enum:
+                    - en
+                    - ja
+                    - zh
+                    - null
+                  type:
+                    - string
+                    - "null"
                 judgeCounter:
                   description: Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing.
                   type:
@@ -18136,6 +18171,30 @@ paths:
                   enum:
                     - folder
                     - all
+                    - null
+                  type:
+                    - string
+                    - "null"
+                songLanguage:
+                  description: 'What the game shows song titles and subtitles in: the language of its interface, the original, or a language. A song without that translation is shown as the original.'
+                  enum:
+                    - interface
+                    - origin
+                    - en
+                    - ja
+                    - zh
+                    - null
+                  type:
+                    - string
+                    - "null"
+                songSecondLanguage:
+                  description: 'What the small title above a song''s title is in: the original, a language, or none. It is left out where it says the same as the title.'
+                  enum:
+                    - origin
+                    - en
+                    - ja
+                    - zh
+                    - off
                     - null
                   type:
                     - string

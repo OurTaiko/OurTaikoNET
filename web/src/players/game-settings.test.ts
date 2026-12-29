@@ -4,12 +4,15 @@ import ja from './locales/ja.json'
 import ko from './locales/ko.json'
 import zh from './locales/zh-Hans.json'
 import {
+  gameLanguages,
   mute,
   plainOptions,
   playScreenSwitches,
   presenceVisibilities,
   scoreTableCourses,
   scoreTableScopes,
+  songLanguages,
+  songSecondLanguages,
   soundChoices,
   soundCount,
   speedChoices,
@@ -66,6 +69,26 @@ describe('a player’s game settings', () => {
         s.scoreTableScope,
         s.scoreTableScopeFolder,
         s.scoreTableScopeAll,
+      ])
+        expect(text).toBeTruthy()
+    }
+  })
+
+  it('offers the game’s languages, as the server names them, in every language', () => {
+    expect(gameLanguages).toEqual(['en', 'ja', 'zh'])
+    expect(songLanguages).toEqual(['interface', 'origin', 'en', 'ja', 'zh'])
+    expect(songSecondLanguages).toEqual(['origin', 'en', 'ja', 'zh', 'off'])
+    for (const words of [zh, en, ja, ko]) {
+      const s = words.gameSettings
+      for (const text of [
+        s.languages,
+        s.languagesHint,
+        s.interfaceLanguage,
+        s.songLanguage,
+        s.songSecondLanguage,
+        s.languageInterface,
+        s.languageOrigin,
+        s.languageOff,
       ])
         expect(text).toBeTruthy()
     }

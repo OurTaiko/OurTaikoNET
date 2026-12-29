@@ -2,6 +2,8 @@
 // the game reads them: each stands in for a device's default wherever the player plays signed
 // in, and one that is not set follows the device.
 
+import { languageNames } from '@sitekit/i18n'
+
 export const scoreTableCourses = ['oni_ura', 'easy', 'normal', 'hard', 'oni', 'ura'] as const
 export type ScoreTableCourses = (typeof scoreTableCourses)[number]
 
@@ -27,6 +29,25 @@ export type PlayOptions = {
 export const timingDisplays = ['good_ok', 'ok', 'off'] as const
 export type TimingDisplay = (typeof timingDisplays)[number]
 
+/** The languages of the game's interface, by the codes the game calls them. */
+export const gameLanguages = ['en', 'ja', 'zh'] as const
+export type GameLanguage = (typeof gameLanguages)[number]
+
+/** Each language's own name, the same in every language, as the game writes them. */
+export const gameLanguageNames: Record<GameLanguage, string> = {
+  en: languageNames.en,
+  ja: languageNames.ja,
+  zh: languageNames['zh-Hans'],
+}
+
+/** What song titles are shown in: the interface's language, the original, or a language. */
+export const songLanguages = ['interface', 'origin', ...gameLanguages] as const
+export type SongLanguage = (typeof songLanguages)[number]
+
+/** What the small title above a song's title is in: the original, a language, or none. */
+export const songSecondLanguages = ['origin', ...gameLanguages, 'off'] as const
+export type SongSecondLanguage = (typeof songSecondLanguages)[number]
+
 /** Who may see whether the player is online and what they are doing; the first where none is set. */
 export const presenceVisibilities = ['everyone', 'mutual', 'nobody'] as const
 export type PresenceVisibility = (typeof presenceVisibilities)[number]
@@ -38,6 +59,9 @@ export type GameSettings = {
   timingDisplay?: TimingDisplay
   judgeCounter?: boolean
   practiceTimingReview?: boolean
+  interfaceLanguage?: GameLanguage
+  songLanguage?: SongLanguage
+  songSecondLanguage?: SongSecondLanguage
   // The two about the player's presence are the account's, not a device's default: the server
   // applies them itself, and one that is not set is `everyone` and true.
   presenceVisibility?: PresenceVisibility

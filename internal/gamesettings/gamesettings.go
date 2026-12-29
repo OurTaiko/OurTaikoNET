@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
@@ -53,6 +54,19 @@ var Randoms = []string{"none", "kimagure", "detarame"}
 // TimingDisplays are the choices of which pressed judgments show their early/late offset beside
 // the lane while playing: 良 and 可, 可 only, or none.
 var TimingDisplays = []string{"good_ok", "ok", "off"}
+
+// Languages are the languages the game's interface is in, by the codes the game and a chart's
+// translated titles call them.
+var Languages = []string{"en", "ja", "zh"}
+
+// SongLanguages are the choices of what song titles and subtitles are shown in: the
+// interface's language, the original, or a language. A title without that translation is shown
+// as the original.
+var SongLanguages = []string{"interface", "origin", "en", "ja", "zh"}
+
+// SongSecondLanguages are the choices of what the small title above a song's title is in: the
+// original, a language, or none at all.
+var SongSecondLanguages = []string{"origin", "en", "ja", "zh", "off"}
 
 // The names of the settings that are about the player's presence (package presence), which
 // reads them where they are kept.
@@ -93,6 +107,9 @@ type Settings struct {
 	TimingDisplay        string       `json:"timingDisplay,omitempty" enum:"good_ok,ok,off" doc:"Which pressed judgments show their early/late offset beside the player's lane while playing: 良 and 可, 可 only, or none."`
 	JudgeCounter         *bool        `json:"judgeCounter,omitempty" doc:"Whether the 良/可/不可/連打 counts and 良率 panel shows beside the player's lane while playing."`
 	PracticeTimingReview *bool        `json:"practiceTimingReview,omitempty" doc:"Whether a paused or finished practice attempt shows each note's offset and the misses."`
+	InterfaceLanguage    string       `json:"interfaceLanguage,omitempty" enum:"en,ja,zh" doc:"The language of the game's menus and messages. Not the website's, which is the account's own preference."`
+	SongLanguage         string       `json:"songLanguage,omitempty" enum:"interface,origin,en,ja,zh" doc:"What the game shows song titles and subtitles in: the language of its interface, the original, or a language. A song without that translation is shown as the original."`
+	SongSecondLanguage   string       `json:"songSecondLanguage,omitempty" enum:"origin,en,ja,zh,off" doc:"What the small title above a song's title is in: the original, a language, or none. It is left out where it says the same as the title."`
 	PresenceVisibility   string       "json:\"presenceVisibility,omitempty\" enum:\"everyone,mutual,nobody\" doc:\"Who may see whether the player is online and what they are doing (`GET /presence`): everyone, the players who follow them and whom they follow, or nobody. Not a device's setting: absent is `everyone`.\""
 	FriendOnlineNotice   *bool        `json:"friendOnlineNotice,omitempty" doc:"Whether the player is told when a player they follow, who follows them, comes online. Not a device's setting: absent is true."`
 }
@@ -119,34 +136,13 @@ func (o PlayOptions) validate() error {
 // The settings by the names a Patch and the kept document call them, each with how its value
 // is read from a change: the value as it is kept, or what is wrong with it.
 var readers = map[string]func(json.RawMessage) (any, error){
-	"scoreTableCourses": func(raw json.RawMessage) (any, error) {
-		var courses string
-		if json.Unmarshal(raw, &courses) != nil || !slices.Contains(Courses, courses) {
-			return nil, errors.New("scoreTableCourses must be oni_ura, easy, normal, hard, oni or ura")
-		}
-		return courses, nil
-	},
-	"scoreTableScope": func(raw json.RawMessage) (any, error) {
-		var scope string
-		if json.Unmarshal(raw, &scope) != nil || !slices.Contains(Scopes, scope) {
-			return nil, errors.New("scoreTableScope must be folder or all")
-		}
-		return scope, nil
-	},
-	"timingDisplay": func(raw json.RawMessage) (any, error) {
-		var display string
-		if json.Unmarshal(raw, &display) != nil || !slices.Contains(TimingDisplays, display) {
-			return nil, errors.New("timingDisplay must be good_ok, ok or off")
-		}
-		return display, nil
-	},
-	PresenceVisibility: func(raw json.RawMessage) (any, error) {
-		var visibility string
-		if json.Unmarshal(raw, &visibility) != nil || !slices.Contains(Visibilities, visibility) {
-			return nil, errors.New("presenceVisibility must be everyone, mutual or nobody")
-		}
-		return visibility, nil
-	},
+	"scoreTableCourses":    readChoice("scoreTableCourses", Courses),
+	"scoreTableScope":      readChoice("scoreTableScope", Scopes),
+	"timingDisplay":        readChoice("timingDisplay", TimingDisplays),
+	"interfaceLanguage":    readChoice("interfaceLanguage", Languages),
+	"songLanguage":         readChoice("songLanguage", SongLanguages),
+	"songSecondLanguage":   readChoice("songSecondLanguage", SongSecondLanguages),
+	PresenceVisibility:     readChoice(PresenceVisibility, Visibilities),
 	FriendOnlineNotice:     readSwitch(FriendOnlineNotice),
 	"judgeCounter":         readSwitch("judgeCounter"),
 	"practiceTimingReview": readSwitch("practiceTimingReview"),
@@ -167,6 +163,18 @@ var readers = map[string]func(json.RawMessage) (any, error){
 		options := PlayOptions{*sent.Speed, *sent.Doron, *sent.Abekobe, *sent.Random, *sent.Neiro}
 		return options, options.validate()
 	},
+}
+
+// readChoice reads the value of a setting that is one of choices.
+func readChoice(name string, choices []string) func(json.RawMessage) (any, error) {
+	last := len(choices) - 1
+	return func(raw json.RawMessage) (any, error) {
+		var choice string
+		if json.Unmarshal(raw, &choice) != nil || !slices.Contains(choices, choice) {
+			return nil, fmt.Errorf("%s must be %s or %s", name, strings.Join(choices[:last], ", "), choices[last])
+		}
+		return choice, nil
+	}
 }
 
 // readSwitch reads the value of a setting that is on or off: true or false, and nothing else.
@@ -229,6 +237,9 @@ func (Patch) Schema(r huma.Registry) *huma.Schema {
 			"timingDisplay":        nullable("timingDisplay"),
 			"judgeCounter":         nullable("judgeCounter"),
 			"practiceTimingReview": nullable("practiceTimingReview"),
+			"interfaceLanguage":    nullable("interfaceLanguage"),
+			"songLanguage":         nullable("songLanguage"),
+			"songSecondLanguage":   nullable("songSecondLanguage"),
 			PresenceVisibility:     nullable(PresenceVisibility),
 			FriendOnlineNotice:     nullable(FriendOnlineNotice),
 		},

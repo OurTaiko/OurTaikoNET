@@ -5,6 +5,8 @@ import { api, jsonRequest } from '@players/api/client'
 import { endpoints } from '@players/api/endpoints'
 import { ChoiceSelect } from '@players/components/choice-select'
 import {
+  gameLanguageNames,
+  gameLanguages,
   mute,
   plainOptions,
   playScreenSwitches,
@@ -13,9 +15,12 @@ import {
   scoreTableCourses,
   scoreTableScopes,
   soundChoices,
+  songLanguages,
+  songSecondLanguages,
   soundCount,
   speedChoices,
   speedLabel,
+  type GameLanguage,
   type GameSettings,
   type GameSettingsPatch,
   type PlayOptions,
@@ -23,6 +28,8 @@ import {
   type RandomMode,
   type ScoreTableCourses,
   type ScoreTableScope,
+  type SongLanguage,
+  type SongSecondLanguage,
   type TimingDisplay,
   timingDisplays,
 } from '@players/game-settings'
@@ -179,6 +186,16 @@ export function GameSettingsPage() {
     ok: t('gameSettings.timingDisplayOk'),
     off: t('gameSettings.off'),
   }
+  const songLanguageNames: Record<SongLanguage, string> = {
+    interface: t('gameSettings.languageInterface'),
+    origin: t('gameSettings.languageOrigin'),
+    ...gameLanguageNames,
+  }
+  const songSecondLanguageNames: Record<SongSecondLanguage, string> = {
+    origin: t('gameSettings.languageOrigin'),
+    ...gameLanguageNames,
+    off: t('gameSettings.languageOff'),
+  }
   const visibilityNames: Record<PresenceVisibility, string> = {
     everyone: t('gameSettings.presenceEveryone'),
     mutual: t('gameSettings.presenceMutual'),
@@ -220,6 +237,69 @@ export function GameSettingsPage() {
         <Cards
           short={
             <>
+              <Group title={t('gameSettings.languages')} hint={t('gameSettings.languagesHint')}>
+                <Rows testId="language-settings">
+                  <Row label={t('gameSettings.interfaceLanguage')}>
+                    <ChoiceSelect
+                      label={t('gameSettings.interfaceLanguage')}
+                      value={settings.interfaceLanguage ?? device}
+                      disabled={busy}
+                      onValueChange={(value) =>
+                        change({
+                          interfaceLanguage: value === device ? null : (value as GameLanguage),
+                        })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        ...gameLanguages.map((value) => ({
+                          value,
+                          label: gameLanguageNames[value],
+                        })),
+                      ]}
+                    />
+                  </Row>
+                  <Row label={t('gameSettings.songLanguage')}>
+                    <ChoiceSelect
+                      label={t('gameSettings.songLanguage')}
+                      value={settings.songLanguage ?? device}
+                      disabled={busy}
+                      onValueChange={(value) =>
+                        change({
+                          songLanguage: value === device ? null : (value as SongLanguage),
+                        })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        ...songLanguages.map((value) => ({
+                          value,
+                          label: songLanguageNames[value],
+                        })),
+                      ]}
+                    />
+                  </Row>
+                  <Row label={t('gameSettings.songSecondLanguage')}>
+                    <ChoiceSelect
+                      label={t('gameSettings.songSecondLanguage')}
+                      value={settings.songSecondLanguage ?? device}
+                      disabled={busy}
+                      onValueChange={(value) =>
+                        change({
+                          songSecondLanguage:
+                            value === device ? null : (value as SongSecondLanguage),
+                        })
+                      }
+                      items={[
+                        { value: device, label: t('gameSettings.followDevice') },
+                        ...songSecondLanguages.map((value) => ({
+                          value,
+                          label: songSecondLanguageNames[value],
+                        })),
+                      ]}
+                    />
+                  </Row>
+                </Rows>
+              </Group>
+
               <Group title={t('gameSettings.scoreTable')} hint={t('gameSettings.scoreTableHint')}>
                 <Rows>
                   <Row label={t('gameSettings.scoreTableCourses')}>
