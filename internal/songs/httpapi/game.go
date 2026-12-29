@@ -362,38 +362,6 @@ func (s *Server) gameOperations(api huma.API) {
 			"404": operations.Problem("`CHART_NOT_FOUND`"),
 		},
 	}, s.gameChartVote)
-	operations.Register(api, huma.Operation{
-		OperationID: "listGameMyPlaylists",
-		Method:      http.MethodGet,
-		Path:        "/game/me/playlists",
-		Tags:        []string{"Game"},
-		Summary:     "List the player's playlists and favorites",
-		Description: "The same as the website's `GET /sources/{source}/me/playlists`, with the game's token. Unlike `GET /sources/{source}/game/playlists`, which gives the folders of song select, empty playlists are here too. With `chart`, each owned playlist also says whether it contains that chart: the game asks after an upvote, to offer the playlists to add the chart to.",
-		Security:    operations.GameToken,
-		Responses: map[string]*huma.Response{
-			"200": {Description: "The player's playlists and favorites."},
-			"401": {Ref: "#/components/responses/Unauthorized"},
-		},
-	}, s.myPlaylists)
-	operations.Register(api, huma.Operation{
-		OperationID:   "addGamePlaylistItem",
-		Method:        http.MethodPut,
-		Path:          "/game/playlists/{id}/items/{chart}",
-		Tags:          []string{"Game"},
-		DefaultStatus: http.StatusCreated,
-		Summary:       "Add a chart to a playlist from the game",
-		Description:   "Appends a published chart to a playlist of the signed-in player's; the same as the website's, with the game's token. Adding one already in it changes nothing. Must be sent without an `Origin` header.",
-		Security:      operations.GameToken,
-		Responses: map[string]*huma.Response{
-			"200": {Description: "The chart was already in the playlist.",
-				Content: map[string]*huma.MediaType{"application/json": {Schema: operations.Ref("AddPlaylistItemResponse")}}},
-			"201": {Description: "The chart was added."},
-			"401": {Ref: "#/components/responses/Unauthorized"},
-			"403": operations.Problem("`FORBIDDEN` not the owner"),
-			"404": operations.Problem("`PLAYLIST_NOT_FOUND`, `CHART_NOT_FOUND`"),
-			"409": operations.Problem("`PLAYLIST_FULL` the playlist already has 500 charts"),
-		},
-	}, s.addPlaylistItem)
 }
 
 func init() {

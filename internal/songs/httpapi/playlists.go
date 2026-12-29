@@ -66,7 +66,7 @@ type Playlist struct {
 	CreatedAt *time.Time `json:"createdAt" nullable:"true" doc:"Null for a system playlist."`
 	UpdatedAt *time.Time `json:"updatedAt" nullable:"true" doc:"Null for a system playlist."`
 	// Only in the viewer's own list when it asks about one song.
-	ContainsChart *bool "json:\"containsChart,omitempty\" doc:\"Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=` and the game's `GET /sources/{source}/game/me/playlists?chart=`.\""
+	ContainsChart *bool "json:\"containsChart,omitempty\" doc:\"Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=`.\""
 	// Only in the detail response, in playlist order.
 	Charts []Chart "json:\"charts,omitempty\" doc:\"Only in `GET /sources/{source}/playlists/{id}`, in playlist order; left out when the playlist has no published chart.\""
 }

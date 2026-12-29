@@ -7145,7 +7145,7 @@ components:
             $ref: '#/components/schemas/Chart'
           type: array
         containsChart:
-          description: Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=` and the game's `GET /sources/{source}/game/me/playlists?chart=`.
+          description: Only on the caller's own playlists in `GET /sources/{source}/me/playlists?chart=`.
           type: boolean
         coverHash:
           description: SHA-256 of the cover file; left out when there is no cover.
@@ -15756,33 +15756,6 @@ paths:
         - Game
       parameters:
         - $ref: '#/components/parameters/Source'
-  /sources/{source}/game/me/playlists:
-    get:
-      description: 'The same as the website''s `GET /sources/{source}/me/playlists`, with the game''s token. Unlike `GET /sources/{source}/game/playlists`, which gives the folders of song select, empty playlists are here too. With `chart`, each owned playlist also says whether it contains that chart: the game asks after an upvote, to offer the playlists to add the chart to.'
-      operationId: listGameMyPlaylists
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: Chart ID to look for in each owned playlist (`containsChart`).
-          explode: false
-          in: query
-          name: chart
-          schema:
-            description: Chart ID to look for in each owned playlist (`containsChart`).
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MyPlaylists'
-          description: The player's playlists and favorites.
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-      security:
-        - gameToken: []
-      summary: List the player's playlists and favorites
-      tags:
-        - Game
   /sources/{source}/game/playlists:
     get:
       description: |-
@@ -15807,64 +15780,6 @@ paths:
         - Game
       parameters:
         - $ref: '#/components/parameters/Source'
-  /sources/{source}/game/playlists/{id}/items/{chart}:
-    put:
-      description: Appends a published chart to a playlist of the signed-in player's; the same as the website's, with the game's token. Adding one already in it changes nothing. Must be sent without an `Origin` header.
-      operationId: addGamePlaylistItem
-      parameters:
-        - $ref: '#/components/parameters/Source'
-        - description: Playlist ID.
-          in: path
-          name: id
-          required: true
-          schema:
-            description: Playlist ID.
-            type: string
-        - description: Chart ID.
-          in: path
-          name: chart
-          required: true
-          schema:
-            description: Chart ID.
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AddPlaylistItemResponse'
-          description: The chart was already in the playlist.
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AddPlaylistItemResponse'
-          description: The chart was added.
-        "401":
-          $ref: '#/components/responses/Unauthorized'
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`FORBIDDEN` not the owner'
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`PLAYLIST_NOT_FOUND`, `CHART_NOT_FOUND`'
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`PLAYLIST_FULL` the playlist already has 500 charts'
-      security:
-        - gameToken: []
-      summary: Add a chart to a playlist from the game
-      tags:
-        - Game
   /sources/{source}/game/scores:
     get:
       description: |-
