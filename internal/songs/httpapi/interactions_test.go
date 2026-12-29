@@ -625,17 +625,17 @@ func TestPlaylistIDs(t *testing.T) {
 	}
 }
 
-func TestGameChartVote(t *testing.T) { bothSources(t, testGameChartVote) }
-
-// The game's own two calls: a player's vote on a chart, read and given with the game's token.
-func testGameChartVote(t *testing.T, w interactionWorld) {
+// gameCalls signs alice in to the game: her token, and requests as the game sends them, with a
+// token or ("") without one.
+func gameCalls(t *testing.T, w interactionWorld) (string, func(bearer, method, path, body string, out any) int) {
+	t.Helper()
 	token := web.NewID() + web.NewID()
 	if _, err := w.s.DB.Exec(context.Background(), `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,'',now()+interval '1 day')`,
 		web.Hash("game:"+token), testUsers["alice"].ID); err != nil {
 		t.Fatal(err)
 	}
 	handler := apidoc.Source(t, w.s.Handler())
-	call := func(bearer, method, path, body string, out any) int {
+	return token, func(bearer, method, path, body string, out any) int {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
@@ -651,6 +651,13 @@ func testGameChartVote(t *testing.T, w interactionWorld) {
 		}
 		return rec.Code
 	}
+}
+
+func TestGameChartVote(t *testing.T) { bothSources(t, testGameChartVote) }
+
+// The game's own two calls: a player's vote on a chart, read and given with the game's token.
+func testGameChartVote(t *testing.T, w interactionWorld) {
+	token, call := gameCalls(t, w)
 	path := "/api/game/charts/" + w.song + "/vote"
 	var mine struct{ MyVote *int }
 	if code := call("", "GET", path, "", nil); code != 401 {
@@ -677,5 +684,54 @@ func testGameChartVote(t *testing.T, w interactionWorld) {
 	w.c.do("alice", "GET", w.chart(w.song)+"?by=id", "", &chart)
 	if chart.MyVote != -1 || chart.Downvotes != 1 {
 		t.Fatalf("website: %+v %+v", chart.MyVote, chart.Downvotes)
+	}
+}
+
+func TestGamePlaylistItems(t *testing.T) { bothSources(t, testGamePlaylistItems) }
+
+// The game's own two calls: which of a player's playlists have a chart, and adding it to one.
+func testGamePlaylistItems(t *testing.T, w interactionWorld) {
+	token, call := gameCalls(t, w)
+	var mine, theirs Playlist
+	if code := w.c.do("alice", "POST", "/api/playlists", `{"name":"Mine"}`, &mine); code != 201 {
+		t.Fatal("create", code)
+	}
+	if code := w.c.do("owner", "POST", "/api/playlists", `{"name":"Theirs","public":true}`, &theirs); code != 201 {
+		t.Fatal("create", code)
+	}
+	list, item := "/api/game/me/playlists?chart="+w.song, "/api/game/playlists/"+mine.ID+"/items/"
+	if code := call("", "GET", list, "", nil); code != 401 {
+		t.Fatal("guest read", code)
+	}
+	if code := call("", "PUT", item+w.song, "", nil); code != 401 {
+		t.Fatal("guest addition", code)
+	}
+	// contains reads the list, which has the empty playlist too, and nobody else's.
+	contains := func() bool {
+		t.Helper()
+		var own MyPlaylists
+		if code := call(token, "GET", list, "", &own); code != 200 || len(own.Owned) != 1 || own.Owned[0].ID != mine.ID || own.Owned[0].ContainsChart == nil {
+			t.Fatalf("own playlists: %d %+v", code, own)
+		}
+		return *own.Owned[0].ContainsChart
+	}
+	if contains() {
+		t.Fatal("an empty playlist has the chart")
+	}
+	var added addPlaylistItemResponse
+	if code := call(token, "PUT", item+w.song, "", &added); code != 201 || !added.Added || added.ItemCount != 1 {
+		t.Fatalf("addition: %d %+v", code, added)
+	}
+	if !contains() {
+		t.Fatal("the added chart is not in the playlist")
+	}
+	if code := call(token, "PUT", item+w.song, "", &added); code != 200 || added.Added || added.ItemCount != 1 {
+		t.Fatalf("repeated addition: %d %+v", code, added)
+	}
+	if code := call(token, "PUT", item+"999999", "", nil); code != 404 {
+		t.Fatal("missing chart", code)
+	}
+	if code := call(token, "PUT", "/api/game/playlists/"+theirs.ID+"/items/"+w.song, "", nil); code != 403 {
+		t.Fatal("someone else's playlist", code)
 	}
 }
