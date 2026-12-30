@@ -599,23 +599,6 @@ backup of `ourtaiko_net` (`deploy/server/install-backup.sh`, `cmd/backup`; 04:30
 Not done by anyone yet: a released game from sign-in to a score; an upload on the website; a
 restore drill of an `ourtaiko_net` backup.
 
-## The database console
-
-CloudBeaver (<https://postgre.ourtaiko.org>, `/opt/ourtaiko-cloudbeaver`) has two connections
-to `ourtaiko_net`, with the two accounts it already used for the old databases
-(`deploy/server/grant-console-access.sql`, run once on 2026-11-14):
-
-- **OurTaikoNET (read only)**, as `ourtaiko_viewer`: reads all three schemas. Its queries name
-  the schema (`fanmade.charts`, `official.charts`, `net.users`).
-- **OurTaikoNET official songs (read-write)**, as `ourtaiko_database_editor`: reads all three,
-  writes the schema `official` only, and cannot change the schema. A name without a schema is
-  the official source's.
-
-Both give up a transaction left open for five minutes, so a forgotten one cannot hold a lock
-against a migration. An edit made there goes around the server: the database's own triggers
-still apply (replacing a chart's file queues the old one for deletion), the server's checks do
-not. The two connections to the old databases were removed with those databases.
-
 ## What is left of the old sites
 
 Removed on 2026-11-14: the containers `ourtaiko-fanmade`, `ourtaiko-database` and
@@ -641,7 +624,6 @@ Still there, on purpose:
 
 - The three old host names, their 1Panel sites and certificates, and `LEGACY_*_HOST` here:
   every released game before 2026-11-14 asks the old addresses.
-- The roles `ourtaiko_viewer` and `ourtaiko_database_editor`: the console's accounts, in use.
 - `/usr/local/libexec/ourtaiko-fanmade-backup`: the account center's daily backup runs it.
 - The IAM user `ourtaiko-public` (the old Fanmade site's, renamed): this server signs everything with
   its key (`AWS_*` in `storage.env`, the only copy on the server), which may write the whole
@@ -651,6 +633,9 @@ Still there, on purpose:
 Also removed on 2026-11-14: the old settings `/etc/ourtaiko-{fanmade,database,profile}`
 (after the storage keys in them were found equal to this server's own), and the unit
 `ourtaiko-fanmade.service` from before the sites ran in containers.
+
+Removed on 2026-12-30: the database console (CloudBeaver, postgre.ourtaiko.org), with its
+site, its settings and its two accounts `ourtaiko_viewer` and `ourtaiko_database_editor`.
 
 The repositories Fanmade, Database, OurTaikoProfile and OurTaikoSiteKit are archived on GitHub
 (2026-11-14), so their workflows cannot run and nothing can publish them again.
