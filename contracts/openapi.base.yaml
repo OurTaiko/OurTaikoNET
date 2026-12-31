@@ -70,12 +70,14 @@ info:
     - send the header `X-CSRF-Token` with the `csrfToken` that `GET /me` gives, or it is refused
       with 403 `CSRF_INVALID`.
 
-    **The game's token** (`gameToken`) is for a native client. `POST
-    /sources/{source}/game/login` trades a username and password for an `accessToken` of 64
-    characters, sent as `Authorization: Bearer <token>`. One token works for both sources. It
-    is accepted **only on routes whose path has `/game/`**, where a cookie counts for nothing;
-    there is no refresh — when it ends the answer is 401 and the client signs in again. A write
-    on a `/game/` route must **not** send an `Origin` header.
+    **The game's token** (`gameToken`) is for a native client. The game signs the player in at
+    the account center, never here, and trades that for a token of this site there: `POST
+    /api/v1/game/tokens` at the `issuer`, for the `service`, that `sso` in the catalog names
+    (`GET /sources/{source}/game/catalog`). It is 64 characters, sent as `Authorization: Bearer
+    <token>`. One token works for both sources. It is accepted **only on routes whose path has
+    `/game/`**, where a cookie counts for nothing; there is no refresh — when it ends the
+    answer is 401 and the client trades again. A write on a `/game/` route must **not** send an
+    `Origin` header.
 
     ## Errors
 
@@ -177,8 +179,8 @@ components:
       type: http
       scheme: bearer
       description: |
-        The `accessToken` of `POST /sources/{source}/game/login`, 64 characters. Accepted only
-        on routes whose path has `/game/`.
+        The `accessToken` that the account center's `POST /api/v1/game/tokens` gives for this
+        site, 64 characters. Accepted only on routes whose path has `/game/`.
   parameters:
     Source:
       name: source

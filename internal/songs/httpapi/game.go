@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"net/http"
 	"strings"
 
@@ -13,10 +12,6 @@ import (
 	"ourtaiko.dev/net/internal/web/operations"
 
 	"github.com/jackc/pgx/v5"
-	"ourtaiko.dev/net/internal/account"
-	"ourtaiko.dev/net/internal/rewards/rules"
-	"ourtaiko.dev/net/internal/signin"
-	"ourtaiko.dev/net/internal/web"
 )
 
 // The game API, as OurTaikoPlay speaks it: chart blocks as slots of course × side
@@ -28,59 +23,6 @@ import (
 // website can.
 func isGameRequest(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/api/game/")
-}
-
-func (s *Server) gameLogin(ctx context.Context, in *loginGameInput) (*operations.Answer[loginGameResponse], error) {
-	c := in.Body
-	var result struct {
-		User    User   `json:"user"`
-		Token   string `json:"accessToken"`
-		Expires int    `json:"expiresIn"`
-	}
-	if s.Config.SSO == nil {
-		if s.Config.DevUserID == "" {
-			return nil, web.NewProblem(503, "LOGIN_UNAVAILABLE", "此服务器未接入账号中心")
-		}
-		result.User, result.Token, result.Expires = devUser(s.Config.DevUserID), s.devGameToken(), 86400
-	} else {
-		e := s.Config.SSO.Call(ctx, "game/login", c, &result)
-		var remote *account.Error
-		if errors.As(e, &remote) {
-			switch remote.Status {
-			case 401:
-				return nil, web.NewProblem(401, "LOGIN_INVALID", "用户名或密码不正确")
-			case 429:
-				operations.Header(ctx).Set("Retry-After", "600")
-				return nil, web.NewProblem(429, "RATE_LIMITED", "尝试次数过多，请稍后重试")
-			case 400:
-				return nil, web.NewProblem(400, "REQUEST_INVALID", "登录信息格式不正确")
-			}
-		}
-		if e != nil {
-			return nil, e
-		}
-		if !account.ValidSubject(result.User.ID) || len(result.Token) != 64 {
-			return nil, errors.New("invalid SSO login response")
-		}
-		result.User.AvatarURL = s.Config.SSO.AvatarURL(result.User)
-	}
-	if e := signin.RecordActivity(ctx, s.DB, result.User.ID, true, rules.GameLogin); e != nil {
-		return nil, e
-	}
-	return operations.With(loginGameResponse{account.Show(result.User), result.Token, result.Expires}), nil
-}
-
-type loginGameInput struct {
-	Body struct {
-		Username string `json:"username" doc:"The account's user name at the account center."`
-		Password string `json:"password"`
-	}
-}
-
-type loginGameResponse struct {
-	User    account.Shown `json:"user"`
-	Token   string        "json:\"accessToken\" minLength:\"64\" maxLength:\"64\" doc:\"The game token, 64 characters. Sent as `Authorization: Bearer <accessToken>` to `/game/` routes.\""
-	Expires int           `json:"expiresIn" doc:"Seconds until the token ends, as the account center says."`
 }
 
 // gameCatalog is the complete song list for a game client: the categories, every published
@@ -162,7 +104,7 @@ type GameCatalog struct {
 	GenreFrame              int            `json:"genreFrame" doc:"The game's genre bar frame (0–12) for this source's own song-select folder."`
 	// The official tags, in the catalog's order: what the IDs in a chart's tags name.
 	Tags []GameTag     "json:\"tags\" doc:\"The official tags, in the catalog's order; what the IDs in a chart's `tags` name.\""
-	SSO  *GameAccounts "json:\"sso,omitempty\" doc:\"Where a game trades an OurTaiko account for a game token of this site without sending a password here (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.\""
+	SSO  *GameAccounts "json:\"sso,omitempty\" doc:\"Where a game trades an OurTaiko account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.\""
 }
 
 // GameAccounts is where a game trades an OurTaiko account for a game token of this site.
@@ -205,21 +147,6 @@ func (s *Server) devGameToken() string {
 
 // gameOperations declares the routes the game reads with.
 func (s *Server) gameOperations(api huma.API) {
-	operations.Register(api, huma.Operation{
-		OperationID: "loginGame",
-		Method:      http.MethodPost,
-		Path:        "/game/login",
-		Tags:        []string{"Game"},
-		Summary:     "Sign a game in with a password",
-		Description: "Trades an OurTaiko account's user name and password for a game token of this site. The\ntoken is then sent as `Authorization: Bearer <accessToken>` to every `/game/` route, of\neither source and of the site (`/game/sources`, `/game/rewards`, `/game/battle/…`): one\ntoken is good for all of them. It is the account center's game session; this API has no\nroute to refresh or revoke it. `expiresIn` says how long it lives; after that, or once the\naccount center withdraws it, `/game/` routes answer 401 `UNAUTHORIZED` and the game signs\nin again. A withdrawn token may still be accepted for up to 30 seconds.\n\nA game that would rather not send a password here trades the account for a token at the\naccount center itself: see `sso` in the catalog (`GET /sources/{source}/game/catalog`).\n\nLike every game request that is not a GET, it must be sent without an `Origin` header.",
-		Security:    operations.Public,
-		Responses: map[string]*huma.Response{
-			"200": {Description: "Signed in."},
-			"401": operations.Problem("`LOGIN_INVALID` wrong user name or password"),
-			"429": operations.RetryAfter(operations.Problem("`RATE_LIMITED` too many attempts at the account center"), 600),
-			"503": operations.Problem("`LOGIN_UNAVAILABLE` this server has no account center"),
-		},
-	}, s.gameLogin)
 	operations.Register(api, huma.Operation{
 		OperationID:  "submitGameDanResult",
 		Method:       http.MethodPost,

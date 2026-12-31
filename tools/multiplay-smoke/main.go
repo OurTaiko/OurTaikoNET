@@ -25,10 +25,8 @@
 // http one or a bare host:port in clear text.
 //
 // Who it is: -token is a game session (64 hex digits), the one the game sends to the site's
-// /game/ routes. Without it, it signs in at the site as the game does
-// (POST /api/v1/sources/fanmade/game/login): a local server started with DEV_USER_ID and no
-// account center gives every sign-in the development user's session, which is the SHA-256,
-// in hex, of "ourtaiko-dev-game:" followed by DEV_USER_ID.
+// /game/ routes. Without it, it is the session of the development user
+// -player, the DEV_USER_ID that a local server without an account center was started with.
 package main
 
 import (
@@ -56,13 +54,15 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"ourtaiko.dev/net/internal/duo"
 	pb "ourtaiko.dev/net/internal/multiplay/multiplaypb"
 )
 
 var (
-	site     = flag.String("site", "http://127.0.0.1:8090", "the site's API: asked where the service is and, without -token, for a session")
+	site     = flag.String("site", "http://127.0.0.1:8090", "the site's API: asked where the service is")
 	addr     = flag.String("addr", "", "the service's address (https://host, http://host:port or host:port) instead of what the site says")
-	token    = flag.String("token", "", "game session, 64 hex digits; empty: sign in at the site (a development server gives its development session)")
+	token    = flag.String("token", "", "game session, 64 hex digits, instead of -player's")
+	player   = flag.String("player", os.Getenv("DEV_USER_ID"), "the player ID of a development server's player; default $DEV_USER_ID")
 	do       = flag.String("do", "round", "round, bot, probe or token")
 	roomCode = flag.String("room", "", "bot: the 5-digit number of the room to enter; empty: quick match")
 	songRef  = flag.String("song", "", "the song to pick, as source/chartId (fanmade/0123…); empty: おまかせ")
@@ -96,26 +96,12 @@ func service() string {
 	return where.URL
 }
 
-// session signs in at the site as the game does and returns the game session.
+// session is the game session of the development server's player.
 func session() string {
-	res, err := http.Post(strings.TrimRight(*site, "/")+"/api/v1/sources/fanmade/game/login", "application/json", bytes.NewReader([]byte(`{"username":"dev","password":"dev"}`)))
-	if err != nil {
-		fail("cannot sign in at the site: %v", err)
+	if *player == "" {
+		fail("whose session? Give -player (the server's DEV_USER_ID), or a game session with -token")
 	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	var signed struct {
-		AccessToken string `json:"accessToken"`
-		User        struct {
-			ID       string `json:"id"`
-			Nickname string `json:"nickname"`
-		} `json:"user"`
-	}
-	if res.StatusCode != http.StatusOK || json.Unmarshal(body, &signed) != nil || len(signed.AccessToken) != 64 {
-		fail("the site did not sign the development user in (%d %s); on a server with an account center, give a game session with -token", res.StatusCode, strings.TrimSpace(string(body)))
-	}
-	fmt.Fprintf(os.Stderr, "# signed in at the site as %s (%s)\n", signed.User.Nickname, signed.User.ID)
-	return signed.AccessToken
+	return duo.DevSession(*player)
 }
 
 // dial connects to the service: with TLS for an https address, in clear text otherwise.

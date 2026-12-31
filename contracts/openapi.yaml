@@ -56,12 +56,14 @@ info:
     - send the header `X-CSRF-Token` with the `csrfToken` that `GET /me` gives, or it is refused
       with 403 `CSRF_INVALID`.
 
-    **The game's token** (`gameToken`) is for a native client. `POST
-    /sources/{source}/game/login` trades a username and password for an `accessToken` of 64
-    characters, sent as `Authorization: Bearer <token>`. One token works for both sources. It
-    is accepted **only on routes whose path has `/game/`**, where a cookie counts for nothing;
-    there is no refresh — when it ends the answer is 401 and the client signs in again. A write
-    on a `/game/` route must **not** send an `Origin` header.
+    **The game's token** (`gameToken`) is for a native client. The game signs the player in at
+    the account center, never here, and trades that for a token of this site there: `POST
+    /api/v1/game/tokens` at the `issuer`, for the `service`, that `sso` in the catalog names
+    (`GET /sources/{source}/game/catalog`). It is 64 characters, sent as `Authorization: Bearer
+    <token>`. One token works for both sources. It is accepted **only on routes whose path has
+    `/game/`**, where a cookie counts for nothing; there is no refresh — when it ends the
+    answer is 401 and the client trades again. A write on a `/game/` route must **not** send an
+    `Origin` header.
 
     ## Errors
 
@@ -162,8 +164,8 @@ components:
       type: http
       scheme: bearer
       description: |
-        The `accessToken` of `POST /sources/{source}/game/login`, 64 characters. Accepted only
-        on routes whose path has `/game/`.
+        The `accessToken` that the account center's `POST /api/v1/game/tokens` gives for this
+        site, 64 characters. Accepted only on routes whose path has `/game/`.
   parameters:
     Source:
       name: source
@@ -6160,7 +6162,7 @@ components:
           type: integer
         sso:
           $ref: '#/components/schemas/GameAccounts'
-          description: Where a game trades an OurTaiko account for a game token of this site without sending a password here (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
+          description: Where a game trades an OurTaiko account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
         tags:
           description: The official tags, in the catalog's order; what the IDs in a chart's `tags` name.
           items:
@@ -6942,37 +6944,6 @@ components:
         - pageSize
         - view
         - sort
-      type: object
-    LoginGameInputBody:
-      additionalProperties: false
-      properties:
-        password:
-          type: string
-        username:
-          description: The account's user name at the account center.
-          type: string
-      required:
-        - username
-        - password
-      type: object
-    LoginGameResponse:
-      additionalProperties: false
-      properties:
-        accessToken:
-          description: 'The game token, 64 characters. Sent as `Authorization: Bearer <accessToken>` to `/game/` routes.'
-          maxLength: 64
-          minLength: 64
-          type: string
-        expiresIn:
-          description: Seconds until the token ends, as the account center says.
-          format: int64
-          type: integer
-        user:
-          $ref: '#/components/schemas/AccountUser'
-      required:
-        - user
-        - accessToken
-        - expiresIn
       type: object
     MeasuredOffset:
       additionalProperties: false
@@ -15675,64 +15646,6 @@ paths:
       summary: Get a dan course by its code
       tags:
         - Game
-  /sources/{source}/game/login:
-    post:
-      description: |-
-        Trades an OurTaiko account's user name and password for a game token of this site. The
-        token is then sent as `Authorization: Bearer <accessToken>` to every `/game/` route, of
-        either source and of the site (`/game/sources`, `/game/rewards`, `/game/battle/…`): one
-        token is good for all of them. It is the account center's game session; this API has no
-        route to refresh or revoke it. `expiresIn` says how long it lives; after that, or once the
-        account center withdraws it, `/game/` routes answer 401 `UNAUTHORIZED` and the game signs
-        in again. A withdrawn token may still be accepted for up to 30 seconds.
-
-        A game that would rather not send a password here trades the account for a token at the
-        account center itself: see `sso` in the catalog (`GET /sources/{source}/game/catalog`).
-
-        Like every game request that is not a GET, it must be sent without an `Origin` header.
-      operationId: loginGame
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginGameInputBody'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LoginGameResponse'
-          description: Signed in.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`LOGIN_INVALID` wrong user name or password'
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`RATE_LIMITED` too many attempts at the account center'
-          headers:
-            Retry-After:
-              description: Seconds to wait before trying again (600).
-              schema:
-                type: integer
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: '`LOGIN_UNAVAILABLE` this server has no account center'
-      security: []
-      summary: Sign a game in with a password
-      tags:
-        - Game
-      parameters:
-        - $ref: '#/components/parameters/Source'
   /sources/{source}/game/playlists:
     get:
       description: |-

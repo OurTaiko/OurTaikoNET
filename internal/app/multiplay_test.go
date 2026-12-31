@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"ourtaiko.dev/net/internal/apidoc"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"ourtaiko.dev/net/internal/duo"
 	"ourtaiko.dev/net/internal/multiplay"
 	pb "ourtaiko.dev/net/internal/multiplay/multiplaypb"
 	"ourtaiko.dev/net/internal/multiplay/roomsapi"
@@ -146,18 +146,9 @@ INSERT INTO official.chart_difficulties(chart_id,course,side,level,content_hash)
 	}
 
 	// The session the game has for the site's API is the one that opens the rooms.
-	login := httptest.NewRecorder()
-	r := httptest.NewRequest("POST", "/api/v1/sources/fanmade/game/login", strings.NewReader(`{"username":"dev","password":"dev"}`))
-	r.Header.Set("Content-Type", "application/json")
-	h.ServeHTTP(login, r)
-	var session struct {
-		AccessToken string `json:"accessToken"`
-	}
-	if err = json.Unmarshal(login.Body.Bytes(), &session); err != nil || login.Code != http.StatusOK || len(session.AccessToken) != 64 {
-		t.Fatal(login.Code, login.Body.String())
-	}
+	token := duo.DevSession(dev)
 	who := gamePlayer(a.Fanmade)
-	if p, err := who(ctx, session.AccessToken); err != nil || p.UserID != dev || p.Nickname == "" {
+	if p, err := who(ctx, token); err != nil || p.UserID != dev || p.Nickname == "" {
 		t.Fatalf("%+v, %v", p, err)
 	}
 	if _, err = who(ctx, strings.Repeat("0", 64)); !errors.Is(err, multiplay.ErrUnauthenticated) {
@@ -184,7 +175,7 @@ INSERT INTO official.chart_difficulties(chart_id,course,side,level,content_hash)
 	if st, _ := status.FromError(err); st.Code() != codes.Unauthenticated || st.Message() != "AUTH_REQUIRED" {
 		t.Fatalf("a session the site does not know: %v", err)
 	}
-	stream, err := client.Connect(metadata.AppendToOutgoingContext(wire, "authorization", "Bearer "+session.AccessToken))
+	stream, err := client.Connect(metadata.AppendToOutgoingContext(wire, "authorization", "Bearer "+token))
 	if err != nil {
 		t.Fatal(err)
 	}

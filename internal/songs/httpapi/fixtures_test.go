@@ -17,7 +17,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/crypto/bcrypt"
 	"ourtaiko.dev/net/internal/account"
 	"ourtaiko.dev/net/internal/netdb/netdbtest"
 	"ourtaiko.dev/net/internal/web"
@@ -99,21 +98,6 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg Config) *Server {
 			return u, e
 		}
 		switch r.URL.Path {
-		case "/internal/v1/game/login":
-			u, e := user("username=$1", str("username"))
-			var password string
-			_ = pool.QueryRow(r.Context(), `SELECT password_hash FROM test_sso_users WHERE id=$1`, u.ID).Scan(&password)
-			if e != nil || bcrypt.CompareHashAndPassword([]byte(password), []byte(str("password"))) != nil {
-				w.WriteHeader(401)
-				return
-			}
-			token := web.NewID() + web.NewID()
-			_, e = pool.Exec(r.Context(), `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,'',now()+interval '1 day')`, web.Hash("game:"+token), u.ID)
-			if e != nil {
-				w.WriteHeader(503)
-				return
-			}
-			web.Respond(w, 200, map[string]any{"user": u, "accessToken": token, "expiresIn": 86400})
 		case "/internal/v1/game/introspect", "/internal/v1/web/introspect":
 			var id string
 			if strings.Contains(r.URL.Path, "/game/") {
@@ -191,6 +175,16 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg Config) *Server {
 	}
 	cfg.Offsets.Bin = os.Getenv("OTOFFSET_BIN")
 	return New(pool, cfg)
+}
+
+// seedGameSession is a game session as the account center gives one in trade for a game account.
+func seedGameSession(t *testing.T, s *Server, id string) string {
+	t.Helper()
+	token := web.NewID() + web.NewID()
+	if _, e := s.DB.Exec(context.Background(), `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,'',now()+interval '1 day')`, web.Hash("game:"+token), id); e != nil {
+		t.Fatal(e)
+	}
+	return token
 }
 
 func seedWebSession(t *testing.T, s *Server, id string) string {

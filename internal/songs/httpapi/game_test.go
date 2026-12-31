@@ -10,14 +10,12 @@ import (
 
 	"ourtaiko.dev/net/internal/apidoc"
 
-	"golang.org/x/crypto/bcrypt"
 	"ourtaiko.dev/net/internal/web"
 )
 
 func TestGameSessionIsolation(t *testing.T) {
 	pool := testDB(t, Fanmade)
-	h, _ := bcrypt.GenerateFromPassword([]byte("test-password"), bcrypt.MinCost)
-	_, err := pool.Exec(context.Background(), `INSERT INTO test_sso_users(id,username,password_hash) VALUES('abd722b06b5255372acb7511472ff700','gameuser',$1)`, string(h))
+	_, err := pool.Exec(context.Background(), `INSERT INTO test_sso_users(id,username,password_hash) VALUES('abd722b06b5255372acb7511472ff700','gameuser','unused')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,16 +37,8 @@ func TestGameSessionIsolation(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w
 	}
-	credentials := `{"username":"gameuser","password":"test-password"}`
-	login := call("POST", "/api/game/login", credentials, "", "", "")
-	if login.Code != 200 {
-		t.Fatal(login.Code, login.Body.String())
-	}
-	var result struct{ AccessToken string }
-	if err := json.Unmarshal(login.Body.Bytes(), &result); err != nil || len(result.AccessToken) != 64 || len(login.Result().Cookies()) != 0 {
-		t.Fatal("invalid native session")
-	}
-	scores := call("GET", "/api/game/scores", "", result.AccessToken, "", "")
+	token := seedGameSession(t, app, "abd722b06b5255372acb7511472ff700")
+	scores := call("GET", "/api/game/scores", "", token, "", "")
 	if scores.Code != 200 || !strings.Contains(scores.Body.String(), `"scores":[]`) {
 		t.Fatal(scores.Code, scores.Body.String())
 	}
@@ -56,27 +46,28 @@ func TestGameSessionIsolation(t *testing.T) {
 		method, path, body, token, origin, cookie string
 		status                                    int
 	}{
-		{"GET", "/api/game/bootstrap", "", result.AccessToken, "", "", 404},
-		{"GET", "/api/game/catalog", "", "", "", result.AccessToken, 200},
+		{"GET", "/api/game/bootstrap", "", token, "", "", 404},
+		{"GET", "/api/game/catalog", "", "", "", token, 200},
 		{"GET", "/api/game/scores", "", "invalid", "", "", 401},
-		{"GET", "/api/me/charts", "", result.AccessToken, "", "", 401},
-		{"GET", "/api/me/charts", "", "", "", result.AccessToken, 401},
-		{"POST", "/api/game/login", credentials, "", "https://evil.test", "", 403},
+		{"GET", "/api/me/charts", "", token, "", "", 401},
+		{"GET", "/api/me/charts", "", "", "", token, 401},
+		{"POST", "/api/game/login", `{"username":"gameuser","password":"test-password"}`, "", "", "", 404},
+		{"POST", "/api/game/scores", "{}", token, "https://evil.test", "", 403},
 		{"POST", "/api/game/scores", "{}", "", "", "", 401},
 		{"GET", "/api/game/scores", "", "", "", "", 401},
-		{"GET", "/api/game/scores", "", result.AccessToken, "", "", 200},
+		{"GET", "/api/game/scores", "", token, "", "", 200},
 		{"GET", "/api/game/playlists", "", "", "", "", 401},
-		{"GET", "/api/game/playlists", "", result.AccessToken, "", "", 200},
+		{"GET", "/api/game/playlists", "", token, "", "", 200},
 		{"GET", "/api/game/catalog", "", "", "", "", 200},
 		{"GET", "/api/game/catalog", "", "invalid", "", "", 200},
-		{"POST", "/api/game/scores", "{}", result.AccessToken, "", "", 422},
+		{"POST", "/api/game/scores", "{}", token, "", "", 422},
 	} {
 		if w := call(c.method, c.path, c.body, c.token, c.origin, c.cookie); w.Code != c.status {
 			t.Errorf("%s: want %d got %d %s", c.path, c.status, w.Code, w.Body.String())
 		}
 	}
 	webToken := seedWebSession(t, app, "abd722b06b5255372acb7511472ff700")
-	for _, cookie := range []string{"", result.AccessToken, webToken} {
+	for _, cookie := range []string{"", token, webToken} {
 		w := call("GET", "/api/game/catalog", "", "", "", cookie)
 		var guest struct {
 			User       *User
@@ -97,10 +88,10 @@ func TestGameSessionIsolation(t *testing.T) {
 	if w := call("GET", "/api/game/scores", "", webToken, "", ""); w.Code != 401 {
 		t.Fatal("browser token accepted as native token")
 	}
-	if _, err = pool.Exec(context.Background(), `UPDATE test_sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1`, web.Hash("game:"+result.AccessToken)); err != nil {
+	if _, err = pool.Exec(context.Background(), `UPDATE test_sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1`, web.Hash("game:"+token)); err != nil {
 		t.Fatal(err)
 	}
-	if w := call("GET", "/api/game/scores", "", result.AccessToken, "", ""); w.Code != 401 {
+	if w := call("GET", "/api/game/scores", "", token, "", ""); w.Code != 401 {
 		t.Fatal("expired token must request reauthentication", w.Code, w.Body.String())
 	}
 }

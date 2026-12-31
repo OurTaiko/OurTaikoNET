@@ -4,14 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"ourtaiko.dev/net/internal/apidoc"
-
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 	"ourtaiko.dev/net/internal/account"
 )
 
@@ -173,25 +169,12 @@ func TestRoomsDrawFromTheGameCatalog(t *testing.T) {
 func TestGameIdentity(t *testing.T) {
 	pool := testDB(t, Fanmade)
 	ctx := context.Background()
-	hash, _ := bcrypt.GenerateFromPassword([]byte("test-password"), bcrypt.MinCost)
-	if _, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,nickname,password_hash) VALUES('abd722b06b5255372acb7511472ff700','gameuser','Don',$1)`, string(hash)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,nickname,password_hash) VALUES('abd722b06b5255372acb7511472ff700','gameuser','Don','unused')`); err != nil {
 		t.Fatal(err)
 	}
 	s := testServer(t, pool, Config{Origin: "http://localhost"})
-	// The game signs in without an Origin, as no browser does.
-	var login struct{ AccessToken string }
-	signIn := func(server *Server, credentials string) int {
-		r := httptest.NewRequest("POST", "/api/game/login", strings.NewReader(credentials))
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		apidoc.Source(t, server.Handler()).ServeHTTP(w, r)
-		json.Unmarshal(w.Body.Bytes(), &login)
-		return w.Code
-	}
-	if status := signIn(s, `{"username":"gameuser","password":"test-password"}`); status != 200 || len(login.AccessToken) != 64 {
-		t.Fatal("login", status)
-	}
-	u, err := s.GameIdentity(ctx, login.AccessToken)
+	token := seedGameSession(t, s, "abd722b06b5255372acb7511472ff700")
+	u, err := s.GameIdentity(ctx, token)
 	if err != nil || u.ID != "abd722b06b5255372acb7511472ff700" || u.Nickname != "Don" {
 		t.Fatalf("%+v, %v", u, err)
 	}
@@ -207,7 +190,7 @@ func TestGameIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	down := New(pool, Config{Origin: "http://localhost", SSO: unreachable})
-	if _, err = down.GameIdentity(ctx, login.AccessToken); err == nil || errors.Is(err, pgx.ErrNoRows) {
+	if _, err = down.GameIdentity(ctx, token); err == nil || errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("with the account center down: %v", err)
 	}
 
@@ -222,9 +205,5 @@ func TestGameIdentity(t *testing.T) {
 	}
 	if _, err = New(pool, Config{Origin: "http://localhost"}).GameIdentity(ctx, dev.devGameToken()); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("the development session on a server without a development user: %v", err)
-	}
-	// It is the session the game is given when it signs in there.
-	if status := signIn(dev, `{"username":"anyone","password":"anything"}`); status != 200 || login.AccessToken != dev.devGameToken() {
-		t.Fatal("development login", status)
 	}
 }

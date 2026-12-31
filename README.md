@@ -603,13 +603,14 @@ Multi-Enso is off unless these are set as well, in `.env` or before the command:
 ```sh
 MULTIPLAY_LISTEN_ADDR=127.0.0.1:50061 MULTIPLAY_PUBLIC_URL=http://127.0.0.1:50061 MULTIPLAY_MIN_PLAYERS=1 scripts/dev.sh
 curl http://127.0.0.1:8090/api/v1/game/multiplay   # {"url":"http://127.0.0.1:50061","protocol":1,"maxMembers":5}
+export DEV_USER_ID=…                               # the same as the server's, for tools/multiplay-smoke
 go run ./tools/multiplay-smoke                     # a whole round alone, every message printed
 go run ./tools/multiplay-smoke -do probe           # no session: must answer UNAUTHENTICATED AUTH_REQUIRED
 go run ./tools/multiplay-smoke -do token           # the game session of the development user
 go run ./tools/multiplay-smoke -do bot -room 12345 -token <another account's session>
 ```
 
-Without an account center, the game session of `DEV_USER_ID` is the SHA-256, in hex, of `ourtaiko-dev-game:` followed by that ID; it is what `POST /api/v1/sources/fanmade/game/login` gives the game for any name and password, and it opens Multi-Enso as it opens the `/game/` routes. `tools/multiplay-smoke` (see the top of its `main.go`) plays the part of a game: `round` opens a private room and goes through one round alone, which needs `MULTIPLAY_MIN_PLAYERS=1`; `bot` enters a room and plays along in every round, as a second player for a game under test. A second player needs a second account, which a server with only `DEV_USER_ID` does not have: the same account entering a room again replaces its first connection.
+Without an account center, the game session of `DEV_USER_ID` is the SHA-256, in hex, of `ourtaiko-dev-game:` followed by that ID; it opens the `/game/` routes and Multi-Enso. `tools/multiplay-smoke` (see the top of its `main.go`) plays the part of a game: `round` opens a private room and goes through one round alone, which needs `MULTIPLAY_MIN_PLAYERS=1`; `bot` enters a room and plays along in every round, as a second player for a game under test. A second player needs a second account, which a server with only `DEV_USER_ID` does not have: the same account entering a room again replaces its first connection.
 
 Remote two-player play is off too; `DUO=1` runs it beside the site:
 

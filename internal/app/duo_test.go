@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"strings"
@@ -69,15 +68,8 @@ func TestTheSiteAnswersRemoteTwoPlayerPlay(t *testing.T) {
 	if _, err := client.Authenticate(asking, strings.Repeat("0", 64)); !errors.Is(err, multiplay.ErrUnauthenticated) {
 		t.Fatalf("a session nobody has: %v", err)
 	}
-	// The session tools/duo-smoke makes up for a player is the one this site gives the game.
-	login := httptest.NewRecorder()
-	r := httptest.NewRequest("POST", "/api/v1/sources/fanmade/game/login", strings.NewReader(`{"username":"dev","password":"dev"}`))
-	r.Header.Set("Content-Type", "application/json")
-	on.Handler().ServeHTTP(login, r)
-	var session struct {
-		AccessToken string `json:"accessToken"`
-	}
-	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil || session.AccessToken != duo.DevSession(dev) {
-		t.Fatalf("%d %s", login.Code, login.Body.String())
+	// The session tools/duo-smoke makes up for a player is the one this site knows its own by.
+	if u, err := on.Fanmade.GameIdentity(ctx, duo.DevSession(dev)); err != nil || u.ID != dev {
+		t.Fatalf("%+v, %v", u, err)
 	}
 }

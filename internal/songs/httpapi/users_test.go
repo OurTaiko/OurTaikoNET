@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +11,7 @@ import (
 
 	"ourtaiko.dev/net/internal/apidoc"
 
-	"golang.org/x/crypto/bcrypt"
+	"ourtaiko.dev/net/internal/rewards/rules"
 	"ourtaiko.dev/net/internal/signin"
 	"ourtaiko.dev/net/internal/web"
 )
@@ -21,11 +20,8 @@ func TestUserActivityMigrationAndAuthentication(t *testing.T) {
 	pool := testDB(t, Fanmade)
 	ctx := context.Background()
 	id := web.NewID()
-	password, err := bcrypt.GenerateFromPassword([]byte("test-password"), bcrypt.MinCost)
+	_, err := pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash) VALUES($1,'ActivityUser','unused')`, id)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `INSERT INTO test_sso_users(id,username,password_hash) VALUES($1,'ActivityUser',$2)`, id, string(password)); err != nil {
 		t.Fatal(err)
 	}
 	app := testServer(t, pool, Config{Origin: "http://localhost"})
@@ -53,30 +49,22 @@ func TestUserActivityMigrationAndAuthentication(t *testing.T) {
 		apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
 		return w
 	}
-	w := call("POST", "/api/game/login", `{"username":"ActivityUser","password":"wrong"}`, "", "")
-	if w.Code != 401 {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	if _, last := read(); last != nil {
-		t.Fatal("failed login marked active")
-	}
 	cookie := seedWebSession(t, app, id)
-	if w = call("GET", "/api/me", "", cookie, ""); w.Code != 200 {
+	w := call("GET", "/api/me", "", cookie, "")
+	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
 	first, last := read()
 	if first != nil || last == nil {
 		t.Fatal("authenticated legacy session invented login or missed activity")
 	}
-	w = call("POST", "/api/game/login", `{"username":"ActivityUser","password":"test-password"}`, "", "")
-	if w.Code != 200 {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	var login struct {
-		Token string `json:"accessToken"`
-	}
-	if err = json.Unmarshal(w.Body.Bytes(), &login); err != nil {
+	if err = signin.RecordActivity(ctx, pool, id, true, rules.SiteLogin); err != nil {
 		t.Fatal(err)
+	}
+	// Seen in the game for the first time, which is written at once.
+	game := seedGameSession(t, app, id)
+	if w = call("GET", "/api/game/scores", "", "", game); w.Code != 200 {
+		t.Fatal(w.Body.String())
 	}
 	first, last = read()
 	if first == nil || last == nil || first.After(*last) {
@@ -85,7 +73,7 @@ func TestUserActivityMigrationAndAuthentication(t *testing.T) {
 	initial := *first
 	recent := *last
 	for i := 0; i < 3; i++ {
-		if w = call("GET", "/api/game/scores", "", "", login.Token); w.Code != 200 {
+		if w = call("GET", "/api/game/scores", "", "", game); w.Code != 200 {
 			t.Fatal(w.Body.String())
 		}
 	}
