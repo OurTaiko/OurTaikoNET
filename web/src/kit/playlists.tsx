@@ -1,23 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PlayerLink } from './components/player-link'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDownIcon,
   ArrowLeftIcon,
-  ArrowUpIcon,
   HeartIcon,
   MountainsIcon,
   PlaylistIcon,
   PlusIcon,
   SortDescendingIcon,
-  XIcon,
 } from '@phosphor-icons/react'
 import { api, jsonRequest } from './api/client'
 import { endpoints } from './api/endpoints'
 import type { ChartBase, Playlist } from './api/types'
 import { chartText } from './chart-language'
+import { moved } from './drag-order'
+import { keepingFocus } from './keeping-focus'
+import { latestOnly } from './latest-only'
 import { SiteChartCard } from './components/chart-card'
 import { ChoiceSelect } from './components/choice-select'
 import { SearchInput } from './components/search-input'
@@ -42,6 +42,7 @@ import {
   playlistQueries,
 } from './queries/playlists'
 import { queryClient } from './query/client'
+import { PlaylistOrderBar, PlaylistSongOrder } from './playlist-order'
 import { PlaylistSongSearchDialog } from './playlist-song-search'
 import { usePageMeta, type PageMetaProps } from './head'
 import { canonicalFileUrl } from './distribution'
@@ -60,8 +61,6 @@ import { PlaylistDialog, PlaylistCoverDialog, PlaylistScenePresetDialog } from '
 
 const sorts = ['updated', 'newest', 'favorites'] as const
 type Sort = (typeof sorts)[number]
-
-const panelClassName = 'rounded-[28px] bg-card p-6 shadow-elev-1'
 
 // Public playlists, optionally of one user, with search, order and paging kept
 // in the address unless the list is embedded in another page.
@@ -316,66 +315,6 @@ export function MyPlaylistsPage() {
   )
 }
 
-// The owner's view for arranging: one row per song with move and remove buttons.
-function PlaylistSongOrder({
-  charts,
-  disabled,
-  onMove,
-  onRemove,
-}: {
-  charts: ChartBase[]
-  disabled: boolean
-  onMove: (index: number, offset: number) => void
-  onRemove: (chart: ChartBase) => void
-}) {
-  const { t, i18n } = useTranslation()
-  return (
-    <ol className={cn(panelClassName, 'divide-y py-2')}>
-      {charts.map((chart, index) => {
-        const title = chartText(chart, i18n.resolvedLanguage).title
-        return (
-          <li key={chart.id} className="flex min-h-14 items-center gap-3">
-            <span className="w-8 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
-              {index + 1}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-sm font-medium" title={title}>
-              {title}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={disabled || index === 0}
-              aria-label={t('playlists.moveUp', { title })}
-              onClick={() => onMove(index, -1)}
-            >
-              <ArrowUpIcon aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={disabled || index === charts.length - 1}
-              aria-label={t('playlists.moveDown', { title })}
-              onClick={() => onMove(index, 1)}
-            >
-              <ArrowDownIcon aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-destructive hover:text-destructive"
-              disabled={disabled}
-              aria-label={t('playlists.removeSong', { title })}
-              onClick={() => onRemove(chart)}
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 /** What a playlist's page says of it to search engines and link cards. */
 function playlistMeta(
   playlist: Playlist,
@@ -409,8 +348,11 @@ export function PlaylistPage() {
   return <PlaylistView key={`${id}/${userId ?? ''}`} id={id} />
 }
 
+/** The songs as they were before a change, to go back to. */
+type Undo = { charts: ChartBase[]; /** The song moved one place by the keyboard. */ step?: string }
+
 function PlaylistView({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const session = useSession()
   const navigate = useNavigate()
   const { notify } = useNotification()
@@ -421,6 +363,14 @@ function PlaylistView({ id }: { id: string }) {
     '',
   )
   const [arranging, setArranging] = useState(false)
+  // The songs as just changed, shown until the server has them.
+  const [pending, setPending] = useState<ChartBase[] | null>(null)
+  const [orders] = useState(latestOnly)
+  const [undos, setUndos] = useState<Undo[]>([])
+  const [arranged, setArranged] = useState('')
+  const arrangeButton = useRef<HTMLButtonElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const doneButton = useRef<HTMLButtonElement>(null)
   // A private playlist loads once the session is known.
   const read = useQuery({
     ...playlistQueries.detail(id),
@@ -460,7 +410,7 @@ function PlaylistView({ id }: { id: string }) {
       </section>
     )
   const text = playlistText(playlist)
-  const charts = playlist.charts ?? []
+  const charts = pending ?? playlist.charts ?? []
   const owned = !playlist.system && !!userId && playlist.ownerId === userId
   // An administrator may remove someone else's public playlist, or choose its play backdrop.
   const moderated = !playlist.system && !owned && !!session.user?.isAdmin && playlist.public
@@ -470,46 +420,118 @@ function PlaylistView({ id }: { id: string }) {
     await queryClient.cancelQueries({ queryKey: key })
     queryClient.setQueryData(key, next)
   }
-  // Each change is sent at once; a failure restores what the server holds.
+  // What the server now holds takes the place of what was shown ahead of it.
+  const saved = async (next: ChartBase[]) => {
+    await queryClient.cancelQueries({ queryKey: key })
+    queryClient.setQueryData<Playlist>(
+      key,
+      (current) => current && { ...current, charts: next, chartCount: next.length },
+    )
+  }
+  const settle = (next: ChartBase[]) => {
+    setPending((current) => (current === next ? null : current))
+    void invalidatePlaylists()
+  }
+  const failed = (error: unknown) => {
+    notify((error as Error).message, 'error')
+    setUndos([])
+    setArranged('')
+  }
+  // Each change is shown and sent at once; a failure goes back to what the server holds.
+  // Adding and removing wait for their answer, one at a time.
   const change = async (next: ChartBase[], request: () => Promise<unknown>) => {
+    setPending(next)
     setBusy(true)
-    await setPlaylist({ ...playlist, charts: next, chartCount: next.length })
+    await orders.settled()
     try {
       await request()
+      await saved(next)
     } catch (e) {
-      notify((e as Error).message, 'error')
-      await setPlaylist(playlist)
+      failed(e)
     } finally {
+      settle(next)
       setBusy(false)
-      void invalidatePlaylists()
     }
   }
-  const move = (index: number, offset: number) => {
-    const next = [...charts]
-    const [chart] = next.splice(index, 1)
-    next.splice(index + offset, 0, chart)
-    void change(next, () =>
-      api(
-        endpoints.playlistOrder(playlist.id),
-        jsonRequest('PUT', { chartIds: next.map((item) => item.id) }, session.csrfToken),
-      ),
+  const sendOrder = (next: ChartBase[]) =>
+    api(
+      endpoints.playlistOrder(playlist.id),
+      jsonRequest('PUT', { chartIds: next.map((item) => item.id) }, session.csrfToken),
     )
+  const sendSong = (chart: ChartBase, method: 'PUT' | 'DELETE') =>
+    api(endpoints.playlistItem(playlist.id, chart.id), {
+      method,
+      headers: { 'X-CSRF-Token': session.csrfToken },
+    })
+  // An order is sent whole, so the next move need not wait: the newest order is the one that counts.
+  const reorder = async (next: ChartBase[]) => {
+    setPending(next)
+    try {
+      if (!(await orders.run(() => sendOrder(next)))) return
+      await saved(next)
+    } catch (e) {
+      failed(e)
+    }
+    settle(next)
   }
   const addSong = (chart: ChartBase) =>
-    void change([...charts, chart], () =>
-      api(endpoints.playlistItem(playlist.id, chart.id), {
-        method: 'PUT',
-        headers: { 'X-CSRF-Token': session.csrfToken },
-      }),
-    )
+    void change([...charts, chart], () => sendSong(chart, 'PUT'))
   const removeSong = (chart: ChartBase) =>
     void change(
       charts.filter((item) => item.id !== chart.id),
-      () =>
-        api(endpoints.playlistItem(playlist.id, chart.id), {
-          method: 'DELETE',
-          headers: { 'X-CSRF-Token': session.csrfToken },
-        }),
+      () => sendSong(chart, 'DELETE'),
+    )
+  const titleOf = (chart: ChartBase) => chartText(chart, i18n.resolvedLanguage).title
+  const moveArranged = (chart: ChartBase, to: number, step: boolean) => {
+    const from = charts.findIndex((item) => item.id === chart.id)
+    if (from < 0 || from === to) return
+    // Steps of one song in a row are one change to take back.
+    if (!step || undos.at(-1)?.step !== chart.id)
+      setUndos([...undos, { charts, step: step ? chart.id : undefined }])
+    setArranged(t('playlists.moved', { title: titleOf(chart), position: to + 1 }))
+    void reorder(moved(charts, from, to))
+  }
+  const removeArranged = (chart: ChartBase) => {
+    setUndos([...undos, { charts }])
+    setArranged(t('playlists.removed', { title: titleOf(chart) }))
+    removeSong(chart)
+  }
+  const undo = () => {
+    const last = undos.at(-1)
+    if (!last || busy) return
+    setUndos(undos.slice(0, -1))
+    setArranged(t('playlists.undone'))
+    const held = new Set(charts.map((chart) => chart.id))
+    const known = new Set(last.charts.map((chart) => chart.id))
+    const missing = last.charts.filter((chart) => !held.has(chart.id))
+    // Songs added since stay, at the end where they were put.
+    const next = [...last.charts, ...charts.filter((chart) => !known.has(chart.id))]
+    if (!missing.length) return void reorder(next)
+    void change(next, async () => {
+      for (const chart of missing) await sendSong(chart, 'PUT')
+      await sendOrder(next)
+    })
+  }
+  const arrange = () => {
+    keepingFocus(
+      () => setArranging(true),
+      () => [doneButton.current],
+      { preventScroll: true },
+    )
+    // On a phone the list starts under everything said of the playlist.
+    const button = doneButton.current
+    if (button && button.getBoundingClientRect().top > window.innerHeight / 2)
+      button.scrollIntoView({ block: 'start' })
+  }
+  const stopArranging = () =>
+    keepingFocus(
+      () => {
+        setArranging(false)
+        setUndos([])
+        setArranged('')
+      },
+      () => [arrangeButton.current],
+      { preventScroll: true },
     )
   const toggleFavorite = async () => {
     setBusy(true)
@@ -578,14 +600,9 @@ function PlaylistView({ id }: { id: string }) {
                 <Button variant="outline" disabled={busy} onClick={() => setDialog('cover')}>
                   {t('playlists.changeCover')}
                 </Button>
-                {charts.length > 0 && (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    aria-pressed={arranging}
-                    onClick={() => setArranging(!arranging)}
-                  >
-                    {arranging ? t('playlists.done') : t('playlists.arrange')}
+                {charts.length > 0 && !arranging && (
+                  <Button ref={arrangeButton} variant="outline" disabled={busy} onClick={arrange}>
+                    {t('playlists.arrange')}
                   </Button>
                 )}
               </>
@@ -663,6 +680,17 @@ function PlaylistView({ id }: { id: string }) {
               </p>
             )}
           </header>
+          {arranging && (
+            <PlaylistOrderBar
+              message={arranged}
+              saving={!!pending}
+              canUndo={undos.length > 0}
+              undoButton={undoButton}
+              doneButton={doneButton}
+              onUndo={undo}
+              onDone={stopArranging}
+            />
+          )}
           {charts.length === 0 ? (
             <div className={emptyStateClassName}>
               <h2 className="text-base font-extrabold">{t('playlists.emptySongs')}</h2>
@@ -677,9 +705,10 @@ function PlaylistView({ id }: { id: string }) {
           ) : arranging ? (
             <PlaylistSongOrder
               charts={charts}
-              disabled={busy}
-              onMove={move}
-              onRemove={removeSong}
+              locked={busy}
+              emptied={undoButton}
+              onMove={moveArranged}
+              onRemove={removeArranged}
             />
           ) : (
             <div className="song-grid">
@@ -694,7 +723,10 @@ function PlaylistView({ id }: { id: string }) {
         <PlaylistSongSearchDialog
           charts={charts}
           disabled={busy}
-          onToggle={(chart, listed) => (listed ? removeSong(chart) : addSong(chart))}
+          // While arranging, a song taken out here is a change to take back like any other.
+          onToggle={(chart, listed) =>
+            !listed ? addSong(chart) : arranging ? removeArranged(chart) : removeSong(chart)
+          }
           onDismiss={() => setDialog('')}
         />
       )}

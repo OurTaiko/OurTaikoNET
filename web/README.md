@@ -183,6 +183,18 @@ title can be read, or when they were last seen; and how many are online, in the 
 chooses who sees theirs, and whether the game tells them of friends coming online, among their
 game settings (`/me/game-settings`). The website itself shows no news of friends coming online.
 
+## Arranging a playlist
+
+A playlist's owner arranges its songs on its page (`src/kit/playlist-order.tsx`): by dragging a
+row's handle (`src/kit/drag-order.ts`; the page scrolls by itself near an edge), with the arrow,
+Home and End keys on the handle, by typing a row's new number, or straight to the top or bottom
+(on a phone the bottom is reached by a large number). The bar over the list stays in view with
+the last change, undo and the way out. A move is shown at once and the next need not wait: an
+order is sent whole, one request at a time, and only the newest of those waiting is sent
+(`src/kit/latest-only.ts`). A failure goes back to what the server holds. Adding and removing a
+song wait for their answer; undoing a removal adds the song again and puts it back in its place.
+What can be undone is forgotten when the arranging ends.
+
 ## 段位 courses and packs
 
 The courses belong to no source; only their songs do. Their pages are the site's own
