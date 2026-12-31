@@ -1,5 +1,4 @@
 import { useCallback, useId, useRef, useState, type RefObject } from 'react'
-import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -44,6 +43,7 @@ import {
   type PackDraft,
   type PackProblem,
 } from '@sitekit/dans/rules'
+import { keepingFocus } from '@sitekit/keeping-focus'
 import { useLeaveGuard } from '@sitekit/leave-guard'
 import { useNotification } from '@sitekit/notification-context'
 import { danKeys, danQueries, invalidateDans } from '@sitekit/queries/dans'
@@ -535,17 +535,6 @@ function Named({
       </span>
     </span>
   )
-}
-
-/**
- * Makes a change that moves or takes away the button that was pressed, and puts the focus on the
- * first of `next` that can have it: without it who uses the keyboard would start over from the top.
- */
-function keepingFocus(change: () => void, next: () => (HTMLElement | null | undefined)[]) {
-  flushSync(change)
-  next()
-    .find((element) => element && !element.matches(':disabled'))
-    ?.focus()
 }
 
 // Where a course that stands for no 段位 sorts: after them all.
