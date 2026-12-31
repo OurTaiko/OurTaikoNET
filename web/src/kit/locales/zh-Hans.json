@@ -371,7 +371,7 @@
     "previewRange": "试听范围",
     "previewStartSeconds": "试听开始（秒）",
     "previewEndSeconds": "试听结束（秒）",
-    "previewRangeInvalid": "起点必须位于音频内，终点须晚于起点且不超过 1215 秒。",
+    "previewRangeInvalid": "起点必须位于音频内，终点须晚于起点，且试听不超过 1215 秒。",
     "metadataTab_categories": "谱面分类",
     "metadataTab_preview": "试听",
     "metadataTab_description": "备注",

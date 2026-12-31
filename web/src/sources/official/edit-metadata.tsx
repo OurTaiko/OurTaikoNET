@@ -23,6 +23,7 @@ import {
   useNijiiroIdCheck,
 } from '@sitekit/nijiiro-id'
 import { Modal } from '@sitekit/notifications'
+import { previewTooLong, validPreviewRange } from '@sitekit/preview-range'
 
 const locales: Locale[] = ['ja', 'en', 'zh', 'ko']
 const localeNames: Record<Locale, string> = {
@@ -100,18 +101,7 @@ export function EditMetadata({
     const start = Number(demoStart),
       end = Number(demoEnd)
     const demoChanged = start !== chart.demoStart || end !== chart.demoEnd
-    if (
-      chart.hasFiles &&
-      demoChanged &&
-      (!demoStart.trim() ||
-        !demoEnd.trim() ||
-        !Number.isFinite(start) ||
-        !Number.isFinite(end) ||
-        start < 0 ||
-        start >= chart.duration ||
-        end <= start ||
-        end > 1215)
-    ) {
+    if (chart.hasFiles && demoChanged && !validPreviewRange(demoStart, demoEnd, chart.duration)) {
       setError(t('messages.previewRangeInvalid'))
       return
     }
@@ -254,7 +244,6 @@ export function EditMetadata({
                   id="edit-demo-end"
                   type="number"
                   min="0"
-                  max="1215"
                   step="any"
                   required
                   value={demoEnd}
@@ -269,7 +258,7 @@ export function EditMetadata({
               startAt={demoStart.trim() ? Number(demoStart) : NaN}
               endAt={demoEnd.trim() ? Number(demoEnd) : NaN}
               knownDuration={chart.duration}
-              disabled={busy || Number(demoEnd) > 1215}
+              disabled={busy || previewTooLong(demoStart, demoEnd)}
             />
           </fieldset>
         )}

@@ -134,12 +134,12 @@ func (s *Server) processUpload(ctx context.Context, j *uploadJob) uploadResult {
 		var err error
 		if duration, err = audio.Validate(ctx, af.path, af.name); err != nil {
 			log.Printf("upload %s audio rejected: %v", j.key, err)
-			return rejected(422, "AUDIO_INVALID", "音频无法解码，或不是单音轨的 OGG Vorbis / MP3，或时长超过 20 分钟")
+			return rejected(422, "AUDIO_INVALID", "音频无法解码，或不是单音轨的 OGG Vorbis / MP3")
 		}
 	}
 	demoStart, demoEnd, ok := previewRange(j.fields, j.meta.DemoStart, duration)
 	if !ok {
-		return rejected(422, "PREVIEW_RANGE_INVALID", "试听起点必须位于音频内，终点须晚于起点且不超过 1215 秒")
+		return rejected(422, "PREVIEW_RANGE_INVALID", "试听起点必须位于音频内，终点须晚于起点，且试听不超过 1215 秒")
 	}
 	var coverData []byte
 	if j.cover != nil {

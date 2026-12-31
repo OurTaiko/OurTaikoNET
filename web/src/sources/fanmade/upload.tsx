@@ -64,6 +64,7 @@ import { LyricsPicker } from '@sitekit/components/lyrics-picker'
 import { FileSlot } from '@sitekit/components/file-slot'
 import { readLyrics } from '@sitekit/lyrics'
 import type { FolderChart, FolderFile } from '@sitekit/folder-upload'
+import { previewTooLong, validPreviewRange } from '@sitekit/preview-range'
 
 function createRequestKey() {
   // getRandomValues remains available over LAN HTTP, unlike randomUUID.
@@ -213,19 +214,8 @@ export function UploadPage({
   }, [audioUrl])
   useEffect(() => () => controller.current?.abort(), [])
   const validPreview = () => {
-    const start = Number(demoStart),
-      end = Number(demoEnd)
     const duration = audio ? audioDuration : existing?.duration
-    if (
-      !demoStart.trim() ||
-      !demoEnd.trim() ||
-      !Number.isFinite(start) ||
-      !Number.isFinite(end) ||
-      start < 0 ||
-      (duration != null && start >= duration) ||
-      end <= start ||
-      end > 1215
-    ) {
+    if (!validPreviewRange(demoStart, demoEnd, duration)) {
       setTab('preview')
       notify(t('messages.previewRangeInvalid'), 'error')
       return false
@@ -693,7 +683,6 @@ export function UploadPage({
                             id="upload-demo-end"
                             type="number"
                             min="0"
-                            max="1215"
                             step="any"
                             value={demoEnd}
                             disabled={busy}
@@ -712,7 +701,7 @@ export function UploadPage({
                           version={existing?.audioHash}
                           startAt={demoStart.trim() ? Number(demoStart) : NaN}
                           endAt={demoEnd.trim() ? Number(demoEnd) : NaN}
-                          disabled={busy || Number(demoEnd) > 1215}
+                          disabled={busy || previewTooLong(demoStart, demoEnd)}
                         />
                       )}
                     </>

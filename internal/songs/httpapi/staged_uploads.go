@@ -15,15 +15,15 @@ import (
 	"strings"
 	"time"
 
+	"ourtaiko.dev/net/internal/kit/tja"
 	"ourtaiko.dev/net/internal/kit/video"
 	"ourtaiko.dev/net/internal/web"
 )
 
-// Staged uploads let the website send the files of a chart side by side, each in a request
-// of its own (POST /api/uploads), and then submit the chart naming them (stagedFiles,
-// receiveUploadForm) instead of sending everything in one long request. A staged file is
-// checked as a file of a submission is (receiveFile); what it is for is judged only when it
-// is submitted.
+// A chart's files are sent side by side, each in a request of its own (POST /api/uploads), and
+// the chart is then submitted naming them (stagedFiles, receiveSubmission); there is no other way
+// to send them. A staged file is checked for its name and size (receiveFile); what it is for is
+// judged only when it is submitted.
 //
 // Each player's staged files are kept in a folder of their own under the store's
 // uploads-staged: one entry per file, holding the file and its meta.json. A submission that
@@ -58,11 +58,30 @@ func (s *Server) stagedUserDir(user string) string {
 	return filepath.Join(s.stagedRoot(), web.Hash(user))
 }
 
+// stager requires someone who may have a submission to make: whoever may add charts (uploader),
+// and on the official source an owner of any chart too, who may replace its files. Which chart
+// they may submit to is judged when they do.
+func (s *Server) stager(w http.ResponseWriter, r *http.Request) (session, bool) {
+	u, ok := s.required(w, r, true)
+	if !ok || !s.source().Official || u.User.IsAdmin {
+		return u, ok
+	}
+	var owns bool
+	if e := s.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM charts c WHERE c.owner_ids @> ARRAY[$1::text] AND `+liveChart+`)`, u.User.ID).Scan(&owns); e != nil {
+		internal(w, e)
+		return u, false
+	}
+	if !owns {
+		problem(w, 403, "UPLOAD_FORBIDDEN", "只有管理员和谱面的所有者可以上传文件")
+	}
+	return u, owns
+}
+
 // stageUpload keeps one file of a chart to be submitted: a multipart body with a single
 // part, whose field is one of uploadFileFields. The answer (201) gives the ID a submission
 // names it by.
 func (s *Server) stageUpload(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.uploader(w, r)
+	u, ok := s.stager(w, r)
 	if !ok {
 		return
 	}
@@ -78,7 +97,8 @@ func (s *Server) stageUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	web.IdleBody(w, r)
-	r.Body = http.MaxBytesReader(w, r.Body, video.MaxBytes+64*1024)
+	// Room for the largest file of any field; receiveFile holds each to its own limit.
+	r.Body = http.MaxBytesReader(w, r.Body, max(tja.MaxAudio, video.MaxBytes)+64*1024)
 	mr, e := r.MultipartReader()
 	if e != nil {
 		problem(w, 400, "UPLOAD_FILES_INVALID", "请选择一个文件")
@@ -225,36 +245,36 @@ func (s *Server) sweepStaged(now time.Time) {
 	}
 }
 
-// claimStagedFiles adds the staged files a submission names (raw, the stagedFiles field: a
-// JSON object of field to staged ID) to files, linked into the submission's dir. Each must be
-// the player's own, unexpired, staged for that field, and not also sent as a part. It reports
-// false after answering.
-func (s *Server) claimStagedFiles(w http.ResponseWriter, user, raw, dir string, files map[string]*stagedFile) bool {
+// claimStagedFiles links the staged files a submission names (raw, the stagedFiles field: a
+// JSON object of field to staged ID) into the submission's dir and returns them by field. Each
+// must be the player's own, unexpired and staged for that field. It reports false after answering.
+func (s *Server) claimStagedFiles(w http.ResponseWriter, user, raw, dir string) (map[string]*stagedFile, bool) {
 	var ids map[string]string
 	if json.Unmarshal([]byte(raw), &ids) != nil {
 		problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段重复或格式错误")
-		return false
+		return nil, false
 	}
 	for field := range ids {
 		if !slices.Contains(uploadFileFields, field) {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "包含不支持的上传字段")
-			return false
+			return nil, false
 		}
 	}
+	files := map[string]*stagedFile{}
 	now := time.Now()
 	for _, field := range uploadFileFields {
 		id, named := ids[field]
 		if !named {
 			continue
 		}
-		if files[field] != nil || !stagedIDPattern.MatchString(id) {
+		if !stagedIDPattern.MatchString(id) {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段重复或格式错误")
-			return false
+			return nil, false
 		}
 		entry := filepath.Join(s.stagedUserDir(user), id)
-		missing := func() bool {
+		missing := func() (map[string]*stagedFile, bool) {
 			problem(w, 409, "STAGED_FILE_MISSING", "暂存的文件已过期或不存在，请重新上传")
-			return false
+			return nil, false
 		}
 		info, e := os.Stat(filepath.Join(entry, stagedMetaFile))
 		if errors.Is(e, fs.ErrNotExist) || (e == nil && now.Sub(info.ModTime()) >= stagedUploadTTL) {
@@ -262,7 +282,7 @@ func (s *Server) claimStagedFiles(w http.ResponseWriter, user, raw, dir string, 
 		}
 		if e != nil {
 			internal(w, e)
-			return false
+			return nil, false
 		}
 		data, e := os.ReadFile(filepath.Join(entry, stagedMetaFile))
 		var meta stagedMeta
@@ -274,11 +294,11 @@ func (s *Server) claimStagedFiles(w http.ResponseWriter, user, raw, dir string, 
 		}
 		if e != nil {
 			internal(w, e)
-			return false
+			return nil, false
 		}
 		if meta.Field != field {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "暂存的文件与上传字段不符")
-			return false
+			return nil, false
 		}
 		path := filepath.Join(dir, field)
 		// A link, not a move: a submission that is refused leaves the entry for the next.
@@ -286,11 +306,11 @@ func (s *Server) claimStagedFiles(w http.ResponseWriter, user, raw, dir string, 
 			return missing()
 		} else if e != nil {
 			internal(w, e)
-			return false
+			return nil, false
 		}
 		files[field] = &stagedFile{name: meta.Name, path: path, sha: meta.SHA256, size: meta.Size, staged: entry}
 	}
-	return true
+	return files, true
 }
 
 // dropStaged removes the staged entries the given files came from, once a submission has

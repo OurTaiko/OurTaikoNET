@@ -29,6 +29,17 @@ func TestPreviewMP3AndOgg(t *testing.T) {
 		t.Fatalf("EOF duration=%v err=%v", duration, err)
 	}
 }
+func TestPreviewRangeInLongAudio(t *testing.T) {
+	// The length of a preview is limited, not where in the track it stands.
+	for _, pair := range [][2]float64{{0, MaxPreview}, {3000, 3015}, {3000, 3000 + MaxPreview}} {
+		if !ValidPreviewRange(pair[0], pair[1], 3904) {
+			t.Fatalf("refused %v", pair)
+		}
+	}
+	if ValidPreviewRange(3000, 3001+MaxPreview, 3904) {
+		t.Fatal("accepted a preview over the limit")
+	}
+}
 func TestPreviewInvalidRange(t *testing.T) {
 	for _, pair := range [][2]float64{{-1, 5}, {10, 15}, {5, 5}, {5, 4}, {0, math.Inf(1)}, {math.NaN(), 15}, {0, math.NaN()}, {0, 1216}} {
 		if ValidPreviewRange(pair[0], pair[1], 10) {

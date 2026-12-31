@@ -53,7 +53,7 @@ func testCoverLifecycle(t *testing.T, useWebP, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := apidoc.Source(t, app.Handler())
+	handler := asWebsite(apidoc.Source(t, app.Handler()))
 	type part struct {
 		field, name string
 		data        []byte

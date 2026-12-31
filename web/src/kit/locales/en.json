@@ -371,7 +371,7 @@
     "previewRange": "Preview range",
     "previewStartSeconds": "Preview start (seconds)",
     "previewEndSeconds": "Preview end (seconds)",
-    "previewRangeInvalid": "The start must be within the audio. The end must be later than the start and at most 1215 seconds.",
+    "previewRangeInvalid": "The start must be within the audio. The end must be later than the start, by at most 1215 seconds.",
     "metadataTab_categories": "Categories",
     "metadataTab_preview": "Preview",
     "metadataTab_description": "Notes",

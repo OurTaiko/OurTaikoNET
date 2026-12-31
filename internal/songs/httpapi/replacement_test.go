@@ -55,7 +55,7 @@ func testChartReplacement(t *testing.T, remote bool) {
 		defer f.Close()
 		return io.ReadAll(f)
 	}
-	handler := apidoc.Source(t, app.Handler())
+	handler := asWebsite(apidoc.Source(t, app.Handler()))
 	audio, err := os.ReadFile("../../kit/audio/testdata/cbr.mp3")
 	if err != nil {
 		t.Fatal(err)

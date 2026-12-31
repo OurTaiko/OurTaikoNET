@@ -284,35 +284,11 @@ components:
             pattern: ^[a-z0-9_]{1,64}$
     CreateChartRequest:
       type: object
-      description: The form of a new chart. File fields may each appear once, as a part with a file name; text fields once, without a file name; any other field is refused. A text field is at most 4000 bytes (`difficultyMakers` 64 KiB).
+      description: The form of a new chart, of text fields alone, each at most once; any other field, or a file, is refused. A field is at most 4000 bytes (`difficultyMakers` 64 KiB).
       properties:
-        tja:
-          type: string
-          format: binary
-          description: The chart (.tja, at most 2 MiB). Any supported text encoding is read and stored as UTF-8. Required unless registering a song without files.
-        audio:
-          type: string
-          format: binary
-          description: The audio (.ogg Vorbis or .mp3, single track, at most 100 MiB and 20 minutes); its file name must be the one the TJA's WAVE names. Required unless registering a song without files.
-        cover:
-          type: string
-          format: binary
-          description: Optional cover (.jpg, .jpeg, .png or .webp, at most 8 MiB); when the TJA declares PREIMAGE the file name must match it.
-        bgimage:
-          type: string
-          format: binary
-          description: Optional background image (same formats and size as the cover); only when the TJA declares BGIMAGE, under that file name.
-        movie:
-          type: string
-          format: binary
-          description: Optional background movie (.mp4, .webm or .mov, at most 64 MiB); only when the TJA declares BGMOVIE, under that file name.
-        lyrics:
-          type: string
-          format: binary
-          description: Optional lyric file (.lrc, .srt, .vtt, .ass or .ssa, UTF-8, at most 1 MiB); only when the TJA's LYRICS names exactly this one file.
         stagedFiles:
           type: string
-          description: JSON object mapping file fields to staged IDs from `POST /sources/{source}/uploads`, for example `{"tja":"…","audio":"…"}`. Each must be the user's own unexpired staged file of that field, and that field must not also be sent as a part.
+          description: "The chart's files: a JSON object of `tja`, `audio`, `cover`, `bgimage`, `movie` and `lyrics`, each to the ID `POST /sources/{source}/uploads` gave it, for example `{\"tja\":\"…\",\"audio\":\"…\"}`. Each must be the user's own unexpired staged file of that field. `tja` and `audio` are required, unless registering a song without files; the others are optional. The file names must be those the TJA gives: the audio in WAVE, the cover in PREIMAGE when it declares one; a background image, movie and lyric file only when it declares BGIMAGE, BGMOVIE or LYRICS (this one file alone)."
         description:
           type: string
           description: Notes on the chart, at most 4000 bytes.
@@ -327,7 +303,7 @@ components:
           description: Start of the preview range in seconds, as decimal text; default the TJA's DEMOSTART (0 when that is outside the audio).
         demoEnd:
           type: string
-          description: End of the preview range in seconds, as decimal text; default 15 seconds after the start. Must be after the start and at most 1215.
+          description: End of the preview range in seconds, as decimal text; default 15 seconds after the start. Must be after the start, by at most 1215 seconds.
         collaboratorIds:
           type: string
           description: JSON array of user IDs to invite as co-creators once the chart is published. Fanmade source only.
@@ -628,37 +604,13 @@ components:
       additionalProperties: true
     ReplaceChartFilesRequest:
       type: object
-      description: The form of a file replacement. File and text fields follow the same rules as `CreateChartRequest`. An omitted text field keeps the chart's value.
+      description: The form of a file replacement. Its fields follow the same rules as `CreateChartRequest`. An omitted text field keeps the chart's value.
       required:
-        - tja
+        - stagedFiles
       properties:
-        tja:
-          type: string
-          format: binary
-          description: The new chart (.tja, at most 2 MiB). May instead be named in `stagedFiles`.
-        audio:
-          type: string
-          format: binary
-          description: New audio; left out, the stored audio is kept (the TJA's WAVE is then not checked). Required for a song that has no files yet.
-        cover:
-          type: string
-          format: binary
-          description: New cover; left out, the stored cover is kept.
-        bgimage:
-          type: string
-          format: binary
-          description: New background image; left out, the stored one is kept while the TJA declares BGIMAGE.
-        movie:
-          type: string
-          format: binary
-          description: New background movie; left out, the stored one is kept while the TJA declares BGMOVIE.
-        lyrics:
-          type: string
-          format: binary
-          description: New lyric file; left out, the stored one is kept while the TJA declares LYRICS.
         stagedFiles:
           type: string
-          description: JSON object mapping file fields to staged IDs from `POST /sources/{source}/uploads`.
+          description: The new files, named as in `CreateChartRequest`. `tja` is required, and `audio` for a song that has no files yet. Without `audio` the stored audio is kept (the TJA's WAVE is then not checked), and without `cover` the stored cover; without `bgimage`, `movie` or `lyrics` the stored one is kept while the TJA declares it.
         confirmReset:
           type: string
           enum:
@@ -982,11 +934,11 @@ components:
         tja:
           type: string
           format: binary
-          description: .tja, at most 2 MiB.
+          description: The chart (.tja, at most 2 MiB). Any supported text encoding is read and stored as UTF-8.
         audio:
           type: string
           format: binary
-          description: .ogg or .mp3, at most 100 MiB.
+          description: The audio (.ogg Vorbis or .mp3, single track, at most 100 MiB, of any length).
         cover:
           type: string
           format: binary
@@ -1002,7 +954,7 @@ components:
         lyrics:
           type: string
           format: binary
-          description: .lrc, .srt, .vtt, .ass or .ssa, at most 1 MiB.
+          description: .lrc, .srt, .vtt, .ass or .ssa, UTF-8, at most 1 MiB.
     SubmitDanResultRequest:
       type: object
       required:
@@ -1322,7 +1274,7 @@ components:
           description: Start of the preview range in seconds; at least 0 and before the end of the audio. Only for a chart with files.
         demoEnd:
           type: number
-          description: End of the preview range in seconds; after the start and at most 1215. Only for a chart with files.
+          description: End of the preview range in seconds; after the start, by at most 1215 seconds. Only for a chart with files.
         movieOffset:
           type: number
           minimum: -1200
@@ -5393,7 +5345,7 @@ components:
           format: date-time
           type: string
         demoEnd:
-          description: End of the preview range in seconds (after `demoStart`, at most 1215; may lie past the end of the audio).
+          description: End of the preview range in seconds (after `demoStart`, by at most 1215; may lie past the end of the audio).
           format: double
           type: number
         demoStart:
@@ -9008,11 +8960,11 @@ paths:
         - Uploads
       summary: Publish a new chart
       description: |-
-        On `fanmade` anyone signed in may upload; on `official` only the source's managers. The body is always `multipart/form-data` (there is no JSON form). Each file is sent either as a part of its own or, staged beforehand with `POST /sources/{source}/uploads`, by its staged ID in the `stagedFiles` field; a file may not come both ways. A TJA and an audio are required. On `official` only, a form with none of `tja`, `audio`, `movie`, `bgimage` and `lyrics` registers a song without files instead: `title` is then required, `subtitle`, `bpm` and `cover` optional, and the files come later with `PUT /sources/{source}/charts/{id}/files`.
+        On `fanmade` anyone signed in may upload; on `official` only the source's managers. The body is always `multipart/form-data` (there is no JSON form). It carries no file itself: each is sent beforehand with `POST /sources/{source}/uploads`, and `stagedFiles` names them by the IDs that gave. A TJA and an audio are required. On `official` only, a form naming none of `tja`, `audio`, `movie`, `bgimage` and `lyrics` registers a song without files instead: `title` is then required, `subtitle`, `bpm` and `cover` optional, and the files come later with `PUT /sources/{source}/charts/{id}/files`.
 
         The request makes the quick checks (form, TJA validation, file names matching the TJA's `WAVE`, `BGMOVIE`, `PREIMAGE`, `BGIMAGE`, `LYRICS` headers) and then the upload is processed one at a time by a worker (audio decoding, movie transcoding, storing). By default the request waits and answers `201` with the chart. With the header `Prefer: respond-async` it answers `202` at once; the outcome then arrives as an `upload_result` notification to the uploader (`status` `published` or `failed`, with `code` and `failedFiles`). There is no status route: sending the identical request again with the same `Idempotency-Key` answers `202` while it is still processed and `200` with the chart once done; a failed upload's key is released, so the same request can be sent again.
 
-        A cover, background image or movie that cannot be used does not fail the upload: the chart is published without it and the file is listed in `failedFiles`. A staged file is used up when the upload is accepted, and left in place when the request is refused. The whole body may be at most 112 MiB.
+        A cover, background image or movie that cannot be used does not fail the upload: the chart is published without it and the file is listed in `failedFiles`. A staged file is used up when the upload is accepted, and left in place when the request is refused.
       security:
         - session: []
       parameters:
@@ -9058,7 +9010,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/UploadProcessing"
         "400":
-          description: "`IDEMPOTENCY_KEY_INVALID`, `UPLOAD_FILES_INVALID` (not multipart, unknown or repeated field, bad file name or extension, TJA or audio missing, a movie, background image or lyric file the TJA does not declare, bad `stagedFiles`), `UPLOAD_INTERRUPTED`, `UPLOAD_FIELD_TOO_LONG` (`difficultyMakers` over 64 KiB), `DESCRIPTION_TOO_LONG` (any other text field over 4000 bytes), `USER_INVALID` (`collaboratorIds`)"
+          description: "`IDEMPOTENCY_KEY_INVALID`, `UPLOAD_FILES_INVALID` (not multipart, unknown or repeated field, a file in the form, TJA or audio missing, a movie, background image or lyric file the TJA does not declare, bad `stagedFiles`), `UPLOAD_INTERRUPTED`, `UPLOAD_FIELD_TOO_LONG` (`difficultyMakers` over 64 KiB), `DESCRIPTION_TOO_LONG` (any other text field over 4000 bytes), `USER_INVALID` (`collaboratorIds`)"
           content:
             application/json:
               schema:
@@ -9084,7 +9036,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "413":
-          description: "`FILE_TOO_LARGE` (a file is empty or over its limit, or the body is over 112 MiB)"
+          description: "`FILE_TOO_LARGE` (the form is over 256 KiB)"
           content:
             application/json:
               schema:
@@ -9855,7 +9807,7 @@ paths:
         - Chart files
       summary: Replace a chart's TJA and other files
       description: |-
-        Only the chart's owners and the source's managers may call it. Replaces the chart's TJA and optionally its audio, cover, background image, movie and lyric file, keeping its ID, owners and creation time. The body is `multipart/form-data` as for `POST /sources/{source}/charts` (files as parts or by `stagedFiles`). A new TJA is always required. The audio is kept when none is sent; the movie, background image and lyric file are kept while the new TJA still declares them and no new file is sent, and dropped when it no longer does; the cover is kept unless a new one is sent. Omitted text fields keep the chart's values. A song registered without files gets its first TJA and audio here (both then required, nothing to confirm).
+        Only the chart's owners and the source's managers may call it. Replaces the chart's TJA and optionally its audio, cover, background image, movie and lyric file, keeping its ID, owners and creation time. The body is `multipart/form-data` as for `POST /sources/{source}/charts`, naming the files in `stagedFiles`. A new TJA is always required. The audio is kept when none is sent; the movie, background image and lyric file are kept while the new TJA still declares them and no new file is sent, and dropped when it no longer does; the cover is kept unless a new one is sent. Omitted text fields keep the chart's values. A song registered without files gets its first TJA and audio here (both then required, nothing to confirm).
 
         Scores are judged block by block: a block the new TJA no longer has is deleted with its scores; a block whose playable content changed (its notes, or the `OFFSET` that places them against the audio) keeps its scores but they stop counting as of the latest files; an unchanged block is left alone. A new audio retires the scores of every block. Because of this a chart that has files needs `confirmReset=true` (`POST /sources/{source}/charts/{id}/files/preview` shows what would happen). A changed TJA or audio adds an entry to the chart's versions.
 
@@ -9905,7 +9857,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/UploadProcessing"
         "400":
-          description: "`IDEMPOTENCY_KEY_INVALID`, `UPLOAD_FILES_INVALID` (not multipart, unknown or repeated field, bad file name or extension, TJA missing, audio missing for a song without files, a movie, background image or lyric file the TJA does not declare, bad `stagedFiles`), `UPLOAD_INTERRUPTED`, `UPLOAD_FIELD_TOO_LONG`, `DESCRIPTION_TOO_LONG`, `REPLACEMENT_CONFIRMATION_REQUIRED` (`confirmReset` is not `true` on a chart with files)"
+          description: "`IDEMPOTENCY_KEY_INVALID`, `UPLOAD_FILES_INVALID` (not multipart, unknown or repeated field, a file in the form, TJA missing, audio missing for a song without files, a movie, background image or lyric file the TJA does not declare, bad `stagedFiles`), `UPLOAD_INTERRUPTED`, `UPLOAD_FIELD_TOO_LONG`, `DESCRIPTION_TOO_LONG`, `REPLACEMENT_CONFIRMATION_REQUIRED` (`confirmReset` is not `true` on a chart with files)"
           content:
             application/json:
               schema:
@@ -9931,7 +9883,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "413":
-          description: "`FILE_TOO_LARGE`"
+          description: "`FILE_TOO_LARGE` (the form is over 256 KiB)"
           content:
             application/json:
               schema:
@@ -10028,7 +9980,7 @@ paths:
         - Uploads
       summary: Stage one file of a chart upload
       description: |-
-        On `fanmade` anyone signed in may call it; on `official` only the source's managers. Keeps one file for a chart submission that follows, so a client can send a chart's files side by side. The body is `multipart/form-data` with exactly one part, a file whose field name says what it is: `tja`, `audio`, `cover`, `bgimage`, `movie` or `lyrics` (a raw body is not accepted). The file is checked for name, extension and size only; what it is for is judged when it is submitted. The answer's `id` is what `stagedFiles` names it by in `POST /sources/{source}/charts` or `PUT /sources/{source}/charts/{id}/files`.
+        On `fanmade` anyone signed in may call it; on `official` the source's managers and the owners of its charts. Keeps one file for a chart submission that follows: every file of a chart is sent this way, and they can be sent side by side. The body is `multipart/form-data` with exactly one part, a file whose field name says what it is: `tja`, `audio`, `cover`, `bgimage`, `movie` or `lyrics` (a raw body is not accepted). The file is checked for name, extension and size only; what it is for is judged when it is submitted. The answer's `id` is what `stagedFiles` names it by in `POST /sources/{source}/charts` or `PUT /sources/{source}/charts/{id}/files`.
 
         A staged file expires after 2 hours and is used up by the submission that is accepted with it (a refused submission leaves it). A user has at most 10 staged files: staging another pushes out their oldest. These requests do not count towards the general write rate limit.
       security:
@@ -10058,7 +10010,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: "`CSRF_INVALID`, `UPLOAD_FORBIDDEN` (official source: not a manager)"
+          description: "`CSRF_INVALID`, `UPLOAD_FORBIDDEN` (official source: neither a manager nor an owner of a chart)"
           content:
             application/json:
               schema:

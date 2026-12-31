@@ -123,7 +123,7 @@ func (s *Server) editMetadata(ctx context.Context, in *updateChartInput) (*opera
 			}
 		}
 		if !audio.ValidPreviewRange(demoStart, demoEnd, c.Duration) {
-			return nil, web.NewProblem(422, "PREVIEW_RANGE_INVALID", "试听起点必须位于音频内，终点须晚于起点且不超过 1215 秒")
+			return nil, web.NewProblem(422, "PREVIEW_RANGE_INVALID", "试听起点必须位于音频内，终点须晚于起点，且试听不超过 1215 秒")
 		}
 	}
 	movieOffset := c.MovieOffset

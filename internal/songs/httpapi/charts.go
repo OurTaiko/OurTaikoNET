@@ -59,7 +59,7 @@ type Chart struct {
 	// UpdateAt is when the chart or anything about it last changed.
 	UpdateAt    time.Time `json:"updateAt" doc:"When the chart or anything about it last changed."`
 	Duration    float64   `json:"duration" doc:"Length of the audio in seconds; 0 for a song without files."`
-	DemoEnd     float64   "json:\"demoEnd\" doc:\"End of the preview range in seconds (after `demoStart`, at most 1215; may lie past the end of the audio).\""
+	DemoEnd     float64   "json:\"demoEnd\" doc:\"End of the preview range in seconds (after `demoStart`, by at most 1215; may lie past the end of the audio).\""
 	CategoryIDs []string  "json:\"categoryIds\" doc:\"IDs of the chart's categories (`GET /sources/{source}/categories`); sorted by ID on `fanmade`, in catalog order on `official`.\""
 	// Tags are the IDs of the official tags players put on the chart (tags.go), the most voted
 	// first. Its pending tags are told by GET /charts/{id}/tags alone.

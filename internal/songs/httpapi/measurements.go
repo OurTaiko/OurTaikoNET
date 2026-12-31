@@ -61,7 +61,7 @@ func (s *Server) unmeasured(ctx context.Context, more string, args ...any) ([]un
 // chart: the rows are of the files' content, so they are right whatever becomes of the chart
 // meanwhile.
 func (s *Server) measure(parent context.Context, id, source string) error {
-	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
 	charts, err := s.unmeasured(ctx, ` AND c.id=$3`, id)
 	if err != nil || len(charts) == 0 {

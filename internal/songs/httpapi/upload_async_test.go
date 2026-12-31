@@ -58,7 +58,7 @@ func TestAsyncUploadReportsByNotification(t *testing.T) {
 		r.Header.Set("Prefer", "respond-async")
 		r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: cookie})
 		w := httptest.NewRecorder()
-		apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
+		asWebsite(apidoc.Source(t, app.Handler())).ServeHTTP(w, r)
 		return w
 	}
 	type notice struct {
@@ -116,8 +116,9 @@ func TestAsyncUploadReportsByNotification(t *testing.T) {
 	if count(`SELECT (SELECT count(*) FROM charts)+(SELECT count(*) FROM chart_resources)+(SELECT count(*) FROM pending_objects)+(SELECT count(*) FROM upload_requests)`) != 0 {
 		t.Fatal("rejected upload stored data")
 	}
+	// (What the player staged is kept apart: the refused submission above left its files there.)
 	entries, err := os.ReadDir(app.Config.Storage)
-	if err != nil || len(entries) != 0 {
+	if err != nil || len(entries) != 1 || entries[0].Name() != stagedUploadsDir {
 		t.Fatal("rejected upload left files", entries, err)
 	}
 	// The released receipt lets the same request be sent again.
@@ -172,7 +173,7 @@ func TestAsyncUploadReportsByNotification(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/me/notification-settings", nil)
 	r.AddCookie(&http.Cookie{Name: "ourtaiko_session", Value: cookie})
 	w := httptest.NewRecorder()
-	apidoc.Source(t, app.Handler()).ServeHTTP(w, r)
+	asWebsite(apidoc.Source(t, app.Handler())).ServeHTTP(w, r)
 	if w.Code != 200 || strings.Contains(w.Body.String(), "upload_result") {
 		t.Fatal(w.Code, w.Body.String())
 	}

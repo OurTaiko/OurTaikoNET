@@ -7,5 +7,7 @@ Generated locally with FFmpeg from a 0.5-second 440 Hz sine wave; no external so
 - `vbr.mp3`: libmp3lame, 11025 Hz mono, `-q:a 4`.
 - `cover.mp3`: `cbr.mp3` remuxed unchanged with a synthetic 16×16 red PNG as attached artwork.
 - `vorbis.ogg`: native `vorbis` encoder, `-strict experimental`, stereo.
+- `cover.ogg`: `vorbis.ogg` with a synthetic 16×16 red PNG written into its comment header as
+  `METADATA_BLOCK_PICTURE`, the artwork of an Ogg file; its audio pages are unchanged.
 
 Base input: `-f lavfi -i sine=frequency=440:duration=0.5`.

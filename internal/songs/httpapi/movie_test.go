@@ -52,7 +52,7 @@ func testBackgroundMovie(t *testing.T, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := apidoc.Source(t, app.Handler())
+	handler := asWebsite(apidoc.Source(t, app.Handler()))
 	audio, err := os.ReadFile("../../kit/audio/testdata/vorbis.ogg")
 	if err != nil {
 		t.Fatal(err)

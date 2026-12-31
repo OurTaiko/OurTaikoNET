@@ -48,8 +48,8 @@ type CLI struct {
 	Timeout time.Duration // per run; a minute when zero
 }
 
-// env keeps the tool's .NET runtime small and quiet. The longest track allowed, 20 minutes, needs
-// about 300 MB.
+// env keeps the tool's .NET runtime small and quiet. What audio.Analyse writes (audio.OffsetSpan)
+// needs far less than this limit on its heap.
 var env = []string{"DOTNET_GCHeapHardLimit=0x20000000", "DOTNET_TieredPGO=0", "DOTNET_gcServer=0"}
 
 // Check fails when the tool cannot be run. A server calls it at startup so that a missing or

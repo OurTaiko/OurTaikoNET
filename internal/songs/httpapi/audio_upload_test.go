@@ -42,7 +42,7 @@ func testAudioUploadAndDownload(t *testing.T, remote bool) {
 		cfg.Objects = teststore.New(t)
 	}
 	app := testServer(t, pool, cfg)
-	handler := apidoc.Source(t, app.Handler())
+	handler := asWebsite(apidoc.Source(t, app.Handler()))
 	for _, name := range []string{"cbr.mp3", "vorbis.ogg"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := os.ReadFile("../../kit/audio/testdata/" + name)

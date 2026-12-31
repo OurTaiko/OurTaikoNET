@@ -104,8 +104,8 @@ type stagedFile struct {
 	staged string
 }
 
-// receiveFile keeps one file part of an upload, field among uploadFileFields and name its
-// file name, at path after the checks every such file passes: a safe name, the extension
+// receiveFile keeps a file sent to be staged, field among uploadFileFields and name its file
+// name, at path after the checks every such file passes: a safe name, the extension
 // and the size its field allows. It reports false after answering.
 func receiveFile(w http.ResponseWriter, part io.Reader, field, name, path string) (*stagedFile, bool) {
 	validExtension := strings.EqualFold(filepath.Ext(name), ".tja")
@@ -161,20 +161,21 @@ func formPart(part *multipart.Part) (field, name string, ok bool) {
 	return params["name"], params["filename"], true
 }
 
-// receiveUploadForm stages the files of a submission in dir and collects the text fields
-// named in allowed. A file comes either as a part of its own or, sent beforehand with POST
-// /api/uploads, by its staged ID in the field stagedFiles ({"audio": id, ...}); that is how
-// the website sends a chart's files side by side. The body may take as long as it keeps
-// arriving (web.IdleBody). On a bad request it has answered and returns false.
-func (s *Server) receiveUploadForm(w http.ResponseWriter, r *http.Request, user, dir string, allowed []string) (map[string]*stagedFile, map[string]string, bool) {
-	web.IdleBody(w, r)
-	r.Body = http.MaxBytesReader(w, r.Body, 112*1024*1024)
+// maxSubmission bounds the body of a submission: text fields alone, of which the largest,
+// difficultyMakers, may be 64 KiB.
+const maxSubmission = 256 * 1024
+
+// receiveSubmission reads the form of a submission: the text fields named in allowed, and
+// stagedFiles, which names the chart's files by the IDs POST /api/uploads gave them
+// ({"audio": id, ...}); those are linked into dir (claimStagedFiles). The form carries no file
+// itself. On a bad request it has answered and returns false.
+func (s *Server) receiveSubmission(w http.ResponseWriter, r *http.Request, user, dir string, allowed []string) (map[string]*stagedFile, map[string]string, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSubmission)
 	mr, e := r.MultipartReader()
 	if e != nil {
 		problem(w, 400, "UPLOAD_FILES_INVALID", "请选择 TJA 和 OGG 或 MP3 音频文件")
 		return nil, nil, false
 	}
-	files := map[string]*stagedFile{}
 	fields := map[string]string{}
 	for {
 		part, e := mr.NextPart()
@@ -190,49 +191,42 @@ func (s *Server) receiveUploadForm(w http.ResponseWriter, r *http.Request, user,
 			problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段格式错误")
 			return nil, nil, false
 		}
-		switch {
-		case slices.Contains(uploadFileFields, field):
-			if files[field] != nil {
-				problem(w, 400, "UPLOAD_FILES_INVALID", invalidFilesMessage)
-				return nil, nil, false
-			}
-			f, ok := receiveFile(w, part, field, name, filepath.Join(dir, field))
-			if !ok {
-				return nil, nil, false
-			}
-			files[field] = f
-		case field == "stagedFiles" || slices.Contains(allowed, field):
-			if _, exists := fields[field]; exists || name != "" {
-				problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段重复或格式错误")
-				return nil, nil, false
-			}
-			limit := 4000
-			if field == "difficultyMakers" {
-				limit = 64 * 1024
-			}
-			data, e := io.ReadAll(io.LimitReader(part, int64(limit)+1))
-			if e != nil {
-				uploadReadError(w, e)
-				return nil, nil, false
-			}
-			if len(data) > limit {
-				if field == "difficultyMakers" {
-					problem(w, 400, "UPLOAD_FIELD_TOO_LONG", "制作者表格不能超过 64 KiB")
-				} else {
-					problem(w, 400, "DESCRIPTION_TOO_LONG", "说明不能超过 4000 字节")
-				}
-				return nil, nil, false
-			}
-			fields[field] = string(data)
-		default:
+		if slices.Contains(uploadFileFields, field) {
+			problem(w, 400, "UPLOAD_FILES_INVALID", "文件须先逐个上传到 /api/uploads，再用 stagedFiles 提交")
+			return nil, nil, false
+		}
+		if field != "stagedFiles" && !slices.Contains(allowed, field) {
 			problem(w, 400, "UPLOAD_FILES_INVALID", "包含不支持的上传字段")
 			return nil, nil, false
 		}
+		if _, exists := fields[field]; exists || name != "" {
+			problem(w, 400, "UPLOAD_FILES_INVALID", "上传字段重复或格式错误")
+			return nil, nil, false
+		}
+		limit := 4000
+		if field == "difficultyMakers" {
+			limit = 64 * 1024
+		}
+		data, e := io.ReadAll(io.LimitReader(part, int64(limit)+1))
+		if e != nil {
+			uploadReadError(w, e)
+			return nil, nil, false
+		}
+		if len(data) > limit {
+			if field == "difficultyMakers" {
+				problem(w, 400, "UPLOAD_FIELD_TOO_LONG", "制作者表格不能超过 64 KiB")
+			} else {
+				problem(w, 400, "DESCRIPTION_TOO_LONG", "说明不能超过 4000 字节")
+			}
+			return nil, nil, false
+		}
+		fields[field] = string(data)
 		part.Close()
 	}
+	files := map[string]*stagedFile{}
 	if raw, ok := fields["stagedFiles"]; ok {
 		delete(fields, "stagedFiles")
-		if !s.claimStagedFiles(w, user, raw, dir, files) {
+		if files, ok = s.claimStagedFiles(w, user, raw, dir); !ok {
 			return nil, nil, false
 		}
 	}
@@ -240,7 +234,7 @@ func (s *Server) receiveUploadForm(w http.ResponseWriter, r *http.Request, user,
 }
 
 // upload publishes a new chart from a TJA, its audio, and an optional cover, background image
-// and background movie: the request makes the quick checks and keeps the files; decoding,
+// and background movie, all staged beforehand: the request makes the quick checks; decoding,
 // transcoding and storing follow in the background (upload_job.go). On the official source a
 // form with neither a TJA nor an audio registers a song without files (createSong).
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
@@ -272,7 +266,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			os.RemoveAll(dir)
 		}
 	}()
-	files, fields, ok := s.receiveUploadForm(w, r, u.User.ID, dir, newUploadFields)
+	files, fields, ok := s.receiveSubmission(w, r, u.User.ID, dir, newUploadFields)
 	if !ok {
 		return
 	}

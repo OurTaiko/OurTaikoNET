@@ -371,7 +371,7 @@
     "previewRange": "미리 듣기 구간",
     "previewStartSeconds": "시작 지점(초)",
     "previewEndSeconds": "종료 지점(초)",
-    "previewRangeInvalid": "시작 지점은 음원 안에 있어야 하며, 종료 지점은 시작보다 늦고 1215초 이하여야 합니다.",
+    "previewRangeInvalid": "시작 지점은 음원 안에, 종료 지점은 시작보다 뒤에 있어야 하며, 미리 듣기는 1215초 이하여야 합니다.",
     "metadataTab_categories": "보면 분류",
     "metadataTab_preview": "미리 듣기",
     "metadataTab_description": "메모",

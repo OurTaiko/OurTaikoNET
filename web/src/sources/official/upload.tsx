@@ -65,6 +65,7 @@ import {
 import { audioDiffers, replacementFields, reviewReplacement } from '@sitekit/replacement-diff'
 import type { Proposal, ReplacementPreview, Review } from '@sitekit/replacement-diff'
 import { ReplacementReview } from '@sitekit/replacement-review'
+import { previewTooLong, validPreviewRange } from '@sitekit/preview-range'
 
 function createRequestKey() {
   // getRandomValues remains available over LAN HTTP, unlike randomUUID.
@@ -310,19 +311,8 @@ export function UploadPage({
     else await save(new Set(), '', !existing && sentAsDraft(e))
   }
   const validPreview = () => {
-    const start = Number(demoStart),
-      end = Number(demoEnd)
     const duration = audio ? audioDuration : retainedAudioName ? existing!.duration : null
-    return (
-      !!demoStart.trim() &&
-      !!demoEnd.trim() &&
-      Number.isFinite(start) &&
-      Number.isFinite(end) &&
-      start >= 0 &&
-      (duration == null || start < duration) &&
-      end > start &&
-      end <= 1215
-    )
+    return validPreviewRange(demoStart, demoEnd, duration)
   }
   // The range was typed rather than left at the new file's DEMOSTART.
   const typedDemo =
@@ -713,7 +703,6 @@ export function UploadPage({
                       id="upload-demo-end"
                       type="number"
                       min="0"
-                      max="1215"
                       step="any"
                       value={demoEnd}
                       disabled={busy}
@@ -730,7 +719,7 @@ export function UploadPage({
                     startAt={demoStart.trim() ? Number(demoStart) : NaN}
                     endAt={demoEnd.trim() ? Number(demoEnd) : NaN}
                     knownDuration={audio ? (audioDuration ?? undefined) : existing?.duration}
-                    disabled={busy || Number(demoEnd) > 1215}
+                    disabled={busy || previewTooLong(demoStart, demoEnd)}
                   />
                 )}
               </Card>
