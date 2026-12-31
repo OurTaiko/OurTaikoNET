@@ -53,7 +53,7 @@ func TestWithdrawnChartsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "http://127.0.0.1:5173"
-	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: origin}).Handler())
+	handler := asWebsite(apidoc.Source(t, testServer(t, pool, Config{Origin: origin}).Handler()))
 	call := func(method, path, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -126,7 +126,7 @@ func TestUploadRejectsUnsupportedCourses(t *testing.T) {
 		t.Fatal(err)
 	}
 	storage := t.TempDir()
-	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: "http://127.0.0.1:5173", Storage: storage}).Handler())
+	handler := asWebsite(apidoc.Source(t, testServer(t, pool, Config{Origin: "http://127.0.0.1:5173", Storage: storage}).Handler()))
 	for _, course := range []string{"Tower", "Dan", "5", "6", "tOwEr", "dAn"} {
 		t.Run(course, func(t *testing.T) {
 			var body bytes.Buffer

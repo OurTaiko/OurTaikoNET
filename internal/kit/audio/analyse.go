@@ -13,18 +13,25 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // AnalysisRate is the sample rate of the mono track Analyse writes, the one OTOffset reads.
 const AnalysisRate = 16000
 
+// OffsetSpan is how much of a track, in seconds from its start, Analyse writes to be measured
+// against. The file and the memory OTOffset takes to read it grow with it, and the first notes tell
+// where a chart is as well as all of them: over ESE's 20 songs of more than 3 minutes, the start
+// gave the confidence the whole track does, and an offset within 1 ms of its. A chart with too few notes
+// in it is Unreliable, which corrects nothing.
+const OffsetSpan = 3 * 60
+
 // Analyse decodes a track once, as the game plays it, for what the game would otherwise have to
 // decode all of it to know: it returns how loud the track is and writes it to mono, a WAV file
-// at AnalysisRate with the channels averaged, for chartoffset to measure a chart against. The
-// name says the format, as Validate's does. An MP3 starts where the game's starts (mp3Lead).
+// at AnalysisRate with the channels averaged, for chartoffset to measure a chart against: the first
+// OffsetSpan of the track. The name says the format, as Validate's does. An MP3 starts where the
+// game's starts (mp3Lead).
 func Analyse(ctx context.Context, path, originalName, mono string) (Level, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*decodeTimeout)
 	defer cancel()
 	rate, channels, err := layout(ctx, path)
 	if err != nil {
@@ -49,7 +56,7 @@ func Analyse(ctx context.Context, path, originalName, mono string) (Level, error
 		average[c] = fmt.Sprintf("%.9f*c%d", 1/float64(channels), c)
 	}
 	args = append(args, "-i", path,
-		"-filter_complex", fmt.Sprintf("[0:a:0]%sasetpts=N/SR/TB,asplit[all][mix];[mix]pan=mono|c0=%s,aresample=%d[mono]", start, strings.Join(average, "+"), AnalysisRate),
+		"-filter_complex", fmt.Sprintf("[0:a:0]%sasetpts=N/SR/TB,asplit[all][mix];[mix]pan=mono|c0=%s,atrim=end=%d,aresample=%d[mono]", start, strings.Join(average, "+"), OffsetSpan, AnalysisRate),
 		"-map", "[all]", "-ar", strconv.Itoa(rate), "-ac", strconv.Itoa(channels), "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1",
 		"-map", "[mono]", "-c:a", "pcm_f32le", "-map_metadata", "-1", "-f", "wav", "-n", mono)
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)

@@ -254,6 +254,8 @@ The game sets the music's gain by how loud the whole track is, and with a settin
 
 FFmpeg decodes here and BASS in the game. They start an Ogg file at the same place (within half a millisecond), but not every MP3, so `internal/kit/audio`'s `mp3Lead` cuts an MP3 where BASS does; the comment there says by what rule. With that, over 32 songs, loudness agreed to 0.0001 LU and offsets to 0.4 ms, which is the difference between the two programs' resampling.
 
+A track may be of any length (its file is 100 MiB at most). Loudness is of all of it; the offset is measured against its first 3 minutes (`audio.OffsetSpan`), since the decoded copy OTOffset reads, and the memory it takes, grow with the length. The game, which measures a local chart by itself, uses the whole track. Charts measured before this limit keep what they have.
+
 An upload or replacement is measured before it is answered. Every five minutes, and at start-up, each source measures the charts whose files have no measurement of the current versions, newest first, one track at a time in the whole program and idle for as long as each took. Rows (`net.audio_levels`, `net.chart_offsets`, migration `0060_audio_measurements`) are by the files' SHA-256, so none goes stale when a chart's files change, and both sources share them. To measure everything again, raise `audio.MeterVersion` (with the game's) or `chartoffset.Version` (with the tag).
 
 ## Chart lyrics

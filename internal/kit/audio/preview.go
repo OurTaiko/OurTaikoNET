@@ -9,9 +9,13 @@ import (
 	"time"
 )
 
-// End may extend beyond EOF (including the default start+15); output stops at EOF.
+// MaxPreview is how long a preview may be, in seconds.
+const MaxPreview = 1215
+
+// ValidPreviewRange is whether a preview may be cut from start to end, wherever in the track that
+// is. End may extend beyond EOF (including the default start+15); output stops at EOF.
 func ValidPreviewRange(start, end, duration float64) bool {
-	return !math.IsNaN(start) && !math.IsNaN(end) && start >= 0 && start < duration && end > start && end <= 1215
+	return !math.IsNaN(start) && !math.IsNaN(end) && start >= 0 && start < duration && end > start && end-start <= MaxPreview
 }
 
 func Preview(ctx context.Context, source, destination string, start, end, duration float64) error {

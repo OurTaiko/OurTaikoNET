@@ -108,6 +108,12 @@ func MediaType(name string) string {
 	}
 }
 
+// decodeTimeout stops a decoder that hangs. A track may be of any length (its file's size is what
+// is limited), and an hour of it decodes in seconds.
+const decodeTimeout = 5 * time.Minute
+
+// Validate checks that a file is one complete OGG Vorbis or MP3 track, as its name says, and
+// returns its length in seconds.
 func Validate(ctx context.Context, path, originalName string) (float64, error) {
 	media := MediaType(originalName)
 	var checkErr error
@@ -122,7 +128,7 @@ func Validate(ctx context.Context, path, originalName string) (float64, error) {
 	if checkErr != nil {
 		return 0, checkErr
 	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, decodeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries", "stream=codec_name,codec_type:stream_disposition=attached_pic:format=format_name,duration", "-of", "json", path).Output()
 	if err != nil {
@@ -153,8 +159,9 @@ func Validate(ctx context.Context, path, originalName string) (float64, error) {
 	}
 	tracks := 0
 	for _, stream := range p.Streams {
-		// MP3 album artwork is metadata, not an additional playable track.
-		if media == "audio/mpeg" && stream.CodecType == "video" && stream.Disposition.AttachedPic == 1 {
+		// Album artwork is metadata, not an additional playable track. An Ogg file carries it in
+		// a comment of its one stream (CheckPages refuses a second).
+		if stream.CodecType == "video" && stream.Disposition.AttachedPic == 1 {
 			continue
 		}
 		if stream.CodecType != "audio" || stream.CodecName != codec {
@@ -166,11 +173,41 @@ func Validate(ctx context.Context, path, originalName string) (float64, error) {
 		return 0, fmt.Errorf("exactly one audio track is required")
 	}
 	duration, e := strconv.ParseFloat(p.Format.Duration, 64)
-	if e != nil || math.IsInf(duration, 0) || math.IsNaN(duration) || duration <= 0 || duration > 1200 {
+	if e != nil || math.IsInf(duration, 0) || math.IsNaN(duration) || duration <= 0 {
 		return 0, fmt.Errorf("invalid duration")
 	}
-	if err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "1", "-protocol_whitelist", "file", "-i", path, "-map", "0:a:0", "-f", "null", "-").Run(); err != nil {
-		return 0, fmt.Errorf("audio decode failed: %w", err)
+	decoded, err := decodedLength(ctx, path)
+	if err != nil {
+		return 0, err
+	}
+	// The file's own word on its length can be far off (an Ogg page may name any position).
+	if math.Abs(decoded-duration) > 1 {
+		duration = decoded
+	}
+	if duration <= 0 {
+		return 0, fmt.Errorf("no audio")
 	}
 	return duration, nil
+}
+
+// decodedLength decodes a whole track, failing on any error in it, and returns how many seconds
+// of sound came out, to within a decoder frame or so.
+func decodedLength(ctx context.Context, path string) (float64, error) {
+	// Samples are counted (asetpts): the timestamps are the file's word again.
+	out, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "1", "-protocol_whitelist", "file", "-i", path, "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-progress", "pipe:1", "-f", "null", "-").Output()
+	if err != nil {
+		return 0, fmt.Errorf("audio decode failed: %w", err)
+	}
+	// Reports of key=value lines; the last tells the end.
+	const key = "out_time_us="
+	at := strings.LastIndex(string(out), key)
+	if at < 0 {
+		return 0, fmt.Errorf("invalid audio decode report")
+	}
+	value, _, _ := strings.Cut(string(out[at+len(key):]), "\n")
+	us, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid audio decode report: %w", err)
+	}
+	return float64(us) / 1e6, nil
 }

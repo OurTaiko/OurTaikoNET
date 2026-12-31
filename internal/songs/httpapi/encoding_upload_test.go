@@ -33,7 +33,7 @@ func TestUploadStoresCanonicalUTF8(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO test_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,'89b6ef3a5cb57b6e04f74711d15a8a5f','csrf',now()+interval '1 day')`, web.Hash(cookie)); err != nil {
 		t.Fatal(err)
 	}
-	handler := apidoc.Source(t, testServer(t, pool, Config{Origin: "http://localhost", Storage: t.TempDir()}).Handler())
+	handler := asWebsite(apidoc.Source(t, testServer(t, pool, Config{Origin: "http://localhost", Storage: t.TempDir()}).Handler()))
 	audio, err := os.ReadFile("../../kit/audio/testdata/cbr.mp3")
 	if err != nil {
 		t.Fatal(err)

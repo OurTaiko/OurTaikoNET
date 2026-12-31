@@ -20,6 +20,7 @@ import { chartWritten } from '@sitekit/queries/chart-writes'
 import type { Chart, Locale } from './api/types'
 import { useNotification } from '@sitekit/notification-context'
 import { Modal } from '@sitekit/notifications'
+import { previewTooLong, validPreviewRange } from '@sitekit/preview-range'
 
 const getLanguages = () =>
   [
@@ -137,24 +138,13 @@ export function EditMetadata({
       patch.difficultyMakers = makers
     }
     if (previewChanged) {
-      const start = Number(demoStart),
-        end = Number(demoEnd)
-      if (
-        !demoStart.trim() ||
-        !demoEnd.trim() ||
-        !Number.isFinite(start) ||
-        !Number.isFinite(end) ||
-        start < 0 ||
-        start >= chart.duration ||
-        end <= start ||
-        end > 1215
-      ) {
+      if (!validPreviewRange(demoStart, demoEnd, chart.duration)) {
         setTab('preview')
         setError(t('messages.previewRangeInvalid'))
         return
       }
-      patch.demoStart = start
-      patch.demoEnd = end
+      patch.demoStart = Number(demoStart)
+      patch.demoEnd = Number(demoEnd)
     }
     if (movieEdit.invalid) {
       setTab('preview')
@@ -301,7 +291,6 @@ export function EditMetadata({
                       id="edit-demo-end"
                       type="number"
                       min="0"
-                      max="1215"
                       step="any"
                       required
                       value={demoEnd}
@@ -316,7 +305,7 @@ export function EditMetadata({
                   startAt={demoStart.trim() ? Number(demoStart) : NaN}
                   endAt={demoEnd.trim() ? Number(demoEnd) : NaN}
                   knownDuration={chart.duration}
-                  disabled={busy || Number(demoEnd) > 1215}
+                  disabled={busy || previewTooLong(demoStart, demoEnd)}
                 />
               </fieldset>
               <MovieSettings

@@ -31,7 +31,7 @@ func TestMeasurements(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := testServer(t, pool, Config{Origin: "http://localhost", Storage: t.TempDir()})
-	handler := apidoc.Source(t, app.Handler())
+	handler := asWebsite(apidoc.Source(t, app.Handler()))
 	call := func(r *http.Request, want int, answer any) {
 		t.Helper()
 		w := httptest.NewRecorder()

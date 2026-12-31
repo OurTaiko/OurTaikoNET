@@ -15,10 +15,12 @@ import (
 
 	"ourtaiko.dev/net/internal/apidoc"
 
+	"ourtaiko.dev/net/internal/kit/tja"
+	"ourtaiko.dev/net/internal/kit/video"
 	"ourtaiko.dev/net/internal/web"
 )
 
-// A chart's files can be staged one request each and then submitted by their IDs.
+// A chart's files are staged one request each and then submitted by their IDs.
 func TestStagedUploads(t *testing.T) {
 	pool := testDB(t, Fanmade)
 	ctx := context.Background()
@@ -123,7 +125,9 @@ func TestStagedUploads(t *testing.T) {
 	key := web.NewID()
 	expect(submit("owner", key, map[string]string{"tja": tjaID, "audio": audioID}), 422, "TJA_")
 	expect(submit("owner", key, map[string]string{"tja": audioID}), 400, "UPLOAD_FILES_INVALID")
-	expect(submit("owner", key, map[string]string{"tja": tjaID}, chart("A")), 400, "UPLOAD_FILES_INVALID")
+	// A submission carries no file itself: every one is staged first.
+	expect(send("owner", "POST", "/api/charts", key, chart("A"), sound), 400, "/api/uploads")
+	expect(submit("owner", key, map[string]string{"audio": audioID}, chart("A")), 400, "/api/uploads")
 	expect(submit("owner", key, map[string]string{"lyrics": tjaID}), 400, "UPLOAD_FILES_INVALID")
 	// Another player's IDs name nothing of theirs.
 	expect(submit("other", key, map[string]string{"tja": stage(chart("A")), "audio": audioID}), 409, "STAGED_FILE_MISSING")
@@ -142,6 +146,11 @@ func TestStagedUploads(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
+	// A file may be staged up to the limit of its own field: audio is allowed more than a movie.
+	stage(part{"audio", "large.ogg", make([]byte, video.MaxBytes+1<<20)})
+	expect(send("owner", "POST", "/api/uploads", "", part{"movie", "large.mp4", make([]byte, video.MaxBytes+1)}), 413, "FILE_TOO_LARGE")
+	expect(send("owner", "POST", "/api/uploads", "", part{"audio", "large.ogg", make([]byte, tja.MaxAudio+1)}), 413, "FILE_TOO_LARGE")
+
 	// Files left over expire.
 	old := stage(chart("Old"))
 	past := time.Now().Add(-stagedUploadTTL)
@@ -159,4 +168,30 @@ func TestStagedUploads(t *testing.T) {
 		t.Fatal("staged files over the limit:", staged())
 	}
 	expect(submit("owner", web.NewID(), map[string]string{"tja": first}), 409, "STAGED_FILE_MISSING")
+}
+
+// On the official source files are staged by its managers, and by the owners of its charts, who may
+// replace their files.
+func TestStagingOnTheOfficialSource(t *testing.T) {
+	w := interactionWorldOf(t, Official)
+	stage := func(user string) (int, string) {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		out, _ := form.CreateFormFile("tja", "chart.tja")
+		_, _ = out.Write([]byte("TITLE:A\n"))
+		_ = form.Close()
+		r := httptest.NewRequest("POST", "/api/uploads", &body)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r.Header.Set("Origin", "http://localhost")
+		r.Header.Set("X-CSRF-Token", "csrf")
+		r.AddCookie(&http.Cookie{Name: w.c.cookie, Value: w.c.tokens[user]})
+		rec := httptest.NewRecorder()
+		w.c.handler.ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+	for user, want := range map[string]int{"admin": 201, "owner": 201, "alice": 403} {
+		if code, body := stage(user); code != want {
+			t.Fatal(user, code, body)
+		}
+	}
 }
