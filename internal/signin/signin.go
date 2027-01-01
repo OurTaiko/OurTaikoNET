@@ -396,7 +396,7 @@ func (s *Sessions) Logout(w http.ResponseWriter, r *http.Request) {
 // are bound), or anything else for its front page.
 func (s *Sessions) AccountRedirect(w http.ResponseWriter, r *http.Request) {
 	if s.SSO == nil {
-		s.Problem(w, 404, "SSO_NOT_CONFIGURED", "此服务器未接入账号中心")
+		s.Problem(w, 404, "SSO_NOT_CONFIGURED", "此服务器未接入 Spark Account")
 		return
 	}
 	path := "/"

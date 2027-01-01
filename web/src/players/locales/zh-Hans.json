@@ -20,7 +20,7 @@
     "titles": "称号目录",
     "admin": "管理",
     "connecting": "连接中…",
-    "accountCenter": "账号中心",
+    "accountCenter": "Spark Account",
     "signOut": "退出登录",
     "signIn": "登录",
     "manage": "管理",
@@ -82,7 +82,7 @@
   },
   "profile": {
     "unknownPlayer": "玩家",
-    "accountCenterDown": "账号中心暂时没有响应，昵称和头像稍后显示。",
+    "accountCenterDown": "Spark Account 暂时没有响应，昵称和头像稍后显示。",
     "sections": "主页分区",
     "tabs": {
       "scores": "成绩",

@@ -20,7 +20,7 @@
     "titles": "称号一覧",
     "admin": "管理",
     "connecting": "接続中…",
-    "accountCenter": "アカウントセンター",
+    "accountCenter": "Spark Account",
     "signOut": "ログアウト",
     "signIn": "ログイン",
     "manage": "管理",
@@ -82,7 +82,7 @@
   },
   "profile": {
     "unknownPlayer": "プレイヤー",
-    "accountCenterDown": "アカウントセンターが応答していません。ニックネームとアイコンは後で表示されます。",
+    "accountCenterDown": "Spark Account が応答していません。ニックネームとアイコンは後で表示されます。",
     "sections": "ページの区分",
     "tabs": {
       "scores": "スコア",

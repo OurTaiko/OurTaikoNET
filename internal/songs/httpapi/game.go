@@ -104,10 +104,10 @@ type GameCatalog struct {
 	GenreFrame              int            `json:"genreFrame" doc:"The game's genre bar frame (0–12) for this source's own song-select folder."`
 	// The official tags, in the catalog's order: what the IDs in a chart's tags name.
 	Tags []GameTag     "json:\"tags\" doc:\"The official tags, in the catalog's order; what the IDs in a chart's `tags` name.\""
-	SSO  *GameAccounts "json:\"sso,omitempty\" doc:\"Where a game trades an OurTaiko account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.\""
+	SSO  *GameAccounts "json:\"sso,omitempty\" doc:\"Where a game trades a Spark Account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.\""
 }
 
-// GameAccounts is where a game trades an OurTaiko account for a game token of this site.
+// GameAccounts is where a game trades a Spark Account for a game token of this site.
 type GameAccounts struct {
 	Issuer  string `json:"issuer" doc:"The account center's address, without a trailing slash."`
 	Service string `json:"service" doc:"This site's service ID at the account center."`

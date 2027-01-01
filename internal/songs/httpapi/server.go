@@ -204,5 +204,5 @@ func (s *Server) EnsureStorage() error {
 // retiredAccountAPI answers the account routes a site gave up when accounts moved to the
 // account center.
 func (s *Server) retiredAccountAPI(w http.ResponseWriter, r *http.Request) {
-	problem(w, 410, "SSO_REQUIRED", "账号管理已迁至 OurTaiko 账号中心，请使用 SSO 登录或管理账号")
+	problem(w, 410, "SSO_REQUIRED", "账号管理已迁至 Spark Account，请使用 SSO 登录或管理账号")
 }

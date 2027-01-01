@@ -74,14 +74,14 @@ type User struct {
 	SocialAccounts []SocialAccount `json:"socialAccounts"`
 }
 
-// SocialAccount is an account of a platform bound to an OurTaiko account: the platform
+// SocialAccount is an account of a platform bound to a Spark Account: the platform
 // ("bilibili") and the platform's ID of the account (bilibili's UID).
 type SocialAccount struct {
 	Provider string `json:"provider"`
 	ID       string `json:"id"`
 }
 
-// GameAccounts tells game clients where to trade their OurTaiko account for a
+// GameAccounts tells game clients where to trade their Spark Account for a
 // game session of this service (the SSO's POST /api/v1/game/tokens), so they
 // need not send a password here. The catalog carries it as "sso".
 func (c *Client) GameAccounts() map[string]string {
