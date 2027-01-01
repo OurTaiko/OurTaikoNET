@@ -47,9 +47,9 @@ info:
     There are two ways to be a player, and each works on its own set of routes.
 
     **The website's session** (`session`) is a cookie, `ourtaiko_net_session`, opened by sending
-    the browser to `GET /auth/sso/login`; the OurTaiko account center signs the player in and
-    sends the browser back. It lasts 7 days. A write (anything but `GET`/`HEAD`) with a session
-    must also:
+    the browser to `GET /auth/sso/login`; the account center, Spark Account, signs the player in
+    and sends the browser back. It lasts 7 days. A write (anything but `GET`/`HEAD`) with a
+    session must also:
 
     - send an `Origin` header equal to the site's own address, or it is refused with 403
       `ORIGIN_INVALID` — in practice only the site's own pages can write with a session;
@@ -6162,7 +6162,7 @@ components:
           type: integer
         sso:
           $ref: '#/components/schemas/GameAccounts'
-          description: Where a game trades an OurTaiko account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
+          description: Where a game trades a Spark Account for a game token of this site (the account center's `POST /api/v1/game/tokens`). Absent on a server without an account center.
         tags:
           description: The official tags, in the catalog's order; what the IDs in a chart's `tags` name.
           items:

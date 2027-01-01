@@ -138,7 +138,7 @@ func (s *Server) listUsers(ctx context.Context, in *listUsersInput) (*operations
 	matching := []string{}
 	if q != "" {
 		if s.Config.SSO == nil {
-			return nil, web.NewProblem(503, "SSO_NOT_CONFIGURED", "此服务器未接入账号中心，无法搜索用户")
+			return nil, web.NewProblem(503, "SSO_NOT_CONFIGURED", "此服务器未接入 Spark Account，无法搜索用户")
 		}
 		var err error
 		if matching, err = s.Config.SSO.Search(ctx, q); err != nil {

@@ -20,7 +20,7 @@
     "titles": "칭호 목록",
     "admin": "관리",
     "connecting": "연결 중…",
-    "accountCenter": "계정 센터",
+    "accountCenter": "Spark Account",
     "signOut": "로그아웃",
     "signIn": "로그인",
     "manage": "관리",
@@ -82,7 +82,7 @@
   },
   "profile": {
     "unknownPlayer": "플레이어",
-    "accountCenterDown": "계정 센터가 응답하지 않습니다. 닉네임과 아바타는 나중에 표시됩니다.",
+    "accountCenterDown": "Spark Account가 응답하지 않습니다. 닉네임과 아바타는 나중에 표시됩니다.",
     "sections": "페이지 구역",
     "tabs": {
       "scores": "점수",

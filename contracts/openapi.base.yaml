@@ -61,9 +61,9 @@ info:
     There are two ways to be a player, and each works on its own set of routes.
 
     **The website's session** (`session`) is a cookie, `ourtaiko_net_session`, opened by sending
-    the browser to `GET /auth/sso/login`; the OurTaiko account center signs the player in and
-    sends the browser back. It lasts 7 days. A write (anything but `GET`/`HEAD`) with a session
-    must also:
+    the browser to `GET /auth/sso/login`; the account center, Spark Account, signs the player in
+    and sends the browser back. It lasts 7 days. A write (anything but `GET`/`HEAD`) with a
+    session must also:
 
     - send an `Origin` header equal to the site's own address, or it is refused with 403
       `ORIGIN_INVALID` — in practice only the site's own pages can write with a session;

@@ -20,7 +20,7 @@
     "titles": "Titles",
     "admin": "Admin",
     "connecting": "Connecting…",
-    "accountCenter": "Account center",
+    "accountCenter": "Spark Account",
     "signOut": "Sign out",
     "signIn": "Sign in",
     "manage": "Manage",
@@ -82,7 +82,7 @@
   },
   "profile": {
     "unknownPlayer": "Player",
-    "accountCenterDown": "The account center is not answering; the nickname and avatar will show later.",
+    "accountCenterDown": "Spark Account is not answering; the nickname and avatar will show later.",
     "sections": "Profile sections",
     "tabs": {
       "scores": "Scores",
